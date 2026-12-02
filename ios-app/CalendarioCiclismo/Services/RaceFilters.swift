@@ -8,9 +8,9 @@ import SwiftUI
 // Temporada. Espejo de `js/race-filters.js` y `js/category-filter.js` (web) y de
 // `RaceFilters.kt` (Android).
 
-/// Carretera: nivel (WorldTour, Profesional, .2) y género.
-struct RoadRaceFilter: Equatable, Codable {
-    static let allLevels = ["wt", "pro", "dev"]
+/// Carretera: nivel (WorldTour, Profesional, Campeonatos, .2) y género.
+struct RoadRaceFilter: Equatable {
+    static let allLevels = ["wt", "pro", "champ", "dev"]
     static let allGenders = ["male", "female"]
 
     var levels = Set(allLevels)
@@ -20,11 +20,17 @@ struct RoadRaceFilter: Equatable, Codable {
     /// Solo Femenino: los nombres prescinden del sufijo femenino y del ♀.
     var femaleOnly: Bool { genders == ["female"] }
 
+    /// «Campeonatos» marcado: Mes y Temporada muestran la fila que enlaza a la
+    /// pantalla de Campeonatos Nacionales.
+    var showsChampionships: Bool { levels.contains("champ") }
+
     mutating func toggleLevel(_ value: String) { RaceFilterToggle.toggle(&levels, value, all: Self.allLevels) }
     mutating func toggleGender(_ value: String) { RaceFilterToggle.toggle(&genders, value, all: Self.allGenders) }
 
-    private static let worldTour: Set<String> = ["1.UWT", "2.UWT", "1.WWT", "2.WWT", "WC"]
-    private static let professional: Set<String> = ["1.Pro", "2.Pro", "1.1", "2.1", "CC", "CN"]
+    private static let worldTour: Set<String> = ["1.UWT", "2.UWT", "1.WWT", "2.WWT"]
+    private static let professional: Set<String> = ["1.Pro", "2.Pro", "1.1", "2.1"]
+    /// Del Mundo, Continentales y Nacionales.
+    private static let championships: Set<String> = ["WC", "CC", "CN"]
     /// .2 y las clases sueltas de una lista cerrada: una categoría nueva no
     /// entra sola; sin nivel, solo se ve con el grupo entero marcado.
     private static let development: Set<String> = ["1.2", "2.2", "1.2U", "2.2U", "1.Ncup", "2.Ncup", "1.NE", "2.NE"]
@@ -35,6 +41,7 @@ struct RoadRaceFilter: Equatable, Codable {
         let cat = category ?? ""
         if worldTour.contains(cat) { return "wt" }
         if professional.contains(cat) { return "pro" }
+        if championships.contains(cat) { return "champ" }
         if development.contains(cat) { return "dev" }
         return nil
     }
@@ -71,11 +78,12 @@ struct RoadRaceFilter: Equatable, Codable {
         return items.filter { item in item.race.map(matches) ?? true }
     }
 
-    /// `p_filter` de la RPC `widget_day`: «all» o los grupos que filtran.
+    /// `p_filter` de la RPC `widget_day`: «all» o los grupos que filtran. `class`
+    /// sustituye a `level`, el grupo sin Campeonatos de las versiones anteriores.
     var widgetParameter: String {
         guard isActive else { return "all" }
         var parts: [String] = []
-        if levels.count < Self.allLevels.count { parts.append("level:" + Self.allLevels.filter(levels.contains).joined(separator: ",")) }
+        if levels.count < Self.allLevels.count { parts.append("class:" + Self.allLevels.filter(levels.contains).joined(separator: ",")) }
         if genders.count < Self.allGenders.count { parts.append("gender:" + Self.allGenders.filter(genders.contains).joined(separator: ",")) }
         return parts.joined(separator: ";")
     }
@@ -85,11 +93,34 @@ struct RoadRaceFilter: Equatable, Codable {
         switch raw {
         case "uwt": return RoadRaceFilter(levels: ["wt"], genders: ["male"])
         case "wwt": return RoadRaceFilter(levels: ["wt"], genders: ["female"])
-        case "pro": return RoadRaceFilter(levels: ["wt", "pro"])
-        case "male": return RoadRaceFilter(levels: ["wt", "pro"], genders: ["male"])
+        case "pro": return RoadRaceFilter(levels: ["wt", "pro", "champ"])
+        case "male": return RoadRaceFilter(levels: ["wt", "pro", "champ"], genders: ["male"])
         case "female": return RoadRaceFilter(genders: ["female"])
         default: return nil
         }
+    }
+}
+
+/// Selección guardada. Hasta la compilación sin Campeonatos se guardaba como
+/// `levels`; quien tenía Profesional ya veía los Continentales y Nacionales.
+extension RoadRaceFilter: Codable {
+    private enum CodingKeys: String, CodingKey { case classes, levels, genders }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        genders = try container.decode(Set<String>.self, forKey: .genders)
+        if let classes = try container.decodeIfPresent(Set<String>.self, forKey: .classes) {
+            levels = classes
+        } else {
+            levels = try container.decode(Set<String>.self, forKey: .levels)
+            if levels.contains("pro") { levels.insert("champ") }
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(levels, forKey: .classes)
+        try container.encode(genders, forKey: .genders)
     }
 }
 
@@ -203,7 +234,8 @@ final class RaceFilterStore {
 /// Opciones con sus textos, como en la web y Android.
 enum RaceFilterOptions {
     @MainActor static var roadLevels: [(value: String, label: String)] {
-        [("wt", "WorldTour"), ("pro", LocaleService.t("Profesional", "Professional")), ("dev", ".2")]
+        [("wt", "WorldTour"), ("pro", LocaleService.t("Profesional", "Professional")),
+         ("champ", LocaleService.t("Campeonatos", "Championships")), ("dev", ".2")]
     }
     @MainActor static var genders: [(value: String, label: String)] {
         [("male", LocaleService.t("Masculino", "Men")), ("female", LocaleService.t("Femenino", "Women"))]

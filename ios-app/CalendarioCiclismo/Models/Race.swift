@@ -23,12 +23,11 @@ struct Race: Codable, Identifiable, Hashable {
     let startlistImportedAt: String?
     let startlistProvisional: Bool?
 
+    // La igualdad es la sintetizada, con todos los campos: con solo el `id`,
+    // SwiftUI no repintaba una carrera guardada que pasaba a cancelada o
+    // cambiaba de fechas al llegar de la red.
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
-    }
-
-    static func == (lhs: Race, rhs: Race) -> Bool {
-        lhs.id == rhs.id
     }
 
     // MARK: - Computed

@@ -1,79 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Logo del arranque (splash del sistema y SplashOverlay). Misma geometría que
-  ic_launcher_foreground, con el trazo en @color/splash_logo: azul en claro y
-  blanco en oscuro, como LaunchLogo de iOS (logo.svg / logo-dark.svg).
--->
+<!-- Logotipo en placa del arranque (sistema y SplashOverlay): azul en claro y lima en oscuro. Generado por ios-app/IconComposer/plate-mark.swift. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="100"
     android:viewportHeight="100">
 
-    <!--
-      Escala 0.8× alrededor del centro (50,50) para que el artwork quede
-      dentro de la safe zone del adaptive icon (72dp de los 108dp del canvas).
-    -->
-    <group
-        android:scaleX="0.8"
-        android:scaleY="0.8"
-        android:pivotX="50"
-        android:pivotY="50">
-
-        <!-- Calendario -->
-        <path
-            android:fillColor="#00000000"
-            android:strokeColor="@color/splash_logo"
-            android:strokeWidth="2.3"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:pathData="M18.5,38 L39.5,38 A3,3 0 0 1 42.5,41 L42.5,62 A3,3 0 0 1 39.5,65 L18.5,65 A3,3 0 0 1 15.5,62 L15.5,41 A3,3 0 0 1 18.5,38 Z"/>
-        <!-- Tab izquierdo -->
-        <path
-            android:strokeColor="@color/splash_logo"
-            android:strokeWidth="2.3"
-            android:strokeLineCap="round"
-            android:pathData="M23,35 L23,41"/>
-        <!-- Tab derecho -->
-        <path
-            android:strokeColor="@color/splash_logo"
-            android:strokeWidth="2.3"
-            android:strokeLineCap="round"
-            android:pathData="M35,35 L35,41"/>
-        <!-- Separador horizontal -->
-        <path
-            android:strokeColor="@color/splash_logo"
-            android:strokeWidth="2.3"
-            android:strokeLineCap="round"
-            android:pathData="M15.5,47 L42.5,47"/>
-
-        <!-- Bicicleta — rueda trasera -->
-        <path
-            android:fillColor="#00000000"
-            android:strokeColor="@color/splash_logo"
-            android:strokeWidth="2.3"
-            android:pathData="M61.25,58.25 m-5.25,0 a5.25,5.25 0 1,0 10.5,0 a5.25,5.25 0 1,0 -10.5,0"/>
-        <!-- Bicicleta — rueda delantera -->
-        <path
-            android:fillColor="#00000000"
-            android:strokeColor="@color/splash_logo"
-            android:strokeWidth="2.3"
-            android:pathData="M80.75,58.25 m-5.25,0 a5.25,5.25 0 1,0 10.5,0 a5.25,5.25 0 1,0 -10.5,0"/>
-        <!-- Bicicleta — cabeza del ciclista -->
-        <path
-            android:fillColor="#00000000"
-            android:strokeColor="@color/splash_logo"
-            android:strokeWidth="2.3"
-            android:pathData="M75.5,39.5 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0"/>
-        <!-- Bicicleta — cuadro -->
-        <path
-            android:fillColor="#00000000"
-            android:strokeColor="@color/splash_logo"
-            android:strokeWidth="2.3"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:pathData="M71,58.25 L71,53 L66.5,48.5 L72.5,44 L75.5,48.5 L78.5,48.5"/>
-
-    </group>
-
+    <path
+        android:fillColor="@color/splash_logo"
+        android:fillType="evenOdd"
+        android:pathData="M77.9,42.8L77.9,57.2C77.9,61.176 74.676,64.4 70.7,64.4L29.3,64.4C25.324,64.4 22.1,61.176 22.1,57.2L22.1,42.8C22.1,38.824 25.324,35.6 29.3,35.6L70.7,35.6C74.676,35.6 77.9,38.824 77.9,42.8ZM39.2,41L39.2,41.9L33.8,41.9L33.8,41C33.8,40.503 33.397,40.1 32.9,40.1C32.403,40.1 32,40.503 32,41L32,41.9L30.2,41.9C28.709,41.9 27.5,43.109 27.5,44.6L27.5,57.2C27.5,58.691 28.709,59.9 30.2,59.9L42.8,59.9C44.291,59.9 45.5,58.691 45.5,57.2L45.5,44.6C45.5,43.109 44.291,41.9 42.8,41.9L41,41.9L41,41C41,40.503 40.597,40.1 40.1,40.1C39.603,40.1 39.2,40.503 39.2,41ZM65.3,54.95C65.3,57.187 67.113,59 69.35,59C71.587,59 73.4,57.187 73.4,54.95C73.4,52.713 71.587,50.9 69.35,50.9C67.113,50.9 65.3,52.713 65.3,54.95ZM53.6,54.95C53.6,57.187 55.413,59 57.65,59C59.887,59 61.7,57.187 61.7,54.95C61.7,52.713 59.887,50.9 57.65,50.9C55.413,50.9 53.6,52.713 53.6,54.95ZM43.7,50.9L43.7,57.2C43.7,57.697 43.297,58.1 42.8,58.1L30.2,58.1C29.703,58.1 29.3,57.697 29.3,57.2L29.3,49.1L43.7,49.1ZM71.6,54.95C71.6,56.193 70.593,57.2 69.35,57.2C68.107,57.2 67.1,56.193 67.1,54.95C67.1,53.707 68.107,52.7 69.35,52.7C70.593,52.7 71.6,53.707 71.6,54.95ZM59.9,54.95C59.9,56.193 58.893,57.2 57.65,57.2C56.407,57.2 55.4,56.193 55.4,54.95C55.4,53.707 56.407,52.7 57.65,52.7C58.893,52.7 59.9,53.707 59.9,54.95ZM63.86,45.68L60.26,48.38C59.822,48.709 59.776,49.349 60.164,49.736L62.6,52.173L62.6,54.95C62.6,55.447 63.003,55.85 63.5,55.85C63.997,55.85 64.4,55.447 64.4,54.95L64.4,51.8C64.4,51.561 64.305,51.332 64.136,51.164L62.17,49.197L64.179,47.691L65.451,49.599C65.618,49.85 65.899,50 66.2,50L68,50C68.497,50 68.9,49.597 68.9,49.1C68.9,48.603 68.497,48.2 68,48.2L66.682,48.2L65.149,45.901C64.862,45.471 64.273,45.37 63.86,45.68ZM43.7,44.6L43.7,47.3L29.3,47.3L29.3,44.6C29.3,44.103 29.703,43.7 30.2,43.7L32,43.7L32,44.6C32,45.097 32.403,45.5 32.9,45.5C33.397,45.5 33.8,45.097 33.8,44.6L33.8,43.7L39.2,43.7L39.2,44.6C39.2,45.097 39.603,45.5 40.1,45.5C40.597,45.5 41,45.097 41,44.6L41,43.7L42.8,43.7C43.297,43.7 43.7,44.103 43.7,44.6ZM64.4,43.7C64.4,44.694 65.206,45.5 66.2,45.5C67.194,45.5 68,44.694 68,43.7C68,42.706 67.194,41.9 66.2,41.9C65.206,41.9 64.4,42.706 64.4,43.7Z" />
 </vector>

@@ -28,6 +28,7 @@
     <string name="race_filters_active_a11y">Filtros activos: %1$s</string>
     <string name="race_filter_wt" translatable="false">WorldTour</string>
     <string name="race_filter_pro">Profesional</string>
+    <string name="race_filter_champ">Campeonatos</string>
     <string name="race_filter_dev" translatable="false">.2</string>
     <string name="race_filter_male">Masculino</string>
     <string name="race_filter_female">Femenino</string>
@@ -36,7 +37,7 @@
     <string name="race_filter_national">Nacional</string>
     <!-- Burbujas de la primera visita a Hoy (TodayTips.kt) -->
     <string name="today_tip_filters_title">Filtros</string>
-    <string name="today_tip_filters_road">Elige si quieres ver las pruebas masculinas o femeninas del WorldTour, el resto de pruebas profesionales (ProSeries, .1, Nacionales) o las carreras .2. Puedes mezclarlas y lo que elijas se guarda.</string>
+    <string name="today_tip_filters_road">Elige si quieres ver las pruebas masculinas o femeninas del WorldTour, el resto de pruebas profesionales (ProSeries, .1), los Campeonatos (Mundiales, Continentales y Nacionales) o las carreras .2. Puedes mezclarlas y lo que elijas se guarda.</string>
     <string name="today_tip_filters_cx">Elige si quieres ver los grandes torneos (Big), el resto de pruebas UCI o las pruebas Nacionales españolas. Puedes mezclarlas y lo que elijas se guarda.</string>
     <string name="results_tip_filters">Los filtros que apliques en las secciones Hoy o Calendario se trasladan a Resultados. Así solo ves las clasificaciones que te interesan.</string>
     <string name="results_feed_filter_empty">No hay resultados con estos filtros en este periodo.</string>

@@ -744,10 +744,26 @@ struct TransferFeedRowView: View {
             CountryFlag(countryCode: rider?.nationality, width: 15)
             // Corredor + movimiento trunca con "…" a una línea; el año de
             // contrato (o el marcador de mitad de temporada) queda fijo a la derecha.
-            Text(moveText(rider: rider, unknownTeam: unknownTeam))
-                .ccFont(.s14)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if transfer.type == "retirement" {
+                Text(retirementText(rider: rider, unknownTeam: unknownTeam))
+                    .ccFont(.s14)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                HStack(spacing: 4) {
+                    Text(leadText(rider: rider))
+                        .ccFont(.s14)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    if let team = destinationBadgeTeam {
+                        TeamColorBands(team: team)
+                    }
+                    Text(destinationLabel(unknownTeam: unknownTeam))
+                        .ccFont(.s14)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
             Spacer(minLength: 4)
             if transfer.midSeason {
                 MidSeasonBadge()
@@ -760,39 +776,46 @@ struct TransferFeedRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func moveText(rider: TransferRider?, unknownTeam: String) -> AttributedString {
+    /// Equipo cuyos colores representan al destino en el feed (misma regla
+    /// que `marketStripesHtml` en `js/fichajes-html.js`).
+    private var destinationBadgeTeam: Team? {
+        guard transfer.type != "retirement",
+              let teamId = transfer.toTeamId,
+              let season = data.seasons.first(where: { $0.teamId == teamId }),
+              let badgeSeason = TransfersLogic.badgeSeason(for: season, prev: data.prevSeasonsByTeamId),
+              let team = badgeSeason.asTeam(),
+              team.hasVisibleBadge else { return nil }
+        return team
+    }
+
+    private func leadText(rider: TransferRider?) -> AttributedString {
         var name = AttributedString(rider.map { $0.fullName.isEmpty ? transfer.riderId : $0.fullName } ?? transfer.riderId)
         name.inlinePresentationIntent = .stronglyEmphasized
-        var out = name
-        switch transfer.type {
-        case "renewal":
-            // Punto central en todos los anchos (sin «renueva con»).
-            var separator = AttributedString(" · ")
-            separator.foregroundColor = .secondary
-            out += separator
-            out += AttributedString(TransfersLogic.teamLabel(
-                teamId: transfer.toTeamId, freeText: transfer.toTeamName,
-                names: data.teamNameById, unknownLabel: unknownTeam))
-        case "retirement":
-            out += AttributedString(" " + localeService.t("se retira", "retires") + " ")
-            var origin = AttributedString("(" + TransfersLogic.teamLabel(
-                teamId: transfer.fromTeamId, freeText: transfer.fromTeamName,
-                names: data.teamNameById, unknownLabel: unknownTeam,
-                side: .from, namesPrev: data.teamNamePrev) + ")")
-            origin.foregroundColor = .secondary
-            out += origin
-        default:
-            // Por falta de espacio en el feed móvil solo se muestra el equipo de
-            // DESTINO (a dónde va), no el de origen. La flecha ya separa el nombre
-            // del destino. El destino NO va en negrita: el nombre del corredor
-            // ya lo está. Decisión Dani 2026-07-20.
-            var arrow = AttributedString(" → ")
-            arrow.foregroundColor = .secondary
-            out += arrow
-            out += AttributedString(TransfersLogic.teamLabel(
-                teamId: transfer.toTeamId, freeText: transfer.toTeamName,
-                names: data.teamNameById, unknownLabel: unknownTeam))
-        }
+        var separator = AttributedString(transfer.type == "renewal" ? " ·" : " →")
+        separator.foregroundColor = .secondary
+        name += separator
+        return name
+    }
+
+    private func destinationLabel(unknownTeam: String) -> String {
+        TransfersLogic.teamLabel(
+            teamId: transfer.toTeamId,
+            freeText: transfer.toTeamName,
+            names: data.teamNameById,
+            unknownLabel: unknownTeam
+        )
+    }
+
+    private func retirementText(rider: TransferRider?, unknownTeam: String) -> AttributedString {
+        var out = AttributedString(rider.map { $0.fullName.isEmpty ? transfer.riderId : $0.fullName } ?? transfer.riderId)
+        out.inlinePresentationIntent = .stronglyEmphasized
+        out += AttributedString(" " + localeService.t("se retira", "retires") + " ")
+        var origin = AttributedString("(" + TransfersLogic.teamLabel(
+            teamId: transfer.fromTeamId, freeText: transfer.fromTeamName,
+            names: data.teamNameById, unknownLabel: unknownTeam,
+            side: .from, namesPrev: data.teamNamePrev) + ")")
+        origin.foregroundColor = .secondary
+        out += origin
         return out
     }
 }

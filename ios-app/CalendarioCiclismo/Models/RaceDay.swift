@@ -139,8 +139,10 @@ struct RaceDay: Codable, Identifiable, Hashable {
         hasher.combine(id)
     }
 
+    // Es un valor de navegación: solo entra en la igualdad lo que debe repintar
+    // una fila guardada y no cambia con la ficha abierta.
     static func == (lhs: RaceDay, rhs: RaceDay) -> Bool {
-        lhs.id == rhs.id
+        lhs.id == rhs.id && lhs.isCancelledDay == rhs.isCancelledDay
     }
 
     // MARK: - Computed

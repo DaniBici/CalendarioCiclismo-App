@@ -437,7 +437,7 @@ function _announceDay(n, dateKey) {
 
 
 // ── Estado de filtros de agenda ───────────────────────────────────
-// Menú «Filtros» (js/race-filters.js): nivel (WorldTour, Profesional, .2) y
+// Menú «Filtros» (js/race-filters.js): nivel (WorldTour, Profesional, Campeonatos, .2) y
 // género, recordados y compartidos con Mes y Temporada.
 let _agendaFilters = loadRoadFilters();
 let _agendaSort    = loadSort(ROAD_SORT_KEY); // orden recordado: 'category' | 'tvtime' | 'finishtime'

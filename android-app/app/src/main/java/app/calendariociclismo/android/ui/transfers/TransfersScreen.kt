@@ -85,6 +85,7 @@ import androidx.navigation.NavController
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.data.model.RiderTransfer
 import app.calendariociclismo.android.data.model.TeamSeason
+import app.calendariociclismo.android.data.model.asTeam
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.components.CCCard
@@ -95,6 +96,7 @@ import app.calendariociclismo.android.ui.components.RouteLoadingView
 import app.calendariociclismo.android.ui.components.rememberLoadingVisible
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.rememberApp
+import app.calendariociclismo.android.ui.startlist.TeamColorBands
 import app.calendariociclismo.android.ui.startlist.teamHeaderColors
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
@@ -992,35 +994,16 @@ fun TransferFeedRow(
     // ese equipo tiene ficha en el mercado 2027.
     val marketTeamIds = remember(data.seasons) { TransfersLogic.marketTeamIds(data.seasons) }
     val linkTeamId = transfer.toTeamId?.takeIf { it in marketTeamIds }
-    val moveText = buildAnnotatedString {
-        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-            append(rider?.fullName?.ifBlank { transfer.riderId } ?: transfer.riderId)
-        }
-        when (transfer.type) {
-            "renewal" -> {
-                // Punto central en todos los anchos (sin «renueva con»).
-                withStyle(SpanStyle(color = dimColor)) { append(" · ") }
-                append(TransfersLogic.teamLabel(transfer.toTeamId, transfer.toTeamName, data.teamNameById, unknownTeam))
-            }
-            "retirement" -> {
-                append(" $retires ")
-                withStyle(SpanStyle(color = dimColor)) {
-                    append("(")
-                    append(TransfersLogic.teamLabel(transfer.fromTeamId, transfer.fromTeamName, data.teamNameById, unknownTeam, TransfersLogic.TeamSide.FROM, data.teamNamePrev))
-                    append(")")
-                }
-            }
-            else -> {
-                // Por falta de espacio en el feed móvil solo se muestra el equipo
-                // de DESTINO (a dónde va), no el de origen. La flecha ya separa el
-                // nombre del destino. El destino NO va en negrita: el nombre del
-                // corredor ya lo está. Decisión Dani 2026-07-20.
-                // El glifo «→» asienta cerca de la línea base: se sube para centrarlo.
-                withStyle(SpanStyle(color = dimColor, baselineShift = BaselineShift(0.2f))) { append(" → ") }
-                append(TransfersLogic.teamLabel(transfer.toTeamId, transfer.toTeamName, data.teamNameById, unknownTeam))
-            }
-        }
+    val badgeTeam = remember(transfer.type, transfer.toTeamId, data.seasons, data.prevSeasonsByTeamId) {
+        if (transfer.type == "retirement") null
+        else transfer.toTeamId
+            ?.let { teamId -> data.seasons.firstOrNull { it.teamId == teamId } }
+            ?.let { season -> TransfersLogic.badgeSeason(season, data.prevSeasonsByTeamId) }
+            ?.asTeam()
+            ?.takeIf { it.hasVisibleBadge }
     }
+    val riderName = rider?.fullName?.ifBlank { transfer.riderId } ?: transfer.riderId
+    val destLabel = TransfersLogic.teamLabel(transfer.toTeamId, transfer.toTeamName, data.teamNameById, unknownTeam)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1033,13 +1016,53 @@ fun TransferFeedRow(
         CountryFlag(countryCode = rider?.nationality, height = 11.dp)
         // Corredor + movimiento trunca con "…" a una línea; el año de
         // contrato (o el marcador de mitad de temporada) queda fijo a la derecha.
-        Text(
-            text = moveText,
-            style = CCText.S14,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        if (transfer.type == "retirement") {
+            val retirementText = buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(riderName) }
+                append(" $retires ")
+                withStyle(SpanStyle(color = dimColor)) {
+                    append("(")
+                    append(TransfersLogic.teamLabel(transfer.fromTeamId, transfer.fromTeamName, data.teamNameById, unknownTeam, TransfersLogic.TeamSide.FROM, data.teamNamePrev))
+                    append(")")
+                }
+            }
+            Text(
+                text = retirementText,
+                style = CCText.S14,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            val leadText = buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(riderName) }
+                if (transfer.type == "renewal") {
+                    withStyle(SpanStyle(color = dimColor)) { append(" ·") }
+                } else {
+                    withStyle(SpanStyle(color = dimColor, baselineShift = BaselineShift(0.2f))) { append(" →") }
+                }
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = leadText,
+                    style = CCText.S14,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                badgeTeam?.let { TeamColorBands(it) }
+                Text(
+                    text = destLabel,
+                    style = CCText.S14,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
         if (transfer.midSeason) {
             ContractText(stringResource(R.string.transfers_mid_season))
         } else if (transfer.contractUntil != null) {

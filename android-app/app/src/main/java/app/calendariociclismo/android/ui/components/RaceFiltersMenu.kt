@@ -66,6 +66,7 @@ fun RoadFiltersMenu(
     val levels = listOf(
         "wt" to stringResource(R.string.race_filter_wt),
         "pro" to stringResource(R.string.race_filter_pro),
+        "champ" to stringResource(R.string.race_filter_champ),
         "dev" to stringResource(R.string.race_filter_dev),
     )
     val genders = listOf(

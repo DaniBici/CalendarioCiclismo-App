@@ -16,7 +16,7 @@ import { supabase, toDateKey, stageLabel, categoryRank, countryFlag, effectiveCo
 import { bindMenuButtons } from './components/menu-button.js';
 import { bindFilterMenu } from './components/filter-menu.js';
 import { patchHtml } from './dom-patch.js';
-import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, sharedRoadFilters, setSharedRoadFilters, roadFiltersActive, roadRaceMatches, femaleMarkCat, filterLabels } from './race-filters.js';
+import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, sharedRoadFilters, setSharedRoadFilters, roadFiltersActive, roadRaceMatches, femaleMarkCat, showsChampionships, filterLabels } from './race-filters.js';
 import { initI18n, t, getLang, getLocale } from './i18n.js';
 import { readCalendarMonth, writeCalendarParams } from './calendario-query.js';
 import { annotateDoubleSectors } from './services/races.js';
@@ -305,7 +305,7 @@ function paintMonth(data, { refresh = false } = {}) {
     const weekdayRaw = new Date(dk + 'T12:00:00').toLocaleDateString(getLocale(), { weekday: 'long' });
     const weekday = weekdayRaw.charAt(0).toUpperCase() + weekdayRaw.slice(1);
     const dayRaces = sortDayRaces((byDate[dk] || []).filter(passesCategoryFilter));
-    const isChampDay = viewYear === CAMP.YEAR && CAMP_DATES.has(dk);
+    const isChampDay = viewYear === CAMP.YEAR && CAMP_DATES.has(dk) && showsChampionships(sharedRoadFilters());
     days.push({ d, dk, weekday, dayRaces, isChampDay, isToday: dk === todayKey, empty: !dayRaces.length && !isChampDay });
   }
   const anchor = day => `<i class="cal-day__anchor" id="cal-day-${day.dk}"></i>`;

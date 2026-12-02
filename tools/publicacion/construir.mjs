@@ -421,7 +421,7 @@ export async function construirActivos(salida, config, publicadas) {
     es: shellCalendario(publicadas['calendario-es'], manifiesto),
     en: shellCalendario(publicadas['calendario-en'], manifiesto),
   };
-  // Hoy de carretera, tal cual está hoy publicada.
+  // Hoy de carretera en los días sin documento; el servicio la renueva con cada sitio base (copiarHoyRuta).
   writeFileSync(join(salida, 'index-ruta.html'), publicadas['portada-es-home']);
   mkdirSync(join(salida, 'en'), { recursive: true });
   writeFileSync(join(salida, 'en/index-ruta.html'), publicadas['portada-en-home']);

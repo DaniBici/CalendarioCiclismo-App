@@ -233,7 +233,15 @@
 .cx-standings-table--rounds .res-th--rank,.cx-standings-table--rounds .res-td--rank {position:sticky;left:0;z-index:2;width:2.25rem;min-width:2.25rem;background:var(--bg-card)}
 .cx-standings-table--rounds .res-th--rider,.cx-standings-table--rounds .res-td--rider {position:sticky;left:2.25rem;z-index:2;min-width:11rem;max-width:16rem;white-space:nowrap;background:var(--bg-card)}
 html.light .cx-standings-table--rounds .res-th--rank,html.light .cx-standings-table--rounds .res-td--rank,html.light .cx-standings-table--rounds .res-th--rider,html.light .cx-standings-table--rounds .res-td--rider {background:#fff}
-/* Dentro del desplazamiento horizontal la cabecera no se fija en vertical. */
+/* Dentro del desplazamiento horizontal la cabecera no se fija en vertical: lo hace
+   su copia (.cx-standings-head, cxWireStandingsScroll), que deja pasar los gestos a
+   la tabla y se oculta mientras el foco está en la cabecera real. */
+.cx-standings-head {position:sticky;top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--res-tabs-h,0px) - 1px);z-index:20;pointer-events:none}
+.cx-standings-head__clip {overflow:hidden}
+.cx-standings-head .cx-standings-table--rounds {table-layout:fixed!important;min-width:0}
+.cx-standings-head .cx-standings-table--rounds thead .so-th {min-width:0;max-width:none;box-shadow:none}
+.cx-standings-head :is(a,button) {pointer-events:auto}
+.cx-standings-rounds:has(.cx-standings-scroll thead a:focus-visible) .cx-standings-head__clip {visibility:hidden}
 .cx-standings-table--rounds thead .so-th {position:static;top:auto}
 .cx-standings-table--rounds thead .res-th--rank,.cx-standings-table--rounds thead .res-th--rider {position:sticky;top:auto;z-index:3}
 .cx-standings-table--rounds .res-th--team,.cx-standings-table--rounds .res-td--team {min-width:10rem;max-width:14rem}
@@ -267,6 +275,24 @@ html.light .cx-standings-table--rounds .res-th--rank,html.light .cx-standings-ta
   #cxAgendaContent .race-layout .race-header {position:sticky;top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--giro-h,0px));z-index:90;background:var(--bg)}
   #cxAgendaContent .race-layout .cx-agenda-sticky {top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--giro-h,0px) + var(--cx-tournament-header-h,0px))}
 }
+/* Con las tres columnas solo se desplaza el contenido, como en las
+   clasificaciones de carretera (resultados.css): todo lo fijo conserva el
+   respiro de .race-layout (0,75rem), que cuenta como navegación en los cálculos
+   de las barras, las filas de columnas y las anclas. */
+@media(min-width:1360px){
+  :is(#cxRaceContent,#cxAgendaContent) .race-layout {--primary-nav-h:.75rem}
+  :is(#cxRaceContent,#cxAgendaContent) .race-layout__side {top:calc(var(--site-header-h,56px) + .75rem);max-height:calc(100svh - var(--site-header-h,56px) - 1.25rem)}
+  /* Fondo opaco del respiro: el contenido pasa por debajo. Solapa 1px con la barra
+     para que no asomen las filas por la junta; el del estado hace lo mismo arriba. */
+  :is(#cxRaceContent,#cxAgendaContent) .race-layout__main::before {content:'';display:block;position:sticky;top:var(--site-header-h,56px);z-index:90;height:calc(.75rem + 1px);margin:-.75rem 0 -1px;background:var(--bg)}
+  /* En el torneo, el selector de categorías no lleva margen inferior. */
+  #cxAgendaContent .cx-classification-page.res-layout--context>.res-context {--res-context-top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--res-tabs-h,0px) + 8px)}
+  /* Estado («Oficial»): queda fijo 16px bajo la barra, con 20px de alto y otros 16
+     hasta la tabla; ::before tapa los huecos y la fila de columnas no se mueve. */
+  #cxRaceContent .cx-classification-page .res-main>div>.res-publication {position:sticky;top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--res-tabs-h,0px) + 16px);z-index:20;height:20px}
+  #cxRaceContent .cx-classification-page .res-main>div>.res-publication::before {content:'';position:absolute;inset:-18px 0 -16px;z-index:-1;background:var(--bg)}
+  #cxRaceContent .cx-classification-page .res-main>div:has(>.res-publication) :is(.res-table:not(.cx-standings-table--rounds) thead .so-th,.cx-standings-head) {top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--res-tabs-h,0px) + 51px)}
+}
 .cx-tournament-standings {width:var(--page-width);max-width:var(--content-max);margin:0 auto;box-sizing:border-box}
 .cx-tournament-standings .res-table-wrap {width:100%;max-width:none}
 /* Indicador de desplazamiento de la general con rondas: degradado hacia el
@@ -278,6 +304,6 @@ html.light .cx-standings-table--rounds .res-th--rank,html.light .cx-standings-ta
 .cx-standings-table--rounds {box-shadow:none}
 html.light .cx-standings-rounds {--cx-table-bg:#fff}
 .cx-standings-rounds--more::after {content:"";position:absolute;top:.4rem;right:0;bottom:2rem;width:2rem;pointer-events:none;background:linear-gradient(to right,transparent,var(--cx-table-bg))}
-.cx-scroll-next {position:absolute;top:.4rem;right:0;z-index:4;display:flex;align-items:center;justify-content:center;width:1.75rem;height:2rem;padding:0;border:0;background:var(--cx-table-bg);color:var(--text-muted);cursor:pointer}
+.cx-scroll-next {position:absolute;top:0;right:0;z-index:4;display:flex;align-items:center;justify-content:center;width:1.75rem;height:100%;padding:0;border:0;background:var(--cx-table-bg);color:var(--text-muted);cursor:pointer}
 .cx-scroll-next:hover {color:var(--text)}
 .cx-scroll-next[hidden] {display:none}

@@ -4,15 +4,23 @@
 //  que escribe la cabecera en las páginas generadas, que así coinciden.
 // ─────────────────────────────────────────────────────────────────
 
-const LOGO_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em;margin-right:0.25em"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' +
-  '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em;margin-right:0.35em"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>';
+// Marca: los dos iconos del logotipo (calendario y bicicleta, Lucide, trazo 2)
+// calados en una placa del color de la marca. Placa de Alejandro Monteagudo
+// Niella. Cada uso lleva su propia máscara: los id no se repiten en la página.
+function logoSvg(clase, mascara) {
+  return `<svg class="${clase}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 62 32" width="62" height="32" aria-hidden="true" focusable="false"><defs><mask id="${mascara}" maskUnits="userSpaceOnUse" x="0" y="0" width="62" height="32"><rect width="62" height="32" fill="#fff"/><g fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(4 4)"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></g><g transform="translate(34 4)"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></g></g></mask></defs><rect width="62" height="32" rx="8" fill="currentColor" mask="url(#${mascara})"/></svg>`;
+}
 
 // Marca del pie: el logotipo de la cabecera y el nombre, con la descripción del
 // perfil de X debajo.
 export function footerBrandHtml(s) {
-  return `<div class="site-footer__about"><a class="site-footer__brand" href="${s.home}" aria-label="${s.logoAria}">${LOGO_SVG}<span>Calendario Ciclismo</span></a>` +
+  return `<div class="site-footer__about"><a class="site-footer__brand" href="${s.home}" aria-label="${s.logoAria}">${logoSvg('site-footer__mark', 'ccFooterLogoMask')}<span>Calendario Ciclismo</span></a>` +
     `<p class="site-footer__desc">${s.footerDescription}</p></div>`;
+}
+
+// Firma del rediseño gráfico, tras el dueño del sitio en la línea de autoría del pie.
+export function designCreditHtml(s) {
+  return ` - ${s.designCreditText} <a class="site-footer__signature" href="https://x.com/ZipiZapismo" target="_blank" rel="noopener">Alejandro Monteagudo Niella</a>`;
 }
 
 // Flecha de volver con el mismo trazo que los iconos del menú.
@@ -53,6 +61,7 @@ export const STRINGS = {
     aboutHref: '/about/', aboutText: 'Acerca de mí',
     openHref: '/abierto/', openText: 'Datos abiertos',
     icalHref: '/suscripcion/', icalText: 'Calendario iCal',
+    designCreditText: 'Rediseño gráfico por',
     privacyHref: '/privacidad.html', privacyText: 'Privacidad',
     termsHref: '/terminos.html', termsText: 'Términos',
     footerSections: 'Secciones', footerMore: 'Más',
@@ -76,6 +85,7 @@ export const STRINGS = {
     aboutHref: '/en/about/', aboutText: 'About me',
     openHref: '/en/open/', openText: 'Open Data',
     icalHref: '/en/subscription/', icalText: 'iCal calendar',
+    designCreditText: 'Graphic redesign by',
     privacyHref: '/en/privacy/', privacyText: 'Privacy',
     termsHref: '/en/terms/', termsText: 'Terms',
     footerSections: 'Sections', footerMore: 'More',
@@ -127,7 +137,7 @@ export function headerHtml({ lang = 'es', hasBack = false, active = null } = {})
   return `<a class="skip-link" id="skipLink" href="#main">${s.skipText}</a>` +
     '<div class="site-header__inner">' +
       backBtn +
-      `<a class="site-logo" href="${s.home}" aria-label="${s.logoAria}">${LOGO_SVG}<span class="site-logo__text">Calendario Ciclismo</span></a>` +
+      `<a class="site-logo" href="${s.home}" aria-label="${s.logoAria}">${logoSvg('site-logo__mark', 'ccLogoMask')}<span class="site-logo__text">Calendario Ciclismo</span></a>` +
       primaryNav +
       // Cluster de utilidades, SIEMPRE visible: Apps · apoyar · idioma.
       '<div class="header-actions">' +
@@ -143,8 +153,8 @@ export function headerHtml({ lang = 'es', hasBack = false, active = null } = {})
 function creditosPie(lang) {
   const anio = new Date().getFullYear();
   return lang === 'en'
-    ? `<p class="site-footer__legal">&copy; ${anio} Calendario Ciclismo - Created and edited by <a href="https://danisanchez.info" target="_blank" rel="noopener">Dani&nbsp;S&aacute;nchez</a></p>`
-    : `<p class="site-footer__legal">&copy; ${anio} Calendario Ciclismo - Ideado y editado por <a href="https://danisanchez.info" target="_blank" rel="noopener">Dani&nbsp;S&aacute;nchez</a></p>`;
+    ? `<p class="site-footer__legal">&copy; ${anio} Calendario Ciclismo - Created and edited by <a href="https://danisanchez.info" target="_blank" rel="noopener">Dani&nbsp;S&aacute;nchez</a>${designCreditHtml(STRINGS.en)}</p>`
+    : `<p class="site-footer__legal">&copy; ${anio} Calendario Ciclismo - Ideado y editado por <a href="https://danisanchez.info" target="_blank" rel="noopener">Dani&nbsp;S&aacute;nchez</a>${designCreditHtml(STRINGS.es)}</p>`;
 }
 
 // Pie común de todas las páginas: la misma estructura que monta buildFooterNav

@@ -490,13 +490,19 @@ struct TransfersTeamView: View {
 /// recuento bajan a la siguiente, juntos o por separado.
 private struct TeamHeader: View {
     let season: TeamSeason
-    /// Colores de cabecera del equipo; con ellos, los textos secundarios
-    /// derivan del texto de la cabecera. nil → superficie neutra.
+    /// Colores de cabecera del equipo, con contraste mínimo de 4,5:1. nil →
+    /// superficie neutra.
     let colors: (background: Color, text: Color)?
     let countryCode: String?
     let confirmedCount: Int?
 
     private var localeService: LocaleService { LocaleService.shared }
+
+    /// País, recuento y división: sobre el color del equipo llevan el texto de la
+    /// cabecera sin atenuar, para conservar su contraste; en neutro, secundario.
+    private var detailStyle: AnyShapeStyle {
+        colors.map { AnyShapeStyle($0.text) } ?? AnyShapeStyle(.secondary)
+    }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -529,7 +535,6 @@ private struct TeamHeader: View {
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        // `.secondary` de país, recuento y división se resuelve sobre este texto.
         .foregroundStyle(colors?.text ?? .primary)
         .ccCardSurface(fill: colors?.background ?? AppTheme.cardBackground)
     }
@@ -551,7 +556,7 @@ private struct TeamHeader: View {
     }
 
     private var separator: some View {
-        Text("·").ccFont(.s13).foregroundStyle(.secondary).accessibilityHidden(true)
+        Text("·").ccFont(.s13).foregroundStyle(detailStyle).accessibilityHidden(true)
     }
 
     @ViewBuilder private var country: some View {
@@ -561,7 +566,7 @@ private struct TeamHeader: View {
                 Text(Locale(identifier: LocaleService.shouldShowEnglishContent ? "en" : "es")
                     .localizedString(forRegionCode: code.uppercased()) ?? code.uppercased())
                     .ccFont(.s13)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(detailStyle)
             }
         }
     }
@@ -576,7 +581,7 @@ private struct TeamHeader: View {
             )
             (Text("\(n)").fontWeight(.bold) + Text(tail))
                 .ccFont(.s13)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(detailStyle)
         }
     }
 
@@ -585,7 +590,7 @@ private struct TeamHeader: View {
             .compactMap { $0?.isEmpty == false ? $0 : nil }
             .joined(separator: " · "))
             .ccFont(.s13, weight: .semibold)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(detailStyle)
             .fixedSize()
     }
 }

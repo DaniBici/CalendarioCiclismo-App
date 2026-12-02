@@ -641,7 +641,7 @@ struct TodayView: View {
 
     // MARK: - Filters menu
 
-    /// «Filtros»: nivel (WorldTour, Profesional, .2) y género, combinables y
+    /// «Filtros»: nivel (WorldTour, Profesional, Campeonatos, .2) y género, combinables y
     /// recordados (`RaceFilterStore`), con el menú de Fichajes.
     private var filtersMenu: some View {
         RoadFiltersMenu { isActive in RaceFiltersMenuLabel(isActive: isActive) }

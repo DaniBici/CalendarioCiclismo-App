@@ -160,8 +160,8 @@ struct WelcomeOnboardingView: View {
             .opacity(textFrame == nil ? 0 : textOpacity)
             .offset(y: isLaunchLayout ? textOffset : 0)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { textFrame = $0 }
-            // Los símbolos ocupan el centro de un cuadro de 100 pt.
-            .padding(.top, -21)
+            // La placa ocupa el centro (40 pt) de un cuadro de 100 pt.
+            .padding(.top, -17)
 
             // El hueco conserva la altura final: el perfil del arranque, más
             // alto, lo desborda sin mover los pasos.

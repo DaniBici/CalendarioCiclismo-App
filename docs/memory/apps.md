@@ -256,7 +256,7 @@ Pantalla única del primer arranque, desde la 5.2.2: `WelcomeOnboardingView` (iO
 - **Pasos:** aparecen de uno en uno, cada uno al responder el anterior. Idioma («Idioma / Language», botones «Español» y «English» con el mismo peso; detalle en `docs/memory/i18n-region.md`), Notificaciones («Activar» pide el permiso del sistema; «Ahora no») y «Apoya el proyecto» («Ver formas de apoyar» abre la hoja de apoyo sin cerrar la bienvenida; reglas en `docs/memory/premium.md`). Un paso respondido se pliega a una fila con su control. El botón «Abrir Calendario Ciclismo» solo aparece con el tercero y cierra la bienvenida con un fundido de 0,6 s. En iOS el fundido vive en la propia vista (`isClosing`): un cambio de estado de `App` con `withAnimation` no anima la retirada de una vista de la escena.
 - **Persistencia:** no hay marca propia de la bienvenida. El paso pendiente es el primero sin su marca: `language_announcement_done`; `push_onboarding_completed` (iOS) o `notif_onboarding_done` (Android); `support_intro_v4_3_1_done`. La bienvenida se muestra mientras falte alguna, de modo que quien la dejó a medias la retoma en su paso. Quien ya tiene las notificaciones activas (Android) o usaba la app en inglés tiene su paso respondido por las migraciones del arranque.
 - **iOS, continuidad con el arranque:** con la bienvenida pendiente no se muestra `SplashView`; la bienvenida empieza con los símbolos, el nombre y el perfil en su posición de arranque y los sube a la cabecera (0,85 s) antes de mostrar el paso pendiente. Las posiciones finales se miden con `onGeometryChange`; con «Reducir movimiento» no hay desplazamiento.
-- **iOS, geometría del arranque (`LaunchBrandLayout`):** la imagen `LaunchLogo` mide 100 × 212 pt con los símbolos centrados en sus 100 pt superiores. `UILaunchScreen` centra la imagen, así que los símbolos quedan 56 pt por encima del centro de la pantalla y el bloque de símbolos, nombre y lema queda centrado. `SplashView` y la bienvenida dibujan la misma imagen con el mismo marco. Volver a un lienzo de 100 × 100 descentra el bloque; cambiar el lienzo exige cambiar `markLift` (mitad de la diferencia de alturas).
+- **iOS, geometría del arranque (`LaunchBrandLayout`):** la imagen `LaunchLogo` mide 100 × 212 pt con la placa (77,5 × 40 pt) centrada en sus 100 pt superiores. `UILaunchScreen` centra la imagen, así que los símbolos quedan 56 pt por encima del centro de la pantalla y el bloque de símbolos, nombre y lema queda centrado. `SplashView` y la bienvenida dibujan la misma imagen con el mismo marco. Volver a un lienzo de 100 × 100 descentra el bloque; cambiar el lienzo exige cambiar `markLift` (mitad de la diferencia de alturas).
 - **Android:** el arranque de Compose (`SplashOverlay`) se cierra con su fundido y los pasos aparecen después (`active`). `showSplash` usa `rememberSaveable`: elegir inglés recrea la actividad y la bienvenida abre en el paso siguiente sin repetir el arranque.
 - **Analítica:** `onboarding_view` y `onboarding_action` con los valores de paso anteriores (`docs/memory/analytics.md`).
 
@@ -440,13 +440,16 @@ widget_day(p_date date, p_days int = 2, p_locale text = 'es',
   `js/services/race-order.js`, género, salida; sin miniperfil). Ciclocross después, por clase
   (CM, CDM, Europeo, C1, C2, otros Continentales, CN, NAC; desde la migración
   `widget_filtros_combinables`) y hora. Descanso y anuladas al final.
-- **Filtros:** desde la 5.2.4, `p_filter` lleva los grupos que filtran
-  (`level:wt,pro,dev;gender:male,female`, o `all`) y `p_cx_filter`
+- **Filtros:** `p_filter` lleva los grupos que filtran
+  (`class:wt,pro,champ,dev;gender:male,female`, o `all`) y `p_cx_filter`
   (`level:big,uci,national`), con las reglas de «Reglas de filtros» de
   `docs/memory/today-navigation.md` (`public.widget_road_matches` y
-  `widget_day`). La 5.2.3 sigue enviando un valor (`all|pro|uwt|wwt|male|female`
-  y `all|big|pro|spain`) con las reglas antiguas. La RPC acepta ambos desde la
-  migración `widget_filtros_combinables` (2026-11-19). En inglés se excluye `NAC`. Si llega cualquier lista de seguidas, el alcance es
+  `widget_day`). Formatos anteriores que la RPC sigue aceptando: de la 5.2.4 a
+  Android `770` e iOS `1614`, `level:wt,pro,dev` en carretera, con WC en `wt` y
+  CC y CN en `pro`; hasta la 5.2.3, un valor (`all|pro|uwt|wwt|male|female` y
+  `all|big|pro|spain`) con las reglas antiguas. Migraciones
+  `widget_filtros_combinables` (2026-11-19) y `widget_filtro_campeonatos`
+  (2026-12-02). En inglés se excluye `NAC`. Si llega cualquier lista de seguidas, el alcance es
   «Seguidas» y los filtros no se aplican.
 - **TV:** emisiones filtradas por `p_broadcast_groups` (grupos de
   `RegionService.allowedBroadcastGroups`). `tv.status`: `time` (hora de la

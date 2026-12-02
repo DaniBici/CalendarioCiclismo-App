@@ -421,7 +421,7 @@ private fun MonthDayPage(
     val monthPrefix = "%04d-%02d".format(year, monthNum)
 
     // Filter days for this month + active category.
-    val isChampYear = year == ChampionshipsConfig.YEAR
+    val isChampYear = year == ChampionshipsConfig.YEAR && category.showsChampionships
     val filtered = remember(allDaysWithPlaceholders, raceMap, category, monthPrefix) {
         val inMonth = if (!category.isActive) {
             allDaysWithPlaceholders.filter { it.dateKey.startsWith(monthPrefix) }

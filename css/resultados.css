@@ -1092,19 +1092,43 @@ html.light .uci-ranking-table { background: #fff; }
 }
 
 @media (min-width: 1100px) {
-  /* La ficha de carrera vive en la columna lateral de la ficha (race-layout) y
-     no se fija sobre las pestañas: estas y el thead se fijan bajo la
-     navegación (--results-race-header-h, a 0 en resultados.js). */
-  .res-tabs-bar {
-    top: calc(var(--site-header-h, 56px) + var(--primary-nav-h) + var(--results-race-header-h, 0px));
-  }
-  .res-table thead .so-th {
-    top: calc(var(--site-header-h, 56px) + var(--primary-nav-h) + var(--results-race-header-h, 0px) + var(--res-tabs-h, 0px) - 1px);
-  }
   .res-layout--context { grid-template-columns: minmax(0,1fr) 320px; }
-  .res-layout--context > .res-context {
-    --res-context-top: calc(var(--site-header-h, 56px) + var(--primary-nav-h) + var(--results-race-header-h, 0px) + 16px);
+}
+
+@media (min-width: 1360px) {
+  /* Clasificaciones con las tres columnas: al desplazar la tabla, la ficha de
+     carrera, la barra de documentos, el selector de etapas, las pestañas y la
+     columna de perfil y datos no se mueven de donde nacen; la fila de columnas
+     se fija bajo las pestañas. Encima de estas quedan el respiro de
+     .race-layout (0,75rem), la barra de documentos (50px, .asset-btn) y, si hay
+     varias etapas, su selector (40px, .res-stage-btn) con 8px de separación. */
+  #resultsContent .race-layout {
+    --res-actions-h: 0px;
+    --res-fixed-top: calc(var(--site-header-h, 56px) + var(--primary-nav-h) + 0.75rem);
   }
+  #resultsContent .race-layout:has(.cc-assets-standalone:not(.asset-links-wrap--side-only)) { --res-actions-h: 50px; }
+  #resultsContent .race-layout:has(#resStages:not([hidden])) { --res-actions-h: 98px; }
+  #resultsContent .race-layout__side {
+    top: var(--res-fixed-top);
+    max-height: calc(100svh - var(--res-fixed-top) - 0.5rem);
+  }
+  /* Fondo opaco del respiro, la barra de documentos y el selector, que son
+     transparentes o de esquinas redondeadas: las filas pasan por debajo. */
+  #resultsContent .race-layout__main::before {
+    content: '';
+    display: block;
+    position: sticky;
+    top: calc(var(--res-fixed-top) - 0.75rem);
+    z-index: 21;
+    height: calc(0.75rem + var(--res-actions-h) + 1px);
+    margin: -0.75rem 0 calc(-1 * var(--res-actions-h) - 1px);
+    background: var(--bg);
+  }
+  #resultsContent .cc-assets-standalone { position: sticky; top: var(--res-fixed-top); z-index: 22; }
+  #resStages { position: sticky; top: calc(var(--res-fixed-top) + var(--res-actions-h) - 40px); z-index: 22; }
+  #resultsContent .res-tabs-bar { top: calc(var(--res-fixed-top) + var(--res-actions-h)); }
+  #resultsContent .res-table thead .so-th { top: calc(var(--res-fixed-top) + var(--res-actions-h) + var(--res-tabs-h, 0px) - 1px); }
+  #resultsContent .res-layout--context > .res-context { --res-context-top: calc(var(--res-fixed-top) + var(--res-actions-h) + 0.45rem); }
 }
 
 @media (prefers-reduced-motion: reduce) {

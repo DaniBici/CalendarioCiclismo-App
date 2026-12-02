@@ -15,10 +15,12 @@ import java.util.Locale
  * `js/category-filter.js` (web) y de `RaceFilters.swift` (iOS).
  *
  * Se guarda con el formato del parámetro del widget (`widget_day`):
- * `level:wt,pro;gender:female`, solo con los grupos que filtran.
+ * `class:wt,champ;gender:female`, solo con los grupos que filtran. `class`
+ * sustituye en carretera a `level`, el grupo sin Campeonatos de las versiones
+ * anteriores.
  */
 
-/** Carretera: nivel (WorldTour, Profesional, .2) y género. */
+/** Carretera: nivel (WorldTour, Profesional, Campeonatos, .2) y género. */
 data class RoadRaceFilter(
     val levels: Set<String> = ALL_LEVELS.toSet(),
     val genders: Set<String> = ALL_GENDERS.toSet(),
@@ -27,6 +29,9 @@ data class RoadRaceFilter(
 
     /** Solo Femenino: los nombres prescinden del sufijo femenino y del ♀. */
     val femaleOnly: Boolean get() = genders == setOf("female")
+
+    /** «Campeonatos» marcado: Mes y Temporada muestran la fila de los Nacionales. */
+    val showsChampionships: Boolean get() = "champ" in levels
 
     fun toggleLevel(value: String) = copy(levels = toggled(levels, value, ALL_LEVELS))
     fun toggleGender(value: String) = copy(genders = toggled(genders, value, ALL_GENDERS))
@@ -47,17 +52,19 @@ data class RoadRaceFilter(
     val encoded: String get() {
         if (!isActive) return "all"
         val parts = mutableListOf<String>()
-        if (levels.size < ALL_LEVELS.size) parts += "level:" + ALL_LEVELS.filter { it in levels }.joinToString(",")
+        if (levels.size < ALL_LEVELS.size) parts += "class:" + ALL_LEVELS.filter { it in levels }.joinToString(",")
         if (genders.size < ALL_GENDERS.size) parts += "gender:" + ALL_GENDERS.filter { it in genders }.joinToString(",")
         return parts.joinToString(";")
     }
 
     companion object {
-        val ALL_LEVELS = listOf("wt", "pro", "dev")
+        val ALL_LEVELS = listOf("wt", "pro", "champ", "dev")
         val ALL_GENDERS = listOf("male", "female")
 
-        private val WORLD_TOUR = setOf("1.UWT", "2.UWT", "1.WWT", "2.WWT", "WC")
-        private val PROFESSIONAL = setOf("1.Pro", "2.Pro", "1.1", "2.1", "CC", "CN")
+        private val WORLD_TOUR = setOf("1.UWT", "2.UWT", "1.WWT", "2.WWT")
+        private val PROFESSIONAL = setOf("1.Pro", "2.Pro", "1.1", "2.1")
+        /** Del Mundo, Continentales y Nacionales. */
+        private val CHAMPIONSHIPS = setOf("WC", "CC", "CN")
         /**
          * .2 y las clases sueltas de una lista cerrada: una categoría nueva no
          * entra sola; sin nivel, solo se ve con el grupo entero marcado.
@@ -69,6 +76,7 @@ data class RoadRaceFilter(
         fun level(category: String?): String? = when (category ?: "") {
             in WORLD_TOUR -> "wt"
             in PROFESSIONAL -> "pro"
+            in CHAMPIONSHIPS -> "champ"
             in DEVELOPMENT -> "dev"
             else -> null
         }
@@ -89,8 +97,11 @@ data class RoadRaceFilter(
         fun decode(raw: String?): RoadRaceFilter? {
             if (raw.isNullOrBlank() || raw == "all") return null
             val groups = parseGroups(raw)
+            // `level`, anterior a Campeonatos: quien tenía Profesional ya veía
+            // los Continentales y Nacionales.
+            val levels = groups["class"] ?: groups["level"]?.let { if ("pro" in it) it + "champ" else it }
             return RoadRaceFilter(
-                levels = groups["level"]?.filter { it in ALL_LEVELS }?.toSet()?.ifEmpty { null } ?: ALL_LEVELS.toSet(),
+                levels = levels?.filter { it in ALL_LEVELS }?.toSet()?.ifEmpty { null } ?: ALL_LEVELS.toSet(),
                 genders = groups["gender"]?.filter { it in ALL_GENDERS }?.toSet()?.ifEmpty { null } ?: ALL_GENDERS.toSet(),
             )
         }
@@ -99,8 +110,8 @@ data class RoadRaceFilter(
         fun fromLegacy(raw: String?): RoadRaceFilter? = when (raw) {
             "UWT" -> RoadRaceFilter(levels = setOf("wt"), genders = setOf("male"))
             "WWT" -> RoadRaceFilter(levels = setOf("wt"), genders = setOf("female"))
-            "PRO" -> RoadRaceFilter(levels = setOf("wt", "pro"))
-            "MALE" -> RoadRaceFilter(levels = setOf("wt", "pro"), genders = setOf("male"))
+            "PRO" -> RoadRaceFilter(levels = setOf("wt", "pro", "champ"))
+            "MALE" -> RoadRaceFilter(levels = setOf("wt", "pro", "champ"), genders = setOf("male"))
             "FEMALE" -> RoadRaceFilter(genders = setOf("female"))
             else -> null
         }

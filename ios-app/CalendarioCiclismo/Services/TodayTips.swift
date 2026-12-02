@@ -36,8 +36,8 @@ struct TodayFiltersTip: Tip {
         switch discipline {
         case .road:
             return Text(LocaleService.t(
-                "Elige si quieres ver las pruebas masculinas o femeninas del WorldTour, el resto de pruebas profesionales (ProSeries, .1, Nacionales) o las carreras .2. Puedes mezclarlas y lo que elijas se guarda.",
-                "Choose whether you want to see men's or women's WorldTour races, the rest of professional races (ProSeries, .1, Nationals) or .2 races. You can mix them and your choice is saved."
+                "Elige si quieres ver las pruebas masculinas o femeninas del WorldTour, el resto de pruebas profesionales (ProSeries, .1), los Campeonatos (Mundiales, Continentales y Nacionales) o las carreras .2. Puedes mezclarlas y lo que elijas se guarda.",
+                "Choose whether you want to see men's or women's WorldTour races, the rest of professional races (ProSeries, .1), Championships (Worlds, Continental and National) or .2 races. You can mix them and your choice is saved."
             ))
         case .cyclocross:
             return Text(LocaleService.t(

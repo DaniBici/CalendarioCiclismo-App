@@ -334,6 +334,7 @@ struct MonthView: View {
                         let isToday = dateKey == todayKey
                         let isChampDay = viewModel.year == ChampionshipsConfig.year
                             && ChampionshipsConfig.dates.contains(dateKey)
+                            && viewModel.filter.showsChampionships
 
                         MonthScheduleDaySection(
                             day: day,

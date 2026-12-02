@@ -36,21 +36,24 @@ private val GoogleSansMedium = FontFamily(
     Font(R.font.google_sans_medium, weight = FontWeight.Medium),
 )
 
-/** Símbolos de Calendario Ciclismo sin fondo ni tratamiento de botón. */
+/**
+ * Logotipo de Calendario Ciclismo: los símbolos calados en una placa, sin
+ * tratamiento de botón. Placa de Alejandro Monteagudo Niella.
+ */
 @Composable
 fun CCHeaderMark(
     modifier: Modifier = Modifier,
-    width: Dp = 46.dp,
+    width: Dp = 54.dp,
 ) {
     Image(
-        painter = painterResource(R.drawable.ic_cc_header),
+        painter = painterResource(R.drawable.ic_cc_header_plate),
         contentDescription = null,
-        // El trazo del vector es el azul de marca; se tiñe con el acento del
+        // El relleno del vector es el azul de marca; se tiñe con el acento del
         // tema (lima en oscuro, azul en claro), como el logotipo de la web.
         colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
         modifier = modifier
             .width(width)
-            .height(width * 32f / 74f),
+            .height(width * 32f / 62f),
     )
 }
 
@@ -59,8 +62,8 @@ fun CCHeaderMark(
 fun CCHeaderBrand(
     modifier: Modifier = Modifier,
     title: String = "Calendario Ciclismo",
-    markWidth: Dp = 60.dp,
-    /** Sin título, solo los símbolos: deja sitio al conmutador «CX | Ruta». */
+    markWidth: Dp = 62.dp,
+    /** Sin título, solo la placa: deja sitio al conmutador «CX | Ruta». */
     showsTitle: Boolean = true,
 ) {
     Row(

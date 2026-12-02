@@ -27,12 +27,13 @@
     <string name="race_filters_clear">Clear filters</string>
     <string name="race_filters_active_a11y">Active filters: %1$s</string>
     <string name="race_filter_pro">Professional</string>
+    <string name="race_filter_champ">Championships</string>
     <string name="race_filter_male">Men</string>
     <string name="race_filter_female">Women</string>
     <string name="race_filter_national">National</string>
     <!-- Burbujas de la primera visita a Hoy (TodayTips.kt) -->
     <string name="today_tip_filters_title">Filters</string>
-    <string name="today_tip_filters_road">Choose whether you want to see men\'s or women\'s WorldTour races, the rest of professional races (ProSeries, .1, Nationals) or .2 races. You can mix them and your choice is saved.</string>
+    <string name="today_tip_filters_road">Choose whether you want to see men\'s or women\'s WorldTour races, the rest of professional races (ProSeries, .1), Championships (Worlds, Continental and National) or .2 races. You can mix them and your choice is saved.</string>
     <string name="today_tip_filters_cx">Choose whether you want to see the big series (Big) or the rest of UCI races. You can mix them and your choice is saved.</string>
     <string name="results_tip_filters">The filters you apply in the Today or Calendar sections carry over to Results. That way you only see the classifications you care about.</string>
     <string name="results_feed_filter_empty">No results with these filters in this period.</string>

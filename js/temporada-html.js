@@ -1,7 +1,7 @@
 // HTML y filtros de Temporada, sin DOM: lo usan el navegador y el servidor que publica
 // la página. El estado vive en `S`, compartido con js/temporada.js.
 import { categoryRank, countryFlag, jornadaUrl, raceUrl, raceName, categoryBadge, femaleMark, needsFemaleMark, cleanFeminineName } from './shared.js';
-import { roadRaceMatches, roadFiltersActive, femaleMarkCat } from './race-filters.js';
+import { roadRaceMatches, roadFiltersActive, femaleMarkCat, showsChampionships } from './race-filters.js';
 import { t, getLang } from './i18n.js';
 import { hasRenderableElevationProfile } from './stage/profile-availability.js';
 import { hasModalData } from './race-data-modal.js';
@@ -18,8 +18,8 @@ export const S = {
   activeCountry: '',
 };
 
-// Fila sintética "Campeonatos Nacionales" (CN) — aparece en TODAS las categorías
-// porque se inyecta tras el filtro. Enlaza a la página de Modo Campeonatos, que
+// Fila sintética "Campeonatos Nacionales" (CN), con «Campeonatos» marcado en los
+// filtros. Enlaza a la página de Modo Campeonatos, que
 // recoge las CN de su ventana; las de fuera se listan agrupadas por país.
 const CHAMPIONSHIPS_ITEM = {
   id: '__championships__', _isChampionshipsLink: true,
@@ -256,7 +256,7 @@ function tNormalizeCC(code) {
 
 // ── Filtros reutilizables ────
 // Filtros de carretera (js/race-filters.js). Las CN de la página de Campeonatos
-// van en su fila sintética, que se añade después y no se filtra.
+// van en su fila sintética, que se añade después.
 function _applyCategoryFilter(races) {
   races = races.filter(r => r.uciCategory !== 'CN' || !isOnChampionshipsPage(r));
   if (!roadFiltersActive(S.filters)) return races;
@@ -381,9 +381,8 @@ export function _getFilteredData() {
   challengeGroups = [...challengeGroups, ..._buildChampionshipGroups(races)];
   const racesInChallenges = new Set(challengeGroups.flatMap(cg => (cg.raceIds || [])));
   const standaloneRaces = races.filter(r => !racesInChallenges.has(r.id));
-  // Inyectar la fila de Campeonatos TRAS el filtro de categoría (así aparece en todas
-  // las pestañas). Gated por año y por filtro de país (no tiene país → solo en "todos").
-  if (S.activeYear === CAMP.YEAR && !S.activeCountry) {
+  // Fila de Campeonatos: solo en su año, con «Campeonatos» marcado y sin país (no tiene).
+  if (S.activeYear === CAMP.YEAR && !S.activeCountry && showsChampionships(S.filters)) {
     standaloneRaces.push(CHAMPIONSHIPS_ITEM);
   }
   return { standaloneRaces, challengeGroups };

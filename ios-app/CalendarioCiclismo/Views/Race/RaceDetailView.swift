@@ -65,6 +65,9 @@ struct RaceDetailView: View {
                         }
                     }
                 }
+                // Tarea no estructurada: si SwiftUI cancela la acción de recarga
+                // al repintar la vista, las peticiones en curso no se cancelan.
+                .refreshable { await Task { await viewModel.load(raceId: raceId) }.value }
                 .sheet(isPresented: $showStartlist) {
                     NavigationStack {
                         StartlistView(raceId: race.id, showDismissButton: true)
@@ -99,8 +102,8 @@ struct RaceDetailView: View {
                 raceId: raceId, days: days, cancelledDayIds: cancelled
             )
         }
-        .onChange(of: viewModel.race) { _, newRace in
-            if let race = newRace {
+        .onChange(of: viewModel.race?.id) {
+            if let race = viewModel.race {
                 AnalyticsService.shared.logScreenView("race_detail", parameters: [
                     "race_id": raceId,
                     "race_name": race.name,

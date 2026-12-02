@@ -18,6 +18,10 @@ del renderizador y ningún lado queda recortado. Se regeneran en los paquetes
 `python3 ios-app/IconComposer/outline-layers.py` (requiere `skia-pathops`); la
 geometría y los colores viven en ese script.
 
+`plate-mark.swift` genera el logotipo en placa de la cabecera y del arranque de las
+dos apps (`swift ios-app/IconComposer/plate-mark.swift` desde la raíz). No toca los
+paquetes `.icon`.
+
 | Icono | Fondo | Capas |
 | --- | --- | --- |
 | Original | `#1A73E8`, opaco; en la apariencia `dark`, `#0B0C0F` | calendario y ciclista en `#FFFFFF`; en `dark`, `#B7F34A` (lima de la web) |

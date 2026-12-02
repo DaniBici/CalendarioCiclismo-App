@@ -33,15 +33,17 @@ struct EnrichedRaceDay: Codable, Identifiable, Hashable {
         hasher.combine(id)
     }
 
-    // `RaceDay.==` y `Race.==` comparan solo por `id`. Aquí comparamos los
+    // `RaceDay.==` compara solo el `id` y la cancelación. Aquí comparamos los
     // campos que SwiftUI necesita ver cambiados para re-renderizar RaceCardView:
     // `updatedAt` cubre la mayoría de actualizaciones del panel, pero km/salida/
-    // llegada y horas pueden editarse sin que ese campo cambie (importaciones
-    // batch, scripts), por eso se comparan también de forma explícita.
+    // llegada, horas y perfil pueden editarse sin que ese campo cambie
+    // (importaciones batch, scripts SQL), por eso se comparan también de forma
+    // explícita. Sin el perfil, una fila pintada desde la caché sin perfil no
+    // se repintaba al llegar de la red con el perfil ya cargado.
     static func == (lhs: EnrichedRaceDay, rhs: EnrichedRaceDay) -> Bool {
         guard lhs.raceDay.id == rhs.raceDay.id,
               lhs.isPlaceholder == rhs.isPlaceholder,
-              lhs.race?.id == rhs.race?.id else { return false }
+              lhs.race == rhs.race else { return false }
         let l = lhs.raceDay, r = rhs.raceDay
         return l.updatedAt == r.updatedAt
             && l.distanceKm == r.distanceKm
@@ -57,6 +59,10 @@ struct EnrichedRaceDay: Codable, Identifiable, Hashable {
             && l.isRestDay == r.isRestDay
             && l.isCancelledDay == r.isCancelledDay
             && l.stageNumber == r.stageNumber
+            && l.profileNotViewable == r.profileNotViewable
+            && l.elevationProfile == r.elevationProfile
+            && l.profileSummits == r.profileSummits
+            && l.profileWaypoints == r.profileWaypoints
             && lhs.broadcasts == rhs.broadcasts
             && lhs.assets == rhs.assets
             && lhs.videos == rhs.videos

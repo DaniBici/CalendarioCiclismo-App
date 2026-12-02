@@ -212,12 +212,17 @@ async function loadFlags(codes) {
 const isHex = value => typeof value === 'string' && /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(value.trim());
 
 // ── Logotipo de la web ───────────────────────────────────────────
-// Reproduce LOGO_SVG de header.js: iconos Lucide de calendario y bicicleta
-// (viewBox 24×24, trazo 2, extremos redondeados) seguidos del nombre.
+// Reproduce logoSvg de header-html.js: iconos Lucide de calendario y bicicleta
+// (viewBox 24×24, trazo 2, extremos redondeados) en blanco sobre una placa de
+// 62×32 del color de acento, seguidos del nombre. `size` es el lado de un icono.
 
-function drawSiteLogoIcons(doc, x, y, size, color) {
+
+function drawSiteLogoIcons(doc, plateX, y, size, color) {
   const p = v => v * size / 24;
-  doc.setDrawColor(color);
+  doc.setFillColor(color);
+  doc.roundedRect(plateX, y - p(4), p(62), p(32), p(8), p(8), 'F');
+  const x = plateX + p(4);
+  doc.setDrawColor('#ffffff');
   doc.setLineWidth(p(2));
   doc.setLineCap('round');
   doc.setLineJoin('round');
@@ -239,7 +244,7 @@ function drawSiteLogoIcons(doc, x, y, size, color) {
 
   doc.setLineCap('butt');
   doc.setLineJoin('miter');
-  return size * 2.25 + size * 0.35; // ancho de ambos iconos + margen final
+  return p(62) + size * 0.35; // ancho de la placa + margen final
 }
 
 // Strip diacritics and replace non-ASCII with closest equivalent.

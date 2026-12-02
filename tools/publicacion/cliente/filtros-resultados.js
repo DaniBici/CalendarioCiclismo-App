@@ -3,12 +3,13 @@
 // llevan `data-level` y `data-genders` (js/resultados-feed-html.js). Lo usan el script previo al
 // primer pintado (pre-pintado-resultados.js) y la isla (isla-resultados.js), que tras cada cambio
 // del menú vuelve a leer la selección guardada.
+import { ROAD_FILTERS_KEY, upgradeRoadFilters } from '../../../js/road-filters-key.js';
 import { filterFeedRows } from '../../../js/resultados-feed-layout.js';
 
 const VISTAS = {
   latest: {
-    clave: 'cc_road_filters', chincheta: 'cc_default_filter',
-    grupos: [{ clave: 'level', atributo: 'data-level', valores: ['wt', 'pro', 'dev'] }, { clave: 'gender', atributo: 'data-genders', valores: ['male', 'female'] }],
+    clave: ROAD_FILTERS_KEY, chincheta: 'cc_default_filter',
+    grupos: [{ clave: 'level', atributo: 'data-level', valores: ['wt', 'pro', 'champ', 'dev'] }, { clave: 'gender', atributo: 'data-genders', valores: ['male', 'female'] }],
   },
   cx: {
     clave: 'cc_cx_filters', chincheta: 'cc_cx_default_filter',
@@ -22,6 +23,7 @@ const leer = clave => { try { return localStorage.getItem(clave); } catch { retu
 function activos(vista, lang) {
   const definicion = VISTAS[vista];
   if (!definicion) return [];
+  if (vista === 'latest') upgradeRoadFilters();
   let datos = null;
   try { datos = JSON.parse(leer(definicion.clave) || 'null'); } catch { datos = null; }
   if (!datos || typeof datos !== 'object') return [];

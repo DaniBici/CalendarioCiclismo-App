@@ -445,8 +445,9 @@ private fun TeamHeader(
     confirmedCount: Int?,
 ) {
     val colors = marketHeaderColors(season, data.prevSeasonsByTeamId)
-    // Con los colores del equipo, los textos secundarios derivan del texto de la cabecera.
-    val dim = colors?.second?.copy(alpha = 0.8f) ?: MaterialTheme.colorScheme.onSurfaceVariant
+    // Sobre el color del equipo, el texto de la cabecera sin atenuar: conserva el
+    // contraste mínimo de 4,5:1. En neutro, secundario.
+    val dim = colors?.second ?: MaterialTheme.colorScheme.onSurfaceVariant
     CCCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = colors?.first ?: MaterialTheme.colorScheme.surface,

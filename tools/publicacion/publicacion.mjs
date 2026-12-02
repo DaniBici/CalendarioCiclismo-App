@@ -25,7 +25,7 @@
 // <dir> contiene datos/jornadas.json (tools/site/prerender-jornadas.sql) y, solo
 // para la orden head, plantillas/ (gen_og_pages.py --family stages, ejecutado en
 // ese directorio).
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { execSync } from 'node:child_process';
@@ -63,6 +63,21 @@ async function paginaPublicada(trabajo, familia, ruta) {
   return readFileSync(file, 'utf8');
 }
 
+// La página del sitio base, que sale del código actual. Sin sitio base (pruebas locales), la copia guardada.
+async function paginaBase(trabajo, familia, ruta) {
+  const file = process.env.CC_BASE && join(process.env.CC_BASE, ruta, 'index.html');
+  return file && existsSync(file) ? readFileSync(file, 'utf8') : paginaPublicada(trabajo, familia, ruta);
+}
+
+/** Hoy de carretera en los días sin documento: la portada del sitio base, que lee los datos. */
+export function copiarHoyRuta(base, salida) {
+  for (const carpeta of ['', 'en']) {
+    const destino = join(salida, carpeta, 'index-ruta.html');
+    writeFileSync(`${destino}.nuevo`, readFileSync(join(base, carpeta, 'index.html')));
+    renameSync(`${destino}.nuevo`, destino);
+  }
+}
+
 // En el VPS no hay esbuild: CC_ACTIVOS apunta al manifiesto ya construido.
 async function activosDe(trabajo, salida) {
   if (process.env.CC_ACTIVOS) return JSON.parse(readFileSync(process.env.CC_ACTIVOS, 'utf8'));
@@ -70,14 +85,14 @@ async function activosDe(trabajo, salida) {
   const publicadas = {
     jornada: await paginaPublicada(trabajo, 'jornada', 'jornada/giro-de-italia-2026-etapa-10/'),
     inscritos: await paginaPublicada(trabajo, 'inscritos', 'inscritos/giro-de-italia-2026/'),
-    'portada-es-home': await paginaPublicada(trabajo, 'portada-es-home', ''),
-    'portada-en-home': await paginaPublicada(trabajo, 'portada-en-home', 'en/'),
-    'portada-es-agenda': await paginaPublicada(trabajo, 'portada-es-agenda', 'ciclocross/'),
-    'portada-en-agenda': await paginaPublicada(trabajo, 'portada-en-agenda', 'en/cyclocross/'),
-    'resultados-es': await paginaPublicada(trabajo, 'resultados-es', 'resultados/'),
-    'resultados-en': await paginaPublicada(trabajo, 'resultados-en', 'en/results/'),
-    'calendario-es': await paginaPublicada(trabajo, 'calendario-es', 'calendario/'),
-    'calendario-en': await paginaPublicada(trabajo, 'calendario-en', 'en/calendar/'),
+    'portada-es-home': await paginaBase(trabajo, 'portada-es-home', ''),
+    'portada-en-home': await paginaBase(trabajo, 'portada-en-home', 'en/'),
+    'portada-es-agenda': await paginaBase(trabajo, 'portada-es-agenda', 'ciclocross/'),
+    'portada-en-agenda': await paginaBase(trabajo, 'portada-en-agenda', 'en/cyclocross/'),
+    'resultados-es': await paginaBase(trabajo, 'resultados-es', 'resultados/'),
+    'resultados-en': await paginaBase(trabajo, 'resultados-en', 'en/results/'),
+    'calendario-es': await paginaBase(trabajo, 'calendario-es', 'calendario/'),
+    'calendario-en': await paginaBase(trabajo, 'calendario-en', 'en/calendar/'),
   };
   return construirActivos(salida, await configPublica(trabajo), publicadas);
 }

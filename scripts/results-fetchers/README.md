@@ -414,3 +414,11 @@ ni ganadores que no pueden haber llegado. El cron lo activa con
 `race_uci_links.source='acn'` y `acnCode=<eventId>/<ctx>/<clave>`, y lo relee
 cada minuto dentro de la ventana. El sufijo `/elite` o `/u23` filtra una tabla
 conjunta por la marca «*» de la inscripción sub-23.
+
+`mediapista-results-fetch.mjs` lee el HTML de Mediapista (`mediapista.com`),
+cronometrador chileno: localiza las páginas de etapa de una edición, las asigna
+por fecha y emite llegada con estados, general, puntos, montaña, jóvenes
+(categoría Sub-23) y equipos. Omite las acumuladas marcadas «Resultado temporal»
+y no emite una etapa sin ganador. El cron lo activa con
+`race_uci_links.source='mediapista'` y `mediapistaCode=<edición>`, y lo relee
+dentro de la ventana.

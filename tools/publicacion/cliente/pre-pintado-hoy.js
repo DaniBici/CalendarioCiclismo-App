@@ -1,5 +1,6 @@
 // Script en línea tras la agenda, antes del primer pintado: día, región y zona del visitante sobre
 // el HTML ya recibido. Se empaqueta con la detección de región de js/shared.js (construir.mjs).
+import { ROAD_FILTERS_KEY, upgradeRoadFilters } from '../../../js/road-filters-key.js';
 import { aplicarFiltrosGuardados } from './filtros-guardados.js';
 
 (function () {
@@ -64,11 +65,12 @@ import { aplicarFiltrosGuardados } from './filtros-guardados.js';
 
   // Filtros y orden recordados (cliente/filtros-guardados.js): solo Femenino cambia también los
   // nombres de las tarjetas, que espera al JS (cliente/isla-hoy.js).
+  upgradeRoadFilters();
   aplicarFiltrosGuardados({
-    lista: main, clave: 'cc_road_filters', chincheta: 'cc_default_filter', claveOrden: 'cc_road_sort',
+    lista: main, clave: ROAD_FILTERS_KEY, chincheta: 'cc_default_filter', claveOrden: 'cc_road_sort',
     boton: doc.getElementById('agendaFilterBtn'), botonOrden: doc.getElementById('agendaSortBtn'),
     grupos: [
-      { clave: 'level', atributo: 'data-level', valores: ['wt', 'pro', 'dev'] },
+      { clave: 'level', atributo: 'data-level', valores: ['wt', 'pro', 'champ', 'dev'] },
       { clave: 'gender', atributo: 'data-genders', valores: ['male', 'female'] },
     ],
     esperarSi: function (activos) {

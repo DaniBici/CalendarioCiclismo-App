@@ -49,10 +49,8 @@
       primera.open = true;
     }
   });
-  var cabecera = main.querySelector(':scope > .race-header');
   var pestanas = main.querySelector('.res-tabs-bar');
   var raiz = document.documentElement.style;
-  if (cabecera) raiz.setProperty('--results-race-header-h', Math.ceil(cabecera.getBoundingClientRect().height) + 'px');
   if (pestanas) raiz.setProperty('--res-tabs-h', Math.ceil(pestanas.getBoundingClientRect().height) + 'px');
   var rail = document.getElementById('resStagesInner');
   var activa = rail && rail.querySelector('[data-active="true"]');

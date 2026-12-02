@@ -1,6 +1,6 @@
 import Foundation
 
-struct ElevationProfile: Codable {
+struct ElevationProfile: Codable, Equatable {
     let distance: Double
     let elevationGain: Int?
     let elevationLoss: Int?
@@ -9,7 +9,7 @@ struct ElevationProfile: Codable {
     let points: [ElevationPoint]
 }
 
-struct ElevationPoint: Codable {
+struct ElevationPoint: Codable, Equatable {
     let km: Double
     let alt: Int
 }
@@ -19,7 +19,7 @@ struct ElevationPoint: Codable {
 /// (lo que antes provocaba un fallo en cascada en `loadDayComplete` y la
 /// pantalla "Hoy" mostraba "datos no disponibles offline"). Los consumidores
 /// deben filtrar `km == nil` antes de pintar.
-struct ProfileSummit: Codable, Identifiable {
+struct ProfileSummit: Codable, Identifiable, Equatable {
     var id: String { "\(km ?? -1)-\(name ?? "")" }
     let name: String?
     let km: Double?
@@ -65,7 +65,7 @@ struct ProfileSummit: Codable, Identifiable {
 
 /// Waypoint del perfil (sprint, paso intermedio, sector empedrado, etc.).
 /// `km` opcional por el mismo motivo que en `ProfileSummit`.
-struct ProfileWaypoint: Codable, Identifiable {
+struct ProfileWaypoint: Codable, Identifiable, Equatable {
     var id: String { "\(km ?? -1)-\(type)" }
     let name: String?
     let km: Double?

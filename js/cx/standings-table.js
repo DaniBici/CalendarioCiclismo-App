@@ -36,16 +36,28 @@ export function cxStandingsTableHtml({rows,state,mode,lang='es',locale='es-ES',t
   }).join('');
   const table=`<table class="so-table res-table cx-standings-table${breakdown?' cx-standings-table--rounds':''}"><thead>${head}</thead><tbody>${body}</tbody></table>`;
   if(!breakdown)return `<div class="res-table-wrap">${table}</div>`;
-  return `<div class="cx-standings-rounds" data-cx-standings-rounds><div class="res-table-wrap cx-standings-scroll" data-cx-standings-scroll>${table}</div><button type="button" class="cx-scroll-next" data-cx-scroll-next aria-label="${esc(t('cx.moreRounds'))}" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>`;
+  return `<div class="cx-standings-rounds" data-cx-standings-rounds><div class="cx-standings-head" data-cx-standings-head><div class="cx-standings-head__clip" aria-hidden="true"></div><button type="button" class="cx-scroll-next" data-cx-scroll-next aria-label="${esc(t('cx.moreRounds'))}" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div><div class="res-table-wrap cx-standings-scroll" data-cx-standings-scroll>${table}</div></div>`;
 }
 // Indicador de desplazamiento: flecha y degradado en el borde derecho mientras
 // quedan rondas fuera de la vista; la flecha avanza la tabla.
+// Fila de columnas fija: dentro del desplazamiento horizontal la cabecera de la
+// tabla no puede fijarse en vertical, así que una copia con sus mismos anchos
+// queda encima, fuera de él, y sigue su desplazamiento lateral.
 export function cxWireStandingsScroll(root) {
   for(const box of root.querySelectorAll('[data-cx-standings-rounds]:not([data-cx-wired])')) {
     box.dataset.cxWired='';
     // ResizeObserver vuelve a medir cuando una sección oculta pasa a mostrarse.
     const scroller=box.querySelector('[data-cx-standings-scroll]'),next=box.querySelector('[data-cx-scroll-next]');
-    const table=scroller.querySelector('table');
+    const table=scroller.querySelector('table'),cells=[...table.tHead.rows[0].cells];
+    const head=box.querySelector('[data-cx-standings-head]'),clip=head.firstElementChild,copy=table.cloneNode(false);
+    copy.append(table.tHead.cloneNode(true));clip.replaceChildren(copy);
+    for(const link of copy.querySelectorAll('a'))link.tabIndex=-1;
+    const fitHead=()=>{
+      copy.style.width=`${table.getBoundingClientRect().width}px`;
+      cells.forEach((cell,index)=>{copy.tHead.rows[0].cells[index].style.width=`${cell.getBoundingClientRect().width}px`;});
+      head.style.marginBottom=`${-clip.offsetHeight}px`;
+      clip.scrollLeft=scroller.scrollLeft;
+    };
     // El equipo solo ocupa columna mientras la tabla entera cabe sin desplazamiento:
     // se mide el ancho natural con la columna (rango, corredor, equipo, puntos y
     // 41,6 px por ronda) y, si supera el contenedor, el equipo pasa a subtítulo.
@@ -56,14 +68,23 @@ export function cxWireStandingsScroll(root) {
       const needed=table.offsetWidth;table.style.minWidth=min;
       box.classList.toggle('cx-standings-compact',needed>scroller.clientWidth);
     };
-    const sync=()=>{
-      if(scroller.clientWidth)fitTeam();
+    const syncScroll=()=>{
+      clip.scrollLeft=scroller.scrollLeft;
       const more=scroller.scrollLeft+scroller.clientWidth<scroller.scrollWidth-1;
       next.hidden=!more;box.classList.toggle('cx-standings-rounds--more',more);
     };
+    const sync=()=>{
+      if(scroller.clientWidth){fitTeam();fitHead();}
+      syncScroll();
+    };
     next.addEventListener('click',()=>scroller.scrollBy({left:scroller.clientWidth*.6,behavior:'smooth'}));
-    scroller.addEventListener('scroll',sync,{passive:true});
-    if(typeof ResizeObserver!=='undefined')new ResizeObserver(sync).observe(scroller);
+    scroller.addEventListener('scroll',syncScroll,{passive:true});
+    if(typeof ResizeObserver!=='undefined') {
+      new ResizeObserver(sync).observe(scroller);
+      // Los anchos también cambian sin que cambie el contenedor (carga de la fuente).
+      const columns=new ResizeObserver(()=>{if(scroller.clientWidth)fitHead();});
+      for(const cell of cells)columns.observe(cell);
+    }
     sync();
   }
 }

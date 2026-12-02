@@ -227,7 +227,7 @@ if (!SOLO || SOLO === 'funciones') {
     const despues = await tab.valor(estado);
     const ok = await tab.valor(`document.getElementById('agendaFilterBtn').classList.contains('agenda-filter-btn--active')`);
     await tab.valor(clic('#agendaFilterClear'));
-    await tab.valor(`localStorage.removeItem('cc_road_filters')`);
+    await tab.valor(`localStorage.removeItem('cc_road_filters_2')`);
     return { ok, detalle: { antes: antes.tarjetas, despues: despues.tarjetas, activa: despues.activa } };
   });
   await funcion('Ordenar por Hora TV', ESCRITORIO, D, 'Europe/Madrid', async tab => {

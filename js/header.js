@@ -21,7 +21,7 @@
 // Overlay de carga a pantalla completa: importarlo aquí lo activa en TODAS
 // las páginas (también las generadas). Se auto-inicializa al cargarse.
 import './page-loading.js';
-import { STRINGS, PRIMARY_ICONS, headerHtml, PRIMARY_NAV_ITEMS, footerBrandHtml } from './header-html.js';
+import { STRINGS, PRIMARY_ICONS, headerHtml, PRIMARY_NAV_ITEMS, footerBrandHtml, designCreditHtml } from './header-html.js';
 import { headerBack } from './header-back.js';
 
 function detectLang() {
@@ -80,10 +80,17 @@ function refreshCopyrightYear(footer) {
   if (text) text.textContent = text.textContent.replace(/\b20\d{2}\b/, String(new Date().getFullYear()));
 }
 
+// Las páginas generadas con un pie anterior no traen la firma del rediseño gráfico.
+function addDesignCredit(footer, s) {
+  if (footer.querySelector('.site-footer__signature')) return;
+  footer.querySelector('p a[href*="danisanchez"]')?.insertAdjacentHTML('afterend', designCreditHtml(s));
+}
+
 function buildFooterNav(s) {
   const footer = document.querySelector('.site-footer');
   if (!footer) return;
   refreshCopyrightYear(footer);
+  addDesignCredit(footer, s);
   // Pie ya generado en el build (tools/publicacion): la estructura viene hecha y
   // solo falta enlazar el botón «Apps».
   if (footer.querySelector('.site-footer__top')) { bindFooterApps(footer); return; }

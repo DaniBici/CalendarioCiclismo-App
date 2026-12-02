@@ -60,8 +60,12 @@ const cellText = value => clean(decode(value.replace(/<[^>]+>/g, ' ')));
 const hms = total => `${Math.floor(total / 3600)}:${String(Math.floor(total % 3600 / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 const gap = total => `+${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 
-/** Rótulo de clasificación normalizado: clave de `categoryKeys` («ELITE - SUB-23» de la FCCV → «ELITE-SUB23»). */
-export const smartwebLabel = value => clean(value).toUpperCase().replace(/ ?- ?/g, '-').replace(/\bSUB-(\d+)\b/g, 'SUB$1');
+/**
+ * Rótulo de clasificación normalizado: clave de `categoryKeys` («ELITE - SUB-23» de la FCCV → «ELITE-SUB23»;
+ * «ELITE-SU23», errata de la FCPA en Piloña 2026, → «ELITE-SUB23»).
+ */
+export const smartwebLabel = value => clean(value).toUpperCase().replace(/ ?- ?/g, '-')
+  .replace(/\bSUB-(\d+)\b/g, 'SUB$1').replace(/\bSU(\d+)\b/g, 'SUB$1');
 
 /**
  * URL de la prueba (ficha, inscritos o clasificación, con o sin slug) → índice

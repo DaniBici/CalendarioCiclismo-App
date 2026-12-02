@@ -181,10 +181,10 @@ fun SeasonScreen(
             .sortedWith(compareBy({ it.startDate ?: "" }, { it.name }))
     }
     // ¿Mostrar la fila sintética de Campeonatos? El año es el de Campeonatos,
-    // existe ≥1 prueba CN y no se filtra por un país concreto (la fila enlaza a
-    // TODOS los campeonatos). Espejo de la inyección tras el filtro de la web.
-    val hasChampionships = remember(allRaces, year, country) {
-        year == ChampionshipsConfig.YEAR && country == null &&
+    // «Campeonatos» está marcado en los filtros, existe ≥1 prueba CN y no se filtra por un país concreto (la fila enlaza a
+    // TODOS los campeonatos). Espejo de `js/temporada-html.js`.
+    val hasChampionships = remember(allRaces, year, country, category.showsChampionships) {
+        year == ChampionshipsConfig.YEAR && country == null && category.showsChampionships &&
             allRaces.any { it.year == year && ChampionshipsConfig.isChampionship(it) && !it.isCancelled }
     }
     val championshipsMonth = remember {
@@ -843,7 +843,7 @@ private fun SeasonRaceRow(
     nested: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val displayName = remember(race.id, femaleOnly, nested) {
+    val displayName = remember(race, femaleOnly, nested) {
         val name = if (nested) SeasonChallengeLogic.nameInGroup(race) else race.localizedName
         if (femaleOnly && race.isFemale) {
             RaceLogic.cleanFeminineDisplayName(name)
@@ -851,7 +851,7 @@ private fun SeasonRaceRow(
             name
         }
     }
-    val showFemale = remember(race.id, femaleOnly) {
+    val showFemale = remember(race, femaleOnly) {
         if (femaleOnly) false else RaceLogic.shouldShowFemaleIndicator(race)
     }
     val rowAlpha = if (race.isCancelled) 0.5f else 1f

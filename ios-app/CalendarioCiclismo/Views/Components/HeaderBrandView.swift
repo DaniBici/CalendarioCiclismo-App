@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Símbolos de Calendario Ciclismo sin fondo ni tratamiento de botón.
+/// Logotipo de Calendario Ciclismo: los símbolos calados en una placa, sin
+/// tratamiento de botón. Placa de Alejandro Monteagudo Niella.
 struct CCHeaderMarkView: View {
-    var width: CGFloat = 46
+    var width: CGFloat = 54
 
     /// En iPad la barra coloca el elemento sin cápsula a 10 pt del borde; el
     /// contenido de las pestañas empieza a 16 pt. El margen alinea la firma
@@ -11,14 +12,14 @@ struct CCHeaderMarkView: View {
         UIDevice.current.userInterfaceIdiom == .pad ? 6 : 0
 
     var body: some View {
-        // El SVG lleva el azul de marca; se tiñe con el acento (lima en oscuro,
+        // La placa lleva el azul de marca; se tiñe con el acento (lima en oscuro,
         // azul en claro), como el logotipo de la web.
-        Image("HeaderLogo")
+        Image("HeaderPlate")
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
             .foregroundStyle(AppTheme.accent)
-            .frame(width: width, height: width * 32 / 74)
+            .frame(width: width, height: width * 32 / 62)
             .padding(.leading, Self.padLeadingInset)
             .accessibilityHidden(true)
     }
@@ -27,8 +28,8 @@ struct CCHeaderMarkView: View {
 /// Firma completa de la cabecera de Hoy, equivalente a la marca de la web.
 struct CCHeaderBrandView: View {
     var title: String = "Calendario Ciclismo"
-    var markWidth: CGFloat = 60
-    /// Sin título, solo los símbolos: deja sitio al conmutador «CX | Ruta».
+    var markWidth: CGFloat = 62
+    /// Sin título, solo la placa: deja sitio al conmutador «CX | Ruta».
     var showsTitle = true
 
     var body: some View {

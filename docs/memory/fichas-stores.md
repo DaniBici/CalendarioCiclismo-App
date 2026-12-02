@@ -140,11 +140,15 @@ Terms of use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
   2026-10-25, Inglés (Estados Unidos). Antes de esa fecha el inglés de la ficha
   pública era la traducción automática de Google.
 - Declaración de recursos de IA: «Etiquetar recursos como creados o editados con
-  IA».
+  IA». Las etiquetas van por recurso y una imagen nueva llega sin ella: al
+  renovar capturas, paso «Reseña» → «Etiquetar recursos generados por IA» y
+  marcar las que llevan fondo generado (todas las V12 y el gráfico de funciones).
 - Publicación gestionada desactivada: los cambios guardados quedan en «Resumen
   de publicación» hasta enviarlos a revisión.
 
 ### Estado
+
+Capturas V12 y gráfico de funciones (es-ES): enviados a revisión el 2026-12-02.
 
 Enviados a revisión el 2026-10-25 (tres cambios: idioma en-US, descripción
 breve y descripción completa en castellano).

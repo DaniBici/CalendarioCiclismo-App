@@ -11,8 +11,8 @@ Filtros (desde la 5.2.4 y en la web desde 2026-11-19): menú «Filtros» de
 opciones marcables, el del Mercado de Fichajes, en Hoy, Mes, Temporada y la
 agenda de Ciclocross. Dentro de un grupo se suman y entre grupos se combinan;
 un grupo con todo marcado no filtra y nunca queda vacío; «Limpiar filtros»
-marca todo. Carretera: nivel (WorldTour, Profesional, .2) y género (Masculino,
-Femenino), separados por un filete y sin rótulo. Ciclocross: Big, UCI y
+marca todo. Carretera: nivel (WorldTour, Profesional, Campeonatos, .2) y
+género (Masculino, Femenino), separados por un filete y sin rótulo. Ciclocross: Big, UCI y
 Nacional (sin Nacional en inglés). Reglas en «Reglas de filtros». Ordenación:
 Cat. UCI / Hora TV / Hora de meta, recordada por disciplina (web `cc_road_sort`
 y `cc_cx_sort`; apps `road_sort_mode` y `cx_sort_mode`). «Ordenar» muestra las
@@ -103,9 +103,10 @@ navegación de regreso explícita.
 ### Reglas de filtros
 
 - **Nivel de carretera** (`uciCategory`): WorldTour = 1.UWT, 2.UWT, 1.WWT,
-  2.WWT y WC; Profesional = 1.Pro, 2.Pro, 1.1, 2.1, CC y CN (sub23 incluidas);
+  2.WWT; Profesional = 1.Pro, 2.Pro, 1.1 y 2.1; Campeonatos = WC, CC y CN
+  (sub23 incluidas), desde el 2026-12-02 (Android `771`, iOS `1615`);
   .2 = 1.2, 2.2, 1.2U, 2.2U y la lista cerrada 1.Ncup, 2.Ncup, 1.NE y 2.NE.
-  Una clase fuera de las tres listas no tiene nivel: solo se ve con el grupo
+  Una clase fuera de las cuatro listas no tiene nivel: solo se ve con el grupo
   entero marcado. Ampliar la lista de .2 es una decisión de Dani.
 - **Género:** `gender` masculino o femenino; una carrera sin género y los
   relevos mixtos de WC/CC cuentan en los dos.
@@ -118,19 +119,22 @@ navegación de regreso explícita.
   `femaleOnly` en las apps).
 - **Auto-navegación:** con o sin filtros (desde la 5.2.5). Se ejecuta al final de `loadDay()` directamente. Al cambiar el filtro con el día ya cargado, iOS la dispara desde `onChange(of: viewModel.filter)` solo si hay items y la carga terminó; Android, desde `skipDayEmptiedByFilter`.
 - **`nextDayWithRaces`:** recalcular al cambiar filtros. Flechas prev/next escanean 180 días; fallback ±1 día si `allRaces` no cargado.
-- Las CN de la ventana de la página de Campeonatos no se listan sueltas en Mes y Temporada (fila sintética), con o sin filtros.
+- Las CN de la ventana de la página de Campeonatos no se listan sueltas en Mes y Temporada (fila sintética), con o sin filtros. La fila sintética se muestra con «Campeonatos» marcado.
 
 ### Memoria de los filtros
 
 La selección se recuerda por disciplina; carretera la comparten Hoy, Mes y
-Temporada. Web `localStorage` `cc_road_filters` y `cc_cx_filters` (JSON por
+Temporada. Web `localStorage` `cc_road_filters_2` y `cc_cx_filters` (JSON por
 grupo; sin clave con todo marcado); iOS `UserDefaults` `road_race_filters` y
 `cx_race_filters` (JSON); Android DataStore `road_race_filters` y
-`cx_race_filters` (formato del widget, `level:wt,pro;gender:female`). La
+`cx_race_filters` (formato del widget, `class:wt,champ;gender:female` y
+`level:big`). Una selección de carretera anterior a «Campeonatos» (`cc_road_filters`,
+`levels` en el JSON de iOS y `level:` en Android) se convierte al leerla: con
+Profesional marcado se añade Campeonatos. La
 chincheta de la 5.2.3 (`cc_default_filter`/`defaultFilter`/`default_filter` y
 sus equivalentes de CX) se convierte una vez y se retira: WT → WorldTour +
-Masculino; WWT → WorldTour + Femenino; Pro → WorldTour + Profesional; Masc →
-WorldTour + Profesional + Masculino; Fem → Femenino; CX Big → Big; CX Pro →
+Masculino; WWT → WorldTour + Femenino; Pro → WorldTour + Profesional + Campeonatos; Masc →
+WorldTour + Profesional + Campeonatos + Masculino; Fem → Femenino; CX Big → Big; CX Pro →
 Big + UCI; España → Nacional. Fichajes recuerda también los suyos
 (`cc_transfer_filters` en la web, `transfer_filters` en las apps).
 

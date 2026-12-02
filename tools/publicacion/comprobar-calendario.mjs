@@ -138,7 +138,7 @@ await funcion('Primer filtro: lee solo el archivo publicado', ESCRITORIO, 'calen
   const { filas } = await tab.valor(LEER);
   const activa = await tab.valor(marcados);
   await tab.valor(clic('#temporadaFilterClear'));
-  await tab.valor(`localStorage.removeItem('cc_road_filters')`);
+  await tab.valor(`localStorage.removeItem('cc_road_filters_2')`);
   return { ok: urls.length === 1 && urls[0].includes('/d/temporada/') && activa.startsWith('wt,') && filas > 0, detalle: { urls, filas, activa } };
 });
 await funcion('Grupo desplegado antes de cargar el JS completo se conserva', ESCRITORIO, 'calendario/', 'Europe/Madrid', async tab => {
@@ -150,7 +150,7 @@ await funcion('Grupo desplegado antes de cargar el JS completo se conserva', ESC
   await espera(400);
   await tab.valor(clic('#temporadaFilterClear'));
   await espera(400);
-  await tab.valor(`localStorage.removeItem('cc_road_filters')`);
+  await tab.valor(`localStorage.removeItem('cc_road_filters_2')`);
   const despues = await tab.valor(`document.querySelector('.t-race--challenge[data-cgid="${id}"]')?.getAttribute('aria-expanded')`);
   return { ok: abierto === 'true' && despues === 'true', detalle: { id, abierto, despues } };
 });
@@ -174,12 +174,12 @@ await funcion('Enlace a Mes por la URL', ESCRITORIO, 'calendario/?vista=mes', 'E
   return { ok: vista === 'mes' && contenido > 0 && !cargador, detalle: { vista, contenido } };
 });
 await funcion('Filtros recordados', ESCRITORIO, 'calendario/', 'Europe/Madrid', async tab => {
-  await tab.valor(`localStorage.setItem('cc_road_filters', JSON.stringify({ level: ['wt'], gender: ['male', 'female'] }))`);
+  await tab.valor(`localStorage.setItem('cc_road_filters_2', JSON.stringify({ level: ['wt'], gender: ['male', 'female'] }))`);
   await tab.ir(`${B}/calendario/`, { espera: 1800 });
   const activa = await tab.valor(marcados);
   const visibilidad = await tab.valor(`getComputedStyle(document.getElementById('temporadaContent')).visibility`);
   const { filas } = await tab.valor(LEER);
-  await tab.valor(`localStorage.removeItem('cc_road_filters')`);
+  await tab.valor(`localStorage.removeItem('cc_road_filters_2')`);
   return { ok: activa === 'wt,male,female' && visibilidad === 'visible' && filas > 0 && filas < 200, detalle: { activa, visibilidad, filas } };
 });
 await funcion('Selector de idioma', ESCRITORIO, 'calendario/', 'Europe/Madrid', async tab => {

@@ -1,6 +1,7 @@
 // Antes del primer pintado: alto de los filtros, vuelta desde una carrera, desplazamiento
 // al día de hoy y lo que no coincide con la versión publicada (otra vista, filtros o año):
 // entonces la lista se oculta hasta que el JS completo la pinta. Va en línea, tras la lista.
+import { upgradeRoadFilters } from '../../../js/road-filters-key.js';
 import { readCalendarMonth, readCalendarView } from '../../../js/calendario-query.js';
 
 const lista = document.getElementById('temporadaContent');
@@ -9,6 +10,7 @@ const parametros = new URLSearchParams(location.search);
 const leer = (almacen, clave) => { try { return almacen.getItem(clave); } catch { return null; } };
 
 const vista = readCalendarView(parametros) || (readCalendarMonth(parametros) ? 'mes' : null) || leer(localStorage, 'cc-cal-subview');
+upgradeRoadFilters();
 // Filtros recordados (js/race-filters.js; con todo marcado no hay clave) o la
 // chincheta de la 5.2.3, que el JS convierte.
 const filtrado = leer(localStorage, lista.dataset.filtrosClave) || leer(localStorage, 'cc_default_filter');

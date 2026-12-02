@@ -87,12 +87,13 @@ final class SeasonViewModel {
     }
 
     /// `true` si hay que mostrar la fila sintética de Campeonatos Nacionales:
-    /// el año cargado es el de Campeonatos, existe al menos una prueba CN y no se
+    /// el año cargado es el de Campeonatos, «Campeonatos» está marcado en los
+    /// filtros, existe al menos una prueba CN y no se
     /// está filtrando por un país concreto (la fila enlaza a TODOS los
     /// campeonatos, así que no tiene sentido dentro de un único país). Espejo de
-    /// la inyección tras el filtro de `js/temporada.js`.
+    /// `js/temporada-html.js`.
     var hasChampionships: Bool {
-        guard year == ChampionshipsConfig.year, activeCountry == "all" else { return false }
+        guard year == ChampionshipsConfig.year, activeCountry == "all", filter.showsChampionships else { return false }
         return races.contains { ChampionshipsConfig.isChampionship($0) && !$0.isCancelled }
     }
 

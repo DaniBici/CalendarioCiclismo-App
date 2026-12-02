@@ -5,8 +5,9 @@
 import { t, getLang } from './i18n.js';
 import { filtersActive, matchesFilters, loadFilters } from './components/filter-menu.js';
 import { roadRaceLevel, roadRaceGenders } from './category-filter.js';
+import { ROAD_FILTERS_KEY, upgradeRoadFilters } from './road-filters-key.js';
 
-export const ROAD_FILTERS_KEY = 'cc_road_filters';
+export { ROAD_FILTERS_KEY };
 export const CX_FILTERS_KEY = 'cc_cx_filters';
 // Filtro fijado con la chincheta hasta la 5.2.3: se convierte una vez.
 const LEGACY_ROAD_PIN = 'cc_default_filter';
@@ -16,6 +17,7 @@ export const ROAD_FILTER_GROUPS = [
   { key: 'level', options: [
     { value: 'wt', label: () => t('filter.worldtour') },
     { value: 'pro', label: () => t('filter.professional') },
+    { value: 'champ', label: () => t('filter.championships') },
     { value: 'dev', label: () => '.2' },
   ] },
   { key: 'gender', options: [
@@ -37,8 +39,8 @@ export function cxFilterGroups(lang = getLang()) {
 const LEGACY_ROAD = {
   uwt: { level: ['wt'], gender: ['male'] },
   wwt: { level: ['wt'], gender: ['female'] },
-  pro: { level: ['wt', 'pro'] },
-  male: { level: ['wt', 'pro'], gender: ['male'] },
+  pro: { level: ['wt', 'pro', 'champ'] },
+  male: { level: ['wt', 'pro', 'champ'], gender: ['male'] },
   female: { gender: ['female'] },
 };
 const LEGACY_CX = { big: { level: ['big'] }, pro: { level: ['big', 'uci'] }, spain: { level: ['national'] } };
@@ -57,8 +59,10 @@ function legacyFallback(pinKey, storageKey, table) {
   };
 }
 
-export const loadRoadFilters = () =>
-  loadFilters(ROAD_FILTERS_KEY, ROAD_FILTER_GROUPS, legacyFallback(LEGACY_ROAD_PIN, ROAD_FILTERS_KEY, LEGACY_ROAD));
+export function loadRoadFilters() {
+  upgradeRoadFilters();
+  return loadFilters(ROAD_FILTERS_KEY, ROAD_FILTER_GROUPS, legacyFallback(LEGACY_ROAD_PIN, ROAD_FILTERS_KEY, LEGACY_ROAD));
+}
 export const loadCxFilters = (groups = cxFilterGroups()) =>
   loadFilters(CX_FILTERS_KEY, groups, legacyFallback(LEGACY_CX_PIN, CX_FILTERS_KEY, LEGACY_CX));
 
@@ -73,6 +77,10 @@ export function roadRaceMatches(race, filters) {
   return matchesFilters(ROAD_FILTER_GROUPS, filters, key =>
     key === 'level' ? roadRaceLevel(race) : roadRaceGenders(race));
 }
+
+/** «Campeonatos» marcado: la fila que enlaza a la página de Campeonatos
+ *  Nacionales se muestra en Mes y Temporada. */
+export const showsChampionships = filters => !filters || filters.level.has('champ');
 
 /** Solo Femenino marcado: los nombres prescinden del sufijo femenino y las
  *  tarjetas, del símbolo ♀ (needsFemaleMark, cleanFeminineName). */

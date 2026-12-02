@@ -90,7 +90,7 @@ fun RaceLogo(
 }
 
 /**
- * Hueco de logotipo: la marca de la cabecera (calendario y bici) en gris tenue
+ * Hueco de logotipo: los símbolos de la marca (calendario y bici, sin placa) en gris tenue
  * sobre el relleno neutro, con el radio de control y el tamaño del logo, para
  * que filas y cabeceras no cambien de forma. Concepto de Alejandro Monteagudo
  * con la estética actual de la app (iOS: `LogoPlaceholder`; web:

@@ -72,6 +72,7 @@ const UCI_SOURCE_LABELS = {
   ficr: 'FICR',
   lapclip: 'LAPCLIP (Matrix Sports)',
   acn: 'ACN Timing',
+  mediapista: 'Mediapista',
 };
 
 // La cabecera del panel debe llevar a quien realmente cronometra la carrera, no
@@ -104,6 +105,7 @@ const UCI_SOURCE_URLS = {
   ficr: 'https://ciclismo.ficr.it/',
   lapclip: 'https://matrix-sports.jp/lap/',
   acn: 'https://www.acn-timing.com/',
+  mediapista: 'https://mediapista.com/es',
 };
 
 function _ruSourceLink(source) {

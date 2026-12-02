@@ -68,10 +68,6 @@ function syncStickyHeight(variable, element) {
   }
 }
 
-function syncResultsRaceHeaderHeight(header) {
-  syncStickyHeight('--results-race-header-h', header);
-}
-
 // Título SEO de la página de resultados. Espejo del bloque RESULTADOS de
 // tools/site/gen_og_pages.py: «clasificación y resultados» por delante (las
 // consultas dicen más «clasificación» que «resultado»), sin sufijo de marca y
@@ -411,9 +407,6 @@ async function init(i18nReady = Promise.resolve()) {
   // de la del build solo se sustituye esta lista.
   const metricsList = content.querySelector('.res-stage-data dl');
   if (metricsList && !isRaceFinalView(race, stages.activeKey)) updateResultsHtml(metricsList, stageMetricsHtml(contextDay, { timeZoneLabel: visitorTimeZoneLabel() }));
-  // La cabecera vive en la columna lateral (≥1360px) y deja de ser un bloque
-  // fijo sobre las pestañas, así que su alto ya no desplaza nada.
-  syncResultsRaceHeaderHeight(null);
   syncStickyHeight('--res-tabs-h', content.querySelector('.res-tabs-bar'));
   if (contextDay && !isRaceFinalView(race, stages.activeKey)) mountStageProfile(document.getElementById('resProfile'), { day:contextDay,race,assets:contextAssets,hidePointNames:true });
   content.querySelectorAll('.res-tabs__scroll, #resStages').forEach(shell => installScrollRail(shell));

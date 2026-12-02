@@ -382,6 +382,9 @@ export async function mountRouteMap(host, opts = {}) {
   map.on('style.load', addCustomLayers);
 
   map.on('load', () => {
+    // La atribución compacta arranca desplegada y en móvil tapa el perfil:
+    // queda plegada en el botón «i», que la abre al pulsarlo.
+    el.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
     const addMarker = (node, lngLat, popupHtml) =>
       new maplibregl.Marker({ element: node, anchor: 'center' })
         .setLngLat(lngLat)
@@ -449,10 +452,22 @@ function renderProfileOverlay(host, toggle, { elevationProfile, summits, waypoin
     toggle?.setAttribute('disabled', ''); // sin perfil → toggle inerte
     return;
   }
-  const { svg, hoverData } = buildElevationProfileSVG({
+  const build = (height) => buildElevationProfileSVG({
     profile: elevationProfile, summits, waypoints,
-    width: 1200, height: 360, color, lang: isEn ? 'en' : 'es', iconsOnly: true,
+    width: 1200, height, color, lang: isEn ? 'en' : 'es', iconsOnly: true,
   });
+  let { svg, hoverData } = build(360);
+  // La altura natural del SVG crece con el ancho del mapa (en escritorio
+  // llegaba a la mitad del lienzo). Se fija la del área visible: una cuarta
+  // parte del alto del mapa, entre 80 y 160 px, sin deformar los badges.
+  const mapH = host.parentElement?.querySelector('.cc-map')?.clientHeight || 0;
+  const hostW = host.clientWidth || host.parentElement?.clientWidth || 0;
+  if (hoverData && mapH && hostW) {
+    const { ML, MR, width, BL } = hoverData;
+    const targetPx = Math.min(160, Math.max(80, mapH * 0.25));
+    const targetBL = Math.round(targetPx * (width - ML - MR) / hostW);
+    if (targetBL < BL && targetBL > 90) ({ svg, hoverData } = build(360 - BL + targetBL));
+  }
   host.innerHTML = svg;
   // Recortar el viewBox al área de dibujo (ML/MR/MB salen de hoverData, sin
   // hardcodear) → la silueta toca ambos bordes y llega al fondo; preserveAspect
@@ -466,6 +481,11 @@ function renderProfileOverlay(host, toggle, { elevationProfile, summits, waypoin
     wireProfileScrub(host, svgEl, hoverData, { isEn, t, showKm });
   }
   host.hidden = false;
+  // Los controles inferiores del mapa (atribución) se sitúan sobre el perfil.
+  const wrap = host.parentElement;
+  const syncOffset = () => wrap?.style.setProperty('--cc-profile-h', `${host.offsetHeight}px`);
+  syncOffset();
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncOffset).observe(host);
 }
 
 // Recorrido del perfil superpuesto. El SVG ocupa el ancho del área de dibujo

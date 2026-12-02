@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { cxSeason } from '../../js/cx/season.js';
 import { cyclocrossHome } from '../../js/services/today-season.js';
 import { conectar, leerClasificacionesHoy, leerHoy, leerPorFilas, leerInscritosPorLotes, leerInscritos, leerCarrera, leerPortada, leerResultadosFeed, leerTemporadas, leerTodo, Senal, Datos, DatosInscritos, TABLAS_PORTADA } from './datos.mjs';
-import { montar, publicarCalendario, publicarCampeonatos, publicarCarreras, publicarCompeticiones, publicarCx, publicarEtapas, publicarHoy, publicarMercado, publicarPortada, publicarRegeneradas, publicarResultados, todasLasEntradas } from './publicacion.mjs';
+import { copiarHoyRuta, montar, publicarCalendario, publicarCampeonatos, publicarCarreras, publicarCompeticiones, publicarCx, publicarEtapas, publicarHoy, publicarMercado, publicarPortada, publicarRegeneradas, publicarResultados, todasLasEntradas } from './publicacion.mjs';
 
 const argumentos = process.argv.slice(2);
 const opcion = (nombre, porDefecto = null) => { const at = argumentos.indexOf(`--${nombre}`); return at === -1 ? porDefecto : argumentos[at + 1]; };
@@ -91,7 +91,11 @@ function generarBase() {
     hijo.stderr.on('data', trozo => { errores = (errores + trozo).slice(-800); });
     hijo.on('exit', codigo => {
       anotar({ evento: 'base', codigo, segundos: Math.round((Date.now() - inicio) / 1000), errores: codigo ? errores : undefined });
-      if (codigo === 0) writeFileSync(CODIGO_BASE, version);
+      if (codigo === 0) {
+        writeFileSync(CODIGO_BASE, version);
+        // En una máquina vacía el árbol aún no existe: montar() escribe la página.
+        if (existsSync(join(salida, 'en'))) copiarHoyRuta(process.env.CC_BASE, salida);
+      }
       generacionBase = Date.now();
       generandoBase = null;
       hecho(codigo === 0);
@@ -147,6 +151,9 @@ async function principal() {
   const alrededorDeHoy = () => [-1, 0, 1].map(delta => new Date(Date.now() + delta * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }));
   // Código nuevo: el sitio base se rehace al acabar la primera pasada, sin esperar a un cambio de datos.
   const baseDesfasada = Boolean(fuente) && leerCodigo(join(fuente, '.codigo')) !== leerCodigo(CODIGO_BASE);
+  // Entonces la primera pasada pinta el mercado con la cabecera y el pie del código anterior: se repinta una vez
+  // sobre el sitio base nuevo. Los siguientes, por datos, no cambian esa plantilla.
+  let mercadoDesfasado = baseDesfasada;
   const pendiente = { cx: false, fichasCx: new Set(), portada: false, hoy: false, resultadosHoy: false, mercado: false, feed: false, temporada: false, etapas: new Set(), base: baseDesfasada };
   const cxPendiente = () => pendiente.cx || pendiente.fichasCx.size > 0;
   const ultimo = { cx: 0, hoy: 0, mercado: 0, feed: 0, temporada: 0, etapas: 0, base: baseDesfasada ? 0 : Date.now(), reloj: 0 };
@@ -357,7 +364,13 @@ async function principal() {
         if (pendiente.base && ahora - ultimo.base > INTERVALOS.base && !generandoBase) {
           ultimo.base = ahora;
           pendiente.base = false;
-          generarBase().then(() => publicarSobreBaseSeguro());
+          generarBase().then(bien => {
+            if (bien && mercadoDesfasado) {
+              mercadoDesfasado = false;
+              pendiente.mercado = true;
+            }
+            return publicarSobreBaseSeguro();
+          });
         }
         await new Promise(hecho => setTimeout(hecho, SONDEO_MS));
       }
