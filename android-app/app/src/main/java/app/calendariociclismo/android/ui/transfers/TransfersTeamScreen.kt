@@ -737,6 +737,7 @@ private fun PersonRow(
     }
     val base = Modifier.fillMaxWidth()
         .then(if (tint != null) Modifier.background(tint) else Modifier)
+        .then(if (isRumor) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)) else Modifier)
         .then(if (accessibilityNote != null) Modifier.semantics(mergeDescendants = true) { stateDescription = accessibilityNote } else Modifier)
     val rowModifier = if (linkTeamId != null) {
         base.clickable { onLinkTeam(linkTeamId) }
@@ -765,7 +766,7 @@ private fun PersonRow(
         if (isDoubt) {
             TransferStateChip(stringResource(R.string.transfers_doubt), TransferChipKind.Doubt)
         } else if (isRumor) {
-            TransferStateChip(stringResource(R.string.transfers_rumor), TransferChipKind.Rumor)
+            TransferStateChip(stringResource(R.string.transfers_rumor).uppercase(), TransferChipKind.Rumor)
         }
     }
 }

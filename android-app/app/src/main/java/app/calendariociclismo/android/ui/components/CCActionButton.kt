@@ -22,11 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.ui.theme.CCRadius
+import app.calendariociclismo.android.ui.theme.cc
 import app.calendariociclismo.android.ui.theme.neutralFill
 
 /**
  * Botón de acción con `Button` de Material 3 y el radio de control. La acción
- * principal usa el acento; una opción seleccionada, el acento al 15 %; el
+ * principal usa el acento; una opción seleccionada, `inverseBg` con
+ * `inverseText` (estado único de la app); el
  * resto, la superficie neutra con texto principal.
  */
 @Composable
@@ -44,8 +46,8 @@ fun CCActionButton(
     val colors = when {
         primaryAction -> ButtonDefaults.buttonColors()
         selected == true -> ButtonDefaults.buttonColors(
-            containerColor = scheme.primary.copy(alpha = 0.15f),
-            contentColor = scheme.primary,
+            containerColor = MaterialTheme.cc.inverseBg,
+            contentColor = MaterialTheme.cc.inverseText,
         )
         else -> ButtonDefaults.buttonColors(
             containerColor = neutralFill,

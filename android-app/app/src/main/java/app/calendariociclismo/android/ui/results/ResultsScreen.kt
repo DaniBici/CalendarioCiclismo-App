@@ -8,6 +8,8 @@ import app.calendariociclismo.android.util.StageVideoLogic
 import android.os.Bundle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import app.calendariociclismo.android.ui.components.LocalRaceAccent
+import app.calendariociclismo.android.ui.components.RaceAccent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -166,24 +168,26 @@ fun ResultsScreen(
                     // a un PullToRefreshBox que solo escucha el nested-scroll de la
                     // lista. El indicador se superpone manualmente arriba-centro.
                     Box(modifier = Modifier.fillMaxSize()) {
-                        ResultsContent(
-                            data = current.data,
-                            initialStageNumber = initialStageNumber,
-                            initialStageSuffix = initialStageSuffix,
-                            initialClassKind = initialClassKind,
-                            reloadToken = reloadToken,
-                            rootModifier = Modifier.pullToRefresh(
-                                isRefreshing = isRefreshing,
-                                state = pullRefreshState,
-                                onRefresh = { isRefreshing = true },
-                            ),
-                            onBack = { navController.popBackStack() },
-                            onProfileTap = { navController.navigate(Routes.elevationProfile(it)) },
-                            onMapTap = { navController.navigate(Routes.routeMap(it)) },
-                            onStartlistTap = { navController.navigate(Routes.startlist(it)) },
-                            onStartOrderTap = { navController.navigate(Routes.startOrder(it)) },
-                            onStageTap = { stageId -> navController.navigate(Routes.stage(stageId, raceId)) },
-                        )
+                        CompositionLocalProvider(LocalRaceAccent provides RaceAccent.forSlug(current.data.race.slug)) {
+                            ResultsContent(
+                                data = current.data,
+                                initialStageNumber = initialStageNumber,
+                                initialStageSuffix = initialStageSuffix,
+                                initialClassKind = initialClassKind,
+                                reloadToken = reloadToken,
+                                rootModifier = Modifier.pullToRefresh(
+                                    isRefreshing = isRefreshing,
+                                    state = pullRefreshState,
+                                    onRefresh = { isRefreshing = true },
+                                ),
+                                onBack = { navController.popBackStack() },
+                                onProfileTap = { navController.navigate(Routes.elevationProfile(it)) },
+                                onMapTap = { navController.navigate(Routes.routeMap(it)) },
+                                onStartlistTap = { navController.navigate(Routes.startlist(it)) },
+                                onStartOrderTap = { navController.navigate(Routes.startOrder(it)) },
+                                onStageTap = { stageId -> navController.navigate(Routes.stage(stageId, raceId)) },
+                            )
+                        }
                         PullToRefreshDefaults.Indicator(
                             state = pullRefreshState,
                             isRefreshing = isRefreshing,

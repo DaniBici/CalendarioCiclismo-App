@@ -1,6 +1,7 @@
 package app.calendariociclismo.android.ui.results
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.ui.components.RailArrow
 import app.calendariociclismo.android.ui.components.railBackground
 import app.calendariociclismo.android.ui.theme.CCRadius
+import app.calendariociclismo.android.ui.theme.ccControlBorder
 import kotlinx.coroutines.launch
 
 /**
@@ -73,7 +75,8 @@ internal fun ResultsBand(
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(CCRadius.Surface))
-            .background(MaterialTheme.colorScheme.railBackground),
+            .background(MaterialTheme.colorScheme.railBackground)
+            .border(ccControlBorder(), RoundedCornerShape(CCRadius.Surface)),
     ) {
         val needed = cells.fold(0.dp) { sum, cell -> sum + cell.naturalWidth } +
             1.dp * (cells.size - 1).coerceAtLeast(0)

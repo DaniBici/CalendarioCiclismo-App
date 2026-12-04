@@ -72,6 +72,7 @@ import app.calendariociclismo.android.data.prefs.RaceFollowMode
 import app.calendariociclismo.android.ui.components.AssetChip
 import app.calendariociclismo.android.ui.components.AssetActionStrip
 import app.calendariociclismo.android.ui.components.CCCard
+import app.calendariociclismo.android.ui.components.RaceAccent
 import app.calendariociclismo.android.ui.components.RouteLoadingView
 import app.calendariociclismo.android.ui.components.rememberLoadingVisible
 import app.calendariociclismo.android.ui.theme.CCRadius
@@ -268,9 +269,13 @@ private fun RaceHeader(race: Race, stageCount: Int, onBack: () -> Unit) {
     val context = LocalContext.current
     // Cabecera neutra (sin tinte de marca) en CCCard, igual que las secciones
     // del detalle de jornada. El color de la carrera vive en logo y badges.
+    val topAccent = RaceAccent.forSlug(race.slug)?.accent
     CCCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
+      Column {
+      // Filete superior con el acento de la Gran Vuelta (Tour, Giro, Vuelta).
+      if (topAccent != null) Box(Modifier.fillMaxWidth().height(4.dp).background(topAccent))
       Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -302,6 +307,7 @@ private fun RaceHeader(race: Race, stageCount: Int, onBack: () -> Unit) {
             }
         }
 
+      }
       }
     }
 }

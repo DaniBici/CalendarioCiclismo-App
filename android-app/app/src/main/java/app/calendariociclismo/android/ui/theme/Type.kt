@@ -3,15 +3,16 @@ package app.calendariociclismo.android.ui.theme
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import app.calendariociclismo.android.R
 
 /**
- * Tipografía M3 basada en la familia por defecto del sistema (San Francisco
- * en iOS / Roboto en Android). Tamaños alineados con la web.
+ * Tipografía M3 con Montserrat ([Montserrat]). Tamaños alineados con la web.
  *
  * Todos los estilos desactivan el "font padding" legacy de Android
  * (`includeFontPadding=false`) y recortan ambos lados del line-height
@@ -22,6 +23,14 @@ import androidx.compose.ui.unit.sp
  *
  * Compose Material 3 recomienda esta configuración por defecto desde 1.2.
  */
+/** Montserrat estática (400/500/600/700): tipografía de todo el texto. */
+val Montserrat = FontFamily(
+    Font(R.font.montserrat_regular, FontWeight.Normal),
+    Font(R.font.montserrat_medium, FontWeight.Medium),
+    Font(R.font.montserrat_semibold, FontWeight.SemiBold),
+    Font(R.font.montserrat_bold, FontWeight.Bold),
+)
+
 private val tightPlatformStyle = PlatformTextStyle(includeFontPadding = false)
 private val tightLineHeightStyle = LineHeightStyle(
     alignment = LineHeightStyle.Alignment.Center,
@@ -33,7 +42,7 @@ internal fun ccTextStyle(
     size: TextUnit,
     lineHeight: TextUnit,
 ): TextStyle = TextStyle(
-    fontFamily = FontFamily.Default,
+    fontFamily = Montserrat,
     fontWeight = weight,
     fontSize = size,
     lineHeight = lineHeight,
@@ -68,6 +77,7 @@ val CCTypography = Typography(
  * que cada componente lo declare individualmente.
  */
 val CCDefaultTextStyle: TextStyle = TextStyle.Default.copy(
+    fontFamily = Montserrat,
     platformStyle = tightPlatformStyle,
     lineHeightStyle = tightLineHeightStyle,
 )

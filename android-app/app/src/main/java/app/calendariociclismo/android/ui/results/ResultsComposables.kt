@@ -46,6 +46,7 @@ import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.rememberHaptics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -77,9 +78,12 @@ import app.calendariociclismo.android.data.model.RaceClassificationConfig
 import app.calendariociclismo.android.data.model.ResolvedRider
 import app.calendariociclismo.android.data.model.Team
 import app.calendariociclismo.android.ui.components.CCCard
-import app.calendariociclismo.android.ui.components.CC_CARD_ELEVATION
+import app.calendariociclismo.android.ui.components.ccCardBorder
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.components.LocalRaceAccent
+import app.calendariociclismo.android.ui.theme.cc
+import app.calendariociclismo.android.ui.theme.ccControlBorder
 import app.calendariociclismo.android.ui.theme.neutralFill
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.RaceLogo
@@ -312,7 +316,7 @@ internal fun ResultsStageSelector(
     )
 }
 
-/** Celda de la banda de etapas y categorías: la activa, con el acento al 15 % y texto de acento. */
+/** Celda de la banda de etapas y categorías: la activa, rellena (acento de la Gran Vuelta o `inverseBg`). */
 @Composable
 private fun StageBandCell(
     label: String,
@@ -322,9 +326,12 @@ private fun StageBandCell(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val raceAccent = LocalRaceAccent.current
+    val fill = raceAccent?.accent ?: MaterialTheme.cc.inverseBg
+    val onFill = raceAccent?.ink ?: MaterialTheme.cc.inverseText
     Box(
         modifier = modifier
-            .background(if (selected) colors.primary.copy(alpha = 0.15f) else Color.Transparent)
+            .background(if (selected) fill else Color.Transparent)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = accessibilityLabel },
         contentAlignment = Alignment.Center,
@@ -334,7 +341,7 @@ private fun StageBandCell(
             modifier = Modifier.padding(horizontal = 8.dp),
             style = CCText.S14,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (selected) colors.primary else colors.onSurfaceVariant,
+            color = if (selected) onFill else colors.onSurface,
             maxLines = 1,
         )
     }
@@ -446,8 +453,8 @@ internal fun ResultsClassTabsBar(
 /**
  * Pestaña de la banda de clasificaciones: el color del maillot, si la
  * clasificación lo declara, va pegado al borde superior de la celda (Etapa y
- * Equipos no lo llevan); la activa, con texto principal en negrita y subrayado
- * de acento de 2 dp; las inactivas, en gris.
+ * Equipos no lo llevan); la activa, celda rellena (acento de la Gran Vuelta o
+ * `inverseBg`) con texto en negrita; las inactivas, en texto principal.
  */
 @Composable
 private fun ClassBandTab(
@@ -458,7 +465,14 @@ private fun ClassBandTab(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier = modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)) {
+    val raceAccent = LocalRaceAccent.current
+    val fill = raceAccent?.accent ?: MaterialTheme.cc.inverseBg
+    val onFill = raceAccent?.ink ?: MaterialTheme.cc.inverseText
+    Column(
+        modifier = modifier
+            .background(if (selected) fill else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+    ) {
         Box(Modifier.fillMaxWidth().height(3.dp).background(tint ?: Color.Transparent))
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
@@ -466,11 +480,10 @@ private fun ClassBandTab(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 style = CCText.S13,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                color = if (selected) onFill else colors.onSurface,
                 maxLines = 1,
             )
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected) colors.primary else Color.Transparent))
     }
 }
 
@@ -524,13 +537,14 @@ private fun ResultsTeamFilter(
     val description = stringResource(R.string.results_filter_team_a11y)
     val clear = stringResource(R.string.results_filter_team_clear)
     val shape = RoundedCornerShape(CCRadius.Surface)
+    val teamFg = if (selected == null) colors.onSurface else MaterialTheme.cc.inverseText
     Box {
         Row(
             modifier = Modifier
                 .height(32.dp)
                 .clip(shape)
-                .background(if (selected == null) colors.railBackground else colors.primary.copy(alpha = 0.15f))
-                .then(if (selected == null) Modifier.border(1.dp, colors.outlineVariant, shape) else Modifier),
+                .background(if (selected == null) colors.railBackground else MaterialTheme.cc.inverseBg)
+                .then(if (selected == null) Modifier.border(ccControlBorder(), shape) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
@@ -545,7 +559,7 @@ private fun ResultsTeamFilter(
                     selected ?: title,
                     style = CCText.S14,
                     fontWeight = FontWeight.SemiBold,
-                    color = colors.primary,
+                    color = teamFg,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 140.dp),
@@ -554,7 +568,7 @@ private fun ResultsTeamFilter(
                     Icon(
                         Icons.Filled.ArrowDropDown,
                         contentDescription = null,
-                        tint = colors.primary,
+                        tint = teamFg,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -569,7 +583,7 @@ private fun ResultsTeamFilter(
                     Icon(
                         Icons.Filled.Close,
                         contentDescription = clear,
-                        tint = colors.primary,
+                        tint = teamFg,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -600,8 +614,9 @@ private fun TeamCheck(checked: Boolean) {
 /**
  * Pestaña de clasificación (`.res-tab`) sobre el `Tab` de Material 3: filete
  * superior con el color del maillot si la clasificación lo declara (Etapa
- * permanece neutra); la activa con texto principal y subrayado de acento de
- * 2 dp, sin fondo; las inactivas en gris. Compartida con Ciclocross.
+ * permanece neutra); la activa es la celda rellena (`inverseBg` con texto
+ * `inverseText`); las inactivas llevan el contorno suave de los controles.
+ * Compartida con Ciclocross.
  */
 @Composable
 internal fun ResultsClassificationTab(
@@ -610,19 +625,27 @@ internal fun ResultsClassificationTab(
     tint: Color? = null,
     onClick: () -> Unit,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val palette = MaterialTheme.cc
+    val raceAccent = LocalRaceAccent.current
+    val fillColor = raceAccent?.accent ?: palette.inverseBg
+    val onFillColor = raceAccent?.ink ?: palette.inverseText
     val outline = MaterialTheme.colorScheme.outlineVariant
+    val controlBorder = ccControlBorder()
     Tab(
         selected = selected,
         onClick = onClick,
-        selectedContentColor = MaterialTheme.colorScheme.onSurface,
-        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContentColor = onFillColor,
+        unselectedContentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
             .widthIn(min = 48.dp)
             .height(48.dp)
-            // El filete del maillot y el subrayado de la activa se dibujan
-            // sobre el tamaño final de la pestaña (el carril no fija anchos).
+            .then(if (selected) Modifier else Modifier.border(controlBorder, RoundedCornerShape(CCRadius.Control)))
+            // El relleno de la activa y el filete del maillot se dibujan sobre
+            // el tamaño final de la pestaña (el carril no fija anchos).
             .drawBehind {
+                if (selected) {
+                    drawRoundRect(color = fillColor, cornerRadius = CornerRadius(CCRadius.Control.toPx()))
+                }
                 tint?.let {
                     val inset = 10.dp.toPx()
                     val top = 2.dp.toPx()
@@ -633,10 +656,6 @@ internal fun ResultsClassificationTab(
                         size = Size(size.width - 2 * inset + 2.dp.toPx(), stripe + 2.dp.toPx()),
                     )
                     drawRect(color = it, topLeft = Offset(inset, top), size = Size(size.width - 2 * inset, stripe))
-                }
-                if (selected) {
-                    val line = 2.dp.toPx()
-                    drawRect(color = accent, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
                 }
             },
     ) {
@@ -897,7 +916,7 @@ internal fun ResultsTableSurface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = CC_CARD_ELEVATION,
+        border = ccCardBorder(),
     ) {
         Column(Modifier.fillMaxWidth(), content = content)
     }

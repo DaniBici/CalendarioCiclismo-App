@@ -49,6 +49,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import app.calendariociclismo.android.ui.components.CCHeaderMark
+import app.calendariociclismo.android.ui.components.GenderMarkBadge
+import app.calendariociclismo.android.ui.components.LocalMixedGenderList
+import androidx.compose.runtime.CompositionLocalProvider
+import app.calendariociclismo.android.util.GenderMark
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -503,43 +507,45 @@ fun SeasonScreen(
                     ) { pageIdx ->
                         val month = months.getOrNull(pageIdx) ?: return@HorizontalPager
                         val races = byMonth[month] ?: emptyList()
-                        MonthPage(
-                            year = year,
-                            month = month,
-                            races = races,
-                            challengeGroups = seasonGroups,
-                            femaleOnly = category.femaleOnly,
-                            showChampionships = hasChampionships,
-                            championshipsMonth = championshipsMonth,
-                            onChampionshipsClick = {
-                                haptic(Haptics.Event.Navigation)
-                                navController.navigate(Routes.CHAMPIONSHIPS)
-                            },
-                            onRaceClick = { race ->
-                                haptic(Haptics.Event.Navigation)
-                                when {
-                                    race.isCancelled ->
-                                        modalItem = PlaceholderItem(race, null)
-                                    race.isOneDay -> scope.launch {
-                                        val stageId = app.repository.oneDayRaceStageId(race.id)
-                                        when {
-                                            stageId != null -> navController.navigate(Routes.stage(stageId))
-                                            else -> modalItem = PlaceholderItem(race, null, race.websiteUrl)
+                        CompositionLocalProvider(LocalMixedGenderList provides GenderMark.isMixedList(category.genders)) {
+                            MonthPage(
+                                year = year,
+                                month = month,
+                                races = races,
+                                challengeGroups = seasonGroups,
+                                femaleOnly = category.femaleOnly,
+                                showChampionships = hasChampionships,
+                                championshipsMonth = championshipsMonth,
+                                onChampionshipsClick = {
+                                    haptic(Haptics.Event.Navigation)
+                                    navController.navigate(Routes.CHAMPIONSHIPS)
+                                },
+                                onRaceClick = { race ->
+                                    haptic(Haptics.Event.Navigation)
+                                    when {
+                                        race.isCancelled ->
+                                            modalItem = PlaceholderItem(race, null)
+                                        race.isOneDay -> scope.launch {
+                                            val stageId = app.repository.oneDayRaceStageId(race.id)
+                                            when {
+                                                stageId != null -> navController.navigate(Routes.stage(stageId))
+                                                else -> modalItem = PlaceholderItem(race, null, race.websiteUrl)
+                                            }
+                                        }
+                                        else -> scope.launch {
+                                            val days = runCatching {
+                                                app.repository.refreshRaceComplete(race.id).second
+                                            }.getOrNull()
+                                            if (days.isNullOrEmpty()) {
+                                                modalItem = PlaceholderItem(race, null, race.websiteUrl)
+                                            } else {
+                                                navController.navigate(Routes.race(race.id))
+                                            }
                                         }
                                     }
-                                    else -> scope.launch {
-                                        val days = runCatching {
-                                            app.repository.refreshRaceComplete(race.id).second
-                                        }.getOrNull()
-                                        if (days.isNullOrEmpty()) {
-                                            modalItem = PlaceholderItem(race, null, race.websiteUrl)
-                                        } else {
-                                            navController.navigate(Routes.race(race.id))
-                                        }
-                                    }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -690,7 +696,7 @@ private fun SeasonRowLayout(
     countryCode: String?,
     showFlag: Boolean,
     name: String,
-    showFemale: Boolean,
+    gender: String?,
     dates: String,
     category: String?,
     modifier: Modifier = Modifier,
@@ -700,12 +706,6 @@ private fun SeasonRowLayout(
     logo: @Composable () -> Unit,
     trailing: @Composable () -> Unit,
 ) {
-    val femaleColor = MaterialTheme.colorScheme.tertiary
-    val femaleCd = stringResource(R.string.season_female_indicator_cd)
-    val nameText = buildAnnotatedString {
-        append(name)
-        if (showFemale) withStyle(SpanStyle(color = femaleColor)) { append(" \u2640") }
-    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -719,19 +719,25 @@ private fun SeasonRowLayout(
         // Hueco fijo del logo aunque la carrera no tenga: misma altura y mismo
         // arranque del nombre en todas las filas, salvo las CN.
         if (showLogo) Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { logo() }
-        Text(
-            text = nameText,
-            style = CCText.S14,
-            fontWeight = FontWeight.Medium,
-            textDecoration = if (cancelled) TextDecoration.LineThrough else null,
-            // Una sola línea por fila: el nombre se recorta antes que partir
-            // la fila en dos.
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { if (showFemale) contentDescription = "$name, $femaleCd" },
-        )
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = name,
+                style = CCText.S14,
+                fontWeight = FontWeight.Medium,
+                textDecoration = if (cancelled) TextDecoration.LineThrough else null,
+                // Una sola línea por fila: el nombre se recorta antes que partir
+                // la fila en dos.
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            // Marca de género solo con la lista mixta (Todas / Pro).
+            GenderMarkBadge(gender)
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -764,7 +770,6 @@ private fun SeasonChampionshipsRow(onClick: () -> Unit) {
         countryCode = null,
         showFlag = false,
         name = stringResource(R.string.champ_title),
-        showFemale = false,
         dates = "",
         category = "CN",
         logo = { CalendarChampionshipsMark() },
@@ -811,7 +816,6 @@ private fun SeasonChallengeRow(
     val femaleFilter = femaleOnly
     val isFemale = group.gender == "female"
     val displayName = if (femaleFilter && isFemale) RaceLogic.cleanFeminineDisplayName(group.name) else group.name
-    val showFemale = !femaleFilter && isFemale && !RaceLogic.nameImpliesFemale(group.name)
     val range = DateFormatting.formatDateRange(
         entry.races.mapNotNull { it.startDate }.minOrNull(),
         entry.races.mapNotNull { it.endDate ?: it.startDate }.maxOrNull(),
@@ -826,7 +830,7 @@ private fun SeasonChallengeRow(
         countryCode = group.countryCode,
         showFlag = true,
         name = displayName,
-        showFemale = showFemale,
+        gender = group.gender,
         dates = range,
         category = group.uciCategory ?: entry.races.firstOrNull()?.uciCategory,
         modifier = Modifier.semantics { stateDescription = stateLabel },
@@ -851,9 +855,6 @@ private fun SeasonRaceRow(
             name
         }
     }
-    val showFemale = remember(race, femaleOnly) {
-        if (femaleOnly) false else RaceLogic.shouldShowFemaleIndicator(race)
-    }
     val rowAlpha = if (race.isCancelled) 0.5f else 1f
     val cancelledLabel = stringResource(R.string.race_label_cancelled)
 
@@ -862,7 +863,7 @@ private fun SeasonRaceRow(
         countryCode = race.countryCode,
         showFlag = !race.hideFlag,
         name = displayName,
-        showFemale = showFemale,
+        gender = race.gender,
         dates = DateFormatting.formatDateRange(race.startDate, race.endDate),
         category = race.uciCategory,
         cancelled = race.isCancelled,

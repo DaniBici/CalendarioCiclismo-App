@@ -28,12 +28,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.theme.CCRadius
+import app.calendariociclismo.android.ui.theme.cc
 import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.rememberHaptics
 
-private val GoogleSansMedium = FontFamily(
-    Font(R.font.google_sans_medium, weight = FontWeight.Medium),
+/** Nombre del logotipo: Momo Trust Display (peso único). */
+private val MomoTrustDisplay = FontFamily(
+    Font(R.font.momo_trust_display, weight = FontWeight.Normal),
 )
 
 /**
@@ -48,9 +50,9 @@ fun CCHeaderMark(
     Image(
         painter = painterResource(R.drawable.ic_cc_header_plate),
         contentDescription = null,
-        // El relleno del vector es el azul de marca; se tiñe con el acento del
-        // tema (lima en oscuro, azul en claro), como el logotipo de la web.
-        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+        // Placa del color de marca (azul en claro, lima en oscuro) con los dos
+        // iconos calados: se ve el color del fondo a través de ellos.
+        colorFilter = ColorFilter.tint(MaterialTheme.cc.brand),
         modifier = modifier
             .width(width)
             .height(width * 32f / 62f),
@@ -75,9 +77,9 @@ fun CCHeaderBrand(
         if (showsTitle) {
             Text(
                 text = title,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontFamily = GoogleSansMedium,
-                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.cc.brand,
+                fontFamily = MomoTrustDisplay,
+                fontWeight = FontWeight.Normal,
                 fontSize = 20.sp,
                 lineHeight = 26.sp,
                 maxLines = 1,

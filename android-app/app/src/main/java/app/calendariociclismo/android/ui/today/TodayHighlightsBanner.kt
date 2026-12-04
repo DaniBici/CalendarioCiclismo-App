@@ -47,6 +47,7 @@ import app.calendariociclismo.android.util.CyclocrossLogic
 import kotlinx.coroutines.CancellationException
 import app.calendariociclismo.android.ui.calendar.CalendarNavigation
 import app.calendariociclismo.android.ui.components.CC_CARD_ELEVATION
+import app.calendariociclismo.android.ui.components.ccCardBorder
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.rememberApp
@@ -318,10 +319,11 @@ private fun BannerCarousel(
     // la elevación común; sin tinte de carrera ni filete. Margen lateral
     // propio: el padre no aporta padding. En ventanas anchas, centrada y con
     // ancho máximo.
-    ElevatedCard(
+    Card(
         shape = RoundedCornerShape(CCRadius.Surface),
-        colors = CardDefaults.elevatedCardColors(containerColor = bannerBackground),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = CC_CARD_ELEVATION),
+        colors = CardDefaults.cardColors(containerColor = bannerBackground),
+        elevation = CardDefaults.cardElevation(defaultElevation = CC_CARD_ELEVATION),
+        border = ccCardBorder(),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)

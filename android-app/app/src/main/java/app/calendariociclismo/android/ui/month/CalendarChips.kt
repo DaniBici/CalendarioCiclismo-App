@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.cc
+import app.calendariociclismo.android.ui.theme.ccControlBorder
 
 /**
  * Chips del Calendario (Mes, Temporada), Campeonatos y la agenda de
@@ -34,7 +36,7 @@ import app.calendariociclismo.android.ui.theme.CCText
 
 /**
  * Filtro de categoría (`.tcat-btn`): inactivo sobre la superficie de tarjeta
- * con texto secundario; activo con el acento al 15 % y texto de acento.
+ * con texto secundario y contorno suave; activo relleno `inverseBg`.
  */
 @Composable
 fun CalendarFilterChip(
@@ -43,7 +45,8 @@ fun CalendarFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
+    val inverseBg = MaterialTheme.cc.inverseBg
+    val inverseText = MaterialTheme.cc.inverseText
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         FilterChip(
             selected = selected,
@@ -59,10 +62,10 @@ fun CalendarFilterChip(
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = MaterialTheme.colorScheme.surface,
                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                selectedContainerColor = primary.copy(alpha = 0.15f),
-                selectedLabelColor = primary,
+                selectedContainerColor = inverseBg,
+                selectedLabelColor = inverseText,
             ),
-            border = null,
+            border = ccControlBorder(),
             modifier = modifier,
         )
     }
@@ -76,7 +79,8 @@ fun CalendarMonthChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
+    val inverseBg = MaterialTheme.cc.inverseBg
+    val inverseText = MaterialTheme.cc.inverseText
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         FilterChip(
             selected = selected,
@@ -92,10 +96,10 @@ fun CalendarMonthChip(
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = Color.Transparent,
                 labelColor = MaterialTheme.colorScheme.onSurface,
-                selectedContainerColor = primary.copy(alpha = 0.15f),
-                selectedLabelColor = primary,
+                selectedContainerColor = inverseBg,
+                selectedLabelColor = inverseText,
             ),
-            border = null,
+            border = ccControlBorder(),
             modifier = modifier,
         )
     }
@@ -121,7 +125,7 @@ fun CalendarSelectorChip(
                 labelColor = MaterialTheme.colorScheme.onSurface,
                 leadingIconContentColor = MaterialTheme.colorScheme.onSurface,
             ),
-            border = null,
+            border = ccControlBorder(),
             modifier = modifier,
         )
     }

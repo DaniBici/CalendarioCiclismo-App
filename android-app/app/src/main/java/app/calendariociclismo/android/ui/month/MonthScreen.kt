@@ -52,6 +52,10 @@ import androidx.compose.material3.TopAppBar
 import app.calendariociclismo.android.ui.calendar.CalendarLink
 import app.calendariociclismo.android.ui.calendar.CalendarStart
 import app.calendariociclismo.android.ui.components.CCHeaderMark
+import app.calendariociclismo.android.ui.components.GenderMarkBadge
+import app.calendariociclismo.android.ui.components.LocalMixedGenderList
+import androidx.compose.runtime.CompositionLocalProvider
+import app.calendariociclismo.android.util.GenderMark
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -491,17 +495,19 @@ private fun MonthDayPage(
             items(allDayKeys, key = { it }) { dateKey ->
                 val dayRaces = byDate[dateKey].orEmpty()
                 val isChampDay = isChampYear && dateKey in ChampionshipsConfig.DATES
-                DaySection(
-                    dateKey = dateKey,
-                    raceDays = dayRaces,
-                    raceMap = raceMap,
-                    femaleOnly = category.femaleOnly,
-                    isChampDay = isChampDay,
-                    columns = columns,
-                    onStageClick = onStageClick,
-                    onPlaceholderClick = onPlaceholderClick,
-                    onChampionshipsClick = onChampionshipsClick,
-                )
+                CompositionLocalProvider(LocalMixedGenderList provides GenderMark.isMixedList(category.genders)) {
+                    DaySection(
+                        dateKey = dateKey,
+                        raceDays = dayRaces,
+                        raceMap = raceMap,
+                        femaleOnly = category.femaleOnly,
+                        isChampDay = isChampDay,
+                        columns = columns,
+                        onStageClick = onStageClick,
+                        onPlaceholderClick = onPlaceholderClick,
+                        onChampionshipsClick = onChampionshipsClick,
+                    )
+                }
             }
           }
         }
@@ -670,15 +676,12 @@ private fun MonthScheduleRaceRow(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val restLabel = stringResource(R.string.today_subtitle_rest)
     val cancelledLabel = stringResource(R.string.today_subtitle_cancelled)
-    val showFemale = !isFemaleFilterActive && RaceLogic.shouldShowFemaleIndicator(race)
-    val femaleColor = MaterialTheme.colorScheme.tertiary
     val errorColor = MaterialTheme.colorScheme.error
     val nameColor = if (raceDay.isRestDay) muted else MaterialTheme.colorScheme.onSurface
     // Nombre completo (pasa a otra línea en lugar de cortarse), con el símbolo
     // femenino y el aviso de descanso o cancelación a continuación.
     val nameText = buildAnnotatedString {
         withStyle(SpanStyle(color = nameColor)) { append(displayName) }
-        if (showFemale) withStyle(SpanStyle(color = femaleColor)) { append(" \u2640") }
         when {
             raceDay.isRestDay -> withStyle(SpanStyle(color = muted)) { append("  \u00b7 $restLabel") }
             raceDay.isCancelledDay -> withStyle(SpanStyle(color = errorColor)) { append("  \u00b7 $cancelledLabel") }
@@ -711,7 +714,10 @@ private fun MonthScheduleRaceRow(
                     text = nameText,
                     style = CCText.S14,
                     fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                // Marca de género solo con la lista mixta (Todas / Pro).
+                GenderMarkBadge(race?.gender, Modifier.padding(top = 1.dp))
             }
 
             if (!raceDay.isRestDay && !raceDay.isCancelledDay) {

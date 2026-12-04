@@ -27,7 +27,7 @@ import androidx.compose.ui.window.DialogWindowProvider
  */
 private val LightScheme = lightColorScheme(
     primary = CCColors.LightAccent,
-    onPrimary = CCColors.LightBg,
+    onPrimary = CCColors.LightInverseText,
     primaryContainer = CCColors.LightCardHover,
     onPrimaryContainer = CCColors.LightText,
     secondary = CCColors.LightBlue,
@@ -37,8 +37,8 @@ private val LightScheme = lightColorScheme(
     // app. Lo mapeamos al azul tenue de la marca (mismo lenguaje que las pills
     // de filtro: primary al ~15%, ver ChampionshipsScreen.FilterChips). Como el
     // segmento se rellena opaco, horneamos el azul al 14% sobre blanco.
-    secondaryContainer = CCColors.LightSegmentedActive,
-    onSecondaryContainer = CCColors.LightAccent,
+    secondaryContainer = CCColors.LightTint,
+    onSecondaryContainer = CCColors.LightText,
     tertiary = CCColors.LightOrange,
     background = CCColors.LightBg,
     onBackground = CCColors.LightText,
@@ -50,11 +50,11 @@ private val LightScheme = lightColorScheme(
     // Tramo de superficies tonales (contenedor de AlertDialog, menús): el
     // lavanda por defecto de M3 se sustituye por los neutros de marca, igual
     // que se neutralizó surfaceTint y secondaryContainer.
-    surfaceContainerLowest = Color.White,
+    surfaceContainerLowest = CCColors.LightBg,
     surfaceContainerLow = CCColors.LightCard,
     surfaceContainer = CCColors.LightCard,
     surfaceContainerHigh = CCColors.LightCard,
-    surfaceContainerHighest = CCColors.LightCardHover,
+    surfaceContainerHighest = CCColors.LightTint,
     // Tinte de elevación neutralizado: igualado a la superficie neutra para que
     // los ElevatedCard NO añadan el morado/rosa por defecto de M3 al elevarse.
     // El color de las tarjetas neutras lo fija CCCard explícitamente.
@@ -65,8 +65,7 @@ private val LightScheme = lightColorScheme(
 
 private val DarkScheme = darkColorScheme(
     primary = CCColors.DarkAccent,
-    // Texto oscuro sobre el lima (`--btn-primary-text` de la web).
-    onPrimary = CCColors.DarkBg,
+    onPrimary = Color.White,
     primaryContainer = CCColors.DarkCardHover,
     onPrimaryContainer = CCColors.DarkText,
     secondary = CCColors.DarkBlue,
@@ -75,8 +74,8 @@ private val DarkScheme = darkColorScheme(
     // secondaryContainer) salía con el morado por defecto de M3. Lo mapeamos a
     // un lima apagado que asienta sobre la superficie oscura, con texto/icono en
     // el lima de marca (DarkAccent) para contraste.
-    secondaryContainer = CCColors.DarkSegmentedActive,
-    onSecondaryContainer = CCColors.DarkAccent,
+    secondaryContainer = CCColors.DarkTint,
+    onSecondaryContainer = CCColors.DarkText,
     tertiary = CCColors.DarkOrange,
     background = CCColors.DarkBg,
     onBackground = CCColors.DarkText,
@@ -90,7 +89,7 @@ private val DarkScheme = darkColorScheme(
     surfaceContainerLow = CCColors.DarkCard,
     surfaceContainer = CCColors.DarkCard,
     surfaceContainerHigh = CCColors.DarkCard,
-    surfaceContainerHighest = CCColors.DarkCardHover,
+    surfaceContainerHighest = CCColors.DarkTint,
     // Tinte de elevación neutralizado (igual que Light): evita el tinte morado
     // por defecto de M3 al elevar tarjetas en modo oscuro.
     surfaceTint = CCColors.DarkCardHover,
@@ -129,7 +128,10 @@ fun CalendarioCiclismoTheme(
         // `includeFontPadding=false` + `lineHeightStyle(trim=Both)`. Elimina
         // la necesidad de declarar un `tightTextStyle` local por componente
         // (antes en StartOrderRow y TodayHighlightsBanner).
-        CompositionLocalProvider(LocalTextStyle provides CCDefaultTextStyle) {
+        CompositionLocalProvider(
+            LocalTextStyle provides CCDefaultTextStyle,
+            LocalCCPalette provides (if (darkTheme) CCDarkPalette else CCLightPalette),
+        ) {
             content()
         }
     }

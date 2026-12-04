@@ -3,7 +3,9 @@ package app.calendariociclismo.android.ui.components
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -26,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.ui.theme.BadgeColor
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.cc
+import app.calendariociclismo.android.ui.theme.ccControlBorder
 import app.calendariociclismo.android.ui.theme.neutralBadgeColor
 import app.calendariociclismo.android.ui.theme.neutralFill
 import app.calendariociclismo.android.ui.theme.neutralLinkBadgeColor
@@ -34,17 +39,20 @@ import app.calendariociclismo.android.ui.theme.neutralLinkBadgeColor
  * Etiqueta de acción de las tarjetas (Dorsales, Orden de salida, accesos de
  * ciclocross). `primaryAction` es la etiqueta neutra de enlace (texto
  * principal sobre gris al 8 %); `neutral`, la informativa (texto atenuado). El
- * acento queda solo para la selección (`selected`). Con `showLabel = false` se
+ * seleccionada (`selected`) usa el estado único de la app (`inverseBg`); sin
+ * seleccionar, contorno suave `controlBorder`. Con `showLabel = false` se
  * muestra solo el icono, a la misma altura, y `label` queda como descripción de
  * accesibilidad. `shape` permite unir dos etiquetas por un lado recto.
  */
 @Composable
 fun RaceActionBadge(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, primaryAction: Boolean = false, selected: Boolean? = null, enabled: Boolean = true, neutral: Boolean = false, showLabel: Boolean = true, secondIcon: ImageVector? = null, shape: Shape = RoundedCornerShape(CCRadius.Control)) {
-    val primary = MaterialTheme.colorScheme.primary
+    val palette = MaterialTheme.cc
+    val outlined = !primaryAction && !neutral && selected != true
     val colors = when {
         primaryAction -> neutralLinkBadgeColor()
         neutral -> neutralBadgeColor()
-        else -> BadgeColor(primary.copy(alpha = if (selected == true) 0.18f else 0.10f), primary)
+        selected == true -> BadgeColor(palette.inverseBg, palette.inverseText)
+        else -> BadgeColor(Color.Transparent, MaterialTheme.colorScheme.onSurface)
     }
     val showsText = showLabel && label.isNotEmpty()
     CCBadgeSurface(
@@ -59,6 +67,7 @@ fun RaceActionBadge(label: String, onClick: () -> Unit, modifier: Modifier = Mod
         enabled = enabled,
         horizontalPadding = if (showsText) 8.dp else 6.dp,
         shape = shape,
+        border = if (outlined) ccControlBorder() else null,
     ) {
         if (showsText) {
             if (icon != null) Icon(icon, null, tint = colors.foreground, modifier = Modifier.size(12.dp))
@@ -90,6 +99,7 @@ internal fun CCBadgeSurface(
     enabled: Boolean = true,
     horizontalPadding: Dp = 8.dp,
     shape: Shape = RoundedCornerShape(CCRadius.Control),
+    border: BorderStroke? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val row: @Composable () -> Unit = {
@@ -102,10 +112,10 @@ internal fun CCBadgeSurface(
     }
     if (onClick != null) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-            Surface(onClick = onClick, enabled = enabled, modifier = modifier, shape = shape, color = colors.background, contentColor = colors.foreground) { row() }
+            Surface(onClick = onClick, enabled = enabled, modifier = modifier, shape = shape, color = colors.background, contentColor = colors.foreground, border = border) { row() }
         }
     } else {
-        Surface(modifier = modifier, shape = shape, color = colors.background, contentColor = colors.foreground) { row() }
+        Surface(modifier = modifier, shape = shape, color = colors.background, contentColor = colors.foreground, border = border) { row() }
     }
 }
 
@@ -127,14 +137,20 @@ fun RaceGlyphAction(icon: ImageVector, onClick: () -> Unit, contentDescription: 
 
 @Composable
 fun RaceActionTile(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false, fillWidth: Boolean = false, boxOnly: Boolean = false, neutral: Boolean = false, detail: @Composable () -> Unit = {}) {
-    val color = if (neutral) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+    val palette = MaterialTheme.cc
+    val color = when {
+        selected -> palette.inverseText
+        neutral -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val controlBorder = ccControlBorder()
     // boxOnly: cuadro solo con la etiqueta para la agenda CX, que muestra la
     // hora o la copa fuera de la caja (mismo ancho, menos altura).
     val height = if (boxOnly) 26.dp else 40.dp
     Column((if (fillWidth) modifier.fillMaxWidth() else modifier.size(width = 40.dp, height = height)).height(height)
         .clip(RoundedCornerShape(CCRadius.Control))
         .clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected }
-        .background(color.copy(alpha = if (selected) 0.18f else 0.10f)),
+        .then(if (selected) Modifier.background(palette.inverseBg) else Modifier.border(controlBorder, RoundedCornerShape(CCRadius.Control))),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(label, style = CCText.S12, fontWeight = FontWeight.SemiBold, color = color)
         if (!boxOnly) Box(Modifier.height(14.dp), contentAlignment = Alignment.Center) { detail() }

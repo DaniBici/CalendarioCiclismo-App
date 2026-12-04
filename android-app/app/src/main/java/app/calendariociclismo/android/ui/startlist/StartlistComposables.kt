@@ -45,6 +45,22 @@ fun TeamColorBands(visible: Boolean, torsoSides: String, torsoCenter: String, to
     }
 }
 
+/** Franjas del cuadrado de colores con los tres colores del Figma de Fichajes. */
+@Composable
+fun TeamColorBands(stripes: List<Color>, modifier: Modifier = Modifier) {
+    if (stripes.size < 3) return
+    Row(
+        modifier = modifier
+            .width(14.dp)
+            .height(15.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        stripes.take(3).forEach { stripe ->
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxSize().background(stripe))
+        }
+    }
+}
+
 private fun parseColor(colorStr: String, default: Color): Color {
     return try {
         Color(android.graphics.Color.parseColor(colorStr))

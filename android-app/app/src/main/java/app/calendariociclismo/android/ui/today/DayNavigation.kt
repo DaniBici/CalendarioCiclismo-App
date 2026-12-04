@@ -2,7 +2,6 @@ package app.calendariociclismo.android.ui.today
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -56,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.cc
+import app.calendariociclismo.android.ui.theme.ccControlBorder
 import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.LocaleHolder
 import java.time.format.DateTimeFormatter
@@ -178,9 +179,9 @@ internal fun DateBarWithControls(
             OutlinedButton(
                 onClick = onToday,
                 modifier = Modifier.height(48.dp),
-                shape = RoundedCornerShape(CCRadius.Surface),
+                shape = RoundedCornerShape(CCRadius.Control),
                 contentPadding = PaddingValues(horizontal = 10.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = ccControlBorder(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
             ) {
                 Text(
@@ -258,12 +259,10 @@ private fun DateBarItem(
         }.orEmpty()
     }
 
-    // Selección inversa: relleno claro con texto oscuro en oscuro; gris casi negro
-    // con texto blanco en claro. El día actual sin seleccionar, solo contorno.
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val selectedFill = if (isDark) Color(0xFFF2F3F5) else Color(0xFF1F1F1F)
-    val onSelected = if (isDark) Color(0xFF0B0C0F) else Color.White
-    val isTodayCell = remember(dateKey) { dateKey == DateFormatting.todayKey() }
+    // Selección única de la app: relleno `inverseBg` con texto `inverseText`.
+    // Las celdas sin seleccionar llevan el contorno suave de los controles.
+    val selectedFill = MaterialTheme.cc.inverseBg
+    val onSelected = MaterialTheme.cc.inverseText
     val foreground = if (isSelected) onSelected else MaterialTheme.colorScheme.onSurface
     val weekdayColor = if (isSelected) onSelected else MaterialTheme.colorScheme.onSurfaceVariant
     val cellLabel = "$weekday $day"
@@ -274,9 +273,9 @@ private fun DateBarItem(
         modifier = modifier
             .height(56.dp)
             .semantics { contentDescription = cellLabel },
-        shape = RoundedCornerShape(CCRadius.Surface),
+        shape = RoundedCornerShape(CCRadius.Control),
         color = if (isSelected) selectedFill else Color.Transparent,
-        border = if (isTodayCell && !isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        border = if (!isSelected) ccControlBorder() else null,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

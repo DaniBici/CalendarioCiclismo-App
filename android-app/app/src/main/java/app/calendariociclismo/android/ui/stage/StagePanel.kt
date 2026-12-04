@@ -1,5 +1,6 @@
 package app.calendariociclismo.android.ui.stage
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.ui.components.CCCard
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.cc
 import kotlin.math.abs
 
 /**
@@ -72,6 +74,7 @@ internal fun PanelHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .background(MaterialTheme.cc.tint)
             .heightIn(min = PanelHeaderMinHeight)
             .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,6 @@
 package app.calendariociclismo.android.ui.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -43,6 +44,11 @@ internal object CCTextStyles {
     val s28 = ccTextStyle(FontWeight.Bold, 28.sp, 34.sp)
     val s36 = ccTextStyle(FontWeight.Bold, 36.sp, 42.sp)
 }
+
+/** Contorno suave de los controles (conmutadores, chips, pestañas): 1 dp `controlBorder`. */
+@Composable
+@ReadOnlyComposable
+fun ccControlBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.cc.controlBorder)
 
 /**
  * Superficie neutra de etiquetas y estado único de pulsación: texto al 8 %

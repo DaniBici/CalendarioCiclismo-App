@@ -158,6 +158,10 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import app.calendariociclismo.android.ui.components.RaceAccent
+import app.calendariociclismo.android.ui.components.StageTile
+import app.calendariociclismo.android.ui.components.StageTileValue
+import app.calendariociclismo.android.util.StageTileLevels
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.theme.neutralFill
@@ -1001,15 +1005,19 @@ private fun openLocalFile(app: CalendarioCiclismoApp, file: File, extension: Str
 // ─── Cards ────────────────────────────────────────────────────────
 
 @Composable
-internal fun SectionCard(content: @Composable () -> Unit) {
+internal fun SectionCard(topAccent: Color? = null, content: @Composable () -> Unit) {
     // Tarjeta canónica neutra (CCCard, radio 8) con padding interno de 14 dp.
     // Los paneles con cabecera (Perfil, Puntos clave, Televisión, Descripción)
     // usan StagePanel.
     CCCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Box(modifier = Modifier.padding(14.dp)) {
-            content()
+        Column {
+            // Filete superior de la cabecera con el acento de la Gran Vuelta.
+            if (topAccent != null) Box(Modifier.fillMaxWidth().height(4.dp).background(topAccent))
+            Box(modifier = Modifier.padding(14.dp)) {
+                content()
+            }
         }
     }
 }
@@ -1181,49 +1189,55 @@ internal fun StageInfoBlock(
         RaceDayLocation(route, detail = if (rd.isSingleCity) stringResource(R.string.stage_label_start_finish) else null)
     }
 
-    // Badge + km/desnivel: FlowRow para que km/desnivel salten a una segunda
-    // fila cuando la pastilla (primaryType + secondaryType) es muy larga, en
-    // vez de comprimirse.
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (!rd.isRestDay && !rd.isCancelledDay) {
-            StageTypeText(
-                primaryType = rd.primaryType,
-                secondaryType = rd.secondaryType,
-                countryCode = race?.countryCode,
-            )
-        }
-        // Bloque km · desnivel se mantiene como una unidad en la misma fila —
-        // si entra junto al badge, queda al lado; si no, salta entero a la
-        // siguiente línea sin partirse entre km y desnivel.
+    // Teselas de la ficha (Distancia, Desnivel, Perfil, Final) con el color de
+    // su nivel de dureza (`StageTileLevels`); cada una solo sale si hay dato.
+    if (!rd.isRestDay && !rd.isCancelledDay) {
+        val levels = remember(rd) { StageTileLevels.levels(rd) }
+        val finishClimb = remember(rd) { StageTileLevels.finishClimb(rd) }
+        val hasType = !rd.primaryType.isNullOrBlank()
         if (rd.distanceFormatted != null || rd.elevationGainFormatted != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 rd.distanceFormatted?.let { dist ->
-                    Text(
-                        text = dist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (rd.distanceFormatted != null && rd.elevationGainFormatted != null) {
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    StageTile(
+                        label = LocaleHolder.t("Distancia", "Distance"),
+                        level = levels.distance,
+                        modifier = Modifier.weight(1f),
+                    ) { color -> StageTileValue(dist, color) }
                 }
                 rd.elevationGainFormatted?.let { elev ->
-                    Text(
-                        text = elev,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    StageTile(
+                        label = LocaleHolder.t("Desnivel", "Elevation"),
+                        level = levels.elevation,
+                        modifier = Modifier.weight(1f),
+                    ) { color -> StageTileValue(elev, color) }
                 }
+            }
+        }
+        if (hasType) {
+            StageTile(
+                label = LocaleHolder.t("Perfil", "Profile"),
+                level = levels.type ?: 3,
+                modifier = Modifier.fillMaxWidth(),
+            ) { color ->
+                StageTypeText(
+                    primaryType = rd.primaryType,
+                    secondaryType = rd.secondaryType,
+                    countryCode = race?.countryCode,
+                    color = color,
+                    style = CCText.S20,
+                )
+            }
+        }
+        if (finishClimb != null && levels.finish != null) {
+            StageTile(
+                label = LocaleHolder.t("Final", "Finish"),
+                level = levels.finish,
+                modifier = Modifier.fillMaxWidth(),
+            ) { color ->
+                StageTileValue(
+                    "${ProfileSegment.formatKm(finishClimb.lengthKm)} km ${LocaleHolder.t("al", "at")} ${ProfileSegment.formatGradient(finishClimb.avgGradient)} %",
+                    color,
+                )
             }
         }
     }
@@ -1273,7 +1287,7 @@ internal fun StageInfoHeaderCard(
     onBack: () -> Unit,
     onRaceTap: (() -> Unit)? = null,
 ) {
-    SectionCard {
+    SectionCard(topAccent = RaceAccent.forSlug(race?.slug)?.accent) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StageInfoBlock(
                 raceDay = raceDay,
@@ -1484,7 +1498,7 @@ private fun StageHeaderCard(
         Constants.ASSET_ORDER.indexOf(a.type ?: "").let { i -> if (i < 0) Int.MAX_VALUE else i } >= profileOrderIdx
     }
 
-    SectionCard {
+    SectionCard(topAccent = RaceAccent.forSlug(race?.slug)?.accent) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StageInfoBlock(
                 raceDay = rd,
@@ -1785,7 +1799,14 @@ private fun TimeBlock(time: String, day: String?, label: String, modifier: Modif
  * Final en alto»). Espejo de `.route-block__type` de la web.
  */
 @Composable
-private fun StageTypeText(primaryType: String?, secondaryType: String?, countryCode: String?) {
+private fun StageTypeText(
+    primaryType: String?,
+    secondaryType: String?,
+    countryCode: String?,
+    /** Con color, todo el texto (y el separador) lo usa; en las teselas de etapa. */
+    color: Color? = null,
+    style: androidx.compose.ui.text.TextStyle = CCText.S13,
+) {
     if (primaryType.isNullOrBlank()) return
     val context = LocalContext.current
     val parts: List<Pair<String, String?>> = when {
@@ -1802,15 +1823,15 @@ private fun StageTypeText(primaryType: String?, secondaryType: String?, countryC
             RaceLogic.typeLabel(context, secondaryType) to secondaryType,
         )
     }
-    val colors = parts.map { stageTypeBadgeColor(it.second).foreground }
-    val separator = MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = parts.map { color ?: stageTypeBadgeColor(it.second).foreground }
+    val separator = color ?: MaterialTheme.colorScheme.onSurfaceVariant
     val text = buildAnnotatedString {
         parts.forEachIndexed { index, part ->
             if (index > 0) withStyle(SpanStyle(color = separator)) { append(" · ") }
             withStyle(SpanStyle(color = colors[index])) { append(part.first) }
         }
     }
-    Text(text = text, style = CCText.S13, fontWeight = FontWeight.SemiBold)
+    Text(text = text, style = style, fontWeight = FontWeight.SemiBold)
 }
 
 // ─── Puntos clave del recorrido ────────────────────────────────

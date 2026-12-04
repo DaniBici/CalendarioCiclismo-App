@@ -73,7 +73,7 @@ fun SplashOverlay(
 
     val dark = isSystemInDarkTheme()
     // Azul de marca en claro, lima en oscuro (como el logotipo de la cabecera).
-    val brand = if (dark) CCColors.DarkAccent else BrandBlue
+    val brand = if (dark) CCColors.DarkBrand else CCColors.LightBrand
 
     // ── Texto: fade-in al aparecer ──
     var textVisible by remember { mutableStateOf(reduceMotion) }

@@ -100,7 +100,9 @@ import app.calendariociclismo.android.ui.startlist.TeamColorBands
 import app.calendariociclismo.android.ui.startlist.teamHeaderColors
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.cc
 import app.calendariociclismo.android.util.DateFormatting
+import app.calendariociclismo.android.util.FichajesFigmaColors
 import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.TransfersLogic
 import app.calendariociclismo.android.util.rememberHaptics
@@ -1007,6 +1009,7 @@ fun TransferFeedRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (transfer.status == "rumor") Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)) else Modifier)
             .then(if (linkTeamId != null) Modifier.clickable { onLinkTeam(linkTeamId) } else Modifier)
             .height(FEED_ROW_HEIGHT)
             .padding(horizontal = 12.dp),
@@ -1053,7 +1056,9 @@ fun TransferFeedRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                badgeTeam?.let { TeamColorBands(it) }
+                val figmaStripes = remember(transfer.toTeamId) { FichajesFigmaColors.forTeam(transfer.toTeamId)?.stripes }
+                if (transfer.type != "retirement" && figmaStripes != null) TeamColorBands(figmaStripes)
+                else badgeTeam?.let { TeamColorBands(it) }
                 Text(
                     text = destLabel,
                     style = CCText.S14,
@@ -1145,6 +1150,8 @@ private fun TeamTile(
  * 4,5:1 (`teamColorStyle` en `js/fichajes-html.js`); null → superficie neutra.
  */
 internal fun marketHeaderColors(season: TeamSeason, prev: Map<String, TeamSeason>): Pair<Color, Color>? {
+    // Tabla del Figma por teamId (`FichajesFigmaColors`); sin entrada, los del panel.
+    FichajesFigmaColors.forTeam(season.teamId)?.let { return it.bg to it.text }
     val source = TransfersLogic.badgeSeason(season, prev) ?: return null
     return teamHeaderColors(source.headerBg, source.headerText)
 }
@@ -1153,7 +1160,7 @@ internal enum class TransferChipKind { Rumor, Doubt }
 
 /**
  * Etiqueta de estado del mercado (`.tr-chip` web): 12 negrita, sin mayúsculas
- * forzadas, radio de control. Rumor en ámbar; duda en violeta, para que no se
+ * forzadas, radio de control. Rumor en `accentText`; duda en violeta, para que no se
  * lean como el mismo estado (un rumor es una noticia sin confirmar, una duda es
  * la ausencia de noticia).
  */
@@ -1161,7 +1168,7 @@ internal enum class TransferChipKind { Rumor, Doubt }
 internal fun TransferStateChip(text: String, kind: TransferChipKind) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (foreground, background) = when (kind) {
-        TransferChipKind.Rumor -> (if (dark) Color(0xFFFBBF24) else Color(0xFFA04607)) to Color(0xFFF59E0B).copy(alpha = 0.16f)
+        TransferChipKind.Rumor -> MaterialTheme.cc.accentText to MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
         TransferChipKind.Doubt -> (if (dark) Color(0xFFA78BFA) else Color(0xFF7C3AED)) to TRANSFERS_DOUBT_COLOR.copy(alpha = 0.16f)
     }
     Text(
