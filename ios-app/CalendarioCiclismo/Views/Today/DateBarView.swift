@@ -233,7 +233,7 @@ struct DateBarView: View {
     /// Día actual sin seleccionar: solo contorno, sin relleno.
     private static var todayOutline: some View {
         RoundedRectangle(cornerRadius: AppTheme.Radius.surface)
-            .stroke(AppTheme.border, lineWidth: 1)
+            .stroke(AppTheme.controlBorder, lineWidth: 1)
     }
 
     private func edgeStripView(_ keys: [String], dayWidth: CGFloat, capsuleWidth: CGFloat) -> some View {

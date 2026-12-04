@@ -65,6 +65,7 @@ struct RaceDetailView: View {
                         }
                     }
                 }
+                .grandTourAccent(slug: race.slug)
                 // Tarea no estructurada: si SwiftUI cancela la acción de recarga
                 // al repintar la vista, las peticiones en curso no se cancelan.
                 .refreshable { await Task { await viewModel.load(raceId: raceId) }.value }
@@ -217,6 +218,7 @@ struct RaceDetailView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
+        .grandTourTopLine()
         .ccCardSurface()
         .padding(.horizontal)
         .padding(.top, 8)

@@ -609,8 +609,33 @@ extension TeamHeaderPalette {
     /// contraste 4,5:1 (`teamColorStyle` en `js/fichajes-html.js`); nil →
     /// superficie neutra.
     static func market(_ season: TeamSeason, prev: [String: TeamSeason]) -> (background: Color, text: Color)? {
+        // Los colores del Figma mandan si el equipo tiene entrada.
+        if let figma = TransfersLogic.figmaTeamColors[season.teamId] {
+            return (Color(hex: figma.background), Color(hex: figma.text))
+        }
         let source = TransfersLogic.badgeSeason(for: season, prev: prev)
         return colors(background: source?.headerBg, text: source?.headerText)
+    }
+}
+
+/// Tres franjas de color de un equipo del Figma, del tamaño de `TeamColorBands`.
+struct FigmaTeamStripes: View {
+    let hexes: [String]
+    var width: CGFloat = 14
+    var height: CGFloat = 15
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(hexes.enumerated()), id: \.offset) { _, hex in
+                Color(hex: hex)
+            }
+        }
+        .frame(width: width, height: height)
+        .overlay {
+            Rectangle()
+                .strokeBorder(AppTheme.borderLight, lineWidth: 1)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -755,7 +780,9 @@ struct TransferFeedRowView: View {
                         .ccFont(.s14)
                         .lineLimit(1)
                         .layoutPriority(1)
-                    if let team = destinationBadgeTeam {
+                    if let stripes = destinationFigmaStripes {
+                        FigmaTeamStripes(hexes: stripes)
+                    } else if let team = destinationBadgeTeam {
                         TeamColorBands(team: team)
                     }
                     Text(destinationLabel(unknownTeam: unknownTeam))
@@ -774,6 +801,12 @@ struct TransferFeedRowView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Franjas del Figma del equipo de destino, si tiene entrada en la tabla.
+    private var destinationFigmaStripes: [String]? {
+        guard transfer.type != "retirement", let teamId = transfer.toTeamId else { return nil }
+        return TransfersLogic.figmaTeamColors[teamId]?.stripes
     }
 
     /// Equipo cuyos colores representan al destino en el feed (misma regla

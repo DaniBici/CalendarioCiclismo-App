@@ -182,3 +182,88 @@ final class TransfersLogicTests: XCTestCase {
         XCTAssertTrue(detail.staying.isEmpty)
     }
 }
+
+/// Lógica pura del rediseño: niveles de las teselas, marca de género, Grandes
+/// Vueltas y tabla de colores del Figma.
+final class RedesignLogicTests: XCTestCase {
+
+    func testDistanceLevelsUseSpecThresholds() {
+        XCTAssertEqual(StageTileLevels.distance(km: 149.9), 1)
+        XCTAssertEqual(StageTileLevels.distance(km: 150), 2)
+        XCTAssertEqual(StageTileLevels.distance(km: 174), 2)
+        XCTAssertEqual(StageTileLevels.distance(km: 199), 3)
+        XCTAssertEqual(StageTileLevels.distance(km: 224), 4)
+        XCTAssertEqual(StageTileLevels.distance(km: 225), 5)
+        XCTAssertNil(StageTileLevels.distance(km: nil))
+        XCTAssertNil(StageTileLevels.distance(km: 0))
+    }
+
+    func testElevationLevelsUseSpecThresholds() {
+        XCTAssertEqual(StageTileLevels.elevation(meters: 999), 1)
+        XCTAssertEqual(StageTileLevels.elevation(meters: 1000), 2)
+        XCTAssertEqual(StageTileLevels.elevation(meters: 2499), 3)
+        XCTAssertEqual(StageTileLevels.elevation(meters: 3249), 4)
+        XCTAssertEqual(StageTileLevels.elevation(meters: 3250), 5)
+        XCTAssertNil(StageTileLevels.elevation(meters: nil))
+    }
+
+    func testFinishLevelsUseAverageGradient() {
+        XCTAssertEqual(StageTileLevels.finish(avgGradient: 2.9), 1)
+        XCTAssertEqual(StageTileLevels.finish(avgGradient: 3), 2)
+        XCTAssertEqual(StageTileLevels.finish(avgGradient: 5.9), 3)
+        XCTAssertEqual(StageTileLevels.finish(avgGradient: 7.9), 4)
+        XCTAssertEqual(StageTileLevels.finish(avgGradient: 8), 5)
+        XCTAssertNil(StageTileLevels.finish(avgGradient: nil))
+    }
+
+    func testProfileLevelByTypeAndSummitBump() {
+        XCTAssertEqual(StageTileLevels.type(primary: "flat", secondary: nil), 1)
+        XCTAssertEqual(StageTileLevels.type(primary: "itt", secondary: nil), 2)
+        XCTAssertEqual(StageTileLevels.type(primary: "cobbles", secondary: nil), 3)
+        XCTAssertEqual(StageTileLevels.type(primary: "medium_mountain", secondary: nil), 4)
+        XCTAssertEqual(StageTileLevels.type(primary: "high_mountain", secondary: nil), 5)
+        XCTAssertEqual(StageTileLevels.type(primary: "flat", secondary: "summit_finish"), 2)
+        XCTAssertEqual(StageTileLevels.type(primary: "medium_mountain", secondary: "chrono_climb"), 5)
+        XCTAssertEqual(StageTileLevels.type(primary: "high_mountain", secondary: "summit_finish"), 5)
+        XCTAssertNil(StageTileLevels.type(primary: "unknown", secondary: nil))
+        XCTAssertNil(StageTileLevels.type(primary: nil, secondary: nil))
+    }
+
+    func testGenderMarkOnlyInMixedList() {
+        XCTAssertEqual(GenderMarkLogic.symbol(gender: "female", mixedList: true), "♀")
+        XCTAssertEqual(GenderMarkLogic.symbol(gender: "male", mixedList: true), "♂")
+        XCTAssertNil(GenderMarkLogic.symbol(gender: "female", mixedList: false))
+        XCTAssertNil(GenderMarkLogic.symbol(gender: "male", mixedList: false))
+        XCTAssertNil(GenderMarkLogic.symbol(gender: nil, mixedList: true))
+        XCTAssertNil(GenderMarkLogic.symbol(gender: "mixed", mixedList: true))
+        XCTAssertEqual(GenderMarkLogic.markedGender("male", mixedList: true), "male")
+        XCTAssertNil(GenderMarkLogic.markedGender("male", mixedList: false))
+    }
+
+    func testMixedGenderListFollowsFilter() {
+        var filter = RoadRaceFilter()
+        XCTAssertTrue(filter.isMixedGenderList)
+        filter.genders = ["female"]
+        XCTAssertFalse(filter.isMixedGenderList)
+    }
+
+    func testGrandTourDetectionBySlug() {
+        XCTAssertEqual(GrandTourLogic.kind(slug: "tour-de-francia-2027"), .tour)
+        XCTAssertEqual(GrandTourLogic.kind(slug: "tour-de-france-femmes-2027"), .tour)
+        XCTAssertEqual(GrandTourLogic.kind(slug: "giro-de-italia-2027"), .giro)
+        XCTAssertEqual(GrandTourLogic.kind(slug: "giro-ditalia-women-2027"), .giro)
+        XCTAssertEqual(GrandTourLogic.kind(slug: "la-vuelta-2027"), .vuelta)
+        XCTAssertEqual(GrandTourLogic.kind(slug: "la-vuelta-femenina-2027"), .vuelta)
+        XCTAssertNil(GrandTourLogic.kind(slug: "giro-della-toscana-2027"))
+        XCTAssertNil(GrandTourLogic.kind(slug: "la-vuelta-a-burgos-2027"))
+        XCTAssertNil(GrandTourLogic.kind(slug: nil))
+    }
+
+    func testFigmaTeamColorsTable() {
+        let visma = TransfersLogic.figmaTeamColors["team_1776702578134_2wdzno"]
+        XCTAssertEqual(visma?.background, "#f1d623")
+        XCTAssertEqual(visma?.stripes.count, 3)
+        XCTAssertNil(TransfersLogic.figmaTeamColors["team_inexistente"])
+        XCTAssertTrue(TransfersLogic.figmaTeamColors.values.allSatisfy { $0.stripes.count == 3 })
+    }
+}

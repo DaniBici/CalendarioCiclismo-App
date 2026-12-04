@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		149D439536B3216FDAEEB975 /* Montserrat-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A4C123B1612DD272D1371C17 /* Montserrat-Regular.ttf */; };
+		8F219E9CB0EB53F16947CCF2 /* Montserrat-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 729FAE923D5A4FD12AABFE22 /* Montserrat-Medium.ttf */; };
+		DBA41ECCCC3FC1626E53A130 /* Montserrat-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 5EC84D8DBC74254770F58904 /* Montserrat-SemiBold.ttf */; };
+		F506B40928B5B7A767C76FB0 /* Montserrat-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 43B026C48BBF33FEFF9243A8 /* Montserrat-Bold.ttf */; };
+		6F5DA2CEC255404E4FB44003 /* MomoTrustDisplay-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 08F86BEBB2737F6A6F0FB23C /* MomoTrustDisplay-Regular.ttf */; };
 		021D56BB195948D2505787E4 /* VideosFeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD8474583B5FA06C10AB3CCE /* VideosFeedView.swift */; };
 		03356C53FFB7B0A6FFE797E0 /* UciResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E3651F965C3ADE08DD8868D /* UciResult.swift */; };
 		063D89A631EACB963C91DF96 /* FollowedRacesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 814D3962AC7A3D12B5D18111 /* FollowedRacesView.swift */; };
@@ -94,7 +99,6 @@
 		8B0B2B5E24E758AC81E3DFAF /* UciTeamRankingLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C034C44A8BF5AE421240FA5C /* UciTeamRankingLogicTests.swift */; };
 		8C5600615396FB120D57CC09 /* Cyclocross.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0149F2A9C0D0E456F6BA5C /* Cyclocross.swift */; };
 		8EADA7E810C2E0E724D08C3E /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 6203864B1F1CC402ED4D6C8D /* AppIcon.icon */; };
-		9750FA6894BF635AA3674BA5 /* GoogleSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E54FA9E26639FB7E11086729 /* GoogleSans-Medium.ttf */; };
 		97CE02822015EDA09BD3FBC7 /* TodayHighlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DA357FBE0F960823BC0EB19 /* TodayHighlight.swift */; };
 		98399FEA23FCF018CD4EF7F8 /* RaceCardIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA342C89A12FC55180449AD /* RaceCardIdentity.swift */; };
 		9848EE160C33576A783036AC /* ResultsFeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF019505A2CAFB9F41393E6C /* ResultsFeedView.swift */; };
@@ -214,6 +218,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A4C123B1612DD272D1371C17 /* Montserrat-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-Regular.ttf"; sourceTree = "<group>"; };
+		729FAE923D5A4FD12AABFE22 /* Montserrat-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-Medium.ttf"; sourceTree = "<group>"; };
+		5EC84D8DBC74254770F58904 /* Montserrat-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-SemiBold.ttf"; sourceTree = "<group>"; };
+		43B026C48BBF33FEFF9243A8 /* Montserrat-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-Bold.ttf"; sourceTree = "<group>"; };
+		08F86BEBB2737F6A6F0FB23C /* MomoTrustDisplay-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "MomoTrustDisplay-Regular.ttf"; sourceTree = "<group>"; };
 		02A51405DE542C58C527923A /* UciResultsLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UciResultsLogicTests.swift; sourceTree = "<group>"; };
 		02EBF66C1C6FF57668A5A593 /* WidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBridge.swift; sourceTree = "<group>"; };
 		0336EA81D15ADA7B2C343ADF /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
@@ -363,7 +372,6 @@
 		E260BD1DB107754B3CD3A4C7 /* RaceCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceCardView.swift; sourceTree = "<group>"; };
 		E27EF87587619B6617F053DA /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		E2CFBD39D57D29B620060B08 /* ChampionshipsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChampionshipsViewModel.swift; sourceTree = "<group>"; };
-		E54FA9E26639FB7E11086729 /* GoogleSans-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "GoogleSans-Medium.ttf"; sourceTree = "<group>"; };
 		E937000522A5EC4B04ADCD83 /* StartOrderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartOrderView.swift; sourceTree = "<group>"; };
 		EAB3C9BE027811D0FC524455 /* CyclocrossLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyclocrossLogic.swift; sourceTree = "<group>"; };
 		EC9937AA1AC3A4D7C7D9273D /* CalendarioCiclismoWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarioCiclismoWidget.swift; sourceTree = "<group>"; };
@@ -821,7 +829,11 @@
 		DD3E824DE5612E567820DD5E /* Fonts */ = {
 			isa = PBXGroup;
 			children = (
-				E54FA9E26639FB7E11086729 /* GoogleSans-Medium.ttf */,
+				A4C123B1612DD272D1371C17 /* Montserrat-Regular.ttf */,
+				729FAE923D5A4FD12AABFE22 /* Montserrat-Medium.ttf */,
+				5EC84D8DBC74254770F58904 /* Montserrat-SemiBold.ttf */,
+				43B026C48BBF33FEFF9243A8 /* Montserrat-Bold.ttf */,
+				08F86BEBB2737F6A6F0FB23C /* MomoTrustDisplay-Regular.ttf */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -991,6 +1003,11 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				149D439536B3216FDAEEB975 /* Montserrat-Regular.ttf in Resources */,
+				8F219E9CB0EB53F16947CCF2 /* Montserrat-Medium.ttf in Resources */,
+				DBA41ECCCC3FC1626E53A130 /* Montserrat-SemiBold.ttf in Resources */,
+				F506B40928B5B7A767C76FB0 /* Montserrat-Bold.ttf in Resources */,
+				6F5DA2CEC255404E4FB44003 /* MomoTrustDisplay-Regular.ttf in Resources */,
 				8EADA7E810C2E0E724D08C3E /* AppIcon.icon in Resources */,
 				59935BBD0DCCA67E48A4E65B /* AppIconCiclocross.icon in Resources */,
 				340398D765D1197EB7A0F757 /* AppIconFounder.icon in Resources */,
@@ -998,7 +1015,6 @@
 				9D42A07BD375321F1871B5E9 /* Assets.xcassets in Resources */,
 				D07F8AC1AD7A46D2E2C376E9 /* BundledLogos in Resources */,
 				C90037F5053B3A9E336CFFC8 /* Flags.xcassets in Resources */,
-				9750FA6894BF635AA3674BA5 /* GoogleSans-Medium.ttf in Resources */,
 				DAE065EAF9E2782551CC9E31 /* GoogleService-Info.plist in Resources */,
 				EB2B97B64D8293C336EC7F5C /* Localizable.xcstrings in Resources */,
 				B8F703B4A91C93B29B2B4D12 /* PrivacyInfo.xcprivacy in Resources */,

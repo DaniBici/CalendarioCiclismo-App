@@ -449,7 +449,8 @@ struct TransfersTeamView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint ?? .clear)
+        // RUMOR: fondo de acento al 9 %.
+        .background(isRumor && !isDoubt ? AppTheme.accent.opacity(0.09) : (tint ?? .clear))
         .accessibilityElement(children: .combine)
         .accessibilityHint(accessibilityNote ?? "")
 
@@ -699,14 +700,13 @@ struct MidSeasonBadge: View {
     }
 }
 
-/// Etiqueta "Rumor" — espejo del `.tr-chip--rumor` de la web: ámbar sobre su
-/// tinte, sin mayúsculas forzadas.
+/// Etiqueta «RUMOR»: texto `accentText` sobre el tinte de acento.
 struct RumorBadge: View {
     var body: some View {
         TransferStateChip(
-            text: LocaleService.shared.t("Rumor", "Rumor"),
-            foreground: Color(light: "a04607", dark: "fbbf24"),
-            background: Color(hex: "f59e0b").opacity(0.16)
+            text: LocaleService.shared.t("RUMOR", "RUMOR"),
+            foreground: AppTheme.accentText,
+            background: AppTheme.accent.opacity(0.12)
         )
     }
 }

@@ -345,6 +345,7 @@ struct MonthView: View {
                             columns: columns,
                             raceMap: viewModel.raceMap,
                             femaleOnly: viewModel.filter.femaleOnly,
+                            mixedGenders: viewModel.filter.isMixedGenderList,
                             onPlaceholderTap: { race, rd in
                                 placeholderItem = PlaceholderModalItem(race: race, raceDay: rd)
                             }
@@ -407,6 +408,7 @@ private struct MonthScheduleDaySection: View {
     var columns: Int = 1
     let raceMap: [String: Race]
     let femaleOnly: Bool
+    var mixedGenders: Bool = false
     var onPlaceholderTap: ((Race, RaceDay) -> Void)?
 
     /// Un día puede tener `raceDays` vacío (todas eran CN y se filtraron) pero
@@ -508,7 +510,7 @@ private struct MonthScheduleDaySection: View {
             // La jornada cancelada SÍ navega a su ficha (paridad con la vista de
             // competición, Android y la web). La de DESCANSO no: no tiene ficha
             // que abrir.
-            MonthScheduleRaceRow(raceDay: rd, raceMap: raceMap, femaleOnly: femaleOnly)
+            MonthScheduleRaceRow(raceDay: rd, raceMap: raceMap, femaleOnly: femaleOnly, mixedGenders: mixedGenders)
                 .accessibilityIdentifier(AccessibilityID.raceCard(rd.id))
         } else if rd.editorialStatus == "placeholder",
                   let raceId = rd.raceId,
@@ -517,14 +519,14 @@ private struct MonthScheduleDaySection: View {
                 Haptics.play(.navigation)
                 onPlaceholderTap?(race, rd)
             } label: {
-                MonthScheduleRaceRow(raceDay: rd, raceMap: raceMap, femaleOnly: femaleOnly)
+                MonthScheduleRaceRow(raceDay: rd, raceMap: raceMap, femaleOnly: femaleOnly, mixedGenders: mixedGenders)
             }
             .buttonStyle(CalendarPressStyle(cornerRadius: AppTheme.Radius.surface))
             .accessibilityHint("Sin información detallada, pulsa dos veces para ver más")
             .accessibilityIdentifier(AccessibilityID.raceCard(rd.id))
         } else {
             NavigationLink(value: rd) {
-                MonthScheduleRaceRow(raceDay: rd, raceMap: raceMap, femaleOnly: femaleOnly)
+                MonthScheduleRaceRow(raceDay: rd, raceMap: raceMap, femaleOnly: femaleOnly, mixedGenders: mixedGenders)
             }
             .buttonStyle(CalendarPressStyle(cornerRadius: AppTheme.Radius.surface))
             .simultaneousGesture(TapGesture().onEnded {
@@ -578,6 +580,7 @@ private struct MonthScheduleRaceRow: View {
     let raceDay: RaceDay
     let raceMap: [String: Race]
     let femaleOnly: Bool
+    var mixedGenders: Bool = false
 
     private var race: Race? {
         raceDay.raceId.flatMap { raceMap[$0] }
@@ -593,8 +596,9 @@ private struct MonthScheduleRaceRow: View {
             : race.localizedName
     }
 
-    private var showFemaleIndicator: Bool {
-        !isFemaleFilterActive && RaceLogic.shouldShowFemaleIndicator(race)
+    /// Marca de género: solo con la lista mixta.
+    private var markedGender: String? {
+        GenderMarkLogic.markedGender(race?.gender, mixedList: mixedGenders)
     }
 
     /// Descanso: se atenúa lo decorativo (logo, bandera, chevron) y el texto
@@ -678,7 +682,6 @@ private struct MonthScheduleRaceRow: View {
     /// femenino y el aviso de descanso o cancelación quedan siempre visibles
     /// a continuación.
     private var nameLine: some View {
-        let female = Text(showFemaleIndicator ? " ♀" : "").foregroundStyle(AppTheme.green)
         let note: Text
         if raceDay.isRestDay {
             note = Text("  · \(LocaleService.t("Descanso", "Rest day"))").foregroundStyle(AppTheme.textMuted)
@@ -692,7 +695,11 @@ private struct MonthScheduleRaceRow: View {
                 .foregroundStyle(raceDay.isRestDay ? AppTheme.textMuted : AppTheme.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Text("\(female)\(note)")
+            if let markedGender {
+                GenderMarkView(gender: markedGender)
+                    .padding(.leading, 5)
+            }
+            note
                 .fixedSize()
         }
         .ccFont(.s14, weight: .medium)

@@ -63,7 +63,11 @@
 	<string>$(SUPABASE_URL)</string>
 	<key>UIAppFonts</key>
 	<array>
-		<string>GoogleSans-Medium.ttf</string>
+		<string>Montserrat-Regular.ttf</string>
+		<string>Montserrat-Medium.ttf</string>
+		<string>Montserrat-SemiBold.ttf</string>
+		<string>Montserrat-Bold.ttf</string>
+		<string>MomoTrustDisplay-Regular.ttf</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

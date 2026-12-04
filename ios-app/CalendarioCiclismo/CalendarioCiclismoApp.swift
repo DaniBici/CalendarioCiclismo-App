@@ -44,6 +44,13 @@ struct CalendarioCiclismoApp: App {
         tabs.shadowColor = border
         UITabBar.appearance().standardAppearance = tabs
         UITabBar.appearance().scrollEdgeAppearance = tabs
+
+        // Conmutadores segmentados nativos: seleccionado en `inverseBg` con
+        // `inverseText` y contorno suave, como el resto de controles.
+        let segmented = UISegmentedControl.appearance()
+        segmented.selectedSegmentTintColor = UIColor(AppTheme.inverseBg)
+        segmented.setTitleTextAttributes([.foregroundColor: UIColor(AppTheme.inverseText)], for: .selected)
+        segmented.setTitleTextAttributes([.foregroundColor: UIColor(AppTheme.textPrimary)], for: .normal)
     }
 
     var body: some Scene {

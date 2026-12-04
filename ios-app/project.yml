@@ -81,7 +81,11 @@ targets:
           UIColorName: LaunchScreenBackground
           UIImageName: LaunchLogo
         UIAppFonts:
-          - GoogleSans-Medium.ttf
+          - Montserrat-Regular.ttf
+          - Montserrat-Medium.ttf
+          - Montserrat-SemiBold.ttf
+          - Montserrat-Bold.ttf
+          - MomoTrustDisplay-Regular.ttf
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         # iPad: las cuatro orientaciones. iPadOS 26 redimensiona las ventanas

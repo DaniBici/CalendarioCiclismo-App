@@ -46,26 +46,27 @@ private struct ResultsBandSeparator: View {
 }
 
 /// Celda de la banda de etapas y de categorías: el fondo de banda de las demás
-/// celdas y de las zonas de flecha; la activa lleva el acento al 15 % y el
-/// texto de acento.
+/// celdas y de las zonas de flecha; la activa lleva el relleno seleccionado
+/// (`inverseBg`) o, en una Gran Vuelta, su acento.
 private struct ResultsBandCell: View {
     let label: String
     let selected: Bool
     var accessibilityLabel: String? = nil
     let onTap: () -> Void
+    @Environment(\.grandTourAccent) private var grandTour
 
     var body: some View {
         Button(action: onTap) {
             Text(label)
                 .ccFont(.s14, weight: selected ? .bold : .semibold)
-                .foregroundStyle(selected ? Color.accentColor : Color(.secondaryLabel))
+                .foregroundStyle(selected ? (grandTour?.ink ?? AppTheme.inverseText) : AppTheme.textMuted)
                 .lineLimit(1)
                 .padding(.horizontal, 8)
                 .frame(minWidth: 44, maxWidth: .infinity, maxHeight: .infinity)
                 .background {
                     ZStack {
                         AppTheme.railBackground
-                        if selected { Color.accentColor.opacity(0.15) }
+                        if selected { grandTour?.color ?? AppTheme.inverseBg }
                     }
                 }
                 .contentShape(Rectangle())
@@ -241,13 +242,14 @@ extension View {
 
 /// Pestaña de la banda de clasificaciones: el color del maillot, si la
 /// clasificación lo declara, va pegado al borde superior de la celda (Etapa y
-/// Equipos no lo llevan); la activa, con texto principal en negrita y
-/// subrayado de acento de 2 pt; las inactivas, en gris.
+/// Equipos no lo llevan); la activa, con relleno seleccionado (`inverseBg` o
+/// el acento de la Gran Vuelta); las inactivas, en gris.
 private struct ResultsBandTab: View {
     let label: String
     let selected: Bool
     let tint: Color?
     let onTap: () -> Void
+    @Environment(\.grandTourAccent) private var grandTour
 
     var body: some View {
         Button(action: onTap) {
@@ -255,15 +257,12 @@ private struct ResultsBandTab: View {
                 (tint ?? Color.clear).frame(height: 3)
                 Text(label)
                     .ccFont(.s13, weight: selected ? .bold : .semibold)
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    .foregroundStyle(selected ? (grandTour?.ink ?? AppTheme.inverseText) : AppTheme.textMuted)
                     .lineLimit(1)
                     .padding(.horizontal, 8)
                     .frame(maxWidth: .infinity, minHeight: 39, maxHeight: .infinity)
-                Rectangle()
-                    .fill(selected ? Color.accentColor : Color.clear)
-                    .frame(height: 2)
             }
-            .background(AppTheme.railBackground)
+            .background(selected ? (grandTour?.color ?? AppTheme.inverseBg) : AppTheme.railBackground)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -382,6 +381,7 @@ private struct ResultsTeamFilter: View {
                             .font(.system(size: 10, weight: .semibold))
                     }
                 }
+                .foregroundStyle(selected == nil ? AppTheme.textPrimary : AppTheme.inverseText)
                 .padding(.leading, 12)
                 .padding(.trailing, selected == nil ? 12 : 4)
                 .frame(minHeight: 32)
@@ -398,17 +398,15 @@ private struct ResultsTeamFilter: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
                 .accessibilityLabel(LocaleService.t("Quitar el filtro de equipo", "Clear team filter"))
             }
         }
-        .background(selected == nil ? AppTheme.cardBackground : Color.accentColor.opacity(0.15))
-        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.surface, style: .continuous))
+        .foregroundStyle(selected == nil ? AppTheme.textPrimary : AppTheme.inverseText)
+        .background(selected == nil ? AppTheme.cardBackground : AppTheme.inverseBg)
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous))
         .overlay {
-            if selected == nil {
-                RoundedRectangle(cornerRadius: AppTheme.Radius.surface, style: .continuous)
-                    .stroke(AppTheme.border, lineWidth: 1)
-            }
+            RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
+                .stroke(AppTheme.controlBorder, lineWidth: 1)
         }
         // Objetivo táctil de 44 pt sin ensanchar la etiqueta.
         .padding(.vertical, 6)
@@ -592,13 +590,14 @@ struct ResultsScrollRail<Content: View>: View {
 
 /// Pestaña de clasificación (`.res-tab`): filete superior con el color del
 /// maillot si la clasificación lo declara (Etapa permanece neutra); la activa,
-/// como el menú principal, con texto principal y subrayado de acento de 2 pt,
-/// sin fondo; las inactivas en gris. Compartida con Ciclocross.
+/// con el relleno seleccionado (`inverseBg` o el acento de la Gran Vuelta);
+/// las inactivas en gris. Compartida con Ciclocross.
 struct ResultsClassificationTab: View {
     let label: String
     let selected: Bool
     let tint: Color?
     let onTap: () -> Void
+    @Environment(\.grandTourAccent) private var grandTour
 
     var body: some View {
         Button(action: onTap) {
@@ -615,14 +614,11 @@ struct ResultsClassificationTab: View {
 
                 Text(label)
                     .ccFont(.s13, weight: selected ? .bold : .semibold)
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    .foregroundStyle(selected ? (grandTour?.ink ?? AppTheme.inverseText) : AppTheme.textMuted)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 39)
-
-                Rectangle()
-                    .fill(selected ? Color.accentColor : Color.clear)
-                    .frame(height: 2)
             }
+            .background(selected ? (grandTour?.color ?? AppTheme.inverseBg) : Color.clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

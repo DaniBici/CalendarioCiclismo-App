@@ -52,8 +52,10 @@ struct RaceActionLabel: View {
     private var colors: AppTheme.BadgeColor {
         if primary { return AppTheme.neutralLinkBadgeColor() }
         if neutral { return AppTheme.neutralBadgeColor() }
+        // Seleccionada: el estado único de la app (`inverseBg` / `inverseText`).
+        if selected { return AppTheme.BadgeColor(background: AppTheme.inverseBg, foreground: AppTheme.inverseText) }
         return AppTheme.BadgeColor(
-            background: Color.accentColor.opacity(selected ? 0.18 : 0.10),
+            background: Color.accentColor.opacity(0.10),
             foreground: .accentColor
         )
     }
@@ -182,7 +184,10 @@ struct RaceActionTileLabel<Detail: View>: View {
     /// Tinte neutro (secundario) para los indicadores de categoría CX.
     var neutral = false
     @ViewBuilder var detail: () -> Detail
-    private var tint: Color { neutral ? .secondary : .accentColor }
+    private var tint: Color {
+        if selected { return AppTheme.inverseText }
+        return neutral ? .secondary : .accentColor
+    }
     var body: some View {
         Group {
             if fillWidth {
@@ -192,7 +197,10 @@ struct RaceActionTileLabel<Detail: View>: View {
             }
         }
         .foregroundStyle(tint)
-        .background(tint.opacity(selected ? 0.18 : 0.10), in: RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+        .background(
+            selected ? AppTheme.inverseBg : (neutral ? Color.secondary : Color.accentColor).opacity(0.10),
+            in: RoundedRectangle(cornerRadius: AppTheme.Radius.control)
+        )
     }
     private var tileHeight: CGFloat { boxOnly ? 24 : 40 }
     @ViewBuilder private var tileContent: some View {

@@ -105,6 +105,7 @@ struct ResultsView: View {
                 )
             case .ready(let data):
                 content(data)
+                    .grandTourAccent(slug: data.race.slug)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -545,6 +546,7 @@ struct ResultsView: View {
         StageInfoHeader(raceDay: raceDay, race: race)
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
+            .grandTourTopLine()
             .ccCardSurface()
     }
 

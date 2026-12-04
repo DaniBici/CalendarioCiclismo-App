@@ -416,7 +416,7 @@ struct TodayView: View {
                         .foregroundStyle(Color.primary)
                         .frame(minWidth: 44, minHeight: 48)
                         .padding(.horizontal, 4)
-                        .overlay(RoundedRectangle(cornerRadius: AppTheme.Radius.surface).stroke(AppTheme.border, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: AppTheme.Radius.control).stroke(AppTheme.controlBorder, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(localeService.t("Ir al día de hoy", "Go to today"))

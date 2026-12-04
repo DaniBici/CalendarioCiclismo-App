@@ -20,6 +20,10 @@ struct RoadRaceFilter: Equatable {
     /// Solo Femenino: los nombres prescinden del sufijo femenino y del ♀.
     var femaleOnly: Bool { genders == ["female"] }
 
+    /// Lista mixta (ambos géneros): solo entonces el calendario pinta la marca
+    /// de género (♀ y ♂); con un solo género no aporta nada.
+    var isMixedGenderList: Bool { genders.count == Self.allGenders.count }
+
     /// «Campeonatos» marcado: Mes y Temporada muestran la fila que enlaza a la
     /// pantalla de Campeonatos Nacionales.
     var showsChampionships: Bool { levels.contains("champ") }

@@ -374,7 +374,7 @@ struct SeasonView: View {
                     group: group,
                     races: races,
                     displayName: challengeDisplayName(group),
-                    showFemale: showFemaleIndicator(for: group),
+                    gender: markedGender(for: group),
                     expanded: expanded
                 )
             }
@@ -405,9 +405,9 @@ struct SeasonView: View {
         return group.name
     }
 
-    private func showFemaleIndicator(for group: ChallengeGroup) -> Bool {
-        if viewModel.filter.femaleOnly { return false }
-        return group.gender == "female" && !RaceLogic.nameImpliesFemale(group.name)
+    /// Marca de género: solo con la lista mixta (ambos géneros activos).
+    private func markedGender(for group: ChallengeGroup) -> String? {
+        GenderMarkLogic.markedGender(group.gender, mixedList: viewModel.filter.isMixedGenderList)
     }
 
     // MARK: - Race row
@@ -422,7 +422,7 @@ struct SeasonView: View {
                 SeasonRaceRow(
                     race: race,
                     displayName: displayName(for: race, inGroup: inGroup),
-                    showFemale: showFemaleIndicator(for: race)
+                    gender: markedGender(for: race)
                 )
             }
             .buttonStyle(CalendarPressStyle())
@@ -438,7 +438,7 @@ struct SeasonView: View {
                 SeasonRaceRow(
                     race: race,
                     displayName: displayName(for: race, inGroup: inGroup),
-                    showFemale: showFemaleIndicator(for: race)
+                    gender: markedGender(for: race)
                 )
             }
             .buttonStyle(CalendarPressStyle())
@@ -504,9 +504,8 @@ struct SeasonView: View {
         return name
     }
 
-    private func showFemaleIndicator(for race: Race) -> Bool {
-        if viewModel.filter.femaleOnly { return false }
-        return RaceLogic.shouldShowFemaleIndicator(race)
+    private func markedGender(for race: Race) -> String? {
+        GenderMarkLogic.markedGender(race.gender, mixedList: viewModel.filter.isMixedGenderList)
     }
 
     // MARK: - One-day race async loading
@@ -642,18 +641,19 @@ private struct SeasonRowChevron: View {
     }
 }
 
-/// Nombre de carrera con el símbolo femenino a continuación.
-@MainActor private func seasonRowName(_ name: String, showFemale: Bool, cancelled: Bool = false) -> some View {
-    let title = Text(name).strikethrough(cancelled)
-    let female = Text(showFemale ? " ♀" : "").foregroundStyle(AppTheme.green)
-    return Text("\(title)\(female)").ccFont(.s14, weight: .medium)
+/// Nombre de carrera con la marca de género a continuación (solo lista mixta).
+@MainActor private func seasonRowName(_ name: String, gender: String?, cancelled: Bool = false) -> some View {
+    HStack(alignment: .center, spacing: 5) {
+        Text(name).strikethrough(cancelled).ccFont(.s14, weight: .medium)
+        if let gender { GenderMarkView(gender: gender) }
+    }
 }
 
 /// Fila de carrera en la vista de temporada.
 private struct SeasonRaceRow: View {
     let race: Race
     var displayName: String
-    var showFemale: Bool = false
+    var gender: String? = nil
 
     var body: some View {
         SeasonRowLayout(
@@ -661,7 +661,7 @@ private struct SeasonRaceRow: View {
             showFlag: race.hideFlag != true,
             showLogo: !ChampionshipsConfig.isChampionship(race),
             logo: { RaceLogo(race.logoUrl, size: 28, placeholder: true) },
-            name: { seasonRowName(displayName, showFemale: showFemale, cancelled: race.isCancelled) },
+            name: { seasonRowName(displayName, gender: gender, cancelled: race.isCancelled) },
             dates: DateFormatting.formatDateRange(start: race.startDate, end: race.endDate),
             category: race.uciCategory,
             // Sin indicador de carga al pulsar: la navegación llega en cuanto
@@ -679,7 +679,7 @@ private struct SeasonChallengeRow: View {
     let group: ChallengeGroup
     let races: [Race]
     var displayName: String
-    var showFemale: Bool = false
+    var gender: String? = nil
     var expanded: Bool = false
 
     private var dateRange: String {
@@ -693,7 +693,7 @@ private struct SeasonChallengeRow: View {
             countryCode: group.countryCode,
             showLogo: group.uciCategory != "CN",
             logo: { RaceLogo(group.logoUrl, size: 28, placeholder: true) },
-            name: { seasonRowName(displayName, showFemale: showFemale) },
+            name: { seasonRowName(displayName, gender: gender) },
             dates: dateRange,
             category: group.uciCategory ?? races.first?.uciCategory,
             trailing: { SeasonRowChevron(expanded: expanded) }

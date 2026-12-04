@@ -104,8 +104,8 @@ struct AdaptiveGridRow<Item: Identifiable>: Identifiable {
 }
 
 /// Tarjeta canónica de la app: superficie neutra de `AppTheme.cardBackground`
-/// con el radio de superficie (`AppTheme.Radius.surface`, 8 pt) y la sombra
-/// común. Sin tinte de carrera ni filete: el color de carrera solo marca el
+/// con el radio de superficie (`AppTheme.Radius.surface`, 8 pt) y contorno de
+/// 1 pt `borderStrong`, sin sombra. Sin tinte de carrera ni filete: el color de carrera solo marca el
 /// avance de una jornada en directo y el perfil recorrido.
 ///
 /// El contenido recibe el área interna ya recortada a la forma de la tarjeta;
@@ -123,7 +123,7 @@ struct CCCard<Content: View>: View {
 // MARK: - Modificador de superficie para tarjetas
 
 extension View {
-    /// Superficie de tarjeta: fondo plano, radio de superficie y sombra común.
+    /// Superficie de tarjeta: fondo plano, radio de superficie y contorno de 1 pt.
     /// `cornerRadius: 0` queda para superficies a sangre (listas a ancho
     /// completo); el resto usa el radio de superficie.
     ///
@@ -136,14 +136,13 @@ extension View {
         return self
             .background(fill)
             .clipShape(shape)
-            .ccCardShadow()
+            .overlay(shape.stroke(AppTheme.borderStrong, lineWidth: cornerRadius > 0 ? 1 : 0))
     }
 
-    /// Sombra única de las tarjetas (negro 6 % en claro y 50 % en oscuro,
-    /// radio 8, y = 3), la misma en todas las superficies: cintillo,
-    /// listados, detalle y Ajustes.
+    /// Las tarjetas ya no llevan sombra (contorno `borderStrong`); se conserva
+    /// el modificador para las superficies que aún lo invocan.
     func ccCardShadow() -> some View {
-        shadow(color: AppTheme.cardShadow, radius: 8, x: 0, y: 3)
+        self
     }
 }
 

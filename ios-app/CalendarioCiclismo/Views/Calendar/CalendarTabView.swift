@@ -113,8 +113,8 @@ struct CalendarPressStyle: ButtonStyle {
 }
 
 /// Chip de filtro (`.tcat-btn`) de Campeonatos: inactivo sobre la superficie
-/// de tarjeta con texto secundario; activo con el acento al 15 % y texto de
-/// acento.
+/// de tarjeta con texto secundario y contorno suave; activo con el relleno
+/// seleccionado (`inverseBg`) y su texto.
 struct CalendarFilterChipLabel: View {
     let label: String
     let isActive: Bool
@@ -124,14 +124,18 @@ struct CalendarFilterChipLabel: View {
             .ccFont(.s13, weight: isActive ? .semibold : .medium)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(isActive ? Color.accentColor.opacity(0.15) : AppTheme.cardBackground)
-            .foregroundStyle(isActive ? Color.accentColor : AppTheme.textMuted)
+            .background(isActive ? AppTheme.inverseBg : AppTheme.cardBackground)
+            .foregroundStyle(isActive ? AppTheme.inverseText : AppTheme.textMuted)
             .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppTheme.Radius.control)
+                    .stroke(AppTheme.controlBorder, lineWidth: isActive ? 0 : 1)
+            )
     }
 }
 
-/// Chip de mes (`.cal-month-chip`): sin fondo en reposo; el activo con el
-/// acento al 15 % y texto de acento.
+/// Chip de mes (`.cal-month-chip`): sin fondo en reposo, con contorno suave; el
+/// activo con el relleno seleccionado (`inverseBg`) y su texto.
 struct CalendarMonthChipLabel: View {
     let label: String
     let isSelected: Bool
@@ -141,9 +145,13 @@ struct CalendarMonthChipLabel: View {
             .ccFont(.s14, weight: isSelected ? .semibold : .medium)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(isSelected ? Color.accentColor.opacity(0.15) : Color.clear)
-            .foregroundStyle(isSelected ? Color.accentColor : AppTheme.textPrimary)
+            .background(isSelected ? AppTheme.inverseBg : Color.clear)
+            .foregroundStyle(isSelected ? AppTheme.inverseText : AppTheme.textPrimary)
             .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppTheme.Radius.control)
+                    .stroke(AppTheme.controlBorder, lineWidth: isSelected ? 0 : 1)
+            )
     }
 }
 

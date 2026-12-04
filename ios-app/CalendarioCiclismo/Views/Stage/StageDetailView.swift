@@ -253,19 +253,8 @@ struct StageInfoHeader: View {
                 .accessibilityLabel(LocaleService.t("Recorrido: \(route)\(raceDay.isSingleCity ? ", salida y meta en la misma ciudad" : "")", "Route: \(route)\(raceDay.isSingleCity ? ", start and finish in the same city" : "")"))
             }
 
-            // Tipo, distancia y desnivel
-            let figures = [raceDay.distanceFormatted, raceDay.elevationGainFormatted].compactMap { $0 }
-            if raceDay.primaryType?.isEmpty == false || !figures.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    StageTypeText(primaryType: raceDay.primaryType, secondaryType: raceDay.secondaryType, countryCode: race?.countryCode)
-                    if !figures.isEmpty {
-                        Text((raceDay.primaryType?.isEmpty == false ? "· " : "") + figures.joined(separator: " · "))
-                            .ccFont(.s13)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
+            // Teselas: distancia, desnivel, perfil y final, con el color de su nivel
+            StageTilesRow(raceDay: raceDay, race: race)
 
             // Aviso de jornada cancelada — espejo del `jornada-cancelled-banner`
             // de la web y del banner de Android: la ficha sigue siendo accesible
@@ -288,6 +277,89 @@ struct StageInfoHeader: View {
     }
 }
 
+// MARK: - Teselas de la etapa
+
+extension RaceDay {
+    /// Puerto de meta (cima a ≤ 0,5 km del final con pie conocido) y su
+    /// pendiente media, medida sobre el perfil. Espejo de `finishClimbStats`.
+    var finishClimbStats: (lengthKm: Double, avgGradient: Double)? {
+        guard let points = elevationProfile?.points, points.count >= 2 else { return nil }
+        let total = (distanceKm ?? 0) > 0 ? (distanceKm ?? 0) : (elevationProfile?.distance ?? 0)
+        guard total > 0 else { return nil }
+        let candidates = (profileSummits ?? []).filter { summit in
+            guard let km = summit.km, let start = summit.startKm else { return false }
+            return start < km && total - km <= 0.5
+        }
+        guard let top = candidates.max(by: { ($0.km ?? 0) < ($1.km ?? 0) }) else { return nil }
+        return top.climbStats(points: points)
+    }
+}
+
+/// Fila de teselas de la ficha de etapa (Distancia, Desnivel, Perfil, Final):
+/// fondo, borde y texto del nivel 1–5; cada una solo sale si su dato existe.
+struct StageTilesRow: View {
+    let raceDay: RaceDay
+    let race: Race?
+
+    private struct Tile: Identifiable {
+        let id: String
+        let label: String
+        let value: String
+        let level: Int
+    }
+
+    private var tiles: [Tile] {
+        var result: [Tile] = []
+        if let km = raceDay.distanceKm, km > 0, let text = raceDay.distanceFormatted,
+           let level = StageTileLevels.distance(km: km) {
+            result.append(Tile(id: "distance", label: LocaleService.t("Distancia", "Distance"), value: text, level: level))
+        }
+        if let gain = raceDay.elevationProfile?.elevationGain, let text = raceDay.elevationGainFormatted,
+           let level = StageTileLevels.elevation(meters: gain) {
+            result.append(Tile(id: "elevation", label: LocaleService.t("Desnivel", "Elevation"), value: text, level: level))
+        }
+        if let primary = raceDay.primaryType, !primary.isEmpty {
+            let level = StageTileLevels.type(primary: primary, secondary: raceDay.secondaryType) ?? 3
+            let text = RaceLogic.resolveTypeLabel(primary: primary, secondary: raceDay.secondaryType, countryCode: race?.countryCode)
+            result.append(Tile(id: "profile", label: LocaleService.t("Perfil", "Profile"), value: text, level: level))
+        }
+        if let climb = raceDay.finishClimbStats, let level = StageTileLevels.finish(avgGradient: climb.avgGradient) {
+            let text = "\(ProfileFormat.km(climb.lengthKm)) km \(LocaleService.t("al", "at")) \(ProfileFormat.gradient(climb.avgGradient)) %"
+            result.append(Tile(id: "finish", label: LocaleService.t("Final", "Finish"), value: text, level: level))
+        }
+        return result
+    }
+
+    var body: some View {
+        let tiles = self.tiles
+        if !tiles.isEmpty {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
+                ForEach(tiles) { tile in
+                    let colors = AppTheme.tileColors(level: tile.level)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tile.label)
+                            .ccFont(.s12, weight: .medium)
+                            .foregroundStyle(AppTheme.tileLabel)
+                        Text(tile.value)
+                            .ccFont(.s20, weight: .semibold)
+                            .monospacedDigit()
+                            .foregroundStyle(colors.text)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(colors.background, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
+                            .stroke(colors.border, lineWidth: 1)
+                    )
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Paneles de la jornada
 
 /// Panel de la jornada (Perfil, Puntos clave, Televisión, Descripción):
@@ -303,6 +375,7 @@ struct StagePanel<Header: View, Content: View>: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .background(AppTheme.tint)
             Divider()
             content()
         }
@@ -402,6 +475,7 @@ struct StageHeaderCard: View {
                 documentationChips(rd)
             }
             .padding()
+            .grandTourTopLine()
             .ccCardSurface()
             .accessibilityIdentifier(AccessibilityID.stageHeader)
         }
@@ -809,6 +883,7 @@ struct StageDetailView: View {
                     ScrollViewReader { reader in
                         ScrollView {
                             stageContent(rd, proxy: proxy)
+                                .grandTourAccent(slug: viewModel.race?.slug)
                                 // La revisión cambia solo después de una respuesta
                                 // remota completa.
                                 .id(viewModel.refreshToken)

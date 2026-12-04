@@ -12,13 +12,13 @@ struct CCHeaderMarkView: View {
         UIDevice.current.userInterfaceIdiom == .pad ? 6 : 0
 
     var body: some View {
-        // La placa lleva el azul de marca; se tiñe con el acento (lima en oscuro,
-        // azul en claro), como el logotipo de la web.
+        // Placa del color de marca (azul en claro, lima en oscuro) con el
+        // calendario y la bicicleta calados: se ven con el color del fondo.
         Image("HeaderPlate")
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .foregroundStyle(AppTheme.accent)
+            .foregroundStyle(AppTheme.brand)
             .frame(width: width, height: width * 32 / 62)
             .padding(.leading, Self.padLeadingInset)
             .accessibilityHidden(true)
@@ -37,8 +37,8 @@ struct CCHeaderBrandView: View {
             CCHeaderMarkView(width: markWidth)
             if showsTitle {
                 Text(title)
-                    .font(.custom("GoogleSans-Medium", size: 20, relativeTo: .title3))
-                    .foregroundStyle(.primary)
+                    .font(.custom("MomoTrustDisplay-Regular", size: 20, relativeTo: .title3))
+                    .foregroundStyle(AppTheme.brand)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -62,25 +62,37 @@ struct HomeDisciplineSwitch: View {
     let onSelect: (HomeDiscipline) -> Void
 
     var body: some View {
-        Picker(
-            LocaleService.t("Disciplina", "Discipline"),
-            selection: Binding(
-                get: { selection },
-                set: { value in
-                    guard value != selection else { return }
-                    Haptics.play(.selection)
-                    onSelect(value)
-                }
-            )
-        ) {
-            Text("CX")
-                .accessibilityLabel(LocaleService.t("Ciclocross", "Cyclocross"))
-                .tag(HomeDiscipline.cyclocross)
-            Text(LocaleService.t("Ruta", "Road"))
-                .accessibilityLabel(LocaleService.t("Carretera", "Road"))
-                .tag(HomeDiscipline.road)
+        // Conmutador propio: seleccionado en `inverseBg`, contorno suave.
+        HStack(spacing: 0) {
+            segment(.cyclocross, title: "CX", label: LocaleService.t("Ciclocross", "Cyclocross"))
+            segment(.road, title: LocaleService.t("Ruta", "Road"), label: LocaleService.t("Carretera", "Road"))
         }
-        .pickerStyle(.segmented)
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
+                .stroke(AppTheme.controlBorder, lineWidth: 1)
+        )
         .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(LocaleService.t("Disciplina", "Discipline"))
+    }
+
+    private func segment(_ value: HomeDiscipline, title: String, label: String) -> some View {
+        let isSelected = selection == value
+        return Button {
+            guard value != selection else { return }
+            Haptics.play(.selection)
+            onSelect(value)
+        } label: {
+            Text(title)
+                .ccFont(.s13, weight: isSelected ? .bold : .medium)
+                .foregroundStyle(isSelected ? AppTheme.inverseText : AppTheme.textPrimary)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 32)
+                .background(isSelected ? AppTheme.inverseBg : Color.clear)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
