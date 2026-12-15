@@ -39,9 +39,9 @@ final class NotificationCategoryService {
         var labelKey: String {
             switch self {
             case .general:   return "Anuncios y novedades"
-            case .raceStart: return "Inicio de carrera"
-            case .tvStart:   return "Inicio de emisión TV"
-            case .results:   return "Resultados al cerrar la jornada"
+            case .raceStart: return "Salida"
+            case .tvStart:   return "Emisión en TV"
+            case .results:   return "Resultados"
             case .cyclocross: return "Ciclocross"
             }
         }
@@ -50,10 +50,10 @@ final class NotificationCategoryService {
         var descriptionKey: String {
             switch self {
             case .general:   return "Mejoras de la app y avisos importantes"
-            case .raceStart: return "T-30 min antes del banderazo"
-            case .tvStart:   return "T-5 min antes de cada retransmisión"
-            case .results:   return "Podio y clasificaciones tras la meta"
-            case .cyclocross: return "Avisos de ciclocross y de las carreras que sigues"
+            case .raceStart: return "30 minutos antes de la salida neutralizada"
+            case .tvStart:   return "5 minutos antes de cada emisión, con el canal de tu país"
+            case .results:   return "En cuanto hay clasificaciones, sin desvelar el ganador"
+            case .cyclocross: return "Primera emisión y resultados oficiales de las carreras que sigues"
             }
         }
 

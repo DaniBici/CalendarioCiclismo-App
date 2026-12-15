@@ -269,11 +269,12 @@ enum DateFormatting {
     }
 
     /// Última lectura de una clasificación en hora local: "11 oct, 06:22" /
-    /// "11 Oct, 06:22", en el idioma del contenido. Paridad con la web
-    /// (`showPublication` en js/resultados.js) y Android.
-    static func formatResultsSyncedAt(_ isoString: String, timeZone: TimeZone = .current) -> String? {
+    /// "11 Oct, 06:22", en el idioma del contenido; solo "06:22" con
+    /// `timeOnly` (recogida en directo abierta). Paridad con la web
+    /// (`publicationHtml` en js/resultados-html.js) y Android.
+    static func formatResultsSyncedAt(_ isoString: String, timeOnly: Bool = false, timeZone: TimeZone = .current) -> String? {
         guard let date = parseISO(isoString) else { return nil }
-        let f = formatter(locale: contentLocale, format: "d MMM, HH:mm", timeZone: timeZone)
+        let f = formatter(locale: contentLocale, format: timeOnly ? "HH:mm" : "d MMM, HH:mm", timeZone: timeZone)
         return f.string(from: date).replacingOccurrences(of: ".", with: "")
     }
 

@@ -35,7 +35,7 @@ select
   (select coalesce(json_agg(json_build_object(
             'id', c.id, 'name', c.name, 'nameEn', c."nameEn", 'slug', c.slug, 'slugEn', c."slugEn",
             'seasonKey', c."seasonKey", 'dateKey', c."dateKey", 'endDateKey', c."endDateKey",
-            'class', c.class, 'countryCode', c."countryCode", 'venue', c.venue,
+            'class', c.class, 'countryCode', c."countryCode", 'venue', c.venue, 'venueEn', c."venueEn",
             'websiteUrl', c."websiteUrl", 'logoUrl', c."logoUrl", 'isCancelled', c."isCancelled",
             'createdAt', c."createdAt", 'updatedAt', c."updatedAt",
             'cx_tournaments', (select json_build_object('id', t.id, 'name', t.name, 'nameEn', t."nameEn",
@@ -75,4 +75,10 @@ select
           order by x.id), '[]'::jsonb)
      from race_uci_results x
     where x."stageRef" in (select id from inscritos_stages where "rowCount" > 0)
-      and x."globalRiderId" is not null and x.irm is not null) as inscritos_results;
+      and x."globalRiderId" is not null and x.irm is not null) as inscritos_results,
+  -- Maillots: vacíos en el volcado local. Calcularlos para todas las carreras
+  -- en una consulta carga la base (memoria «volcados completos»); el navegador
+  -- los pinta al cargar la página.
+  (select '[]'::jsonb) as inscritos_jerseys,
+  (select coalesce(jsonb_agg(jsonb_build_object('key', g.key, 'spec', g.spec) order by g.key), '[]'::jsonb)
+     from champion_jersey_designs g) as inscritos_jersey_designs;

@@ -49,7 +49,9 @@ select
                 from visibles t where t.id = st."teamId")) order by st.id), '[]'::json)
      from equipos_lista st join escogidas r on r.id = st."raceId") as resultados_teams,
   (select coalesce(json_agg(json_build_object('stageRef', x."stageRef", 'rank', x.rank, 'rankText', x."rankText", 'bib', x.bib, 'riderDisplay', x."riderDisplay", 'globalRiderId', x."globalRiderId", 'teamId', x."teamId",
-            'resultValue', x."resultValue", 'timeText', x."timeText", 'gapText', x."gapText", 'points', x.points, 'uciPoints', x."uciPoints", 'irm', x.irm, 'sortOrder', x."sortOrder") order by x.id), '[]'::json) from filas x) as resultados_results,
+            'resultValue', x."resultValue", 'timeText', x."timeText", 'gapText', x."gapText", 'points', x.points, 'uciPoints', x."uciPoints", 'irm', x.irm, 'rankTie', x."rankTie", 'sortOrder', x."sortOrder") order by x.id), '[]'::json) from filas x) as resultados_results,
+  (select coalesce(json_agg(json_build_object('raceId', g."raceId", 'stageNumber', g."stageNumber", 'classKind', g."classKind", 'globalRiderId', g."globalRiderId", 'bib', g.bib, 'fromRank', g."fromRank") order by g.id), '[]'::json)
+     from race_result_relegations g where g."raceId" = any($1::text[])) as resultados_relegations,
   (select coalesce(json_agg(to_json(m) order by m.id), '[]'::json) from ficha_men m) as resultados_riders_men,
   (select coalesce(json_agg(to_json(w) order by w.id), '[]'::json) from ficha_women w) as resultados_riders_women,
   (select coalesce(json_agg(json_build_object('riderId', h."riderId", 'firstName', h."firstName", 'lastName', h."lastName", 'validTo', h."validTo") order by h."riderId", h."validTo"), '[]'::json) from rider_name_history h) as resultados_rider_name_history,

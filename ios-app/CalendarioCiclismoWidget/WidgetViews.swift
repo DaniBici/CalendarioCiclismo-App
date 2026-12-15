@@ -92,7 +92,7 @@ private struct SmallView: View {
                     .foregroundStyle(Color.wPrimary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
-                Text(item.detailLine(at: entry.date, text: text))
+                wSeparated(item.detailLine(at: entry.date, text: text))
                     .font(.caption2)
                     .foregroundStyle(Color.wSecondary)
                     .lineLimit(2)
@@ -127,7 +127,7 @@ private struct SmallView: View {
                     .lineLimit(3)
                 Spacer(minLength: 0)
                 if let next = day.next {
-                    Text(text.t("Próxima", "Next") + " · " + text.day(next.date, relativeTo: entry.date))
+                    wSeparated(text.t("Próxima", "Next") + " · " + text.day(next.date, relativeTo: entry.date))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color.wTertiary)
                     Text(next.name)
@@ -199,7 +199,7 @@ private struct SingleRaceView: View {
             } else {
                 HStack(spacing: 4) {
                     if let icon = widgetStageIcon(item.primaryType) { Image(systemName: icon) }
-                    Text([item.stageLabel, item.typeLabel].compactMap { $0 }.joined(separator: " · "))
+                    wSeparated([item.stageLabel, item.typeLabel].compactMap { $0 }.joined(separator: " · "))
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     if let distance = text.distance(item.distanceKm) { Text(distance) }
@@ -284,7 +284,7 @@ private struct ListView: View {
         VStack(alignment: .leading, spacing: 0) {
             if showsHeader {
                 HStack {
-                    Text(text.t("Hoy", "Today") + " · " + dayTitle(text))
+                    wSeparated(text.t("Hoy", "Today") + " · " + dayTitle(text))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.wTertiary)
                     Spacer()
@@ -389,7 +389,7 @@ private struct RectangularView: View {
                     .font(.headline)
                     .widgetAccentable()
                     .lineLimit(1)
-                Text(item.detailLine(at: entry.date, text: text))
+                wSeparated(item.detailLine(at: entry.date, text: text))
                     .font(.caption)
                     .lineLimit(1)
                 if item.finishedActions(at: entry.date) != nil {
@@ -402,7 +402,7 @@ private struct RectangularView: View {
                         .lineLimit(1)
                 }
             } else if let next = entry.day?.next {
-                Text(text.t("Próxima", "Next") + " · " + text.day(next.date, relativeTo: entry.date))
+                wSeparated(text.t("Próxima", "Next") + " · " + text.day(next.date, relativeTo: entry.date))
                     .font(.caption)
                 Text(next.name).font(.headline).widgetAccentable().lineLimit(2)
             } else {
@@ -423,12 +423,13 @@ private struct InlineView: View {
         if let day = entry.day, let item = WidgetContent.featured(day.items, at: entry.date) {
             let finished = item.finishedActions(at: entry.date) != nil
             let badge = finished ? nil : item.badge(at: entry.date, text: text)
-            Label(
-                [item.name, finished ? text.t("Terminada", "Finished") : badge?.text].compactMap { $0 }.joined(separator: " · "),
-                systemImage: finished ? "trophy" : (badge?.symbol ?? "bicycle")
-            )
+            Label {
+                wSeparated([item.name, finished ? text.t("Terminada", "Finished") : badge?.text].compactMap { $0 }.joined(separator: " · "))
+            } icon: {
+                Image(systemName: finished ? "trophy" : (badge?.symbol ?? "bicycle"))
+            }
         } else if let next = entry.day?.next {
-            Label(text.day(next.date, relativeTo: entry.date) + " · " + next.name, systemImage: "calendar")
+            Label { wSeparated(text.day(next.date, relativeTo: entry.date) + " · " + next.name) } icon: { Image(systemName: "calendar") }
         } else {
             Label(entry.day == nil ? text.t("Sin datos", "No data") : text.t("Sin carreras hoy", "No races today"),
                   systemImage: "bicycle")

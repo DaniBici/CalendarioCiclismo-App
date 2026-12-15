@@ -95,7 +95,7 @@ const tiempos = {};
   const vecina = await pedir('/jornada/giro-de-italia-2026-etapa-10/');
   comprobar('alta', 'la página ES responde 200 sin plantilla', es.estado === 200, es.estado);
   comprobar('alta', 'la página EN responde 200 sin plantilla', en.estado === 200, en.estado);
-  comprobar('alta', 'título propio', titulo(es.cuerpo) === 'Etapa 22 del Giro de Italia 2026: Origen de prueba › Meta de prueba · 150 km - Calendario Ciclismo App', titulo(es.cuerpo));
+  comprobar('alta', 'título propio', titulo(es.cuerpo) === 'Etapa 22 del Giro de Italia 2026: Origen de prueba › Meta de prueba, 150 km - Calendario Ciclismo App', titulo(es.cuerpo));
   comprobar('alta', 'canónica y alternativa propias', canonica(es.cuerpo)?.endsWith('/jornada/giro-de-italia-2026-etapa-22-prueba/') && hreflang(es.cuerpo, 'en')?.endsWith('/en/stage/giro-ditalia-2026-stage-22-test/'), canonica(es.cuerpo));
   comprobar('alta', 'JSON-LD con la ruta nueva', eventoLd(es.cuerpo)?.location?.name === 'Origen de prueba → Meta de prueba', eventoLd(es.cuerpo)?.location);
   comprobar('alta', 'contenido pintado', es.cuerpo.includes('route-grid') && es.cuerpo.includes('Origen de prueba'));

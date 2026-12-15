@@ -25,7 +25,7 @@
 // darían dos clientes (uno sin sesión).
 import { build, transform } from 'esbuild';
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
-import { join, relative, resolve, dirname, posix } from 'node:path';
+import { join, relative, resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const SCRIPT_TAG = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
@@ -155,19 +155,6 @@ export function preloadMap(metafile, site, cwd = process.cwd()) {
 
 async function bundleModules(site, entries) {
   const jsDir = join(site, 'js');
-  // pdf.js (js/vendor/pdfjs) se carga bajo demanda y es grande: se deja fuera
-  // con ruta absoluta, porque un `import('../vendor/…')` relativo dejaría de
-  // resolver al moverse a un chunk. postgrest-js sí se empaqueta.
-  const keepVendorExternal = {
-    name: 'vendor-external',
-    setup(api) {
-      api.onResolve({ filter: /\/vendor\/pdfjs\// }, args => {
-        if (args.kind !== 'dynamic-import' && args.kind !== 'import-statement') return null;
-        const file = resolve(args.resolveDir, args.path);
-        return { path: '/' + posix.join('js', relative(jsDir, file).split('\\').join('/')), external: true };
-      });
-    },
-  };
   const result = await build({
     entryPoints: entries,
     outdir: jsDir,
@@ -181,7 +168,6 @@ async function bundleModules(site, entries) {
     entryNames: '[dir]/[name]',
     chunkNames: 'chunks/[name]-[hash]',
     external: ['https://*', 'http://*'],
-    plugins: [keepVendorExternal],
     metafile: true,
     allowOverwrite: true,
     logLevel: 'warning',

@@ -68,6 +68,16 @@ struct VideoFeedEntry: Identifiable {
     /// Carrera de origen, para los filtros de Hoy (carretera o ciclocross).
     var roadRace: VideoFeedDay.RaceInfo? = nil
     var cxRace: CxRace? = nil
+    /// Encabezado del detalle en pantalla ancha (`RaceDayHeading`): etapa,
+    /// categoría escrita completa, tipo y distancia en carretera; sede (si no
+    /// repite el nombre), torneo y manga en ciclocross, como la ficha CX.
+    var stageLabel = ""
+    var categoryName: String? = nil
+    var primaryType: String? = nil
+    var distanceLabel: String? = nil
+    var venue: String? = nil
+    var tournamentName: String? = nil
+    var roundLabel: String? = nil
 }
 
 struct VideoFeedDayGroup: Identifiable {
@@ -127,7 +137,9 @@ enum VideosFeedLogic {
                 id: "road-\(day.id)", date: day.dateKey, name: name, subtitle: roadSubtitle(day),
                 logoUrl: race.logoUrl, countryCode: day.countryCode ?? race.countryCode, placeholderLogo: race.uciCategory != "CN",
                 oneDay: oneDay, rows: rows, expandable: expandable, full: full,
-                stageRoute: StageVideosRoute(raceDayId: day.id, raceId: day.raceId, title: name), cxRoute: nil, roadRace: race)
+                stageRoute: StageVideosRoute(raceDayId: day.id, raceId: day.raceId, title: name), cxRoute: nil, roadRace: race,
+                stageLabel: roadStageLabel(day) ?? "", categoryName: RaceLogic.uciCategoryName(race.uciCategory),
+                primaryType: day.isCancelledDay == true ? nil : day.primaryType, distanceLabel: roadDistance(day))
             return (day, entry)
         }
         .sorted { compareRoad($0.0, $1.0, featured: featured) }
@@ -138,23 +150,30 @@ enum VideosFeedLogic {
     static func broadcastLabel(_ channel: String?) -> String {
         let base = LocaleService.t("Emisión", "Broadcast")
         guard let channel, !channel.isEmpty else { return base }
-        return "\(base) · \(channel)"
+        return "\(base), \(channel)"
     }
 
     /// Etapa, distancia: «Etapa 5 · 182 km»; un día, solo la distancia.
     @MainActor
     private static func roadSubtitle(_ day: VideoFeedDay) -> String {
-        var parts: [String] = []
-        if let n = day.stageNumber, day.race?.raceFormat != "one_day" {
-            parts.append(n == 0 ? LocaleService.t("Prólogo", "Prologue") : "\(LocaleService.t("Etapa", "Stage")) \(n)\(day.stageSuffix ?? "")")
-        }
-        if let km = day.distanceKm, km > 0 {
-            let formatter = NumberFormatter()
-            formatter.locale = Locale(identifier: LocaleService.isEnglish ? "en_GB" : "es_ES")
-            formatter.maximumFractionDigits = 1
-            parts.append("\(formatter.string(from: NSNumber(value: km)) ?? "\(km)") km")
-        }
-        return parts.joined(separator: " · ")
+        [roadStageLabel(day), roadDistance(day)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// «Etapa 5», «Prólogo»; nil en las carreras de un día.
+    @MainActor
+    private static func roadStageLabel(_ day: VideoFeedDay) -> String? {
+        guard let n = day.stageNumber, day.race?.raceFormat != "one_day" else { return nil }
+        return n == 0 ? LocaleService.t("Prólogo", "Prologue") : "\(LocaleService.t("Etapa", "Stage")) \(n)\(day.stageSuffix ?? "")"
+    }
+
+    /// «182 km», con la coma decimal del idioma.
+    @MainActor
+    private static func roadDistance(_ day: VideoFeedDay) -> String? {
+        guard let km = day.distanceKm, km > 0 else { return nil }
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: LocaleService.isEnglish ? "en_GB" : "es_ES")
+        formatter.maximumFractionDigits = 1
+        return "\(formatter.string(from: NSNumber(value: km)) ?? "\(km)") km"
     }
 
     /// Clave de una carrera destacada de carretera en un día (`featured_races_for_dates`).
@@ -241,7 +260,10 @@ enum VideosFeedLogic {
                     id: "cx-\(race.id)-\(date)", date: date, name: CyclocrossPresentation.name(race), subtitle: subtitle,
                     logoUrl: CyclocrossPresentation.logo(race), countryCode: race.countryCode, placeholderLogo: race.raceClass != "CN",
                     oneDay: true, rows: videos + lists.revive, expandable: expandable, full: full,
-                    stageRoute: nil, cxRoute: CxDestination(raceId: race.id, anchor: "videos", title: CyclocrossPresentation.name(race)), cxRace: race))
+                    stageRoute: nil, cxRoute: CxDestination(raceId: race.id, anchor: "videos", title: CyclocrossPresentation.name(race)), cxRace: race,
+                    categoryName: CyclocrossPresentation.headerClassName(race), venue: cxVenue(race),
+                    tournamentName: race.tournament.map { LocaleService.shared.t($0.name, $0.nameEn ?? $0.name) },
+                    roundLabel: round.flatMap { $0.total > 1 ? "\($0.n)/\($0.total)" : nil }))
             }
         }
         return out
@@ -267,11 +289,13 @@ enum VideosFeedLogic {
             parts.append(LocaleService.shared.t(tournament.name, tournament.nameEn ?? tournament.name))
         }
         if let round, round.total > 1 { parts.append("\(round.n)/\(round.total)") }
-        if let venue = race.venue?.trimmingCharacters(in: .whitespaces), !venue.isEmpty, venue != CyclocrossPresentation.name(race) {
-            parts.append(venue)
-        }
+        if let venue = cxVenue(race) { parts.append(venue) }
         return parts.joined(separator: " · ")
     }
+
+    /// Sede de la prueba, salvo que esté vacía o repita el nombre.
+    @MainActor
+    private static func cxVenue(_ race: CxRace) -> String? { CyclocrossPresentation.venueLabel(race) }
 
     /// Días de [fromKey, toKey] en orden cronológico inverso; ciclocross en el
     /// orden de la agenda (`CyclocrossLogic.races(on:)`).
@@ -310,5 +334,20 @@ extension SupabaseService {
     /// con contenido hasta `to`.
     func videoFeedDays(from: String?, to: String) async throws -> [VideoFeedDay] {
         try await client.rpc("video_feed_days", params: VideoFeedParams(p_from: from, p_to: to)).execute().value
+    }
+
+    /// Fecha y carrera de las jornadas con vídeos anteriores a `beforeKey`, de
+    /// la más reciente a la más antigua (como mucho `limit` filas). Sitúa de una
+    /// vez el inicio que reúne los días mínimos con un filtro estrecho. Espejo
+    /// de `roadProbeStart` en `js/videos-feed.js`.
+    func videoDayDates(before beforeKey: String, limit: Int) async throws -> [FeedDateProbe] {
+        try await client.from("race_days")
+            .select("stageDate:dateKey,race:races!inner(uciCategory,gender,name),race_day_videos!inner(id)")
+            .lt("dateKey", value: beforeKey)
+            .gte("dateKey", value: ResultsFeedLogic.seasonStart)
+            .order("dateKey", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
     }
 }

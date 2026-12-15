@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 
 // Componentes de la pantalla de resultados — espejo de `ResultsComposables.kt`
@@ -37,14 +38,6 @@ struct ResultsPlainHeader: View {
     }
 }
 
-/// Separador entre celdas de una banda: filete de 1 pt a altura completa, el de
-/// la tira de documentos (`ActionStripTile`).
-private struct ResultsBandSeparator: View {
-    var body: some View {
-        Rectangle().fill(AppTheme.border).frame(width: 1)
-    }
-}
-
 /// Celda de la banda de etapas y de categorías: el fondo de banda de las demás
 /// celdas y de las zonas de flecha; la activa lleva el acento al 15 % y el
 /// texto de acento.
@@ -56,10 +49,13 @@ private struct ResultsBandCell: View {
 
     var body: some View {
         Button(action: onTap) {
+            // Sin recortar: una celda de texto largo («Contrarrelojistas» en el
+            // orden de salida) toma su ancho y las demás se reparten el resto.
             Text(label)
                 .ccFont(.s14, weight: selected ? .bold : .semibold)
-                .foregroundStyle(selected ? Color.accentColor : Color(.secondaryLabel))
+                .foregroundStyle(selected ? AppTheme.accentText : AppTheme.textMuted)
                 .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 8)
                 .frame(minWidth: 44, maxWidth: .infinity, maxHeight: .infinity)
                 .background {
@@ -112,7 +108,6 @@ struct ResultsStageSelector: View {
                 accessibilityLabel: accessibilityLabel(for: key)
             ) { onSelect(key) }
                 .id(key)
-            if index < stageKeys.count - 1 { ResultsBandSeparator() }
         }
     }
 
@@ -255,10 +250,14 @@ private struct ResultsBandTab: View {
                 (tint ?? Color.clear).frame(height: 3)
                 Text(label)
                     .ccFont(.s13, weight: selected ? .bold : .semibold)
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    .foregroundStyle(selected ? Color.primary : AppTheme.textMuted)
                     .lineLimit(1)
+                    // Sin truncar: un rótulo más ancho que el 1/n («Montaña»)
+                    // toma su ancho y las demás pestañas se reparten el resto;
+                    // si no caben todas, la banda pasa a carril con flechas.
+                    .fixedSize()
                     .padding(.horizontal, 8)
-                    .frame(maxWidth: .infinity, minHeight: 39, maxHeight: .infinity)
+                    .frame(minWidth: 44, maxWidth: .infinity, minHeight: 39, maxHeight: .infinity)
                 Rectangle()
                     .fill(selected ? Color.accentColor : Color.clear)
                     .frame(height: 2)
@@ -272,8 +271,8 @@ private struct ResultsBandTab: View {
 }
 
 /// Banda de pestañas de clasificación: mismo fondo y mismos separadores que la
-/// de etapas. Si caben, cada pestaña ocupa el 1/n del ancho; si no, carril con
-/// flechas que centra la activa.
+/// de etapas. Si caben, cada pestaña ocupa su ancho natural más una parte igual
+/// del sobrante; si no, carril con flechas que centra la activa.
 struct ResultsClassTabsBar: View {
     let stages: [RaceUciStage]
     let classificationConfig: [RaceClassificationConfig]
@@ -306,7 +305,6 @@ struct ResultsClassTabsBar: View {
                 tint: UciResultsLogic.classificationColor(config).map { Color(hex: $0) }
             ) { onSelectClass(st.classKind) }
                 .id(st.classKind)
-            if index < stages.count - 1 { ResultsBandSeparator() }
         }
     }
 }
@@ -378,30 +376,32 @@ private struct ResultsTeamFilter: View {
                         .frame(maxWidth: 140, alignment: .leading)
                         .fixedSize(horizontal: true, vertical: false)
                     if selected == nil {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
+                        Image(ccSymbol: "chevron.down")
+                            // 10 pt que crecen con la letra.
+                            .font(.custom(CCTypeface.postScriptName(.semibold), size: 10, relativeTo: .caption2))
                     }
                 }
                 .padding(.leading, 12)
                 .padding(.trailing, selected == nil ? 12 : 4)
                 .frame(minHeight: 32)
-                .contentShape(Rectangle())
+                .minimumHitArea(CGSize(width: 44, height: 32))
             }
             .accessibilityLabel(LocaleService.t("Filtrar por equipo", "Filter by team"))
             .accessibilityValue(selected ?? allLabel)
 
             if selected != nil {
                 Button { onSelect(nil) } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
+                    Image(ccSymbol: "xmark")
+                        .font(.cc(11, weight: .bold))
                         .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
+                        .minimumHitArea(CGSize(width: 32, height: 32))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(AppTheme.accentText)
                 .accessibilityLabel(LocaleService.t("Quitar el filtro de equipo", "Clear team filter"))
             }
         }
+        .tint(selected == nil ? Color.accentColor : AppTheme.accentText)
         .background(selected == nil ? AppTheme.cardBackground : Color.accentColor.opacity(0.15))
         .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.surface, style: .continuous))
         .overlay {
@@ -440,6 +440,20 @@ extension EnvironmentValues {
     var actionStripStretches: Bool {
         get { self[ActionStripStretchesKey.self] }
         set { self[ActionStripStretchesKey.self] = newValue }
+    }
+}
+
+private struct ResultsTeamColumnWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+extension EnvironmentValues {
+    /// Ancho de la columna Equipo de `ResultsClassificationTable`; `nil`, el
+    /// equipo va bajo el corredor. Lo fija la pantalla, que ya conoce su ancho:
+    /// medirlo en la tabla la pintaría primero con dos líneas.
+    var resultsTeamColumnWidth: CGFloat? {
+        get { self[ResultsTeamColumnWidthKey.self] }
+        set { self[ResultsTeamColumnWidthKey.self] = newValue }
     }
 }
 
@@ -569,18 +583,16 @@ struct ResultsScrollRail<Content: View>: View {
 
     private func arrow(forward: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: forward ? "chevron.right" : "chevron.left")
-                .font(.system(size: 14, weight: .semibold))
+            // Crece con la letra, como los rótulos de la banda.
+            Image(ccSymbol: forward ? "chevron.right" : "chevron.left")
+                .ccFont(.s14, weight: .semibold)
                 .frame(width: 44)
                 .frame(maxHeight: .infinity)
                 .background(AppTheme.railBackground)
                 .contentShape(Rectangle())
-                .overlay(alignment: forward ? .leading : .trailing) {
-                    Rectangle().fill(AppTheme.border).frame(width: 1)
-                }
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.secondary.opacity(enabled ? 1 : 0.48))
+        .foregroundStyle(AppTheme.textMuted.opacity(enabled ? 1 : 0.48))
         .disabled(!enabled)
         .accessibilityLabel(
             forward
@@ -615,7 +627,7 @@ struct ResultsClassificationTab: View {
 
                 Text(label)
                     .ccFont(.s13, weight: selected ? .bold : .semibold)
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    .foregroundStyle(selected ? Color.primary : AppTheme.textMuted)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 39)
 
@@ -648,7 +660,7 @@ struct ResultsPublicationStatus: View {
                  ? LocaleService.t("Oficial", "Official")
                  : LocaleService.t("Provisional", "Provisional"))
                 .ccFont(.s13)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
             if !isOfficial, UciResultsLogic.classificationIsUpdating(stage) {
                 // Solo el indicador giratorio, sin texto, sobre el acento
                 // atenuado con 6 de relleno y sin radio, como la web.
@@ -676,11 +688,12 @@ struct ResultsLastUpdate: View {
     let stage: RaceUciStage
 
     var body: some View {
+        let live = UciResultsLogic.classificationIsUpdating(stage)
         if stage.publicationStatus != "official", let raw = stage.lastSyncedAt,
-           let time = DateFormatting.formatResultsSyncedAt(raw) {
-            Text(LocaleService.t("Última actualización", "Last update") + ": " + time)
+           let time = DateFormatting.formatResultsSyncedAt(raw, timeOnly: live) {
+            Text((live ? LocaleService.t("Act", "Upd") : LocaleService.t("Última actualización", "Last update")) + ": " + time)
                 .ccFont(.s13)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -725,6 +738,33 @@ final class ResultsRowsCache {
         return bundle
     }
 
+    private struct RelegationsEntry { let items: [RaceResultRelegation]; let token: Int; let savedAt: Date }
+    private var relegationEntries: [String: RelegationsEntry] = [:]
+    private var relegationsInFlight: [String: Task<[RaceResultRelegation]?, Never>] = [:]
+
+    func cachedRelegations(_ raceId: String) -> [RaceResultRelegation]? { relegationEntries[raceId]?.items }
+
+    /// Relegaciones de la carrera, una consulta por carrera con la misma
+    /// caducidad y el mismo token que las filas. Si la consulta falla se
+    /// devuelve lo último que hubo (o nada) y la tabla se pinta sin avisos.
+    func relegations(raceId: String, token: Int) async -> [RaceResultRelegation] {
+        if let entry = relegationEntries[raceId], entry.token == token, Date().timeIntervalSince(entry.savedAt) < freshness {
+            return entry.items
+        }
+        let task: Task<[RaceResultRelegation]?, Never>
+        if let running = relegationsInFlight[raceId] {
+            task = running
+        } else {
+            task = Task { try? await SupabaseService.shared.raceResultRelegations(raceId: raceId) }
+            relegationsInFlight[raceId] = task
+        }
+        let items = await task.value
+        relegationsInFlight[raceId] = nil
+        guard let items else { return relegationEntries[raceId]?.items ?? [] }
+        relegationEntries[raceId] = RelegationsEntry(items: items, token: token, savedAt: Date())
+        return items
+    }
+
     private static func fetch(stageRef: String, byDorsal: [Int: ResolvedRider], raceYear: Int?) async -> ResultsRowsBundle? {
         guard let loaded = try? await SupabaseService.shared.loadResultRows(stageRef: stageRef) else { return nil }
         // Enriquecer por globalRiderId las filas que NO resuelven por dorsal
@@ -762,15 +802,23 @@ struct ResultsTableView: View {
     let raceDayPrimaryType: String?
     let raceYear: Int?
     let isOneDay: Bool
+    /// Carrera femenina: la columna de corredores se titula «Corredora».
+    let isFemale: Bool
     let isEn: Bool
     let selectedTeam: String?
     /// Se incrementa en cada pull-to-refresh del padre; entra en la clave del
     /// `.task` para re-pedir las filas (sin él, el swipe-down no recargaba la
     /// clasificación visible porque `stage.id` no cambia).
     var reloadToken: Int = 0
+    /// Desplazamiento de la lista que contiene la tabla (aviso de relegación ↔
+    /// fila del relegado). nil = sin desplazamiento.
+    var scrollProxy: ScrollViewProxy? = nil
     let onTeamsResolved: ([String]) -> Void
 
     @State private var rows: [RaceUciResultRow]?
+    /// Relegaciones anotadas de la carrera (todas las clasificaciones); la
+    /// tabla solo pinta las de la suya.
+    @State private var relegations: [RaceResultRelegation] = []
     /// Fallback por globalRiderId para filas que no casan por dorsal. Solo el año
     /// vigente puede completar además el equipo actual.
     @State private var byRider: [String: ResolvedRider] = [:]
@@ -778,7 +826,8 @@ struct ResultsTableView: View {
     @State private var byTeamOverride: [String: Team] = [:]
 
     init(stage: RaceUciStage, byDorsal: [Int: ResolvedRider], raceTeams: [Team], raceDayPrimaryType: String?,
-         raceYear: Int?, isOneDay: Bool, isEn: Bool, selectedTeam: String?, reloadToken: Int = 0,
+         raceYear: Int?, isOneDay: Bool, isFemale: Bool = false, isEn: Bool, selectedTeam: String?, reloadToken: Int = 0,
+         scrollProxy: ScrollViewProxy? = nil,
          onTeamsResolved: @escaping ([String]) -> Void) {
         self.stage = stage
         self.byDorsal = byDorsal
@@ -786,15 +835,20 @@ struct ResultsTableView: View {
         self.raceDayPrimaryType = raceDayPrimaryType
         self.raceYear = raceYear
         self.isOneDay = isOneDay
+        self.isFemale = isFemale
         self.isEn = isEn
         self.selectedTeam = selectedTeam
         self.reloadToken = reloadToken
+        self.scrollProxy = scrollProxy
         self.onTeamsResolved = onTeamsResolved
         // Clasificación precargada: la tabla entra ya pintada, sin cargador.
         if let cached = ResultsRowsCache.shared.cached(stage.id) {
             _rows = State(initialValue: cached.rows)
             _byRider = State(initialValue: cached.byRider)
             _byTeamOverride = State(initialValue: cached.byTeamOverride)
+        }
+        if let cachedRelegations = ResultsRowsCache.shared.cachedRelegations(stage.raceId) {
+            _relegations = State(initialValue: cachedRelegations)
         }
     }
 
@@ -810,7 +864,7 @@ struct ResultsTableView: View {
                 if loaded.isEmpty {
                     Text(LocaleService.t("No hay datos para esta clasificación.", "No data for this classification."))
                         .ccFont(.s14)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
                 } else {
@@ -831,10 +885,14 @@ struct ResultsTableView: View {
         .task(id: "\(stage.id)#\(reloadToken)") {
             // Marcador sintético de etapa cancelada: no hay filas que pedir.
             if stage.isCancelledStage { onTeamsResolved([]); return }
+            async let relegationsLoad = ResultsRowsCache.shared.relegations(raceId: stage.raceId, token: reloadToken)
             guard let bundle = await ResultsRowsCache.shared.bundle(
                 stageRef: stage.id, token: reloadToken, byDorsal: byDorsal, raceYear: raceYear
             ), !Task.isCancelled else { return }
+            let loadedRelegations = await relegationsLoad
+            guard !Task.isCancelled else { return }
             let loaded = bundle.rows, enriched = bundle.byRider, overrides = bundle.byTeamOverride
+            relegations = loadedRelegations
             byRider = enriched
             byTeamOverride = overrides
             rows = loaded
@@ -856,8 +914,8 @@ struct ResultsTableView: View {
     /// Espejo de `.res-cancelled-note` (web) y de Android.
     private var cancelledStageNotice: some View {
         HStack(spacing: 6) {
-            Image(systemName: "xmark.circle")
-                .font(.caption)
+            Image(ccSymbol: "xmark.circle")
+                .font(.cc(.caption))
                 .accessibilityHidden(true)
             Text(LocaleService.t("Etapa cancelada", "Stage cancelled"))
                 .ccFont(.s13, weight: .bold)
@@ -882,16 +940,16 @@ struct ResultsTableView: View {
         if let fromNum = stage.carriedFromStage {
             let from = "\(fromNum)\(stage.carriedFromSuffix ?? "")"   // "3A" en dobles sectores
             HStack(spacing: 6) {
-                Image(systemName: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Image(ccSymbol: "info.circle")
+                    .font(.cc(.caption))
+                    .foregroundStyle(AppTheme.textMuted)
                     .accessibilityHidden(true)
                 Text(LocaleService.t(
                     "La clasificación no varía: la etapa se canceló. General tras la etapa \(from).",
                     "Standings unchanged: the stage was cancelled. Classification after stage \(from)."
                 ))
                 .ccFont(.s13)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)
@@ -946,8 +1004,18 @@ struct ResultsTableView: View {
         // El slot UCI nace solo cuando haya al menos un dato y permanece estable
         // al filtrar por equipo porque pertenece a la clasificación completa.
         let showUciPoints = vms.contains { $0.uciPoints != nil }
+        // Relegaciones: solo en la clasificación de etapa de una vuelta y en el
+        // resultado de una clásica, sobre las filas visibles.
+        let placements = (isTeams || isPts || relegations.isEmpty)
+            ? []
+            : UciResultsLogic.relegationPlacements(
+                relegations, classKind: stage.classKind, stageNumber: stage.stageNumber, visible: visible
+            )
 
-        ResultsClassificationTable(rows: display, showTeam: !isTeams, showUciPoints: showUciPoints, valueHeader: valueHeader)
+        ResultsClassificationTable(
+            rows: display, showTeam: !isTeams, showUciPoints: showUciPoints, valueHeader: valueHeader, isFemale: isFemale,
+            relegations: placements, scrollProxy: scrollProxy
+        )
     }
 
     /// m.t. dinámico: el 1º visible de cada grupo de gap muestra su gap real;
@@ -1002,7 +1070,7 @@ struct ResultsHeaderCell: View {
     var body: some View {
         Text(text)
             .ccFont(.s12, weight: .bold)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
             .lineLimit(1)
     }
 }
@@ -1011,9 +1079,57 @@ struct ResultsHeaderCell: View {
 enum ResultsTableMetrics {
     static let horizontalPadding: CGFloat = 9
     static let rowVerticalPadding: CGFloat = 7
+    /// Fila de una línea (equipo en su columna o sin equipo): 5 de relleno y
+    /// 29 de alto mínimo, que con el filete dan los 30 px de `.res-table` en
+    /// la web. Con el equipo en una segunda línea, 7 y 35 (49 px en la web).
+    static let compactRowVerticalPadding: CGFloat = 5
+    static let rowMinHeight: CGFloat = 35
+    static let compactRowMinHeight: CGFloat = 29
+
+    static func verticalPadding(twoLines: Bool) -> CGFloat {
+        twoLines ? rowVerticalPadding : compactRowVerticalPadding
+    }
+
+    static func minHeight(twoLines: Bool) -> CGFloat {
+        twoLines ? rowMinHeight : compactRowMinHeight
+    }
     static let headerVerticalPadding: CGFloat = 7
     static let columnSpacing: CGFloat = 8
     static let rankWidth: CGFloat = 32
+}
+
+/// Columna de ancho fijo que crece con Dynamic Type hasta 1,6 veces; por
+/// encima el texto se reduce (`minimumScaleFactor`) en vez de cortarse.
+private struct ResultsColumnWidth: ViewModifier {
+    @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
+    let width: CGFloat
+    let alignment: Alignment
+
+    func body(content: Content) -> some View {
+        content.frame(width: width * min(scale, 1.6), alignment: alignment)
+    }
+}
+
+private extension View {
+    func resultsColumn(_ width: CGFloat, alignment: Alignment) -> some View {
+        modifier(ResultsColumnWidth(width: width, alignment: alignment))
+    }
+}
+
+/// Columnas de una clasificación. UCI y el valor miden lo que su dato más
+/// ancho (o su cabecera) con la letra actual, sin pasar de los anchos fijos de
+/// antes. Si algún nombre no cabe entero en una línea junto a ellas, la tabla
+/// entera pasa a `stacked`: el nombre ocupa su propia línea a todo el ancho y
+/// debajo van equipo, UCI y valor. El equipo que no cabe junto a ellos acaba en
+/// puntos suspensivos. Así la letra grande no corta nombres ni parte filas en
+/// tres líneas.
+struct ResultsColumns: Equatable {
+    var rank: CGFloat
+    var uci: CGFloat?
+    var value: CGFloat
+    /// Columna Equipo (iPad); nil si el equipo va bajo el corredor.
+    var teamColumn: CGFloat?
+    var stacked: Bool
 }
 
 struct ResultsClassificationTable: View {
@@ -1021,50 +1137,224 @@ struct ResultsClassificationTable: View {
     let showTeam: Bool
     let showUciPoints: Bool
     let valueHeader: String
+    /// Categoría o carrera femenina: cabecera «Corredora».
+    var isFemale: Bool = false
+    /// Relegaciones ya colocadas sobre `rows` (índices de esta lista).
+    var relegations: [UciResultsLogic.RelegationPlacement] = []
+    /// Lista que contiene la tabla, para ir del aviso a la fila y volver.
+    var scrollProxy: ScrollViewProxy? = nil
+
+    /// Destino resaltado tras un desplazamiento y su opacidad (fundido).
+    @State private var highlightedId: String?
+    @State private var highlightOn = false
+    @State private var highlightTask: Task<Void, Never>?
+    @State private var tableWidth: CGFloat = 0
+    @Environment(\.resultsTeamColumnWidth) private var teamColumnWidth
+    @Environment(\.legibilityWeight) private var legibilityWeight
+    @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
+    @ScaledMetric(relativeTo: .subheadline) private var size14: CGFloat = 14
+    @ScaledMetric(relativeTo: .footnote) private var size13: CGFloat = 13
+    @ScaledMetric(relativeTo: .caption) private var size12: CGFloat = 12
+    @Environment(\.riderJerseys) private var jerseys
+
     /// Pila normal: la tabla vive dentro de una fila de un `LazyVStack` cuya
     /// cabecera fijada son las pestañas de clasificación o de categoría. Una
     /// pila perezosa anidada con su propia cabecera fijada se superpondría a
     /// ellas y obligaría a recomponer la tabla en cada fotograma del scroll.
     var body: some View {
+        let mixedTeams = Team.mixesNationalSelections(rows.compactMap { $0.vm.team })
+        let columns = columns(mixedTeams: mixedTeams)
         ResultsTableSurface {
             ResultsTableHeaderRow(
                 showTeam: showTeam,
-                showUciPoints: showUciPoints,
-                valueHeader: valueHeader
+                valueHeader: valueHeader,
+                isFemale: isFemale,
+                columns: columns
             )
             ResultsTableRule()
+            let noticesByIndex = Dictionary(grouping: relegations, by: \.noticeBeforeIndex)
+            let relegationByRow = Dictionary(relegations.map { ($0.rowIndex, $0) }, uniquingKeysWith: { a, _ in a })
             ForEach(rows.indices, id: \.self) { i in
                 let entry = rows[i]
+                ForEach(noticesByIndex[i] ?? []) { placement in
+                    let noticeId = Self.noticeScrollId(placement)
+                    ResultsRelegationNotice(placement: placement, isFemale: isFemale) {
+                        jump(to: Self.rowScrollId(placement))
+                    }
+                    .background(highlight(for: noticeId))
+                    .id(noticeId)
+                    // Encima de las filas vecinas: su zona táctil las invade.
+                    .zIndex(1)
+                    ResultsTableRule()
+                }
+                let relegation = relegationByRow[i]
                 ResultsRowView(
-                    vm: entry.vm, showTeam: showTeam, showUciPoints: showUciPoints,
+                    vm: entry.vm, showTeam: showTeam, columns: columns, mixedTeams: mixedTeams,
                     displayKind: entry.kind,
-                    displayValue: entry.value
+                    displayValue: entry.value,
+                    relegatedFrom: relegation?.fromRank,
+                    onRelegationTap: relegation.map { placement in
+                        { jump(to: Self.noticeScrollId(placement)) }
+                    }
                 )
+                .background(relegation.map { highlight(for: Self.rowScrollId($0)) })
+                .id(relegation.map { Self.rowScrollId($0) } ?? "row-\(i)")
                 if i < rows.count - 1 { ResultsTableRule() }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
+    }
+
+    private func columns(mixedTeams: Bool) -> ResultsColumns {
+        let s = min(scale, 1.6)
+        let rank = ResultsTableMetrics.rankWidth * s
+        let header = font(size12, .bold)
+        let valueFont = font(size14, .bold, tabular: true)
+        let uciFont = font(size13, .semibold, tabular: true)
+        let value = min(rows.reduce(Self.width(valueHeader, header)) { max($0, Self.width($1.value, valueFont)) }, 72 * s)
+        let uci: CGFloat? = showUciPoints
+            ? min(rows.reduce(Self.width("UCI", header)) { max($0, Self.width(ResultsUciPointsCell.text($1.vm.uciPoints), uciFont)) }, 44 * s)
+            : nil
+        let team = showTeam ? teamColumnWidth : nil
+        // Clasificación por equipos: no hay equipo, corredor ni línea inferior
+        // que ganar apilando. El nombre del equipo ocupa su columna y, si no
+        // cabe, se parte por palabras solo en su fila.
+        guard showTeam, tableWidth > 0 else {
+            return ResultsColumns(rank: rank, uci: uci, value: value, teamColumn: team, stacked: false)
+        }
+        let gap = ResultsTableMetrics.columnSpacing
+        let nameWidth = tableWidth - 2 * ResultsTableMetrics.horizontalPadding - rank - gap
+            - (team.map { $0 + gap } ?? 0) - (uci.map { $0 + gap } ?? 0) - gap - value
+        let nameFont = font(size14, .semibold)
+        let fits = rows.allSatisfy { entry in
+            var lead: CGFloat = entry.vm.countryCode.isEmpty ? 0 : 17.33 + 5
+            if !showTeam, let t = entry.vm.team, t.hasResultBadge(mixed: mixedTeams) { lead += 14 + 5 }
+            if let id = entry.vm.globalRiderId, jerseys[id] != nil { lead += 16 + 5 }
+            return lead + Self.width(entry.vm.riderName.isEmpty ? "-" : entry.vm.riderName, nameFont) <= nameWidth
+        }
+        if fits { return ResultsColumns(rank: rank, uci: uci, value: value, teamColumn: team, stacked: false) }
+        return ResultsColumns(rank: rank, uci: uci, value: value, teamColumn: nil, stacked: true)
+    }
+
+    /// Cronometro Sans con el peso de `ccFont` (texto en negrita incluido) y,
+    /// en las cifras, dígitos tabulares como `monospacedDigit()`.
+    private func font(_ size: CGFloat, _ weight: Font.Weight, tabular: Bool = false) -> UIFont {
+        let base = CCTypeface.uiFont(size, CCTypeface.legible(weight, legibilityWeight))
+        guard tabular else { return base }
+        let descriptor = base.fontDescriptor.addingAttributes([.featureSettings: [[
+            UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
+            UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
+        ]]])
+        return UIFont(descriptor: descriptor, size: size)
+    }
+
+    private static func width(_ text: String, _ font: UIFont) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: font]).width) + 1
+    }
+
+    private static func rowScrollId(_ p: UciResultsLogic.RelegationPlacement) -> String { "relegation-row-\(p.id)" }
+    private static func noticeScrollId(_ p: UciResultsLogic.RelegationPlacement) -> String { "relegation-notice-\(p.id)" }
+
+    @ViewBuilder
+    private func highlight(for id: String) -> some View {
+        if highlightedId == id {
+            Color.accentColor.opacity(highlightOn ? 0.14 : 0)
+        }
+    }
+
+    /// Lleva la lista al destino, centrado, y lo tiñe con el acento: 1 s fijo
+    /// y medio segundo de fundido, una sola vez.
+    private func jump(to id: String) {
+        highlightTask?.cancel()
+        withAnimation(.smooth) { scrollProxy?.scrollTo(id, anchor: .center) }
+        highlightedId = id
+        highlightOn = true
+        highlightTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.5)) { highlightOn = false }
+            try? await Task.sleep(for: .seconds(0.5))
+            guard !Task.isCancelled else { return }
+            highlightedId = nil
+        }
+    }
+}
+
+/// Fila de aviso de una relegación, en el hueco que dejó el corredor: flecha
+/// roja en la columna # y «Nombre relegado al 144.º». Pulsarla lleva a la fila
+/// del corredor.
+private struct ResultsRelegationNotice: View {
+    let placement: UciResultsLogic.RelegationPlacement
+    let isFemale: Bool
+    let action: () -> Void
+
+    private static let height: CGFloat = 24
+    /// Margen táctil por encima y por debajo hasta los 44 pt.
+    private static let touchOutset: CGFloat = 10
+
+    var body: some View {
+        let ordinal = UciResultsLogic.ordinalRank(placement.currentRank, isEnglish: LocaleService.isEnglish)
+        let suffix = LocaleService.t(
+            " \(isFemale ? "relegada" : "relegado") al \(ordinal)",
+            " relegated to \(ordinal)"
+        )
+        Button(action: action) {
+            HStack(spacing: ResultsTableMetrics.columnSpacing) {
+                Image(ccSymbol: "arrow.down")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppTheme.red)
+                    .resultsColumn(ResultsTableMetrics.rankWidth, alignment: .center)
+                HStack(spacing: 0) {
+                    RiderNameText(name: placement.riderName, size: .s12)
+                        .foregroundStyle(Color.primary)
+                    Text(suffix)
+                        .ccFont(.s12)
+                        .foregroundStyle(AppTheme.textMuted)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .layoutPriority(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, ResultsTableMetrics.horizontalPadding)
+            .frame(maxWidth: .infinity, minHeight: Self.height)
+            .background(AppTheme.red.opacity(0.07))
+            .contentShape(Rectangle().inset(by: -Self.touchOutset))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(LocaleService.t(
+            "\(placement.riderName), \(isFemale ? "relegada" : "relegado") al puesto \(placement.currentRank). Ir a su fila",
+            "\(placement.riderName), relegated to \(UciResultsLogic.ordinalRank(placement.currentRank, isEnglish: true)). Go to \(isFemale ? "her" : "his") row"
+        ))
+        .accessibilityAddTraits(.isButton)
     }
 }
 
 private struct ResultsTableHeaderRow: View {
     let showTeam: Bool
-    let showUciPoints: Bool
     let valueHeader: String
+    let isFemale: Bool
+    let columns: ResultsColumns
 
     var body: some View {
         HStack(spacing: ResultsTableMetrics.columnSpacing) {
             ResultsHeaderCell(text: "#")
-                .frame(width: ResultsTableMetrics.rankWidth, alignment: .center)
+                .frame(width: columns.rank, alignment: .center)
             ResultsHeaderCell(text: showTeam
-                ? LocaleService.t("Corredor", "Rider")
+                ? LocaleService.t(isFemale ? "Corredora" : "Corredor", "Rider")
                 : LocaleService.t("Equipo", "Team"))
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if showUciPoints {
+            if showTeam, let teamColumnWidth = columns.teamColumn {
+                ResultsHeaderCell(text: LocaleService.t("Equipo", "Team"))
+                    .frame(width: teamColumnWidth, alignment: .leading)
+            }
+            if let uci = columns.uci {
                 ResultsHeaderCell(text: "UCI")
-                    .frame(width: 44, alignment: .trailing)
+                    .frame(width: uci, alignment: .trailing)
             }
             ResultsHeaderCell(text: valueHeader)
-                .frame(width: 72, alignment: .trailing)
+                .frame(width: columns.value, alignment: .trailing)
         }
         .padding(.horizontal, ResultsTableMetrics.horizontalPadding)
         .padding(.vertical, ResultsTableMetrics.headerVerticalPadding)
@@ -1074,80 +1364,226 @@ private struct ResultsTableHeaderRow: View {
 private struct ResultsRowView: View {
     let vm: UciResultsLogic.ResultRowVM
     let showTeam: Bool
-    let showUciPoints: Bool
+    let columns: ResultsColumns
+    var mixedTeams: Bool = false
     let displayKind: UciResultsLogic.ValueKind
     let displayValue: String
+    /// Puesto con el que cruzó la meta un corredor relegado; nil = sin relegación.
+    var relegatedFrom: Int? = nil
+    /// Vuelve a la fila de aviso de la relegación.
+    var onRelegationTap: (() -> Void)? = nil
+    @State private var showTie = false
+    @Environment(\.riderJerseys) private var jerseys
+
+    /// Maillot que lleva el corredor en esta tabla (líder o campeón).
+    @ViewBuilder
+    private var jersey: some View {
+        if let id = vm.globalRiderId, let mark = jerseys[id] {
+            JerseyIcon(mark: mark)
+        }
+    }
+
+    private var teamColumnWidth: CGFloat? { columns.teamColumn }
+
+    /// El equipo (o, apilada, la línea de valores) va en una segunda línea bajo el corredor.
+    private var hasTeamLine: Bool { columns.stacked || (showTeam && teamColumnWidth == nil && !vm.teamName.isEmpty) }
+
+    /// Colores y nombre del equipo: bajo el corredor o en su columna.
+    private var teamLabel: some View {
+        HStack(spacing: 5) {
+            if let team = vm.team, team.hasResultBadge(mixed: mixedTeams) {
+                TeamColorBands(team: team)
+            }
+            Text(vm.teamName)
+                .ccFont(.s12)
+                .foregroundStyle(AppTheme.textMuted)
+                .lineLimit(1)
+        }
+    }
 
     var body: some View {
         HStack(spacing: ResultsTableMetrics.columnSpacing) {
             // # / IRM
             Group {
-                if let rank = vm.rank {
+                if vm.tie == "photo_finish" {
+                    // Foto-finish: el puesto se tapa con FF (PF en inglés).
+                    Text(LocaleService.isEnglish ? "PF" : "FF")
+                        .ccFont(.s12, weight: .semibold)
+                } else if let rank = vm.rank {
                     Text(String(rank))
                         .ccFont(.s14, weight: .bold)
                         .monospacedDigit()
+                        .overlay(alignment: .leading) {
+                            // Ex aequo: el «=» queda fuera del eje del número.
+                            if vm.tie != nil { Text("=").ccFont(.s12, weight: .semibold).offset(x: -9) }
+                        }
                 } else {
                     Text(vm.rankBadge ?? "–")
                         .ccFont(.s12, weight: .semibold)
                 }
             }
-            .foregroundStyle(.secondary)
-            .frame(width: ResultsTableMetrics.rankWidth, alignment: .center)
-
-            // Corredor arriba; colores + equipo en el subtítulo, como en la
-            // tabla móvil de la web. La marca cromática identifica al equipo,
-            // no al corredor.
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    if !vm.countryCode.isEmpty {
-                        CountryFlag(countryCode: vm.countryCode, width: 17.33)
-                    }
-                    if !showTeam, let team = vm.team, team.hasResultBadge {
-                        TeamColorBands(team: team)
-                    }
-                    Text(vm.riderName.isEmpty ? "-" : vm.riderName)
-                        .ccFont(.s14, weight: .semibold)
-                        .foregroundStyle(vm.riderName.isEmpty ? Color.secondary : Color.primary)
-                        .lineLimit(1)
-                }
-                // Equipo como subtítulo (en filas de corredor; oculto en pestaña Equipos).
-                if showTeam, !vm.teamName.isEmpty {
-                    HStack(spacing: 5) {
-                        if let team = vm.team, team.hasResultBadge {
-                            TeamColorBands(team: team)
-                        }
-                        Text(vm.teamName)
-                            .ccFont(.s12)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
+            .foregroundStyle(AppTheme.textMuted)
+            .frame(width: columns.rank, alignment: .center)
+            .contentShape(Rectangle())
+            .onTapGesture { if vm.tie != nil { showTie = true } }
+            .popover(isPresented: $showTie) {
+                Text(UciResultsLogic.tieLabel(vm.tie, isEn: LocaleService.isEnglish))
+                    .ccFont(.s13)
+                    .padding(10)
+                    .presentationCompactAdaptation(.popover)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(vm.tie == nil ? Text(verbatim: vm.rank.map(String.init) ?? vm.rankBadge ?? "–")
+                : Text(verbatim: "\(UciResultsLogic.tieLabel(vm.tie, isEn: LocaleService.isEnglish)), \(vm.rank ?? 0)"))
 
-            // Jerarquía compartida: puesto · identidad · [UCI] · resultado.
-            if showUciPoints {
-                ResultsUciPointsCell(points: vm.uciPoints)
-                    .frame(width: 44, alignment: .trailing)
+            if columns.stacked {
+                stackedIdentity
+            } else {
+                lineIdentity
             }
-            ResultsValueCell(kind: displayKind, value: displayValue)
-                .frame(width: 72, alignment: .trailing)
         }
         .padding(.horizontal, ResultsTableMetrics.horizontalPadding)
-        .padding(.vertical, ResultsTableMetrics.rowVerticalPadding)
-        .frame(minHeight: 35)
+        .padding(.vertical, ResultsTableMetrics.verticalPadding(twoLines: hasTeamLine))
+        .frame(minHeight: ResultsTableMetrics.minHeight(twoLines: hasTeamLine))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Apilada: nombre a todo el ancho; debajo, equipo, UCI y valor en sus columnas.
+    private var stackedIdentity: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                if !vm.countryCode.isEmpty {
+                    CountryFlag(countryCode: vm.countryCode, width: 17.33)
+                }
+                if !showTeam, let team = vm.team, team.hasResultBadge(mixed: mixedTeams) {
+                    TeamColorBands(team: team)
+                }
+                if showTeam {
+                    RiderNameText(name: vm.riderName.isEmpty ? "-" : vm.riderName)
+                        .foregroundStyle(vm.riderName.isEmpty ? AppTheme.textMuted : Color.primary)
+                } else {
+                    Text(vm.riderName.isEmpty ? "-" : vm.riderName)
+                        .ccFont(.s14, weight: .semibold)
+                        .lineLimit(1)
+                }
+                jersey
+            }
+            HStack(spacing: ResultsTableMetrics.columnSpacing) {
+                if showTeam, !vm.teamName.isEmpty { teamLabel }
+                // Sin equipo en la línea, UCI y valor siguen a la derecha.
+                Spacer(minLength: 0)
+                valueColumns(twoLines: false)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func valueColumns(twoLines: Bool) -> some View {
+        // Jerarquía compartida: puesto · identidad · [UCI] · resultado.
+        if let uci = columns.uci {
+            ResultsUciPointsCell(points: vm.uciPoints)
+                .frame(width: uci, alignment: .trailing)
+        }
+        if let relegatedFrom {
+            relegatedValueCell(fromRank: relegatedFrom, twoLines: twoLines)
+        } else {
+            ResultsValueCell(kind: displayKind, value: displayValue)
+                .frame(width: columns.value, alignment: .trailing)
+        }
+    }
+
+    @ViewBuilder
+    private var lineIdentity: some View {
+        // Corredor arriba; colores + equipo en el subtítulo, como en la
+        // tabla móvil de la web. La marca cromática identifica al equipo,
+        // no al corredor.
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                if !vm.countryCode.isEmpty {
+                    CountryFlag(countryCode: vm.countryCode, width: 17.33)
+                }
+                if !showTeam, let team = vm.team, team.hasResultBadge(mixed: mixedTeams) {
+                    TeamColorBands(team: team)
+                }
+                Text(vm.riderName.isEmpty ? "-" : vm.riderName)
+                    .ccFont(.s14, weight: .semibold)
+                    .foregroundStyle(vm.riderName.isEmpty ? AppTheme.textMuted : Color.primary)
+                    .lineLimit(showTeam ? 1 : 3)
+                    .fixedSize(horizontal: false, vertical: !showTeam)
+                jersey
+            }
+            // Equipo como subtítulo (en filas de corredor; oculto en pestaña Equipos).
+            if showTeam, teamColumnWidth == nil, !vm.teamName.isEmpty {
+                teamLabel
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+
+        if showTeam, let teamColumnWidth {
+            Group {
+                if !vm.teamName.isEmpty { teamLabel }
+            }
+            .frame(width: teamColumnWidth, alignment: .leading)
+        }
+
+        valueColumns(twoLines: hasTeamLine)
+    }
+
+    /// Celda de valor del relegado: el valor de siempre y «↓ 17.º» en rojo,
+    /// debajo si la fila tiene dos líneas o a su izquierda si tiene una. En
+    /// una línea la celda puede crecer hacia la izquierda solo en esta fila.
+    @ViewBuilder
+    private func relegatedValueCell(fromRank: Int, twoLines: Bool) -> some View {
+        let marker = Button { onRelegationTap?() } label: {
+            HStack(spacing: 2) {
+                Image(ccSymbol: "arrow.down")
+                    .font(.system(size: 11, weight: .bold))
+                Text(UciResultsLogic.ordinalRank(fromRank, isEnglish: LocaleService.isEnglish))
+                    .ccFont(.s12, weight: .bold)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .foregroundStyle(AppTheme.red)
+            .contentShape(Rectangle().inset(by: -8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(LocaleService.t(
+            "cruzó la meta en el puesto \(fromRank)",
+            "crossed the line in \(UciResultsLogic.ordinalRank(fromRank, isEnglish: true))"
+        ))
+        let value = ResultsValueCell(kind: displayKind, value: displayValue)
+        if twoLines {
+            VStack(alignment: .trailing, spacing: 2) {
+                value
+                marker
+            }
+            .frame(width: columns.value, alignment: .trailing)
+        } else {
+            HStack(spacing: 6) {
+                marker
+                value.fixedSize()
+            }
+            .frame(minWidth: columns.value, alignment: .trailing)
+            .fixedSize(horizontal: true, vertical: false)
+        }
     }
 }
 
 private struct ResultsUciPointsCell: View {
     let points: Double?
 
+    static func text(_ points: Double?) -> String {
+        points?.formatted(.number.precision(.fractionLength(0...2))) ?? ""
+    }
+
     var body: some View {
-        Text(points?.formatted(.number.precision(.fractionLength(0...2))) ?? "")
+        Text(Self.text(points))
             .ccFont(.s13, weight: .semibold)
             .monospacedDigit()
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
             .lineLimit(1)
+            .minimumScaleFactor(0.7)
     }
 }
 
@@ -1160,7 +1596,7 @@ private struct ResultsValueCell: View {
             switch kind {
             case .winnerTime: return (Color.accentColor, .bold)
             case .points: return (Color.primary, .semibold)
-            default: return (Color.secondary, .regular)
+            default: return (AppTheme.textMuted, .regular)
             }
         }()
         Text(value)
@@ -1169,6 +1605,7 @@ private struct ResultsValueCell: View {
             .foregroundStyle(color)
             .multilineTextAlignment(.trailing)
             .lineLimit(1)
+            .minimumScaleFactor(0.7)
     }
 }
 
@@ -1182,26 +1619,28 @@ private struct ResultsTttTable: View {
     var byTeamOverride: [String: Team] = [:]
 
     @State private var expanded: Set<Int> = []
+    @Environment(\.riderJerseys) private var jerseys
 
     var body: some View {
         let teams = UciResultsLogic.collapseTtt(rows: rows, byDorsal: byDorsal, isEn: isEn, byRider: byRider, byTeamOverride: byTeamOverride)
         let winnerSecs = UciResultsLogic.tttWinnerSecs(teams)
         let showUciPoints = rows.contains { $0.uciPoints != nil }
+        let mixedTeams = Team.mixesNationalSelections(teams.compactMap { $0.team })
 
         // Pila normal, como ResultsClassificationTable: las pestañas de
         // clasificación son la cabecera fijada de la pantalla.
         ResultsTableSurface {
             HStack(spacing: ResultsTableMetrics.columnSpacing) {
                 ResultsHeaderCell(text: "#")
-                    .frame(width: ResultsTableMetrics.rankWidth, alignment: .center)
+                    .resultsColumn(ResultsTableMetrics.rankWidth, alignment: .center)
                 ResultsHeaderCell(text: LocaleService.t("Equipo", "Team"))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if showUciPoints {
                     ResultsHeaderCell(text: "UCI")
-                        .frame(width: 44, alignment: .trailing)
+                        .resultsColumn(44, alignment: .trailing)
                 }
                 ResultsHeaderCell(text: LocaleService.t("Tiempo", "Time"))
-                    .frame(width: 72, alignment: .trailing)
+                    .resultsColumn(72, alignment: .trailing)
             }
             .padding(.horizontal, ResultsTableMetrics.horizontalPadding)
             .padding(.vertical, ResultsTableMetrics.headerVerticalPadding)
@@ -1219,28 +1658,29 @@ private struct ResultsTttTable: View {
                         Text(team.rank.map(String.init) ?? "–")
                             .ccFont(.s14, weight: .bold)
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .frame(width: ResultsTableMetrics.rankWidth, alignment: .center)
+                            .foregroundStyle(AppTheme.textMuted)
+                            .resultsColumn(ResultsTableMetrics.rankWidth, alignment: .center)
 
                         HStack(spacing: 5) {
-                            if let t = team.team, t.hasResultBadge {
+                            if let t = team.team, t.hasResultBadge(mixed: mixedTeams) {
                                 TeamColorBands(team: t)
                             }
+                            // Hasta dos líneas: con letra grande el nombre del equipo no cabe en una.
                             Text(team.teamName.isEmpty ? "-" : team.teamName)
                                 .ccFont(.s14, weight: .semibold)
                                 .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 10, weight: .semibold))
+                                .lineLimit(2)
+                            Image(ccSymbol: "chevron.down")
+                                .font(.custom(CCTypeface.postScriptName(.semibold), size: 10, relativeTo: .caption2))
                                 .rotationEffect(.degrees(isOpen ? 180 : 0))
-                                .foregroundStyle(isOpen ? Color.accentColor : Color.secondary)
+                                .foregroundStyle(isOpen ? Color.accentColor : AppTheme.textMuted)
                                 .accessibilityHidden(true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                         if showUciPoints {
                             ResultsUciPointsCell(points: team.uciPoints)
-                                .frame(width: 44, alignment: .trailing)
+                                .resultsColumn(44, alignment: .trailing)
                         }
                         let isWinner = team.rank == 1 && team.teamTimeText != nil
                         let value: String = {
@@ -1250,14 +1690,15 @@ private struct ResultsTttTable: View {
                                 ?? (team.teamTimeText ?? "")
                         }()
                         ResultsValueCell(kind: isWinner ? .winnerTime : .gap, value: value)
-                            .frame(width: 72, alignment: .trailing)
+                            .resultsColumn(72, alignment: .trailing)
                     }
                     .padding(.horizontal, ResultsTableMetrics.horizontalPadding)
-                    .padding(.vertical, ResultsTableMetrics.rowVerticalPadding)
-                    .frame(minHeight: 35)
+                    .padding(.vertical, ResultsTableMetrics.compactRowVerticalPadding)
+                    .frame(minHeight: ResultsTableMetrics.compactRowMinHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(isOpen ? LocaleService.t("Desplegado", "Expanded") : LocaleService.t("Plegado", "Collapsed"))
 
                 // Sub-filas de corredores (al desplegar).
                 if isOpen {
@@ -1279,11 +1720,14 @@ private struct ResultsTttTable: View {
             if !rider.countryCode.isEmpty {
                 CountryFlag(countryCode: rider.countryCode, width: 17.33)
             }
-            Text(rider.name.isEmpty ? "-" : rider.name)
-                .ccFont(.s14)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                RiderNameText(name: rider.name.isEmpty ? "-" : rider.name, weight: .regular)
+                    .foregroundStyle(.primary)
+                if let id = rider.globalRiderId, let mark = jerseys[id] {
+                    JerseyIcon(mark: mark).padding(.leading, 5)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             let indiv: String = {
                 if let irm = rider.irm, !irm.isEmpty {
                     return UciResultsLogic.irmLabel(irm, isEn: isEn)
@@ -1292,18 +1736,20 @@ private struct ResultsTttTable: View {
             }()
             if showUciPoints {
                 ResultsUciPointsCell(points: rider.uciPoints)
-                    .frame(width: 44, alignment: .trailing)
+                    .resultsColumn(44, alignment: .trailing)
             }
             Text(indiv)
                 .ccFont(.s13)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
-                .frame(width: 72, alignment: .trailing)
+                .minimumScaleFactor(0.7)
+                .resultsColumn(72, alignment: .trailing)
         }
         .padding(.leading, ResultsTableMetrics.horizontalPadding + ResultsTableMetrics.rankWidth + ResultsTableMetrics.columnSpacing)
         .padding(.trailing, ResultsTableMetrics.horizontalPadding)
         .padding(.vertical, 5)
         .background(AppTheme.neutralFill.opacity(0.5))
+        .accessibilityElement(children: .combine)
     }
 }

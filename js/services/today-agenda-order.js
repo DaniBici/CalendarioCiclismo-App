@@ -1,9 +1,10 @@
 // ─────────────────────────────────────────────────────────────────
 //  Orden de la agenda de Hoy. Un único criterio para web, iOS y
 //  Android (RaceLogic.sortTodayAgenda):
-//    1. Destacadas primero (solo en el orden por categoría).
+//    1. Destacadas primero (solo en los órdenes por nivel y por categoría).
 //    2. Carreras sin jornada publicada y canceladas al final.
-//    3. Modo: categoría, o primera hora de TV, o hora de meta.
+//    3. Modo: nivel de la lista (races.levelSortIndex, de mayor a menor),
+//       categoría, primera hora de TV u hora de meta.
 //    4. Desempate: campeonatos nacionales, gran vuelta, categoría,
 //       sexo, hora de salida, sector A/B y nombre.
 //  El miniperfil no interviene en el orden.
@@ -35,6 +36,22 @@ function compareAgendaByCategory(a, b) {
   const sector = (a._stageSuffix || '').localeCompare(b._stageSuffix || '');
   if (sector) return sector;
   return (rA.name || '').localeCompare(rB.name || '');
+}
+
+// levelSortIndex lo calcula la base (public.refresh_startlist_scores): índice
+// de la nota de la lista o, sin nota, la referencia de su categoría.
+function levelIndex(item) {
+  const value = Number(item._race?.levelSortIndex);
+  return item._race?.levelSortIndex == null || !Number.isFinite(value) ? null : value;
+}
+
+function compareAgendaByLevel(a, b) {
+  const tail = Number(isAgendaTail(a)) - Number(isAgendaTail(b));
+  if (tail) return tail;
+  const lA = levelIndex(a), lB = levelIndex(b);
+  if ((lA === null) !== (lB === null)) return lA === null ? 1 : -1;
+  if (lA !== null && lA !== lB) return lB - lA;
+  return compareAgendaByCategory(a, b);
 }
 
 function earliestTvSeconds(item) {
@@ -70,15 +87,16 @@ function compareAgendaByFinishTime(a, b) {
 }
 
 const COMPARATORS = {
+  level: compareAgendaByLevel,
   category: compareAgendaByCategory,
   tvtime: compareAgendaByTvTime,
   finishtime: compareAgendaByFinishTime,
 };
 
-/** Devuelve una copia ordenada. Las destacadas encabezan solo en el orden
- *  por categoría y nunca adelantan a las carreras de la cola. */
+/** Devuelve una copia ordenada. Las destacadas encabezan solo en los órdenes
+ *  por nivel y por categoría y nunca adelantan a las carreras de la cola. */
 export function sortAgenda(items, mode = 'category') {
   const compare = COMPARATORS[mode] || compareAgendaByCategory;
-  const featured = item => mode === 'category' && item._featured === true && !isAgendaTail(item);
+  const featured = item => (mode === 'category' || mode === 'level') && item._featured === true && !isAgendaTail(item);
   return [...items].sort((a, b) => (Number(featured(b)) - Number(featured(a))) || compare(a, b));
 }

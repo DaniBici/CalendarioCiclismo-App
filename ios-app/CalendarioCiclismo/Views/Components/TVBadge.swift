@@ -10,7 +10,6 @@ struct TVBadge: View {
     var liveTextUrl: String? = nil
     @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
     @State private var regionService = RegionService.shared
-    @State private var safariURL: URL?
     @Environment(\.scenePhase) private var scenePhase
     /// Reloj del badge. `Date()` no invalida la vista: sin este estado, un badge
     /// pintado antes de la hora de emisión no pasaba a «Live» al alcanzarla.
@@ -196,7 +195,8 @@ struct TVBadge: View {
     @ViewBuilder
     private func badgeShape(text: String, iconName: String, colors: AppTheme.BadgeColor, accessibilityLabel: String) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: iconName)
+            // El mismo recuadro de 12 que el icono de dorsales de la etiqueta vecina.
+            ActionIcon(name: iconName)
             Text(text)
         }
         .ccFont(.s12, weight: .semibold)
@@ -228,7 +228,7 @@ struct TVBadge: View {
             accessibilityLabel: LocaleService.t("Live texto disponible", "Live text available")
         )
         if let urlStr = liveTextUrl, let url = URL(string: urlStr) {
-            Button { open(url) } label: { shape }
+            Button { BroadcastLinkOpener.open(url) } label: { shape }
                 .buttonStyle(.plain)
         } else {
             shape
@@ -255,7 +255,7 @@ struct TVBadge: View {
                     // Carrera empezada y TV aún en reposo → "Live texto" junto al badge de TV (paridad web).
                     HStack(spacing: 4) {
                         if let url = tappableUrl {
-                            Button { open(url) } label: { tvBadge }
+                            Button { BroadcastLinkOpener.open(url) } label: { tvBadge }
                                 .buttonStyle(.plain)
                         } else {
                             tvBadge
@@ -267,14 +267,9 @@ struct TVBadge: View {
                 }
             }
         }
-        .safariSheet(url: $safariURL)
         .task(id: "\(scenePhase)-\(timeBoundaries.map(\.timeIntervalSince1970))") {
             guard scenePhase == .active else { return }
             await runClock()
         }
-    }
-
-    private func open(_ url: URL) {
-        NativeAppLinkOpener.openIfInstalled(url) { safariURL = url }
     }
 }

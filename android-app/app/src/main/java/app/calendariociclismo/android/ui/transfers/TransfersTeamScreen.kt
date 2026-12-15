@@ -1,6 +1,9 @@
 package app.calendariociclismo.android.ui.transfers
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import app.calendariociclismo.android.ui.components.DetailTopBar
 import androidx.compose.animation.core.Animatable
+import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
@@ -88,6 +91,10 @@ import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.rememberHaptics
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.util.TransfersLogic
+import app.calendariociclismo.android.ui.components.appendMetaSeparator
+import app.calendariociclismo.android.ui.components.metaSeparatorContent
+import app.calendariociclismo.android.ui.components.metaSeparated
+import app.calendariociclismo.android.ui.components.MetaSeparator
 
 private sealed class TeamState {
     object Loading : TeamState()
@@ -110,8 +117,8 @@ private sealed class TeamState {
  * proceda. Regla Dani: una salida rumoreada
  * saca al corredor de "continúan" y lo pinta como baja·Rumor.
  *
- * Ruta a pantalla completa (móvil, enlaces profundos). En tablets, Fichajes
- * muestra el mismo contenido en la columna de detalle ([TransfersTeamPane]).
+ * Ruta a pantalla completa en teléfonos y tablets, también desde enlaces
+ * profundos; el contenido vive en [TransfersTeamPane].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,16 +127,10 @@ fun TransfersTeamScreen(teamId: String, navController: NavController) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(text = title, style = MaterialTheme.typography.titleMedium) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
+            DetailTopBar(
+                onBack = { navController.popBackStack() },
+                title = title,
+                modifier = Modifier.statusBarsPadding(),
             )
         },
     ) { padding ->
@@ -146,10 +147,9 @@ fun TransfersTeamScreen(teamId: String, navController: NavController) {
 }
 
 /**
- * Carga y contenido de la página de un equipo, sin barra superior: la ruta a
- * pantalla completa ([TransfersTeamScreen]) y la columna de detalle de
- * [TransfersScreen] en tablets lo comparten. `market` evita pedir de nuevo el
- * mercado cuando el llamador ya lo tiene.
+ * Carga y contenido de la página de un equipo, sin barra superior, para
+ * [TransfersTeamScreen]. `market` evita pedir de nuevo el mercado cuando el
+ * llamador ya lo tiene.
  */
 @Composable
 fun TransfersTeamPane(
@@ -465,7 +465,8 @@ private fun TeamHeader(
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
                 Text(
-                    listOfNotNull(season.category?.takeUnless(String::isBlank), TransfersLogic.MARKET_SEASON.toString()).joinToString(" · "),
+                    metaSeparated(listOfNotNull(season.category?.takeUnless(String::isBlank), TransfersLogic.MARKET_SEASON.toString()).joinToString(" · ")),
+                    inlineContent = metaSeparatorContent(),
                     style = CCText.S13,
                     fontWeight = FontWeight.SemiBold,
                     color = dim,
@@ -493,9 +494,13 @@ private fun TeamHeader(
                     },
                     count = confirmedCount?.let { n ->
                         {
-                            // «N ciclistas confirmados», con el número en negrita; sin el año,
-                            // que la cabecera ya muestra junto a la categoría.
-                            val text = pluralStringResource(R.plurals.transfers_squad_count, n, n)
+                            // «N ciclistas confirmados» («confirmadas» en un equipo femenino),
+                            // con el número en negrita; sin el año, que la cabecera ya muestra
+                            // junto a la categoría.
+                            val female = (season.gender ?: TransfersLogic.divisionGender(season.category)) == "female"
+                            val text = pluralStringResource(
+                                if (female) R.plurals.transfers_squad_count_female else R.plurals.transfers_squad_count, n, n,
+                            )
                             val number = n.toString()
                             Text(
                                 buildAnnotatedString {
@@ -563,12 +568,7 @@ private fun HeaderFacts(country: (@Composable () -> Unit)?, count: (@Composable 
 
 @Composable
 private fun HeaderSeparator(color: Color) {
-    Text(
-        "·",
-        style = CCText.S13,
-        color = color,
-        modifier = Modifier.clearAndSetSemantics { },
-    )
+    MetaSeparator(Modifier.clearAndSetSemantics { }, CCText.S13, color)
 }
 
 /** Tintes de la plantilla por años de contrato (`.tr-tint--*` web): pálido
@@ -732,7 +732,8 @@ private fun PersonRow(
     val personLine = buildAnnotatedString {
         withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(name) }
         if (!detail.isNullOrEmpty()) {
-            withStyle(SpanStyle(color = dimColor)) { append(" · $detail") }
+            appendMetaSeparator()
+            withStyle(SpanStyle(color = dimColor)) { append(detail) }
         }
     }
     val base = Modifier.fillMaxWidth()
@@ -755,6 +756,7 @@ private fun PersonRow(
         // el color del nombre → nombre en Medium, sin accent.
         Text(
             text = personLine,
+            inlineContent = metaSeparatorContent(),
             style = CCText.S14,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.accentText
 
 /**
  * Chips del Calendario (Mes, Temporada), Campeonatos y la agenda de
@@ -60,7 +61,7 @@ fun CalendarFilterChip(
                 containerColor = MaterialTheme.colorScheme.surface,
                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 selectedContainerColor = primary.copy(alpha = 0.15f),
-                selectedLabelColor = primary,
+                selectedLabelColor = MaterialTheme.colorScheme.accentText,
             ),
             border = null,
             modifier = modifier,
@@ -93,7 +94,7 @@ fun CalendarMonthChip(
                 containerColor = Color.Transparent,
                 labelColor = MaterialTheme.colorScheme.onSurface,
                 selectedContainerColor = primary.copy(alpha = 0.15f),
-                selectedLabelColor = primary,
+                selectedLabelColor = MaterialTheme.colorScheme.accentText,
             ),
             border = null,
             modifier = modifier,

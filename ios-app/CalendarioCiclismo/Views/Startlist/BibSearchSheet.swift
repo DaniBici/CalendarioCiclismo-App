@@ -1,15 +1,19 @@
 import SwiftUI
 
-/// «Busca dorsal»: hoja de la tarjeta de Hoy con la jornada en curso. Se
-/// teclea un dorsal y el corredor aparece sin confirmar, con su equipo y sus
-/// compañeros. Lee la misma lista que la pantalla de inscritos.
+/// «Busca dorsal»: hoja de la tarjeta de Hoy con la jornada en curso y de la
+/// pantalla de inscritos. Se teclea un dorsal y el corredor aparece sin
+/// confirmar, con su equipo y sus compañeros. Lee la misma lista que la
+/// pantalla de inscritos.
 struct BibSearchSheet: View {
     let race: Race
-    /// Cierra la hoja y abre la lista completa de inscritos.
-    let onShowFullList: () -> Void
+    /// Cierra la hoja y abre la lista completa de inscritos. nil desde la
+    /// propia lista: sin el botón «Lista completa».
+    let onShowFullList: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
-    @State private var viewModel = StartlistViewModel()
+    @State private var viewModel: StartlistViewModel
+    /// Con la lista ya cargada (pantalla de inscritos) no se vuelve a pedir.
+    private let needsLoad: Bool
     @State private var query = ""
     @FocusState private var fieldFocused: Bool
 
@@ -33,6 +37,13 @@ struct BibSearchSheet: View {
 
     private var isOneDay: Bool { race.isOneDay }
 
+    init(race: Race, loaded: StartlistViewModel? = nil, onShowFullList: (() -> Void)? = nil) {
+        self.race = race
+        self.onShowFullList = onShowFullList
+        _viewModel = State(initialValue: loaded ?? StartlistViewModel())
+        needsLoad = loaded == nil
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -48,10 +59,12 @@ struct BibSearchSheet: View {
             .navigationTitle(LocaleService.t("Busca dorsal", "Find bib"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(LocaleService.t("Lista completa", "Full startlist"), action: onShowFullList)
+                if let onShowFullList {
+                    CCToolbarItem(placement: .topBarLeading) {
+                        Button(LocaleService.t("Lista completa", "Full startlist"), action: onShowFullList)
+                    }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                CCToolbarItem(placement: .topBarTrailing) {
                     Button(LocaleService.t("Cerrar", "Close")) { dismiss() }
                 }
             }
@@ -60,14 +73,14 @@ struct BibSearchSheet: View {
         .presentationDragIndicator(.visible)
         .task {
             fieldFocused = true
-            await viewModel.load(raceId: race.id)
+            if needsLoad { await viewModel.load(raceId: race.id) }
         }
     }
 
     private var field: some View {
         HStack(spacing: 12) {
             StartlistIcon(size: 24)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
             TextField("", text: $query)
                 .keyboardType(.numberPad)
                 .ccFont(.s28, weight: .bold)
@@ -112,7 +125,7 @@ struct BibSearchSheet: View {
     private func note(_ text: String) -> some View {
         Text(text)
             .ccFont(.s14)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
             .padding(.horizontal, 4)
     }
 
@@ -149,12 +162,12 @@ struct BibSearchSheet: View {
                         if let team = entry.team.team { TeamColorBands(team: team) }
                         Text(entry.team.displayName)
                             .ccFont(.s13)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                             .lineLimit(1)
                     }
                 }
                 if let riderOut {
-                    Text(outReason(riderOut))
+                    MetaSeparator.text(outReason(riderOut))
                         .ccFont(.s13)
                         .foregroundStyle(AppTheme.red)
                 }
@@ -168,7 +181,8 @@ struct BibSearchSheet: View {
         if showsTeam, !mates.isEmpty {
             Text(race.isFemale ? LocaleService.t("Compañeras", "Teammates") : LocaleService.t("Compañeros", "Teammates"))
                 .ccFont(.s12)
-                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+                .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal, 4)
                 .padding(.top, 4)
             rows(mates)

@@ -1,5 +1,10 @@
 package app.calendariociclismo.android.ui.results
 
+import app.calendariociclismo.android.ui.components.CompetitionLinkAction
+import app.calendariociclismo.android.ui.components.LocalRiderJerseys
+import androidx.compose.runtime.CompositionLocalProvider
+import app.calendariociclismo.android.ui.theme.CCIcons
+import app.calendariociclismo.android.ui.theme.CCLayout
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.util.RaceLogic
@@ -10,6 +15,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
@@ -40,12 +49,15 @@ import app.calendariociclismo.android.data.model.RaceUciStage
 import app.calendariociclismo.android.data.model.UciResultsData
 import app.calendariociclismo.android.ui.components.AssetActionStrip
 import app.calendariociclismo.android.ui.components.AssetChip
+import app.calendariociclismo.android.ui.components.DetailTopBar
 import app.calendariociclismo.android.ui.components.RouteLoadingView
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.navigation.Routes
-import app.calendariociclismo.android.ui.stage.StageInfoHeaderCard
+import app.calendariociclismo.android.ui.stage.SectionCard
+import app.calendariociclismo.android.ui.stage.StageInfoBlock
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.Constants
+import app.calendariociclismo.android.util.openBroadcastUrl
 import app.calendariociclismo.android.util.openExternalUrl
 import app.calendariociclismo.android.util.UciResultsLogic
 import kotlinx.coroutines.delay
@@ -141,7 +153,22 @@ fun ResultsScreen(
 
     val pullRefreshState = rememberPullToRefreshState()
 
-    Scaffold { padding ->
+    Scaffold(
+        topBar = {
+            // Fila superior con la flecha y el título, como la barra de iOS.
+            DetailTopBar(
+                onBack = { navController.popBackStack() },
+                title = LocaleHolder.t("Clasificaciones", "Classifications"),
+                modifier = Modifier.statusBarsPadding(),
+            ) {
+                (state as? ResultsState.Ready)?.data?.race?.takeIf { it.isStageRace }?.let { race ->
+                    CompetitionLinkAction(LocaleHolder.t("Ver todas las etapas de " + race.localizedName, "View all stages of " + race.localizedName)) {
+                        navController.navigate(Routes.race(race.id))
+                    }
+                }
+            }
+        },
+    ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when (val current = state) {
                 is ResultsState.Loading -> RouteLoadingView(
@@ -177,7 +204,6 @@ fun ResultsScreen(
                                 state = pullRefreshState,
                                 onRefresh = { isRefreshing = true },
                             ),
-                            onBack = { navController.popBackStack() },
                             onProfileTap = { navController.navigate(Routes.elevationProfile(it)) },
                             onMapTap = { navController.navigate(Routes.routeMap(it)) },
                             onStartlistTap = { navController.navigate(Routes.startlist(it)) },
@@ -207,7 +233,6 @@ private fun ResultsContent(
     /** Modifier aplicado a la Column raíz (el gesto de pull-to-refresh, para que
      *  enganche también sobre el header fijo). */
     rootModifier: Modifier = Modifier,
-    onBack: () -> Unit,
     onProfileTap: (String) -> Unit,
     onMapTap: (String) -> Unit,
     onStartlistTap: (String) -> Unit,
@@ -322,7 +347,7 @@ private fun ResultsContent(
         )
     }
     val videosContext = androidx.compose.ui.platform.LocalContext.current
-    val onVideoExternal: (String) -> Unit = { url -> openExternalUrl(videosContext, url) }
+    val onVideoExternal: (String) -> Unit = { url -> openBroadcastUrl(videosContext, url) }
     LaunchedEffect(activeStageKey, data.raceDays, data.stages) {
         headerRaceDay = data.raceDay
         val rdId = activeStages.firstOrNull { it.raceDayId != null }?.raceDayId
@@ -363,6 +388,9 @@ private fun ResultsContent(
     // se conoce al cargar las filas. Queda fijada bajo las pestañas.
     var tableHeader by remember(activeStage?.id) { mutableStateOf<ResultsTableHeaderSpec?>(null) }
     val swipeState = rememberClassificationSwipeState()
+    // Saltos de relegación: la tabla mide sus filas y desplaza esta lista.
+    val resultsListState = rememberLazyListState()
+    val resultsScroller = remember(resultsListState) { ResultsListScroller(resultsListState) }
     // Precarga de las clasificaciones contiguas, como los días vecinos de Hoy:
     // el deslizamiento las muestra ya pintadas.
     val prefetchApp = rememberApp()
@@ -388,31 +416,16 @@ private fun ResultsContent(
         val contextColumnWidth = AdaptiveLayoutPolicy.contextColumnDp(maxWidth.value).dp
         Row(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-        // La ficha general permanece fuera del scroll. Documentación y selector
-        // de etapas se desplazan; las pestañas de clasificación, el estado de
-        // publicación y la fila de columnas forman una única cabecera sticky.
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-        ) {
+        // La ficha general, con su tira de documentos dentro, sube con el
+        // contenido como en el resto de secciones (y como iOS); las pestañas de
+        // clasificación, el estado de publicación y la fila de columnas forman
+        // una única cabecera sticky.
+        val header: @Composable () -> Unit = {
             val rd = headerRaceDay
             if (rd != null) {
-                StageInfoHeaderCard(raceDay = rd, race = data.race, onBack = onBack)
-            } else {
-                ResultsPlainHeader(race = data.race, onBack = onBack)
-            }
-        }
-
-        if (activeStage != null) {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            ) {
-                headerRaceDay?.let { rd ->
-                    item {
-                        Spacer(Modifier.height(8.dp))
+                SectionCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StageInfoBlock(raceDay = rd, race = data.race, onBack = null)
                         ResultsAssetStrip(
                             data = data,
                             raceDay = rd,
@@ -422,8 +435,34 @@ private fun ResultsContent(
                             onStartOrderTap = onStartOrderTap,
                             onStageTap = onStageTap,
                         )
-                        Spacer(Modifier.height(8.dp))
                     }
+                }
+            } else {
+                ResultsPlainHeader(race = data.race, onBack = null)
+            }
+        }
+
+        if (activeStage == null) {
+            // Sin clasificación activa, solo la ficha.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = CCLayout.PageSide, end = CCLayout.PageSide, top = CCLayout.PageTop),
+            ) { header() }
+        } else {
+            LazyColumn(
+                state = resultsListState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .onGloballyPositioned { resultsScroller.listCoordinates = it },
+                contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, bottom = 16.dp),
+            ) {
+                item {
+                    Spacer(Modifier.height(CCLayout.PageTop))
+                    header()
+                    Spacer(Modifier.height(8.dp))
                 }
 
                 if (stageKeys.size > 1) {
@@ -445,7 +484,8 @@ private fun ResultsContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.background),
+                            .background(MaterialTheme.colorScheme.background)
+                            .onGloballyPositioned { resultsScroller.stickyHeaderHeightPx = it.size.height },
                     ) {
                         // Cabecera fija: pestañas de clasificación y, debajo, el
                         // estado («Etapa · Oficial») con el filtro de equipos. En
@@ -481,6 +521,8 @@ private fun ResultsContent(
                                     if (header.isPoints) R.string.results_col_points
                                     else R.string.results_col_time,
                                 ),
+                                isFemale = data.race.isFemale,
+                                columns = header.columns,
                             )
                         }
                     }
@@ -504,6 +546,8 @@ private fun ResultsContent(
                     // clasificación o etapa (recarga de filas + reset de estado CRE).
                     key(activeStage.id) {
                         Box(Modifier.classificationSwipe(classKinds, activeStage.classKind, swipeState) { activeClassKind = it }) {
+                          val stageJerseys = remember(data.jerseys, activeStage.id) { data.jerseys.marks(activeStage.id) }
+                          CompositionLocalProvider(LocalRiderJerseys provides stageJerseys) {
                             ResultsTable(
                                 stage = activeStage,
                                 byDorsal = data.byDorsal,
@@ -513,11 +557,14 @@ private fun ResultsContent(
                                 isOneDay = data.race.isOneDay,
                                 isEn = isEn,
                                 selectedTeam = selectedTeam,
+                                isFemale = data.race.isFemale,
                                 reloadToken = reloadToken,
                                 showTableHeader = false,
+                                scroller = resultsScroller,
                                 onTeamsResolved = { teamsAvailable = it },
                                 onHeaderResolved = { tableHeader = it },
                             )
+                          }
                         }
                     }
                 }
@@ -540,7 +587,11 @@ private fun ResultsContent(
                 modifier = Modifier
                     .width(contextColumnWidth)
                     .fillMaxHeight()
-                    .padding(top = 16.dp, end = 16.dp),
+                    .padding(end = 12.dp)
+                    // Desplazamiento propio, con el margen dentro: en
+                    // pantallas bajas los vídeos quedaban cortados.
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 12.dp, bottom = 16.dp),
             ) {
                 ResultsStageContextCard(
                     raceDay = sideDay,
@@ -554,7 +605,7 @@ private fun ResultsContent(
     }
 }
 
-/** Barra documental de la jornada activa, sin el perfil oficial externo. */
+/** Barra documental de la jornada activa, con el orden común de las tres plataformas. */
 @Composable
 private fun ResultsAssetStrip(
     data: UciResultsData,
@@ -578,42 +629,22 @@ private fun ResultsAssetStrip(
         .sortedBy { asset ->
             Constants.ASSET_ORDER.indexOf(asset.type.orEmpty()).let { if (it < 0) Int.MAX_VALUE else it }
         }
-    val profileIndex = Constants.ASSET_ORDER.indexOf("profile").let {
-        if (it < 0) Constants.ASSET_ORDER.size else it
-    }
+    fun assetOf(type: String) = assets.firstOrNull { it.type == type }
     val hasInteractiveProfile = raceDay.hasElevationProfile
-    val hasStaticProfile = assets.any { it.type == "profile" }
+    val profileAsset = if (raceDay.profileNotViewable) null else assetOf("profile")
+    val bothProfiles = hasInteractiveProfile && profileAsset != null
     val hasInteractiveMap = !raceDay.routeGpxUrl.isNullOrEmpty()
-    val hasStaticMap = assets.any { it.type == "map" }
-    val bothMaps = hasInteractiveMap && hasStaticMap
-    val assetsBeforeProfile = assets.filter { asset ->
-        asset.type != "technicalGuide" &&
-            Constants.ASSET_ORDER.indexOf(asset.type.orEmpty()).let { if (it < 0) Int.MAX_VALUE else it } < profileIndex
-    }
-    val officialMap = if (bothMaps) assets.firstOrNull { it.type == "map" } else null
-    val assetsFromProfile = assets.filter { asset ->
-        if (asset.type == "profile") return@filter false
-        if (asset.type == "map" && bothMaps) return@filter false
-        Constants.ASSET_ORDER.indexOf(asset.type.orEmpty()).let { if (it < 0) Int.MAX_VALUE else it } >= profileIndex
-    }
+    val mapAsset = assetOf("map")
+    val bothMaps = hasInteractiveMap && mapAsset != null
+    val portsType = if (raceDay.primaryType == "sterrato") {
+        if (data.race.countryCode.equals("FR", ignoreCase = true)) "ribinou" else "sterrato"
+    } else "ports"
+    val openDoc: (Asset) -> Unit = { asset -> asset.url?.let { openExternalUrl(context, it) } }
 
+    // Orden común de las tres plataformas: acceso a la jornada · Web oficial ·
+    // Libro de Ruta · Dorsales · Orden de salida · Rutómetro · Perfil oficial ·
+    // Perfil interactivo · Mapa · Mapa 3D · Puertos.
     AssetActionStrip {
-        data.race.websiteUrl?.takeUnless { it.isEmpty() }?.let { url ->
-            AssetChip(
-                icon = Icons.Outlined.Language,
-                label = LocaleHolder.t("Web oficial", "Official website"),
-                onClick = { openExternalUrl(context, url) },
-            )
-        }
-
-        technicalGuide?.let { asset ->
-            AssetChip(
-                icon = resultsAssetIcon(asset.type),
-                label = asset.typeLabel(context),
-                onClick = { asset.url?.let { openExternalUrl(context, it) } },
-            )
-        }
-
         AssetChip(
             iconPainter = painterResource(R.drawable.ic_action_cursor),
             label = if (data.race.isOneDay) {
@@ -623,6 +654,18 @@ private fun ResultsAssetStrip(
             },
             onClick = { onStageTap(raceDay.id) },
         )
+
+        data.race.websiteUrl?.takeUnless { it.isEmpty() }?.let { url ->
+            AssetChip(
+                icon = CCIcons.Globe,
+                label = LocaleHolder.t("Web oficial", "Official website"),
+                onClick = { openExternalUrl(context, url) },
+            )
+        }
+
+        assetOf("technicalGuide")?.let { asset ->
+            AssetChip(icon = resultsAssetIcon(asset.type), label = asset.typeLabel(context), onClick = { openDoc(asset) })
+        }
 
         if (data.race.startlistImportedAt != null) {
             AssetChip(
@@ -636,80 +679,50 @@ private fun ResultsAssetStrip(
             )
         }
 
-        assetsBeforeProfile.forEach { asset ->
-            if (asset.type == "startOrder") {
-                AssetChip(
-                    icon = Icons.Filled.Timer,
-                    label = LocaleHolder.t("Orden de salida", "Start order"),
-                    onClick = { onStartOrderTap(raceDay.id) },
-                )
-            } else {
-                val effectiveType = resultsEffectiveAssetType(
-                    asset = asset,
-                    raceCountryCode = data.race.countryCode,
-                    raceDay = raceDay,
-                    hasProfile = hasInteractiveProfile || hasStaticProfile,
-                )
-                AssetChip(
-                    icon = resultsAssetIcon(effectiveType),
-                    label = resultsAssetLabel(effectiveType),
-                    onClick = { asset.url?.let { openExternalUrl(context, it) } },
-                )
-            }
+        if (assetOf("startOrder") != null) {
+            AssetChip(
+                icon = CCIcons.AssetStartOrder,
+                label = LocaleHolder.t("Orden de salida", "Start order"),
+                onClick = { onStartOrderTap(raceDay.id) },
+            )
+        }
+
+        assetOf("roadbook")?.let { asset ->
+            AssetChip(icon = resultsAssetIcon(asset.type), label = resultsAssetLabel(asset.type), onClick = { openDoc(asset) })
+        }
+
+        profileAsset?.let { asset ->
+            AssetChip(
+                icon = CCIcons.Mountain,
+                label = if (bothProfiles) LocaleHolder.t("Perfil oficial", "Official profile") else LocaleHolder.t("Perfil", "Profile"),
+                onClick = { openDoc(asset) },
+            )
         }
 
         if (hasInteractiveProfile) {
             AssetChip(
-                icon = Icons.AutoMirrored.Filled.ShowChart,
-                label = LocaleHolder.t("Perfil", "Profile"),
+                icon = CCIcons.Mountain,
+                label = if (bothProfiles) LocaleHolder.t("Perfil interactivo", "Interactive profile") else LocaleHolder.t("Perfil", "Profile"),
                 onClick = { onProfileTap(raceDay.id) },
             )
         }
 
-        officialMap?.let { asset ->
-            AssetChip(
-                icon = Icons.Filled.Map,
-                label = LocaleHolder.t("Mapa", "Map"),
-                onClick = { asset.url?.let { openExternalUrl(context, it) } },
-            )
+        mapAsset?.let { asset ->
+            AssetChip(icon = CCIcons.Map, label = LocaleHolder.t("Mapa", "Map"), onClick = { openDoc(asset) })
         }
 
         if (hasInteractiveMap) {
             AssetChip(
-                icon = Icons.Filled.Map,
-                label = if (bothMaps) {
-                    LocaleHolder.t("Mapa 3D", "3D Map")
-                } else {
-                    LocaleHolder.t("Mapa", "Map")
-                },
+                icon = CCIcons.Map,
+                label = if (bothMaps) LocaleHolder.t("Mapa 3D", "3D Map") else LocaleHolder.t("Mapa", "Map"),
                 onClick = { onMapTap(raceDay.id) },
             )
         }
 
-        assetsFromProfile.forEach { asset ->
-            val effectiveType = resultsEffectiveAssetType(
-                asset = asset,
-                raceCountryCode = data.race.countryCode,
-                raceDay = raceDay,
-                hasProfile = hasInteractiveProfile || hasStaticProfile,
-            )
-            AssetChip(
-                icon = resultsAssetIcon(effectiveType),
-                label = resultsAssetLabel(effectiveType),
-                onClick = { asset.url?.let { openExternalUrl(context, it) } },
-            )
+        assetOf("ports")?.let { asset ->
+            AssetChip(icon = resultsAssetIcon(portsType), label = resultsAssetLabel(portsType), onClick = { openDoc(asset) })
         }
     }
-}
-
-private fun resultsEffectiveAssetType(
-    asset: Asset,
-    raceCountryCode: String?,
-    raceDay: RaceDay,
-    hasProfile: Boolean,
-): String? {
-    if (asset.type != "ports" || hasProfile || raceDay.primaryType != "sterrato") return asset.type
-    return if (raceCountryCode.equals("FR", ignoreCase = true)) "ribinou" else "sterrato"
 }
 
 @Composable
@@ -722,13 +735,15 @@ private fun resultsAssetLabel(type: String?): String {
     }
 }
 
+// Los iconos de la tira de la web (`_ACT_SVGS` de js/shared.js).
 private fun resultsAssetIcon(type: String?): ImageVector = when (type) {
-    "technicalGuide" -> Icons.AutoMirrored.Outlined.InsertDriveFile
-    "startOrder" -> Icons.Filled.Timer
-    "profile" -> Icons.AutoMirrored.Filled.ShowChart
-    "map" -> Icons.Filled.Map
-    "roadbook" -> Icons.Filled.Description
-    "ports", "pave" -> Icons.Filled.Terrain
-    "sterrato", "ribinou" -> Icons.Filled.Grain
-    else -> Icons.AutoMirrored.Outlined.InsertDriveFile
+    "technicalGuide" -> CCIcons.AssetTechnicalGuide
+    "startOrder" -> CCIcons.AssetStartOrder
+    "profile" -> CCIcons.Mountain
+    "map" -> CCIcons.Map
+    "roadbook" -> CCIcons.AssetRoadbook
+    "ports" -> CCIcons.AssetPorts
+    "pave" -> CCIcons.Grid3x3
+    "sterrato", "ribinou" -> CCIcons.AssetSterrato
+    else -> CCIcons.File
 }

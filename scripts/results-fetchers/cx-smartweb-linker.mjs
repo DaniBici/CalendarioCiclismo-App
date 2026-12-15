@@ -15,7 +15,7 @@
  *   node scripts/results-fetchers/cx-smartweb-linker.mjs [--dry-run] [--limit 8]
  */
 import { fileURLToPath } from 'node:url';
-import { databaseUrl, PG_CONNECTION_LIMITS } from '../db/env.mjs';
+import { databaseUrl, PG_CONNECTION_LIMITS, postgresSsl } from '../db/env.mjs';
 import { parseSmartwebIndex, smartwebIndexUrl } from './smartweb-cx-fetch.mjs';
 
 const UA = 'calendariociclismo-bot/1.0 (+https://calendariociclismo.app)';
@@ -79,7 +79,7 @@ async function loadCandidateRaces(client) {
 async function main() {
   if (!databaseUrl()) throw new Error('Falta DATABASE_URL');
   const { Client } = await import('pg');
-  const client = new Client({ connectionString: databaseUrl(), ssl: databaseUrl().includes('localhost') ? undefined : { rejectUnauthorized: false }, ...PG_CONNECTION_LIMITS });
+  const client = new Client({ connectionString: databaseUrl(), ssl: postgresSsl(databaseUrl()), ...PG_CONNECTION_LIMITS });
   await client.connect();
   const summary = { dryRun: DRY_RUN, candidates: 0, linked: [], skipped: [] };
   try {

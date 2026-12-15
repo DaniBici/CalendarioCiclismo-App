@@ -13,7 +13,7 @@ object Constants {
 
     /** Orden de importancia de las categorías UCI (menor = más importante). */
     val UCI_ORDER: Map<String, Double> = mapOf(
-        "WC" to 1.0,
+        "WC" to 1.0, "JO" to 1.0, // Juegos Olímpicos (`races.eventClass`), al nivel de los Mundiales.
         "1.UWT" to 2.0, "2.UWT" to 3.0, "1.WWT" to 4.0, "2.WWT" to 5.0,
         "CC" to 6.0,
         "1.Pro" to 7.0, "2.Pro" to 8.0,
@@ -21,6 +21,8 @@ object Constants {
         "CN" to 12.0,
         "1.2" to 13.0, "2.2" to 14.0, "1.2U" to 15.0, "2.2U" to 16.0,
         "1.Ncup" to 17.0, "2.Ncup" to 18.0, "1.NE" to 19.0, "2.NE" to 20.0,
+        // Juegos continentales y regionales (`races.eventClass`), tras todas las .2.
+        "JC" to 21.0, "JR" to 22.0,
     )
 
     // ── Tipos de etapa ────────────────────────────────────────────

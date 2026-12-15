@@ -407,6 +407,8 @@ function tieKey(tie, rule, entries) {
   if (tie.type === 'starts' && tie.direction === 'desc' && JSON.stringify(tie.excludeIrm) === '["DNS"]') {
     return entry => [-entry.rounds.filter(round => round.result && irm(round.result) !== 'DNS').length];
   }
+  // Participaciones: todas las rondas con fila de resultado, también DNS, DNF y LAP (Coupe de France: la no salida cuenta).
+  if (tie.type === 'participations' && tie.direction === 'desc') return entry => [-entry.rounds.filter(round => round.result).length];
   if (tie.type === 'wins' && tie.direction === 'desc') return entry => [-entry.rounds.filter(round => round.sourceRank === 1).length];
   // Desempates de la general publicada por Chronorace (X2O): más rondas con puesto, menor suma de puestos y,
   // después, la ronda más reciente con fila (DNF o DNS incluidos) y el puesto en ella.

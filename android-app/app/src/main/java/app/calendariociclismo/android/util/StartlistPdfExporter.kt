@@ -21,28 +21,37 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * PDF de la lista de inscritos generado con el mismo código que la web.
+ * PDF de inscritos y del orden de salida generados con el mismo código que la web.
  *
- * Carga `inscritos-pdf.html` en un WebView sin ventana; la página genera el PDF
- * con `js/inscritos-pdf.js` (fuente única del diseño, compartida con la web e
- * iOS) y lo devuelve en base64 por la interfaz `CCStartlistPdf`. El archivo se
- * guarda en `cacheDir/StartlistPdf/` y se abre con el visor del sistema a
- * través del FileProvider.
+ * Carga `inscritos-pdf.html` u `orden-salida-pdf.html` en un WebView sin
+ * ventana; la página genera el PDF con `js/inscritos-pdf.js` o
+ * `js/orden-salida-pdf.js` (fuente única del diseño, compartida con la web e
+ * iOS) y lo devuelve en base64 por la interfaz `CCStartlistPdf`
+ * (`js/pdf-app-bridge.js`). El archivo se guarda en `cacheDir/StartlistPdf/` y
+ * se abre con el visor del sistema a través del FileProvider.
  */
 object StartlistPdfExporter {
-    private const val PAGE_URL = "https://calendariociclismo.app/inscritos-pdf.html"
+    private const val BASE_URL = "https://calendariociclismo.app/"
     private const val TIMEOUT_MS = 45_000L
     private const val DIR = "StartlistPdf"
 
     class ExportException(message: String) : Exception(message)
 
+    /** PDF de inscritos de una carrera. */
     suspend fun export(context: Context, raceId: String, english: Boolean): File =
+        export(context, "inscritos-pdf.html", "race" to raceId, english)
+
+    /** PDF del orden de salida de una jornada. */
+    suspend fun exportStartOrder(context: Context, raceDayId: String, english: Boolean): File =
+        export(context, "orden-salida-pdf.html", "day" to raceDayId, english)
+
+    private suspend fun export(context: Context, page: String, query: Pair<String, String>, english: Boolean): File =
         withContext(Dispatchers.Main) {
-            withTimeout(TIMEOUT_MS) { load(context.applicationContext, raceId, english) }
+            withTimeout(TIMEOUT_MS) { load(context.applicationContext, page, query, english) }
         }
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
-    private suspend fun load(context: Context, raceId: String, english: Boolean): File =
+    private suspend fun load(context: Context, page: String, query: Pair<String, String>, english: Boolean): File =
         suspendCancellableCoroutine { cont ->
             val webView = WebView(context)
             fun release() = webView.post { webView.stopLoading(); webView.destroy() }
@@ -79,8 +88,8 @@ object StartlistPdfExporter {
             }
             cont.invokeOnCancellation { release() }
 
-            val url = Uri.parse(PAGE_URL).buildUpon()
-                .appendQueryParameter("race", raceId)
+            val url = Uri.parse(BASE_URL + page).buildUpon()
+                .appendQueryParameter(query.first, query.second)
                 .appendQueryParameter("lang", if (english) "en" else "es")
                 .build()
                 .toString()

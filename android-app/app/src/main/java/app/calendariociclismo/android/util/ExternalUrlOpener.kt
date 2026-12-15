@@ -22,9 +22,32 @@ fun openExternalUrl(context: Context, url: String) {
 }
 
 /**
- * Apertura de emisiones y enlaces externos de las fichas (carretera y
- * ciclocross): sin red avisa mediante `onOffline`; con red, app nativa
- * (YouTube, HBO Max, X) o Custom Tabs.
+ * Emisiones (TV en directo, Revive y vídeos con enlace) y live texto: nunca en
+ * el navegador interno. Se abren en su app o, si no hay ninguna, en el navegador del usuario.
+ */
+fun openBroadcastUrl(context: Context, url: String) {
+    val uri = url.toUri()
+    if (RaceLogic.prefersNativeApp(url) && openInNativeApp(context, uri)) return
+    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+        addCategory(Intent.CATEGORY_BROWSABLE)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+/** [openBroadcastUrl] en las fichas: sin red avisa mediante `onOffline`. */
+fun openBroadcastLink(context: Context, url: String, onOffline: () -> Unit) {
+    if (!NetworkMonitor.isOnline(context)) {
+        onOffline()
+        return
+    }
+    openBroadcastUrl(context, url)
+}
+
+/**
+ * Apertura de los enlaces externos de las fichas que no son emisiones ni live
+ * texto: sin red avisa mediante `onOffline`; con red, app nativa (YouTube, HBO Max, X) o
+ * Custom Tabs.
  */
 fun openExternalLink(context: Context, url: String, onOffline: () -> Unit) {
     if (!NetworkMonitor.isOnline(context)) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Rota la credencial de un worker del VPS. Se ejecuta en la máquina de Dani:
 //
-//   node scripts/db/rotate-worker-credential.mjs <cc_results_worker|cc_uci_catalog_worker> [--valid-days 366]
+//   node scripts/db/rotate-worker-credential.mjs <cc_results_worker|cc_uci_catalog_worker|cc_weather_worker> [--valid-days 366]
 //
 // La contraseña se genera en el VPS (prepare-worker-credential.mjs) y no sale de él: a este
 // equipo solo llega el verificador SCRAM, que se registra con DATABASE_URL y no se imprime.
@@ -15,12 +15,17 @@ import { roleOfUrl } from './provision-agent-role.mjs';
 
 const VPS = 'root@116.203.47.20';
 const DIR = '/etc/calendario-ciclismo';
-const CHECK_RESULTS = `const pg=require("pg");const c=new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});c.connect().then(()=>c.query("SELECT session_user AS rol")).then(r=>{if(r.rows[0].rol!=="cc_results_worker")throw new Error("rol");console.log("conexión comprobada");return c.end()}).catch(e=>{console.error("conexión fallida",e.code||"");process.exit(1)})`;
+const checkRole = rol => `const pg=require("pg");const c=new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{ca:require("fs").readFileSync("deploy/uci-catalog-vps/supabase-ca.crt","utf8"),rejectUnauthorized:true}});c.connect().then(()=>c.query("SELECT session_user AS rol")).then(r=>{if(r.rows[0].rol!=="${rol}")throw new Error("rol");console.log("conexión comprobada");return c.end()}).catch(e=>{console.error("conexión fallida",e.code||"");process.exit(1)})`;
 const WORKERS = {
   cc_results_worker: {
     archivo: 'results.env', copias: ['uci-results.env'], propietario: 'root:cc-results', modo: '640',
     unidades: ['cc-results', 'cc-cx-results', 'cc-uci-team-ranking'],
-    comprobacion: `-p User=cc-results /usr/bin/node -e '${CHECK_RESULTS}'`,
+    comprobacion: `-p User=cc-results /usr/bin/node -e '${checkRole('cc_results_worker')}'`,
+  },
+  cc_weather_worker: {
+    archivo: 'weather.env', copias: [], propietario: 'root:cc-weather', modo: '640', conservar: ['MET_CONTACT'],
+    unidades: ['cc-weather'],
+    comprobacion: `-p User=cc-weather /usr/bin/node -e '${checkRole('cc_weather_worker')}'`,
   },
   cc_uci_catalog_worker: {
     archivo: 'uci-catalog.env', copias: [], propietario: 'root:root', modo: '600',
@@ -71,6 +76,7 @@ async function main() {
   }
 
   if (!comprobarEnVps(worker, pendiente)) throw new Error(`La conexión nueva no se pudo comprobar. Se conserva ${pendiente} y los timers siguen parados: ${timers}.`);
+  for (const variable of worker.conservar ?? []) remoto(`grep -h '^${variable}=' ${final} >> ${pendiente} 2>/dev/null; true`);
   const copias = worker.copias.map(c => `&& cp -p ${final} ${DIR}/${c}.tmp && mv ${DIR}/${c}.tmp ${DIR}/${c}`).join(' ');
   if (remoto(`chown ${worker.propietario} ${pendiente} && chmod ${worker.modo} ${pendiente} && mv ${pendiente} ${final} ${copias}`) === null) throw new Error(`No se pudo sustituir ${final}. Timers parados: ${timers}.`);
   if (!comprobarEnVps(worker, final)) throw new Error(`El archivo definitivo no conecta. Timers parados: ${timers}.`);

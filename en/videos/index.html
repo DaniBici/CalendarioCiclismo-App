@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-<script>!function(){var l=window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>
+<script>!function(){var t;try{t=localStorage.getItem("cc-theme")}catch(e){}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="apple-itunes-app" content="app-id=6761902611">
   <title>Cycling videos - Calendario Ciclismo</title>
@@ -32,7 +32,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Cycling videos - Calendario Ciclismo">
   <meta property="og:description" content="Cycling videos by day: full broadcasts, highlights and last kilometres of stages, one-day classics and cyclocross races.">
-  <meta property="og:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg">
+  <meta property="og:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Calendario Ciclismo">
@@ -41,7 +41,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Cycling videos - Calendario Ciclismo">
   <meta name="twitter:description" content="Cycling videos by day: full broadcasts, highlights and last kilometres of stages, one-day classics and cyclocross races.">
-  <meta name="twitter:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg">
+  <meta name="twitter:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg">
   <meta name="twitter:image:alt" content="Calendario Ciclismo">
 </head>
 <body>
@@ -53,7 +53,7 @@
     <div class="loading">Loading videos</div>
   </main>
 
-  <script>!function(){try{var p=document.getElementById("videosFeedPanel");if(!p)return;var v=p.dataset.view,s=localStorage,n=new Date(),y=n.getFullYear(),k=y+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0"),c=k>="2026-10-19"&&(n.getMonth()>=6?k>y+"-10-"+(15+(7-new Date(Date.UTC(y,9,1)).getUTCDay())%7):k<y+"-01-"+String(1+(8-new Date(Date.UTC(y,0,1)).getUTCDay())%7).padStart(2,"0"));if(s.getItem(v==="cx"?"cc_cx_filters":"cc_road_filters")||s.getItem(v==="cx"?"cc_cx_default_filter":"cc_default_filter")||v==="cx"&&s.getItem("cc_default_discipline")==="road"||v!==(c?"cx":"road")){var h=document.documentElement;h.classList.add("videos-wait");var l=document.createElement("div");l.className="loading videos-wait__loading";l.setAttribute("role","status");l.innerHTML='<p class="loading__text">'+(h.lang==="en"?"Loading videos":"Cargando vídeos")+'</p><div class="loading__dots"><span></span><span></span><span></span></div>';p.insertBefore(l,p.firstChild);setTimeout(function(){h.classList.remove("videos-wait")},10000)}}catch(e){}}()</script>
+  <script>!function(){try{var p=document.getElementById("videosFeedPanel");if(!p)return;var d=p.querySelector("details.video-card");if(d&&matchMedia("(min-width: 761px)").matches)d.open=!0;var v=p.dataset.view,s=localStorage,n=new Date(),y=n.getFullYear(),k=y+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0"),c=k>="2026-10-19"&&(n.getMonth()>=6?k>y+"-10-"+(15+(7-new Date(Date.UTC(y,9,1)).getUTCDay())%7):k<y+"-01-"+String(1+(8-new Date(Date.UTC(y,0,1)).getUTCDay())%7).padStart(2,"0"));if(s.getItem(v==="cx"?"cc_cx_filters":"cc_road_filters_2")||s.getItem(v==="cx"?"cc_cx_default_filter":"cc_default_filter")||v==="cx"&&s.getItem("cc_default_discipline")==="road"||v!==(c?"cx":"road")){var h=document.documentElement;h.classList.add("videos-wait");var l=document.createElement("div");l.className="loading videos-wait__loading";l.setAttribute("role","status");l.innerHTML='<p class="loading__text">'+(h.lang==="en"?"Loading videos":"Cargando vídeos")+'</p><div class="loading__dots"><span></span><span></span><span></span></div>';p.insertBefore(l,p.firstChild);setTimeout(function(){h.classList.remove("videos-wait")},10000)}}catch(e){}}()</script>
   <script src="/js/config.js"></script>
   <script src="/js/cookie-consent.js"></script>
   <script src="/js/analytics.js"></script>

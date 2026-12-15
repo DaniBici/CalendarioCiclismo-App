@@ -10,16 +10,17 @@ import { pickBadgeBroadcast } from './broadcast-priority.js';
 import { getBroadcastEmbed } from './broadcast-embed.js';
 import { t, getLang } from './i18n.js';
 import { buildElevationProfileSVG } from './stage/elevation-profile.js';
+import { profileThemeName } from './stage/profile-theme.js';
 import { setupElevationProfileHover } from './stage/elevation-profile-hover.js';
 import { hasRenderableElevationProfile } from './stage/profile-availability.js';
 
 // rd data keyed by id para el modal de perfil SVG dinámico
 const _dynPerfilRdMap = {};
 
-const _tvSvgC       = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
-const _liveTextSvgC = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m14 14-4-4-4 4 4 4"/><path d="M5 7H3v14h14v-2"/></svg>';
+const _tvSvgC       = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
+const _liveTextSvgC = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m14 14-4-4-4 4 4 4"/><path d="M5 7H3v14h14v-2"/></svg>';
 
-const ASSET_ICONS  = { roadbook: '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>', profile: '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>', map: '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.645v12.21a1 1 0 0 1-.553.894l-4 2a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.355V7.145a1 1 0 0 1 .553-.894l4-2a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15M9 3.236v15"/></svg>' };
+const ASSET_ICONS  = { roadbook: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>', profile: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>', map: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.645v12.21a1 1 0 0 1-.553.894l-4 2a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.355V7.145a1 1 0 0 1 .553-.894l4-2a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15M9 3.236v15"/></svg>' };
 const ASSET_TITLES = { roadbook: 'Rutómetro', profile: 'Perfil', map: 'Mapa' };
 
 // ── Badge de TV ───────────────────────────────────────────────────
@@ -31,9 +32,9 @@ export function tvBadge(tvStatus, broadcasts, neutralStartTs, liveTextUrl, rdId 
 
   if (!tvStatus && !(broadcasts && broadcasts.length)) return '';
 
-  if (tvStatus === 'none')           return '<span class="badge badge--notv">Sin TV</span>';
-  if (tvStatus === 'unavailable_es') return '<span class="badge badge--notv-es"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><line x1="3" y1="2" x2="21" y2="18"/></svg> No TV España</span>';
-  if (tvStatus === 'pending')        return '<span class="badge badge--pend">Sin confirmar</span>';
+  if (tvStatus === 'none')           return `<span class="badge badge--notv">${t('tv.status.none')}</span>`;
+  if (tvStatus === 'unavailable_es') return `<span class="badge badge--notv-es"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><line x1="3" y1="2" x2="21" y2="18"/></svg> ${t('tv.status.unavailable_es')}</span>`;
+  if (tvStatus === 'pending')        return `<span class="badge badge--pend">${t('tv.status.pending')}</span>`;
 
   // Cobertura confirmada (tvStatus) pero TODA la TV es de fuera de la región del
   // usuario (sus broadcasts se filtraron por región) → no hay emisión accesible:
@@ -71,7 +72,7 @@ export function tvBadge(tvStatus, broadcasts, neutralStartTs, liveTextUrl, rdId 
     const refMs = refTs.toDate ? refTs.toDate().getTime() : new Date(refTs).getTime();
     const nowMs = Date.now();
     if (tvStatus === 'confirmed_time' && refMs <= nowMs) {
-      return wrapTv(`${_tvSvgC} Live`, true);
+      return wrapTv(`${_tvSvgC} ${t('tv.live')}`, true);
     }
     // `noFullStage` (rejilla de Campeonatos): nunca mostramos "TV íntegra"; siempre
     // un horario, para que toda celda tenga una hora visible tenga TV o no.
@@ -79,7 +80,7 @@ export function tvBadge(tvStatus, broadcasts, neutralStartTs, liveTextUrl, rdId 
     // Live texto junto al TV mientras la carrera ya empezó pero la TV sigue en reposo
     const raceStarted = neutralMs !== null && nowMs >= neutralMs;
     const liveTextHtml = (liveTextUrl && raceStarted && refMs > nowMs)
-      ? `<a class="badge badge--livetext" href="${liveTextUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${_liveTextSvgC} Live texto</a>`
+      ? `<a class="badge badge--livetext" href="${liveTextUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${_liveTextSvgC} ${t('assets.live_text')}</a>`
       : '';
     return wrapTv(`${_tvSvgC} ${label}`) + liveTextHtml;
   }
@@ -163,6 +164,7 @@ window.openDynPerfilModal = function(rdId, externalUrl) {
     width:  svgW,
     height: 400,
     color:  rd._colorHex || null,
+    theme:  profileThemeName(rd),
     lang:   getLang(),
   });
 

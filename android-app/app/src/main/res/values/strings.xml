@@ -9,6 +9,7 @@
     <string name="tab_month">Mes</string>
     <string name="tab_season">Año</string>
     <string name="tab_videos">Vídeos</string>
+    <string name="tab_upcoming">Próximas</string>
     <string name="tab_transfers">Fichajes</string>
     <string name="tab_settings">Ajustes</string>
 
@@ -91,6 +92,10 @@
     <string name="today_next_day_cd">Día siguiente</string>
     <string name="today_refresh_cd">Actualizar</string>
     <string name="today_sort_action">Ordenar</string>
+    <string name="today_sort_level">Nivel</string>
+    <string name="startlist_level_help">Nivel de la carrera calculado con el ránking UCI de los inscritos</string>
+    <string name="startlist_level_help_female">Nivel de la carrera calculado con el ránking UCI de las inscritas</string>
+    <string name="startlist_level_a11y">Nivel %1$s, %2$s puntos</string>
     <string name="today_sort_category">Cat. UCI</string>
     <string name="today_sort_tv_time">Hora TV</string>
     <string name="today_sort_finish_time">Hora de meta</string>
@@ -128,6 +133,34 @@
 
     <!-- Stage detail -->
     <string name="stage_section_schedule">Horario</string>
+    <string name="stage_weather_title">Tiempo</string>
+    <string name="stage_weather_map_link">Mapa del tiempo</string>
+    <string name="stage_weather_source">Datos de MET Norway</string>
+    <string name="stage_weather_no_schedule">Sin horarios</string>
+    <string name="stage_weather_start">Salida</string>
+    <string name="stage_weather_start_at">Salida, %1$s</string>
+    <string name="stage_weather_sr">%1$s: %2$s, %3$d grados, viento del %4$s de %5$d km/h</string>
+    <string name="stage_weather_sr_approx">%1$s: %2$s, unos %3$d grados, viento del %4$s de unos %5$d km/h</string>
+    <string name="stage_weather_cond_clear">despejado</string>
+    <string name="stage_weather_cond_fair">poco nuboso</string>
+    <string name="stage_weather_cond_partly">intervalos nubosos</string>
+    <string name="stage_weather_cond_cloudy">nublado</string>
+    <string name="stage_weather_cond_fog">niebla</string>
+    <string name="stage_weather_cond_drizzle">llovizna</string>
+    <string name="stage_weather_cond_rain">lluvia</string>
+    <string name="stage_weather_cond_heavy_rain">lluvia fuerte</string>
+    <string name="stage_weather_cond_showers">chubascos</string>
+    <string name="stage_weather_cond_sleet">aguanieve</string>
+    <string name="stage_weather_cond_snow">nieve</string>
+    <string name="stage_weather_cond_thunder">tormenta</string>
+    <string-array name="stage_weather_dir_short">
+        <item>N</item><item>NE</item><item>E</item><item>SE</item><item>S</item><item>SO</item><item>O</item><item>NO</item>
+    </string-array>
+    <string-array name="stage_weather_dir">
+        <item>norte</item><item>noreste</item><item>este</item><item>sureste</item><item>sur</item><item>suroeste</item><item>oeste</item><item>noroeste</item>
+    </string-array>
+    <string name="settings_section_credits">Créditos</string>
+    <string name="settings_credits_met">Datos de MET Norway</string>
     <string name="stage_section_broadcast">Retransmisión</string>
     <string name="stage_section_broadcast_revive_one_day">Revive la carrera</string>
     <string name="stage_section_broadcast_revive_stage">Revive la etapa</string>
@@ -137,7 +170,7 @@
     <string name="stage_section_bonuses">Bonificaciones</string>
     <string name="stage_section_notes">Notas</string>
     <string name="stage_label_start_neutralized">Salida neutralizada</string>
-    <string name="stage_label_estimated_finish">Meta estimada</string>
+    <string name="stage_label_estimated_finish">Llegada prevista</string>
     <string name="stage_label_start_finish">Salida y meta</string>
     <string name="stage_label_start_first_rider">Salida 1º corredor</string>
     <string name="stage_label_start_first_rider_female">Salida 1ª corredora</string>
@@ -176,7 +209,6 @@
     <string name="stage_profile_load_error">No se ha podido cargar el perfil oficial.</string>
     <string name="stage_profile_open">Abrir perfil</string>
     <string name="stage_doc_map">Mapa</string>
-    <string name="stage_doc_map_official">Mapa</string>
     <string name="stage_doc_map_interactive">Mapa 3D</string>
     <string name="stage_doc_sterrato">Sterrato</string>
     <string name="stage_doc_ribinou">Ribinou</string>
@@ -209,7 +241,7 @@
     <string name="race_stage_cancelled">Etapa cancelada</string>
     <string name="race_cancelled">Carrera cancelada</string>
     <string name="results_carried_standings">La clasificación no varía: la etapa se canceló. General tras la etapa %1$s.</string>
-    <string name="race_stage_rest_day">Jornada de descanso</string>
+    <string name="race_stage_rest_day">Descanso</string>
 
     <!-- Startlist -->
     <string name="startlist_error_title">Error de carga</string>
@@ -288,14 +320,14 @@
     <!-- Notification categories (Fase 3) -->
     <string name="notification_category_general">Anuncios y novedades</string>
     <string name="notification_category_general_description">Mejoras de la app y avisos importantes</string>
-    <string name="notification_category_race_start">Inicio de carrera</string>
-    <string name="notification_category_race_start_description">T-30 min antes del banderazo</string>
-    <string name="notification_category_tv_start">Inicio de emisión TV</string>
-    <string name="notification_category_tv_start_description">T-5 min antes de cada retransmisión</string>
-    <string name="notification_category_results">Resultados al cerrar la jornada</string>
-    <string name="notification_category_results_description">Podio y clasificaciones tras la meta</string>
+    <string name="notification_category_race_start">Salida</string>
+    <string name="notification_category_race_start_description">30 minutos antes de la salida neutralizada</string>
+    <string name="notification_category_tv_start">Emisión en TV</string>
+    <string name="notification_category_tv_start_description">5 minutos antes de cada emisión, con el canal de tu país</string>
+    <string name="notification_category_results">Resultados</string>
+    <string name="notification_category_results_description">En cuanto hay clasificaciones, sin desvelar el ganador</string>
     <string name="notification_category_cyclocross">Ciclocross</string>
-    <string name="notification_category_cyclocross_description">Avisos de ciclocross y de las carreras que sigues</string>
+    <string name="notification_category_cyclocross_description">Primera emisión y resultados oficiales de las carreras que sigues</string>
 
     <!-- Settings: Experiencia -->
     <string name="settings_haptics_title">Vibraciones</string>
@@ -465,9 +497,18 @@
     <string name="start_order_filter_all">Todos</string>
     <string name="start_order_filter_tt">Contrarrelojistas</string>
     <string name="start_order_filter_gc">General</string>
+    <string name="start_order_search">Buscar en el orden de salida</string>
+    <string name="start_order_search_hint">Corredor, equipo o dorsal</string>
+    <string name="start_order_search_hint_female">Corredora, equipo o dorsal</string>
+    <string name="start_order_search_hint_team">Equipo</string>
+    <string name="start_order_search_empty">Ningún corredor coincide con la búsqueda.</string>
+    <string name="start_order_search_empty_female">Ninguna corredora coincide con la búsqueda.</string>
+    <string name="start_order_search_empty_team">Ningún equipo coincide con la búsqueda.</string>
+    <string name="start_order_search_close">Cerrar la búsqueda</string>
     <string name="start_order_col_time">Salida</string>
     <string name="start_order_col_bib">Dor.</string>
     <string name="start_order_col_rider">Corredor</string>
+    <string name="start_order_col_rider_female">Corredora</string>
     <string name="start_order_col_team">Equipo</string>
     <string name="start_order_tz_note">Horarios en tu hora local (%1$s). Toca una hora para ver la oficial en %2$s (%3$s).</string>
     <string name="start_order_tz_tooltip">%1$s hora oficial en %2$s</string>
@@ -484,11 +525,18 @@
     <string name="results_tab_youth">Jóvenes</string>
     <string name="results_tab_teams">Equipos</string>
     <string name="results_col_rider">Corredor</string>
+    <string name="results_col_rider_female">Corredora</string>
     <string name="results_col_team">Equipo</string>
     <string name="results_col_time">Tiempo</string>
     <string name="results_col_bonus">Bonif.</string>
     <string name="results_col_points">Pts</string>
     <string name="results_same_time">m.t.</string>
+    <string name="results_relegated_to">relegado al %1$s</string>
+    <string name="results_relegated_to_female">relegada al %1$s</string>
+    <string name="results_relegation_notice_a11y">%1$s, relegado al puesto %2$s. Ir a su fila</string>
+    <string name="results_relegation_notice_a11y_female">%1$s, relegada al puesto %2$s. Ir a su fila</string>
+    <string name="results_relegation_crossed_line">cruzó la meta en el puesto %1$s</string>
+    <string name="results_relegation_go_to_notice">Ir al aviso de relegación</string>
     <string name="results_filter_all_teams">Todos los equipos</string>
     <string name="results_rail_more">Más elementos</string>
     <string name="results_rail_previous">Elementos anteriores</string>
@@ -527,6 +575,16 @@
     <string name="startlist_dnf_reason_stage">%1$s · etapa %2$d</string>
     <string name="startlist_dnf_reason_prologue">%1$s · prólogo</string>
     <string name="startlist_dnf_reason">%1$s</string>
+    <string name="startlist_mark_youth_letter">J</string>
+    <string name="startlist_mark_youth">Opta a la clasificación de jóvenes</string>
+    <string name="startlist_mark_worldteam">Corredor del equipo WorldTour</string>
+    <string name="startlist_mark_worldteam_female">Corredora del equipo WorldTour</string>
+    <string name="startlist_mark_development">Corredor del equipo de desarrollo</string>
+    <string name="startlist_mark_development_female">Corredora del equipo de desarrollo</string>
+    <string name="startlist_mark_proteam">Corredor del equipo ProTeam</string>
+    <string name="startlist_mark_proteam_female">Corredora del equipo ProTeam</string>
+    <string name="startlist_mark_trainee">Stagiaire: corredor a prueba en el equipo</string>
+    <string name="startlist_mark_trainee_female">Stagiaire: corredora a prueba en el equipo</string>
 
     <!-- Ficha de corredor (apps 3.1 F4) -->
     <string name="rider_not_available">Corredor no disponible</string>
@@ -541,7 +599,7 @@
     <string name="today_highlight_dismiss">Cerrar destacado</string>
 
     <!-- Fichajes (mercado 2027, apps 4.0) -->
-    <string name="transfers_heading">Mercado de Fichajes %1$d</string>
+    <string name="transfers_heading">Fichajes %1$d</string>
     <string name="transfers_moves">Movimientos</string>
     <string name="transfers_feed_signings">Fichajes</string>
     <string name="transfers_mid_season">M. temporada</string>
@@ -580,6 +638,10 @@
         <item quantity="one">%1$d ciclista confirmado</item>
         <item quantity="other">%1$d ciclistas confirmados</item>
     </plurals>
+    <plurals name="transfers_squad_count_female">
+        <item quantity="one">%1$d ciclista confirmada</item>
+        <item quantity="other">%1$d ciclistas confirmadas</item>
+    </plurals>
     <string name="transfers_arrivals">Llegan</string>
     <string name="transfers_departures">Se marchan</string>
     <string name="transfers_staying_empty">Sin corredores en la plantilla actual.</string>
@@ -599,7 +661,7 @@
     <string name="cx_provisional">Provisional</string>
     <string name="cx_pending">Pendiente</string>
     <string name="cx_refresh">Actualizar</string>
-    <string name="cx_rounds_count">%1$d rondas</string>
+    <string name="cx_rounds_count">%1$d pruebas</string>
     <string name="cx_retry">Reintentar</string>
     <string name="cx_offline">Datos guardados sin conexión</string>
     <string name="cx_empty_title">No hay carreras</string>
@@ -620,7 +682,7 @@
     <string name="cx_no_general">No hay general publicada</string>
     <string name="cx_races">Carreras</string>
     <string name="cx_round_list">Pruebas</string>
-    <string name="cx_more_rounds">Más rondas</string>
+    <string name="cx_more_rounds">Más pruebas</string>
     <string name="cx_dropped_result">Resultado descartado</string>
     <string name="cx_points">Puntos</string>
     <string name="cx_time">Tiempo</string>
@@ -646,6 +708,7 @@
     <string name="widget_cancelled">Anulada</string>
     <string name="widget_finish">Meta</string>
     <string name="widget_finished">Terminada</string>
+    <string name="widget_stale">Datos sin actualizar</string>
     <string name="widget_live_text">Live texto</string>
     <string name="widget_full_race">Íntegra</string>
     <string name="widget_unconfirmed">Sin confirmar</string>
@@ -668,7 +731,7 @@
     <string name="widget_discipline_road">Carretera</string>
     <string name="widget_discipline_cx">Ciclocross</string>
     <string name="widget_config_save">Guardar</string>
-    <string name="widget_preview_stage">Etapa 15 · Alta montaña</string>
+    <string name="widget_preview_stage">Etapa 15 | Alta montaña</string>
     <string name="widget_preview_type">Media montaña</string>
     <string name="widget_preview_race_1">Vuelta a España</string>
     <string name="widget_preview_more">+4 más ›</string>

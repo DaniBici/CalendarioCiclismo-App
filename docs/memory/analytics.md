@@ -21,6 +21,7 @@ Documentación técnica de Google Analytics.
 - **Page view manual:** `gtag` se inicializa con `send_page_view: false`; cada SPA dispara `page_view` al navegar (`window.__spaDrivenAnalytics`) y las páginas estáticas reciben uno en `load`. Si la aceptación llega con la página abierta, se envía un `page_view` de la página actual, porque el de la carga no llegó a enviarse.
 - **Exclusión admin:** detecta token de Supabase Auth en `localStorage` y no carga GA.
 - **Serie histórica:** hasta el 2026-10-21 el aviso se autoaceptaba a los 10 s y medía casi todas las visitas web. Desde esa fecha solo cuenta a quien acepta; las cifras web de Métricas no son comparables entre ambos periodos.
+- **Estimación sin el filtro del consentimiento:** el informe `web_capture` de `ga-analytics` compara las sesiones orgánicas de Google en GA4 con los clics de Search Console y devuelve la parte de las visitas web que GA4 registra (52 % entre el 5-11 y el 2-12-2026). El panel muestra con ella los usuarios extrapolados en el KPI «Usuarios», la tarjeta Web y las gráficas (tramo aclarado sobre la web), con la cifra medida al lado, pequeña y con asterisco, y sin texto explicativo. La referencia `CAPTURE_BASELINE` (0,83 sesiones por clic con autoaceptación) y la fecha `CONSENT_START` viven en la función: si el aviso cambia de régimen, actualizar la fecha y, si vuelve a medir a todos, la referencia. Requiere la cuenta de servicio `ga-reader` como usuario «Restringido» en Search Console y la Search Console API activada en `calendario-ciclismo-analytics`.
 
 ## iOS — Firebase Analytics
 
@@ -30,6 +31,7 @@ Documentación técnica de Google Analytics.
 - **API:** `Analytics.setAnalyticsCollectionEnabled(bool)` para activar/desactivar. Helpers `logScreenView(screenName:parameters:)` y `logEvent(name:params:)`.
 - **Onboarding:** sin pantalla de consentimiento dedicada. El onboarding de analytics se eliminó en 1.4.5 al pasar al modelo opt-out; analytics arranca activado y se desactiva desde Ajustes → Privacidad.
 - **Pantallas trackeadas con parámetros (idénticas a Android):**
+  - `upcoming` / `upcoming_cx` — `category_filter` (5.5).
   - `today` — `category_filter`.
   - `month` — `year`, `category_filter`.
   - `season` — `year`, `category_filter`, `country_code`.
@@ -51,6 +53,7 @@ Documentación técnica de Google Analytics.
 - **API:** `FirebaseAnalytics.setAnalyticsCollectionEnabled(bool)`. Mismos helpers que iOS (`logScreenView`, `logEvent`).
 - **Onboarding:** sin pantalla de consentimiento dedicada (modelo opt-out, igual que iOS).
 - **Pantallas trackeadas con parámetros (idénticas a iOS):**
+  - `upcoming` / `upcoming_cx` — `category_filter` (5.5).
   - `today` — `category_filter`.
   - `month` — `year`, `category_filter`.
   - `season` — `year`, `category_filter`, `country_code`.
@@ -104,6 +107,7 @@ Ambas plataformas emiten, con el mismo nombre:
 | `results_feed_cx` | — | Pestaña Ciclocross de Resultados. En iOS desde 5.1.1. |
 | `results` | `race_id`, `race_name`, `race_day_id`, `stage_name` | Clasificación de una carrera de carretera. |
 | `cyclocross` | — | Pestaña Ciclocross (agenda general). |
+| `upcoming`, `upcoming_cx` | `category_filter` | Sección Próximas: Carretera y Ciclocross, al abrir y en cada cambio de disciplina. Desde 5.5. |
 | `videos`, `videos_cx` | — | Sección Vídeos: Carretera y Ciclocross, al abrir y en cada cambio de disciplina. Desde 5.2.0. |
 | `cx_tournament` | `race_id`, `race_name` | Página de torneo. `race_id` es el id del torneo. Desde 5.1.1. |
 | `cx_race` | `race_id`, `race_name` | Ficha de carrera de ciclocross. Desde 5.1.1. |
@@ -125,6 +129,8 @@ La vista Métricas de `panel/app.html` (`js/panel/analytics.js`) consume la edge
 | Un torneo de ciclocross | Torneo de ciclocross | `cx_tournament`, agrupado por `race_id` |
 | Hoy de carretera | Pestaña | `today` (desde 5.2.0, Hoy alberga también la agenda CX, que es `cyclocross`) |
 | Ciclocross | Pestaña | `cyclocross` |
+| Próximas de carretera | Pestaña | `upcoming` (desde 5.5) |
+| Próximas de ciclocross | Pestaña | `upcoming_cx` (desde 5.5) |
 | Resultados | Pestaña | `results_feed`, `results_feed_cx` y `uci_team_ranking`: las secciones Últimos resultados, Ciclocross y Ránking UCI son la misma pestaña |
 | Vídeos de carretera | Pestaña | `videos` (desde 5.2.0) |
 | Vídeos de ciclocross | Pestaña | `videos_cx` (desde 5.2.0) |

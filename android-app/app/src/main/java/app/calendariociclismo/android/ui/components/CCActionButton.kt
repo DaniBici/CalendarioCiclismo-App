@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.neutralFill
+import app.calendariociclismo.android.ui.theme.accentText
 
 /**
  * Botón de acción con `Button` de Material 3 y el radio de control. La acción
@@ -45,7 +46,7 @@ fun CCActionButton(
         primaryAction -> ButtonDefaults.buttonColors()
         selected == true -> ButtonDefaults.buttonColors(
             containerColor = scheme.primary.copy(alpha = 0.15f),
-            contentColor = scheme.primary,
+            contentColor = scheme.accentText,
         )
         else -> ButtonDefaults.buttonColors(
             containerColor = neutralFill,

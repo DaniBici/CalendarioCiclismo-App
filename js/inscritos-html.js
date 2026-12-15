@@ -8,38 +8,52 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { teamHeaderColors } from './team-appearance.js';
-import { esc, buildRaceHeader, buildActionLinks, buildRaceFacts, raceDateKeys, enBase, stageLabel,
-         raceLayoutHtml, isNoTeamPlaceholderTeam, raceSideStageList } from './shared.js';
+import { esc, buildRaceHero, stageResultsLink, raceViewHeadHtml, stagesCountText, raceDateRangeText, raceDateRangeShortText, formatDateKeyLong, buildActionButtons, raceDateKeys, stageLabel,
+         raceLayoutHtml, isNoTeamPlaceholderTeam, SEP, sepHtml } from './shared.js';
 import { flagIconUrl } from './flag-url.js';
 import { t, getLang } from './i18n.js';
 import { startlistHeroInfo } from './startlist/data.js';
+import { buildInhouseResultsMatcher } from './services/races.js';
+import { riderOutText } from './startlist/out-text.js';
+import { riderMarks } from './startlist/marks.js';
+import { startlistLevelHtml } from './startlist/level.js';
+import { pdfButtonHtml } from './pdf-button.js';
+import { riderJerseyHtml } from './jerseys.js';
 
-const PDF_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
-
-/** Contenido del botón de descarga del PDF (también al restaurarlo tras generar). */
-export function pdfButtonInner() {
-  return `${PDF_ICON}${t('startlist.downloadPdf')}`;
-}
+export { pdfButtonInner } from './pdf-button.js';
 
 const CONFIRMED_ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect width="18" height="18" rx="4" fill="var(--accent)"/><path d="M5 9.5L7.5 12L13 6.5" stroke="var(--btn-primary-text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PENDING_ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect width="18" height="18" rx="4" fill="#6b7280"/><path d="M6 6L12 12M12 6L6 12" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>';
 
-// Fila de corredor. La bandera toma el tamaño de `.startlist-rider__flag img`
-// (css/app.css) en lugar del estilo en línea de countryFlag(): una lista
-// grande lleva ~180 filas.
-function riderHtml(r, riderOutMap) {
+// Distintivos junto al nombre (js/startlist/marks.js). El texto del aviso va
+// en aria-label; js/rider-tooltip.js lo muestra.
+// El maillot (si lo hay) va primero, en el mismo grupo que los distintivos:
+// pegado al nombre y centrado en la fila como ellos.
+function riderMarksHtml(r, race, jersey = '') {
+  const marks = riderMarks(r, race.gender);
+  if (!marks.length && !jersey) return '';
+  return `<span class="startlist-rider__marks">${jersey}${marks.map(({ kind, letter, label }) =>
+    `<button type="button" class="rider-mark rider-mark--${kind}" aria-label="${esc(label)}"><span>${esc(letter)}</span></button>`).join('')}</span>`;
+}
+
+// Fila de corredor, siempre en una línea: dorsal, bandera, nombre (recortado
+// con «…»), distintivos y, a la derecha, el motivo si está fuera de carrera.
+// La bandera toma el tamaño de `.startlist-rider__flag img` (css/app.css) en
+// lugar del estilo en línea de countryFlag(): una lista grande lleva ~180 filas.
+// `jerseys` (opcional): { byRider, designs } con el estado de Inscritos de
+// race_jerseys (campeones y, durante una vuelta, los líderes vigentes).
+function riderHtml(r, riderOutMap, race, jerseys) {
   const code = r.countryCode ? r.countryCode.toLowerCase() : '';
   const flag = code ? `<span class="startlist-rider__flag"><img src="${flagIconUrl(code)}" alt="${code}"></span>` : '';
   // Fuera de carrera: si tiene globalRiderId y está en el mapa de abandonos.
-  // El atributo lleva "irm|stageNumber" (stageNumber vacío en one-day) para
-  // que el tooltip muestre el motivo ("ABN · etapa 2"). La clase --out tacha.
+  // La clase --out tacha el nombre.
   const out = r.globalRiderId ? riderOutMap.get(r.globalRiderId) : null;
-  const dnfAttr = out
-    ? ` data-rider-dnf="${esc(`${out.irm}|${out.stageNumber == null ? '' : out.stageNumber}`)}"`
-    : '';
-  return `<div class="startlist-rider${out ? ' startlist-rider--out' : ''}"${dnfAttr}>`
+  const entry = r.globalRiderId ? jerseys?.byRider?.get(r.globalRiderId) : null;
+  const jersey = entry ? riderJerseyHtml(entry, { designs: jerseys.designs, lang: getLang(), gender: race.gender, idPrefix: 'sl-' }) : '';
+  return `<div class="startlist-rider${out ? ' startlist-rider--out' : ''}">`
     + `<span class="startlist-rider__dorsal">${r.dorsal || ''}</span>${flag}`
-    + `<span class="startlist-rider__name">${esc(r.firstName)} ${esc(r.lastName)}</span></div>`;
+    + `<span class="startlist-rider__name" translate="no">${esc(r.firstName)} ${esc(r.lastName)}</span>${riderMarksHtml(r, race, jersey)}`
+    + `${out ? `<span class="startlist-rider__out">${sepHtml(riderOutText(out))}</span>` : ''}</div>`;
 }
 
 function teamHtml(race, team, data) {
@@ -54,17 +68,10 @@ function teamHtml(race, team, data) {
       ? `<span class="startlist-team__confirm${team.isConfirmed ? ' startlist-team__confirm--yes' : ''}" title="${team.isConfirmed ? 'Confirmado' : 'Pendiente de confirmar'}">${team.isConfirmed ? CONFIRMED_ICON : PENDING_ICON}</span>`
       : '';
     header = `<div class="startlist-team__header${gTeam ? ' startlist-team__header--enriched' : ''}" style="background:${colors.background};color:${colors.text}">`
-      + `<span class="startlist-team__name">${esc(team.displayName)}</span>${confirm}</div>`;
+      + `<span class="startlist-team__name" translate="no">${esc(team.displayName)}</span>${confirm}</div>`;
   }
-  const riders = (data.ridersByTeam[team.id] || []).map(r => riderHtml(r, data.riderOutMap)).join('');
+  const riders = (data.ridersByTeam[team.id] || []).map(r => riderHtml(r, data.riderOutMap, race, data.jerseys)).join('');
   return `<div class="startlist-team">${header}<div class="startlist-team__riders">${riders}</div></div>`;
-}
-
-// Dirección de la lista de inscritos (ES /inscritos/<slug>/, EN /en/startlist/<slug>/).
-function startlistUrl(race) {
-  return getLang() === 'en'
-    ? `${enBase()}/startlist/${encodeURIComponent(race.slugEn || race.slug)}/`
-    : `/inscritos/${encodeURIComponent(race.slug)}/`;
 }
 
 /**
@@ -72,49 +79,55 @@ function startlistUrl(race) {
  * (js/startlist/data.js). En carreras de un día, `oneDayRd` (su jornada) y
  * `assets` (sus documentos y la guía técnica, withRaceTechnicalGuide) dan los
  * botones del recorrido; en vueltas por etapas, solo la guía técnica.
- * `atStage`: número de la etapa de la lista (?etapa=N), solo para la lista
- * lateral de etapas y las migas.
+ * `atStage`: número de la etapa de la lista (?etapa=N), solo para la
+ * cabecera.
  */
 export function inscritosHtml(race, data, { oneDayRd = null, assets = [], atStage = null } = {}) {
   const isEn = getLang() === 'en';
-  const { heroLabel, infoParts } = startlistHeroInfo(race, data.raceDays);
+  const { heroLabel } = startlistHeroInfo(race, data.raceDays);
   // Panel de botones (web oficial · "Ir a la carrera" · recorrido en un día),
   // fuente única en shared.buildActionButtons. En vueltas por etapas solo salen
   // web oficial + "Ir a la carrera"; en un día, todo el recorrido de la jornada.
-  const { bar: actionButtonsHtml, side: sideLinksHtml } = buildActionLinks({
+  const actionButtonsHtml = buildActionButtons({
     race,
     rd: oneDayRd || { id: race.id, slug: race.slug, slugEn: race.slugEn },
     view: 'inscritos',
     assets,
-    hasStartlist: false,
+    hasStartlist: true,
     style: 'margin:0 auto 0.85rem', standalone: true,
+    // Clasificaciones de la prueba de un día: vienen con su jornada.
+    ...(oneDayRd ? stageResultsLink(race, oneDayRd, [], buildInhouseResultsMatcher(oneDayRd.races?.race_uci_stages)) : {}),
   });
-  const pdfAction = `<button class="btn-ical" id="btnDescargarPdf">${pdfButtonInner()}</button>`;
+  const pdfAction = pdfButtonHtml();
   // Sin equipos reales no se muestra "0 equipos": solo el total de corredores.
   const { totalTeams, totalRiders } = data;
-  const ridersWord = isEn ? 'riders' : (race.gender === 'female' ? 'corredoras' : 'corredores');
+  const ridersWord = isEn
+    ? (totalRiders === 1 ? 'rider' : 'riders')
+    : (race.gender === 'female' ? (totalRiders === 1 ? 'corredora' : 'corredoras') : (totalRiders === 1 ? 'corredor' : 'corredores'));
+  const teamsWord = isEn ? (totalTeams === 1 ? 'team' : 'teams') : (totalTeams === 1 ? 'equipo' : 'equipos');
   const statsLine = totalTeams > 0
-    ? `${totalTeams} ${isEn ? 'teams' : 'equipos'} · ${totalRiders} ${ridersWord}`
+    ? `${totalTeams} ${teamsWord} · ${totalRiders} ${ridersWord}`
     : `${totalRiders} ${ridersWord}`;
+  // Recuento dentro de la cabecera en móvil, como `StartlistCounts` en iOS y
+  // Android: cifras en negrita y en el color principal, rótulos en gris.
+  const countsHtml = totalTeams > 0
+    ? `<div class="race-header__startlist-counts"><strong>${totalTeams}</strong> ${teamsWord}${SEP}<strong>${totalRiders}</strong> ${ridersWord}</div>`
+    : `<div class="race-header__startlist-counts"><strong>${totalRiders}</strong> ${ridersWord}</div>`;
   const provisional = race.startlistProvisional
     ? `<div class="startlist-toolbar"><span class="startlist-disclaimer startlist-disclaimer--provisional">${isEn
       ? '<strong>Provisional Startlist</strong>; not considered final until the team managers meeting. This notice will disappear once it is official.'
       : '<strong>Lista provisional</strong>; no se considera definitiva hasta la reunión de directores. Esta indicación desaparecerá cuando sea oficial.'}</span></div>`
     : '';
-  // Escritorio: cabecera con los datos de la carrera y enlaces a la izquierda;
-  // migas de pan, botones y lista, en la columna principal.
+  // Sin lista lateral de etapas (decisión de Dani): en escritorio, cabecera,
+  // botones y lista de equipos ocupan todo el ancho.
   const { start, end } = raceDateKeys(race, data.raceDays);
   const atStageDay = atStage != null ? (data.raceDays || []).find(day => day.stageNumber === atStage) : null;
-  const facts = buildRaceFacts(race, { startKey: start, endKey: end, dayKey: atStageDay?.dateKey, stage: atStage != null ? stageLabel(atStage) : '' });
+  const stage = atStage != null ? stageLabel(atStage) : stagesCountText(race, data.raceDays);
+  const dayKey = atStageDay?.dateKey || (race.raceFormat === 'one_day' ? start : '');
   return raceLayoutHtml({
-    headerHtml: buildRaceHeader({ race, label: heroLabel, detail: infoParts, stats: statsLine, action: pdfAction, facts }),
-    sideLinksHtml,
-    sideExtraHtml: raceSideStageList(race, data.raceDays, {
-      currentId: atStage != null ? (data.raceDays || []).find(day => day.stageNumber === atStage)?.id ?? null : null,
-      href: day => (day.stageNumber != null ? `${startlistUrl(race)}?etapa=${day.stageNumber}` : startlistUrl(race)),
-    }),
-    mainHtml: actionButtonsHtml + provisional
+    headerHtml: buildRaceHero(oneDayRd || {}, race, { stage, date: dayKey ? formatDateKeyLong(dayKey) : raceDateRangeText(start, end), shortDate: dayKey ? '' : raceDateRangeShortText(start, end), asideHtml: startlistLevelHtml(race), showCategory: false, stageHeader: false, facts: countsHtml }),
+    cardHtml: actionButtonsHtml,
+    mainHtml: raceViewHeadHtml({ label: heroLabel, stats: statsLine, action: pdfAction }) + provisional
       + `<div class="startlist-grid">${data.teams.map(team => teamHtml(race, team, data)).join('')}</div>`,
-    facts: !!facts,
   });
 }

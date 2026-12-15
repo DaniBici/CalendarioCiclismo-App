@@ -221,3 +221,33 @@ Comparación del cuerpo normalizado (`prosrc`) de las 204 funciones de `public` 
 
 Tablas y vistas: todas las funcionales tienen `CREATE` en el repositorio; 15
 tablas de respaldo no.
+
+## Cotejo del 2026-12-09
+
+Registro de producción: 669 filas. Última, `20261208174446` `drop_reports_form`,
+con el mismo archivo en el repositorio. Archivos `.sql` en
+`supabase/migrations/`: 595. Comparten la versión exacta: 314.
+
+Comparar solo el nombre exagera la deriva. Una fila y un archivo son el mismo
+cambio cuando el nombre coincide aunque la versión no (el archivo se nombró
+con un timestamp distinto del de `apply_migration`), o cuando están en la tabla
+de renombres de este documento (19 pares). Con ese cruce:
+
+| Clase | Filas |
+|---|---|
+| Solo en el registro, ya listadas el 2026-09-28 (datos o saneos) | 73 |
+| Solo en el registro, nuevas desde ese cotejo | 1 |
+| Solo en el repositorio, descontando los 19 renombres | 0 |
+
+La fila nueva es `20261006110002` `merge_frydkjaer_patrick_duplicate`. Crea una
+tabla de respaldo, concede privilegios y modifica datos de una fusión de
+fichas. Misma clase que los saneos ya listados: no se recupera el `statements`
+porque no es reejecutable y puede llevar datos de corredores.
+
+No se añaden archivos huecos con la versión de producción. Un hueco no
+reconstruye el esquema, y `db push` / `db reset` siguen prohibidos
+(`docs/runbooks/migraciones.md`) precisamente porque este historial no se
+puede repetir. Las cargas y los saneos de esta lista permanecen solo
+documentados. Un cambio de esquema futuro que llegue a producción sin archivo
+se recupera con su `statements` y su versión real, después de comprobar que no
+guarda secretos ni datos personales.

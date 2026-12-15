@@ -387,6 +387,34 @@ describe('X2O: segundos, bonos, forfaits y elegibilidad', () => {
   });
 });
 
+describe('desempates de la Copa de Francia: participaciones y última ronda disputada', () => {
+  const tied = () => {
+    const input = snapshot();
+    input.tournament.pointsScheme.categories.ME = { ...input.tournament.pointsScheme.categories.ME, drops: { mode: 'none' },
+      perRank: [10, 5, 5], rounds: { scope: 'category', expected: 3 },
+      tieBreakers: [{ type: 'participations', direction: 'desc' },
+        { type: 'countPlacings', ranksTo: 'all', direction: 'desc', ranksFrom: 1 },
+        { type: 'lastHeldRoundRank', direction: 'asc' }, { type: 'latestRoundWithResult', direction: 'desc' }],
+      extras: { sprints: { enabled: false }, pointAdjustments: { enabled: false } } };
+    const rule = input.tournament.pointsScheme.categories.ME;
+    rule.review = { ...rule.review, droppedPlacingsPolicy: 'all' };
+    return input;
+  };
+  it('cuenta la no salida como participación antes que los mejores puestos', () => {
+    const input = tied();
+    addRound(input, '2026-10-03', [['x', 1], ['b', 2], ['a', 3]]);
+    addRound(input, '2026-10-10', [['x', 1], ['a', null, { irm: 'DNS' }]]);
+    expect(result(input).rows.map(row => row.globalRiderId)).toEqual(['x', 'a', 'b']);
+  });
+  it('desempata por la última ronda disputada si ninguno corrió la última', () => {
+    const input = tied();
+    addRound(input, '2026-10-03', [['x', 1], ['a', 2], ['b', 3]]);
+    addRound(input, '2026-10-10', [['x', 1], ['b', 2], ['a', 3]]);
+    addRound(input, '2026-10-17', [['x', 1]]);
+    expect(result(input).rows.map(row => row.globalRiderId)).toEqual(['x', 'b', 'a']);
+  });
+});
+
 describe('reglas regionales: ronda doble, mínimo de rondas puntuadas y líder obligado', () => {
   const regional = extras => {
     const input = snapshot();

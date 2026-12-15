@@ -77,27 +77,6 @@ export function uciRankingInvitationYear(row) {
   return uciRankingSeasonYear(row) + 1;
 }
 
-/**
- * Origen de los puntos cuando el ránking suma clasificaciones o penalizaciones
- * posteriores a la última publicación oficial de la UCI; vacío si coincide con
- * ella.
- */
-export function uciRankingBasisText(rows, isEnglish = false) {
-  const adjusted = rows.some((row) =>
-    Number(row.provisionalPoints || 0) !== 0 || Number(row.penaltyPoints || 0) !== 0);
-  if (!adjusted) return '';
-  const officialDate = rows.find((row) => row.officialRankingDate)?.officialRankingDate;
-  if (!officialDate) {
-    return isEnglish
-      ? 'Points from official results until the UCI publishes this season\'s ranking.'
-      : 'Puntos de las clasificaciones oficiales hasta que la UCI publique el ránking de esta temporada.';
-  }
-  const formatted = formatRankingDate(officialDate, isEnglish);
-  return isEnglish
-    ? `UCI ranking of ${formatted} plus later official results and commissaires' penalties.`
-    : `Ránking UCI del ${formatted} más las clasificaciones oficiales y las sanciones del jurado posteriores.`;
-}
-
 export function decorateUciRanking(rows, gender) {
   const selected = rows
     .filter((row) => row.gender === gender)

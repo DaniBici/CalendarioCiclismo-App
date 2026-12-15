@@ -1,11 +1,11 @@
 package app.calendariociclismo.android.ui.stage
 
+import app.calendariociclismo.android.ui.components.CCSegmentedRow
+import app.calendariociclismo.android.ui.components.CCSegmentedShape
 import app.calendariociclismo.android.ui.components.ccSegmentedColors
 import app.calendariociclismo.android.ui.theme.CCRadius
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
@@ -80,6 +80,7 @@ internal fun StageProfileSection(
     onOfficialProfileTap: (Asset) -> Unit,
     selection: ProfileSelection,
     modifier: Modifier = Modifier,
+    onOpenClimb: ((Int) -> Unit)? = null,
 ) {
     val profile = raceDay.elevationProfile?.takeIf { raceDay.hasElevationProfile && it.points.size >= 2 }
     val visibleOfficial = officialProfile?.takeUnless { raceDay.profileNotViewable }
@@ -125,7 +126,7 @@ internal fun StageProfileSection(
                                 false to stringResource(R.string.stage_profile_mode_interactive),
                                 true to stringResource(R.string.stage_profile_mode_official),
                             )
-                            SingleChoiceSegmentedButtonRow(
+                            CCSegmentedRow(
                                 modifier = Modifier.semantics {
                                     contentDescription = LocaleHolder.t("Tipo de perfil", "Profile format")
                                 },
@@ -135,11 +136,7 @@ internal fun StageProfileSection(
                                         colors = ccSegmentedColors(),
                                         selected = showOfficial == official,
                                         onClick = { selection.official = official },
-                                        shape = SegmentedButtonDefaults.itemShape(
-                                            index = index,
-                                            count = modes.size,
-                                            baseShape = RoundedCornerShape(CCRadius.Control),
-                                        ),
+                                        shape = CCSegmentedShape,
                                         icon = {},
                                     ) {
                                         Text(label, style = CCText.S13, maxLines = 1)
@@ -172,6 +169,11 @@ internal fun StageProfileSection(
                             race = race,
                             selection = selection,
                             modifier = Modifier.fillMaxSize(),
+                            themeName = ProfileThemes.name(race?.slug, raceDay.slug),
+                            startLocation = raceDay.localizedStartLocation.orEmpty(),
+                            finishLocation = raceDay.localizedFinishLocation?.takeIf { it.isNotEmpty() }
+                                ?: raceDay.localizedStartLocation.orEmpty(),
+                            onClimbTap = onOpenClimb,
                         )
                     } else if (visibleOfficial != null) {
                         OfficialProfilePreview(
@@ -276,9 +278,7 @@ private fun ProfileLoadError(onOpen: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp)
-            .semantics {
-                contentDescription = errorLabel
-            },
+            .semantics(mergeDescendants = true) {},
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {

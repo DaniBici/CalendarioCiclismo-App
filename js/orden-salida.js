@@ -3,17 +3,22 @@
 //  URL: orden-salida.html?id=RD_ID  o  /orden-salida/RD_SLUG/
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, setMeta, setMetaProperty, jornadaUrl,
+import { supabase, setMeta, setMetaProperty, jornadaUrl, raceUrl, mountMobileTopbar,
          raceName as getRaceName, enBase,
-         loadRaceTechnicalGuide, withRaceTechnicalGuide, setPressed, setRaceRobots,
+         loadRaceTechnicalGuide, withRaceTechnicalGuide, setRaceRobots,
          embeddedId, orEqFilter, pickByPreference } from './shared.js';
 import { getLang, initI18n } from './i18n.js';
 import { mountStageProfile } from './stage/profile.js';
 import { startlistTeamsQuery } from './team-appearance.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
+import { bindIcalButton } from './stage/ical-modal.js';
 import { enableGcFinalRow } from './race-gc-final.js';
 import { sortStagePageSiblings } from './services/races.js';
-import { ORDEN_SIBLING_COLUMNS, STAGE_TYPE_LABELS, ordenSalidaEmptyHtml, ordenSalidaHtml } from './orden-salida-html.js';
+import { loadRaceJerseys, loadStartOrderJerseys } from './jerseys.js';
+import { setupRiderTooltips } from './rider-tooltip.js';
+import { ORDEN_SIBLING_COLUMNS, STAGE_TYPE_LABELS, ordenSalidaEmptyHtml, ordenSalidaHtml, startOrderTeamResolver } from './orden-salida-html.js';
+import { wireStartOrderPdfButton } from './orden-salida-pdf-button.js';
+import { wireStartOrderSearch } from './orden-salida-busqueda.js';
 
 async function init(i18nReady = Promise.resolve()) {
   window.__spaDrivenAnalytics = true;
@@ -62,7 +67,8 @@ async function init(i18nReady = Promise.resolve()) {
   // Orden, assets de la jornada (panel de botones común), equipos de la
   // startlist con su temporada y guía técnica: todo depende solo de la jornada.
   // Listas con desempate por id, como el build (tools/site/prerender-auxiliares.mjs).
-  const [{ data: entries, error }, { data: soAssets }, { data: startlistRows }, technicalGuide, siblingsResult] = await Promise.all([
+  const withJerseys = rd.raceId && rd.primaryType !== 'ttt';
+  const [{ data: entries, error }, { data: soAssets }, { data: startlistRows }, technicalGuide, siblingsResult, uciResult, raceJerseys, { data: riderIds }] = await Promise.all([
     supabase.from('start_order_entries_resolved').select('*').eq('raceDayId', rdId).order('sortOrder', { ascending: true }).order('id'),
     supabase.from('assets').select('*').eq('raceDayId', rdId).order('id'),
     startlistTeamsQuery(supabase, rd.raceId, race?.year, 'teamId'),
@@ -72,8 +78,19 @@ async function init(i18nReady = Promise.resolve()) {
       ? supabase.from('race_days').select(ORDEN_SIBLING_COLUMNS)
         .eq('raceId', rd.raceId).eq('editorialStatus', 'published').order('id')
       : Promise.resolve({ data: null }),
+    // Clasificaciones publicadas, para la pestaña «Clasificaciones».
+    rd.raceId
+      ? supabase.from('race_uci_stages').select('raceId,raceDayId,stageNumber').eq('raceId', rd.raceId).eq('keepForWeb', true).gt('rowCount', 0)
+      : Promise.resolve({ data: null }),
+    // Maillots que se llevan en la jornada (docs/plans/maillots-campeones-lideres.md)
+    // y el corredor de cada fila de inscritos, para cruzarlos con el orden.
+    withJerseys ? loadRaceJerseys(supabase, rd.raceId) : Promise.resolve(new Map()),
+    withJerseys
+      ? supabase.from('startlist_riders_resolved').select('id,globalRiderId').eq('raceId', rd.raceId).not('globalRiderId', 'is', null)
+      : Promise.resolve({ data: null }),
     i18nReady,
   ]);
+  const jerseys = await loadStartOrderJerseys(supabase, raceJerseys, riderIds, rdId);
   const siblings = siblingsResult?.data ? sortStagePageSiblings(siblingsResult.data) : [];
 
   if (error || !entries || entries.length === 0) {
@@ -148,8 +165,30 @@ async function init(i18nReady = Promise.resolve()) {
   // Contenido (js/orden-salida-html.js): la página generada en el build con el
   // mismo HTML se conserva y solo se monta lo interactivo.
   const contextAssets = withRaceTechnicalGuide(soAssets || [], technicalGuide);
-  const { html, hasFilters } = ordenSalidaHtml({ rd, race, entries, startlistRows, assets: contextAssets, siblings });
+  const { html, hasFilters } = ordenSalidaHtml({ rd, race, entries, startlistRows, assets: contextAssets, siblings, uci: uciResult?.data || [], jerseys });
   applyPrerenderedHtml(content, html);
+  // Texto del maillot junto al nombre, como los distintivos de Inscritos.
+  setupRiderTooltips(content, 'tr.so-row');
+  bindIcalButton(content, rd, race);
+  const topbarActions = [];
+  if (document.getElementById('btnBuscarOrden')) {
+    topbarActions.push({
+      icon: 'search',
+      label: getLang() === 'en' ? 'Search the start order' : 'Buscar en el orden de salida',
+      onClick: () => document.getElementById('btnBuscarOrden')?.click(),
+    });
+  }
+  if (document.getElementById('btnDescargarPdf')) {
+    topbarActions.push({
+      icon: 'download',
+      label: getLang() === 'en' ? 'Download PDF' : 'Descargar PDF',
+      onClick: () => document.getElementById('btnDescargarPdf')?.click(),
+    });
+  }
+  mountMobileTopbar({
+    title: getLang() === 'en' ? 'Start order' : 'Orden de salida',
+    actions: topbarActions,
+  });
   enableGcFinalRow(document, race);
   const cleanupProfile = mountStageProfile(document.getElementById('soProfile'), {
     day: rd, race, assets: contextAssets, hidePointNames: true,
@@ -157,12 +196,19 @@ async function init(i18nReady = Promise.resolve()) {
   window.addEventListener('pagehide', cleanupProfile, { once: true });
 
   syncFiltersHeight(content.querySelector('#soFilters'));
+  wireStartOrderSearch(content);
+  wireStartOrderPdfButton(document.getElementById('btnDescargarPdf'), async () => ({
+    rd, race, entries, teamFor: startOrderTeamResolver(startlistRows, race?.year), jerseys,
+  }));
 
   if (hasFilters) {
     const tableWrap = content.querySelector('.so-table-wrap');
-    content.querySelectorAll('#soFilters .tcat-btn').forEach(btn => {
+    content.querySelectorAll('#soFilters .so-filter-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        content.querySelectorAll('#soFilters .tcat-btn').forEach(b => setPressed(b, b === btn));
+        content.querySelectorAll('#soFilters .so-filter-btn').forEach(b => {
+          b.classList.toggle('res-stage-btn--active', b === btn);
+          b.setAttribute('aria-pressed', String(b === btn));
+        });
         tableWrap.classList.remove('so-filter--tt', 'so-filter--gc');
         if (btn.dataset.filter !== 'all') tableWrap.classList.add(`so-filter--${btn.dataset.filter}`);
       });
@@ -184,3 +230,6 @@ function syncFiltersHeight(bar) {
 // botones usa t('assets.*'), que sin esto cae al diccionario ES embebido.
 // El diccionario EN se carga a la vez que los datos; init lo espera antes de pintar.
 init(initI18n());
+
+// Maillots del orden de salida: filas 'day:<raceDayId>' de race_jerseys por id
+// de la fila de inscritos, con los diseños de campeón que necesitan.

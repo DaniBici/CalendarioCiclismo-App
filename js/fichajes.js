@@ -46,17 +46,18 @@
 //  pantalla con la URL. Los filtros viven solo en memoria.
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase } from './shared.js';
-import { fetchAllRows, fetchAllRowsParallel, fetchByIds } from './services/paged-query.js';
+import { supabase, mountMobileTopbar, unmountMobileTopbar } from './shared.js';
+import { fetchSnapshot, fetchMarket as loadMarket } from './services/page-snapshots.js';
 import { staleWhileRevalidate, writeCache } from './services/local-cache.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
 import { patchHtml, slideIn } from './dom-patch.js';
+import { fadeView } from './view-fade.js';
 import { t, initI18n } from './i18n.js';
 import { refreshSplitSectionTitles } from './fichajes-columnas.js';
 import { bindMenuButtons } from './components/menu-button.js';
 import {
-  SEASON, PREV_SEASON, DIVISIONS, SEASON_COLUMNS, PREV_SEASON_COLUMNS, RIDER_COLUMNS, ROSTER_COLUMNS, TEAM_COUNTRY_COLUMNS,
-  FILTER_GROUPS, RIDER_TABLES, esc, marketRiderIds, marketExtraTeamIds, marketSeasonTeamIds, attachRiders, buildMarket, hasTeamView,
+  SEASON, DIVISIONS, ROSTER_COLUMNS,
+  FILTER_GROUPS, esc, buildMarket, hasTeamView,
   rosterGender, rosterFromRows, teamViewHtml, feedColumnsHtml, feedButtonsHtml, filterMenuItemsHtml,
   FILTER_MENU, TRANSFER_FILTERS_KEY, divButtonsHtml, teamGridHtml, marketHomeHtml,
 } from './fichajes-html.js';
@@ -74,43 +75,11 @@ let _squadOrder = 'contract';       // orden de la plantilla: 'contract' | 'alph
 const $ = (id) => document.getElementById(id);
 
 // ── Carga inicial ─────────────────────────────────────────────────
-// Lectura del mercado: temporadas 2027 y 2026, movimientos con su ficha y
-// nombres de equipos fuera de ambas temporadas. Temporadas y movimientos se
-// paginan con orden estable: la respuesta de PostgREST tiene un tope de filas.
-// El resultado se guarda en la copia local (stale-while-revalidate). El build
-// hace las mismas lecturas (tools/site/prerender-fichajes.mjs).
-async function fetchMarket() {
-  const [seasons, prevSeasons, transfers] = await Promise.all([
-    fetchAllRows(() => supabase.from('team_seasons')
-      .select(SEASON_COLUMNS)
-      .eq('year', SEASON).order('teamId'), 1000),
-    fetchAllRowsParallel(() => supabase.from('team_seasons')
-      .select(PREV_SEASON_COLUMNS)
-      .eq('year', PREV_SEASON).order('teamId')),
-    fetchAllRows(() => supabase.from('rider_transfers')
-      .select('*')
-      .eq('season', SEASON)
-      .order('announcedAt', { ascending: false })
-      .order('createdAt', { ascending: false })
-      .order('id'), 1000),
-  ]);
-
-  // Fichas (nombre + bandera) en bulk por género, en trozos paralelos.
-  const menIds   = marketRiderIds(transfers, 'male');
-  const womenIds = marketRiderIds(transfers, 'female');
-  const refIds = marketExtraTeamIds(seasons, prevSeasons, transfers);
-  // País de cada equipo de la temporada (teams.countryCode) para las losetas y
-  // la cabecera del equipo.
-  const seasonTeamIds = marketSeasonTeamIds(seasons);
-  const [men, women, extraTeams, teamCountries] = await Promise.all([
-    menIds.length ? fetchByIds(supabase, RIDER_TABLES.male, RIDER_COLUMNS, 'id', menIds) : [],
-    womenIds.length ? fetchByIds(supabase, RIDER_TABLES.female, RIDER_COLUMNS, 'id', womenIds) : [],
-    refIds.length ? fetchByIds(supabase, 'teams', 'id, name', 'id', refIds) : [],
-    seasonTeamIds.length ? fetchByIds(supabase, 'teams', TEAM_COUNTRY_COLUMNS, 'id', seasonTeamIds) : [],
-  ]);
-  attachRiders(transfers, men, women);
-  return { seasons, prevSeasons, transfers, extraTeams, teamCountries };
-}
+// Lectura del mercado compartida con el build y las instantáneas
+// (js/services/page-snapshots.js): temporadas 2027 y 2026, movimientos con su
+// ficha y nombres de equipos fuera de ambas temporadas. El resultado se guarda
+// en la copia local (stale-while-revalidate).
+async function fetchMarket() { return loadMarket(supabase); }
 
 function applyMarket(market) {
   _market = buildMarket(market);
@@ -204,10 +173,12 @@ async function loadRoster(teamId) {
 // Abre un equipo de una sola vez: la plantilla se lee antes de pintar, porque
 // «Plantilla» va delante de las demás secciones y las empujaría al llegar. Hasta
 // entonces sigue a la vista lo que había. `keepScroll`: datos nuevos sobre el
-// equipo abierto; se actualiza lo que difiere sin mover la página.
+// equipo abierto; se actualiza lo que difiere sin mover la página. `fade`: el
+// visitante cambia de vista (clic, atrás o adelante) y la nueva entra con el
+// fundido de las páginas (js/view-fade.js); la carga inicial ya lo tiene.
 let _teamRequest = 0;
 
-async function openTeam(teamId, { push = true, keepScroll = false } = {}) {
+async function openTeam(teamId, { push = true, keepScroll = false, fade = false } = {}) {
   if (!_market.seasonsByTeamId.get(teamId)) return;
   const request = ++_teamRequest;
 
@@ -238,23 +209,28 @@ async function openTeam(teamId, { push = true, keepScroll = false } = {}) {
 
   const html = teamViewHtml(_market, teamId, roster, { rosterError, squadOrder: _squadOrder });
   const view = $('trTeamView');
-  if (keepScroll && !view.hidden) {
-    patchMarket(view, html);
-  } else {
-    view.innerHTML = html;
-    view.hidden = false;
-    $('trHome').hidden = true;
-    // El scroll del sitio vive en <body> (overflow-y auto), no en window.
-    window.scrollTo(0, 0);
-    document.body.scrollTop = 0;
-    document.documentElement.scrollTop = 0;
-  }
-  showTeamBack();
-  // (El clic en filas de corredor enlazadas se delega UNA vez en init sobre
-  // #trTeamView, que persiste entre aperturas — no se cablea aquí para no
-  // acumular handlers en cada openTeam, que con pushState apilaría varias
-  // entradas de historial por clic.)
-  refreshSplitSectionTitles();
+  const update = () => {
+    if (keepScroll && !view.hidden) {
+      patchMarket(view, html);
+    } else {
+      view.innerHTML = html;
+      view.hidden = false;
+      $('trHome').hidden = true;
+      // El scroll del sitio vive en <body> (overflow-y auto), no en window.
+      window.scrollTo(0, 0);
+      document.body.scrollTop = 0;
+      document.documentElement.scrollTop = 0;
+    }
+    showTeamBack();
+    mountMobileTopbar({ title: t('transfers.heading', { season: SEASON }) });
+    // (El clic en filas de corredor enlazadas se delega UNA vez en init sobre
+    // #trTeamView, que persiste entre aperturas — no se cablea aquí para no
+    // acumular handlers en cada openTeam, que con pushState apilaría varias
+    // entradas de historial por clic.)
+    refreshSplitSectionTitles();
+  };
+  if (fade && !keepScroll) fadeView(update);
+  else update();
 }
 
 // Cambio de orden de la plantilla: posición de cada fila antes de repintar y,
@@ -300,6 +276,7 @@ function closeTeam() {
     $('trHome').hidden = false;
     // Ocultar el ← del header: en la lista de equipos no hay "volver".
     if (typeof window.ccHeaderBack === 'function') window.ccHeaderBack(null);
+    unmountMobileTopbar();
     window.scrollTo(0, 0);
   }
 }
@@ -327,13 +304,15 @@ window.addEventListener('popstate', (e) => {
   // Sin ?div= la división es WT: la lista vuelve a como estaba en esa entrada.
   const div = (qs.get('div') || '').toUpperCase();
   _activeDiv = DIVISIONS.includes(div) ? div : 'WT';
-  renderTeams();
   const teamId = (e.state && e.state.trTeam)
     || resolveTeamParam(qs.get('team') || qs.get('equipo'));
   if (teamId && hasTeamView(_market, teamId)) {
-    openTeam(teamId, { push: false });   // sin pushState: no duplica historial
+    renderTeams();
+    openTeam(teamId, { push: false, fade: true });   // sin pushState: no duplica historial
+  } else if (!$('trTeamView').hidden) {
+    fadeView(() => { renderTeams(); closeTeam(); });
   } else {
-    closeTeam();
+    renderTeams();
   }
 });
 
@@ -346,12 +325,15 @@ async function init() {
   const main = $('fichajesMain');
   const prerendered = content.hasAttribute('data-prerendered');
 
-  // Sin portada generada en el build, se pinta desde la copia local, si existe,
-  // y se revalida contra la red; la revalidación solo repinta si los datos
-  // cambian. Con portada generada se espera a la red: la copia local puede ser
-  // anterior al build.
-  let mounted = false, mounting = null;
-  const onMarket = market => {
+  // Instantánea del VPS o del build (services/page-snapshots.js): pinta si llega
+  // antes que la copia local, la portada generada del build o los datos vivos.
+  // Un mismo mercado no se aplica dos veces.
+  let mounted = false, mounting = null, appliedRaw = null, liveApplied = false;
+  const apply = market => {
+    if (!market) return;
+    const raw = JSON.stringify(market);
+    if (raw === appliedRaw) return;
+    appliedRaw = raw;
     applyMarket(market);
     if (!mounted) {
       mounted = true;
@@ -360,16 +342,35 @@ async function init() {
     }
     mounting.then(refreshMarketViews);
   };
+  const snapshotReady = fetchSnapshot(`fichajes-${SEASON}.json`).then(snapshot => {
+    if (!snapshot || snapshot.season !== SEASON || mounted || liveApplied) return;
+    apply(snapshot.market);
+  }).catch(() => {});
+
+  // Sin portada generada en el build, se pinta desde la copia local, si existe,
+  // y se revalida contra la red; la revalidación solo repinta si los datos
+  // cambian. Con portada generada se espera a la instantánea o a la red: la
+  // copia local puede ser anterior al build. Con la instantánea al día, los
+  // datos vivos confirman sin repintar.
   try {
     if (prerendered) {
       const market = await fetchMarket();
       writeCache(CACHE_KEY, market);
-      onMarket(market);
+      liveApplied = true;
+      apply(market);
     } else {
-      await staleWhileRevalidate(CACHE_KEY, fetchMarket, onMarket);
+      await staleWhileRevalidate(CACHE_KEY, fetchMarket, (market, { fromCache }) => {
+        if (!fromCache) liveApplied = true;
+        apply(market);
+      });
     }
   } catch (err) {
     console.error('[fichajes] load', err);
+    await snapshotReady;
+    if (mounted) {
+      await mounting;
+      return;
+    }
     await i18nReady;
     main.querySelector('#trStaticLoading')?.remove();
     content.hidden = false;
@@ -475,7 +476,7 @@ async function mountMarket() {
     if (!card) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // abrir en pestaña nueva
     e.preventDefault();
-    openTeam(card.dataset.team);
+    openTeam(card.dataset.team, { fade: true });
   });
 
   // Clic en fila de corredor enlazada (Llegan → equipo de origen; Se marchan →
@@ -500,7 +501,7 @@ async function mountMarket() {
     if (!link) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // abrir en pestaña nueva
     e.preventDefault();
-    openTeam(link.dataset.team);
+    openTeam(link.dataset.team, { fade: true });
   });
 
   // El feed también lleva a la ficha del equipo de DESTINO del fichaje. Usa la
@@ -511,12 +512,13 @@ async function mountMarket() {
     if (!link) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
     e.preventDefault();
-    openTeam(link.dataset.team);
+    openTeam(link.dataset.team, { fade: true });
   });
 
   if (teamId) {
     if (teamPainted) {
       showTeamBack();
+  mountMobileTopbar({ title: t('transfers.heading', { season: SEASON }) });
       refreshSplitSectionTitles();
     } else {
       await openTeam(teamId, { push: false });

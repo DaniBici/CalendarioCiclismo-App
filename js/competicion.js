@@ -11,7 +11,7 @@ import { supabase, stageLabel, countryFlag,
          jornadaUrl, raceName as getRaceName, rdLocation, filterBroadcastsByRegion, enBase,
          seoLongDate, seoDayMonth,
          articuloNombre, conArticulo, originalNameDistinto, raceSearchName, femaleMark, needsFemaleMark, setRaceRobots, setHreflangPair,
-         embeddedId, orEqFilter, pickByPreference }
+         embeddedId, orEqFilter, pickByPreference, SEP, mountMobileTopbar }
          from './shared.js';
 import { t, getLang, initI18n } from './i18n.js';
 import { writeCalendarParams } from './calendario-query.js';
@@ -263,6 +263,7 @@ async function init() {
     const html = competitionPageHtml(race, days, rd => ({ ...cardOptions, title: stageLabel(rd.stageNumber, rd._stageSuffix) }), { dynamic: false });
     if (content.dataset.prerendered != null) applyPrerenderedHtml(content, html);
     else content.innerHTML = html;
+    mountMobileTopbar({ title: getRaceName(race) });
     enableGcFinalRow(content, race);
     wireCompetitionCards(content, rdMap, () => race);
     watchCompetitionCards(content, rdMap, () => race);
@@ -355,7 +356,7 @@ function updateSeoCompeticion(race, days) {
   setMetaProperty('og:description', description);
 
   // og:image: imagen única de la marca
-  const ogImage = 'https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg';
+  const ogImage = 'https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg';
   setMetaProperty('og:image', ogImage);
   setMetaProperty('og:image:alt', 'Calendario Ciclismo');
 
@@ -572,7 +573,7 @@ async function loadChallenge(slug, content, params, i18nReady = Promise.resolve(
       </div>`;
     html += `<div>
         <div class="jornada-hero__name">${cg.name}${isFemale ? femaleMark({ style: 'font-size:0.8em;opacity:0.7;font-weight:400' }) : ''}</div>
-        <div class="jornada-hero__stage">${[cg.uciCategory, cg.year].filter(Boolean).join(' · ')} · ${t(allDays.length !== 1 ? 'stage.racesCount_other' : 'stage.racesCount_one').replace('{n}', allDays.length)}</div>
+        <div class="jornada-hero__stage">${[cg.uciCategory, cg.year].filter(Boolean).join(SEP)}${SEP}${t(allDays.length !== 1 ? 'stage.racesCount_other' : 'stage.racesCount_one').replace('{n}', allDays.length)}</div>
       </div></div></div>`;
 
     html += `<div style="padding:1rem 0 3rem">`;

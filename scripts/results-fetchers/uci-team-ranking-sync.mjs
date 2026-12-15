@@ -2,7 +2,8 @@
 
 import { fileURLToPath } from 'node:url';
 import { recordAutomationSourceRun } from '../automation-monitor.mjs';
-import { databaseUrl, PG_CONNECTION_LIMITS } from '../db/env.mjs';
+import { databaseUrl, PG_CONNECTION_LIMITS, postgresSsl } from '../db/env.mjs';
+import { refreshStartlistScores, syncRiderRanking } from './uci-rider-ranking-sync.mjs';
 
 /**
  * Sincroniza las instantáneas oficiales del ránking UCI de equipos y recalcula
@@ -21,7 +22,10 @@ import { databaseUrl, PG_CONNECTION_LIMITS } from '../db/env.mjs';
  *   public.refresh_uci_team_rankings(), que suma a la última instantánea
  *   oficial los puntos de las clasificaciones oficiales posteriores y resta
  *   las penalizaciones manuales.
- * - Con --refresh-only no consulta DataRide: solo recalcula (timer de 15 min).
+ * - Con --refresh-only no consulta DataRide: solo recalcula (timer de 15 min),
+ *   también la nota de las listas de salida (public.refresh_startlist_scores).
+ * - Con --apply guarda además el ránking individual (uci-rider-ranking-sync.mjs,
+ *   fuente «uci_rider_ranking» del monitor) y recalcula la nota de las listas.
  */
 
 const DATARIDE_BASE = 'https://dataride.uci.ch/iframe';
@@ -494,9 +498,7 @@ async function openClient() {
   const { Client } = await import('pg');
   const client = new Client({
     connectionString: databaseUrl(),
-    ssl: databaseUrl().includes('localhost')
-      ? undefined
-      : { rejectUnauthorized: false },
+    ssl: postgresSsl(databaseUrl()),
     ...PG_CONNECTION_LIMITS,
   });
   await client.connect();
@@ -541,11 +543,48 @@ async function syncSeason(client, season) {
   };
 }
 
+// Días sin fecha nueva del ránking individual a partir de los cuales se avisa.
+// En temporada DataRide publica cada martes.
+const RIDER_RANKING_STALE_DAYS = 9;
+
+/** Ránking individual y nota de las listas; un fallo no tumba el de equipos. */
+async function syncRiders(client) {
+  let result;
+  try {
+    const sync = await syncRiderRanking(client, { apply: shouldApply });
+    const scores = shouldApply ? await refreshStartlistScores(client) : null;
+    const dates = Object.values(sync.latest).filter(Boolean);
+    const oldest = dates.length ? dates.sort()[0] : null;
+    const staleDays = oldest ? Math.floor((Date.now() - Date.parse(oldest)) / 86_400_000) : null;
+    const stale = staleDays == null || staleDays >= RIDER_RANKING_STALE_DAYS;
+    result = { ok: true, ...sync, scores, staleDays, status: stale ? 'warning' : 'success' };
+    if (stale) console.warn(`Aviso: el ránking individual más reciente es del ${oldest ?? '—'}`);
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+    result = { ok: false, error: String(error?.message || error), status: 'error' };
+  }
+  if (process.env.CC_AUTOMATION_RUN_ID) {
+    await recordAutomationSourceRun(client, {
+      runId: process.env.CC_AUTOMATION_RUN_ID,
+      source: 'uci_rider_ranking',
+      status: result.status,
+      itemsFound: (result.inserted || []).reduce((sum, item) => sum + item.rows, 0),
+      itemsChanged: result.scores?.scored ?? 0,
+      errors: result.ok ? 0 : 1,
+      summary: result,
+    });
+  }
+  return result;
+}
+
 async function main() {
   if (refreshOnly) {
     const client = await openClient();
     try {
-      console.log(JSON.stringify({ ok: true, refresh: await refreshPublished(client) }));
+      const refresh = await refreshPublished(client);
+      const startlistScores = await refreshStartlistScores(client);
+      console.log(JSON.stringify({ ok: true, refresh, startlistScores }));
     } finally {
       await client.end();
     }
@@ -583,6 +622,7 @@ async function main() {
       console.warn(`Aviso: ${unmatched.length} equipos sin asociación canónica:\n- ${unmatched.join('\n- ')}`);
     }
     const refresh = shouldApply ? await refreshPublished(client) : null;
+    const riders = await syncRiders(client);
 
     if (process.env.CC_AUTOMATION_RUN_ID) {
       const found = results.reduce((sum, result) => sum + result.matched + result.unmatched.length, 0);
@@ -600,7 +640,7 @@ async function main() {
       });
     }
 
-    console.log(JSON.stringify({ ok: true, seasons: results, refresh }));
+    console.log(JSON.stringify({ ok: true, seasons: results, refresh, riders }));
   } finally {
     await client.end();
   }

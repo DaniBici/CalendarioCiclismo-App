@@ -30,12 +30,21 @@ struct CyclocrossView: View {
     /// Paso a Hoy de carretera desde el conmutador «CX | Ruta» de la barra,
     /// que solo aparece con Hoy retirada (`showsSettings`).
     let onSelectRoad: (() -> Void)?
+    /// Día concreto al abrir desde Próximas (p. ej. línea de nacionales).
+    let initialDateKey: String?
     @State private var model: CyclocrossAgendaModel
-    init(tournament: CxTournament? = nil, season: String? = nil, showsSettings: Bool = false, onSelectRoad: (() -> Void)? = nil) {
+    init(
+        tournament: CxTournament? = nil,
+        season: String? = nil,
+        showsSettings: Bool = false,
+        onSelectRoad: (() -> Void)? = nil,
+        initialDateKey: String? = nil
+    ) {
         self.tournament = tournament
         self.selectedSeason = season
         self.showsSettings = showsSettings && tournament == nil
         self.onSelectRoad = onSelectRoad
+        self.initialDateKey = initialDateKey
         _model = State(initialValue: CyclocrossAgendaModel(tournamentId: tournament?.id))
     }
     @State private var now = Date()
@@ -120,9 +129,14 @@ struct CyclocrossView: View {
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(navigationTitleText)
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .toolbar { toolbarItems }
         .onChange(of: RaceFilterStore.shared.cx) { _, _ in model.filtersChanged() }
-        .task { await model.open(selectedSeason ?? model.season) }
+        .task { await model.open(selectedSeason ?? model.season, initialDate: initialDateKey) }
+        .onChange(of: initialDateKey) { _, newDate in
+            guard let newDate, model.hasLoaded, newDate != model.dateKey else { return }
+            model.navigate(to: newDate)
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await model.advanceIfNewLocalDay()
@@ -151,7 +165,7 @@ struct CyclocrossView: View {
         case .startlist(let id): highlightedStartlistRaceId = IdentifiableID(id: id)
         case .startOrder(let id): highlightedStartOrderDayId = IdentifiableID(id: id)
         case .championships: championshipsRoute = ChampionshipsRoute()
-        case .transfers: NotificationManager.shared.pendingDeepLink = .tab(2)
+        case .transfers, .featuredTeams: NotificationManager.shared.pendingDeepLink = .tab(2)
         case .season(let year): NotificationManager.shared.pendingDeepLink = .season(year)
         case .cxRace(let id): NotificationManager.shared.pendingDeepLink = .cxRace(id, anchor: nil)
         case .cxTournament: break
@@ -217,8 +231,13 @@ struct CyclocrossView: View {
                 Haptics.play(.navigation)
                 animateNavigation(forward: false) { model.goToPreviousDay() }
             } label: {
-                Image(systemName: "chevron.left")
+                Image(ccSymbol: "chevron.left")
                     .frame(width: 44, height: 60)
+                    // Flechas neutras, como en Android y en la web.
+                    .foregroundStyle(Color.primary)
+                    // El glifo mide ~17 pt: el toque cubre los 44 × 60 del
+                    // marco, como el objetivo mínimo de Apple.
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!model.canGoToPreviousDay)
@@ -236,6 +255,9 @@ struct CyclocrossView: View {
                         .frame(minWidth: 44, minHeight: 48)
                         .padding(.horizontal, 4)
                         .overlay(RoundedRectangle(cornerRadius: AppTheme.Radius.surface).stroke(AppTheme.border, lineWidth: 1))
+                        // El rótulo solo ocupa su texto: el toque cubre todo
+                        // el marco del botón.
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(CyclocrossPresentation.t("Ir al día de hoy", "Go to today"))
@@ -256,8 +278,13 @@ struct CyclocrossView: View {
                 Haptics.play(.navigation)
                 animateNavigation(forward: true) { model.goToNextDay() }
             } label: {
-                Image(systemName: "chevron.right")
+                Image(ccSymbol: "chevron.right")
                     .frame(width: 44, height: 60)
+                    // Flechas neutras, como en Android y en la web.
+                    .foregroundStyle(Color.primary)
+                    // El glifo mide ~17 pt: el toque cubre los 44 × 60 del
+                    // marco, como el objetivo mínimo de Apple.
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!model.canGoToNextDay)
@@ -273,11 +300,12 @@ struct CyclocrossView: View {
     /// Fecha del día mostrado, categoría y orden de la lista, como en Hoy de
     /// carretera.
     private var sortMenuBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Text(DateFormatting.formatDayMonth(model.dateKey))
                 .ccFont(.s14, weight: .medium)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
 
             Spacer(minLength: 0)
 
@@ -302,7 +330,7 @@ struct CyclocrossView: View {
             }
             .tint(AppTheme.textMuted)
             .accessibilityLabel(CyclocrossPresentation.t("Ordenar carreras por \(model.sort.label)", "Sort races by \(model.sort.label)"))
-            .accessibilityHint(CyclocrossPresentation.t("Pulsa dos veces para cambiar el orden", "Double tap to change sort order"))
+            .accessibilityHint(CyclocrossPresentation.t("Cambia el orden", "Changes sort order"))
             .accessibilityIdentifier("cx_sort_menu")
             .fixedSize()
             .todayTip(tips, TodaySortTip.self, discipline: .cyclocross)
@@ -330,7 +358,7 @@ struct CyclocrossView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .offset(x: contentOffset)
-        .clipped()
+        .clipShape(HorizontalClipShape())
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.width
         } action: { width in
@@ -387,7 +415,8 @@ struct CyclocrossView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(CyclocrossPresentation.t("Siguiente día con carreras", "Next day with races"))
-                            Image(systemName: "arrow.right")
+                            Image(ccSymbol: "arrow.right")
+                                .accessibilityHidden(true)
                         }
                         .ccFont(.s14, weight: .medium)
                     }
@@ -412,13 +441,13 @@ struct CyclocrossView: View {
                 // simplificado en la barra superior.
                 if let tournament {
                     // Tarjeta, como la cabecera de la jornada: el logo, el nombre y,
-                    // bajo él, el recuento de rondas (sin la temporada, que el torneo
+                    // bajo él, el recuento de pruebas (sin la temporada, que el torneo
                     // ya implica). La negrita es de la manga «n/total» de cada prueba.
                     RaceCompetitionIdentity(
                         name: CyclocrossPresentation.t(tournament.name, tournament.nameEn ?? tournament.name),
                         logoUrl: tournament.logoUrl, countryCode: nil, hideFlag: true,
                         detail: roundTotal > 1
-                            ? AnyView(Text("\(roundTotal) " + CyclocrossPresentation.t("rondas", "rounds")))
+                            ? AnyView(Text("\(roundTotal) " + CyclocrossPresentation.t("pruebas", "races")))
                             : nil)
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -499,7 +528,7 @@ struct CyclocrossView: View {
                         ForEach(row.items) { item in
                             agendaRow(item)
                                 .id(item.id)
-                                .frame(maxWidth: .infinity, alignment: .top)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         }
                         // La celda vacía conserva su anchura: una prueba
                         // suelta ocupa media fila a la izquierda, como la web.
@@ -626,13 +655,18 @@ struct CyclocrossView: View {
         return ScrollView {
             if wide {
                 HStack(alignment: .top, spacing: AdaptiveLayoutPolicy.spacing * 2) {
-                    table.frame(maxWidth: .infinity, alignment: .top)
+                    table
+                        .environment(\.resultsTeamColumnWidth, AdaptiveLayoutPolicy.teamColumnWidth(
+                            tableWidth: generalWidth - 32 - AdaptiveLayoutPolicy.spacing * 2 - 300
+                        ))
+                        .frame(maxWidth: .infinity, alignment: .top)
                     CxRoundsCard(items: roundList).frame(width: 300, alignment: .top)
                 }
                 .padding(.horizontal)
                 .padding(.bottom)
             } else {
                 table
+                    .environment(\.resultsTeamColumnWidth, AdaptiveLayoutPolicy.teamColumnWidth(tableWidth: generalWidth - 32))
                     .padding(.horizontal)
                     .padding(.bottom)
             }
@@ -708,19 +742,19 @@ struct CyclocrossView: View {
         // la identidad de la cabecera, como las vueltas por etapas.
         if tournament == nil {
             if #available(iOS 26, *) {
-                ToolbarItem(placement: .topBarLeading) { headerBrand }
+                CCToolbarItem(placement: .topBarLeading) { headerBrand }
                     .sharedBackgroundVisibility(.hidden)
             } else {
-                ToolbarItem(placement: .topBarLeading) { headerBrand }
+                CCToolbarItem(placement: .topBarLeading) { headerBrand }
             }
         }
         if showsSettings {
             // Mismo acceso que la barra de Hoy, sin la cápsula de iOS 26.
             if #available(iOS 26, *) {
-                ToolbarItem(placement: .topBarTrailing) { trailingActions }
+                CCToolbarItem(placement: .topBarTrailing) { trailingActions }
                     .sharedBackgroundVisibility(.hidden)
             } else {
-                ToolbarItem(placement: .topBarTrailing) { trailingActions }
+                CCToolbarItem(placement: .topBarTrailing) { trailingActions }
             }
         }
     }
@@ -730,17 +764,19 @@ struct CyclocrossView: View {
             if let onSelectRoad {
                 HomeDisciplineSwitch(selection: .cyclocross) { if $0 == .road { onSelectRoad() } }
             }
+            SearchButton()
+            ThemeToggleButton()
             settingsLink
         }
     }
     private var settingsLink: some View {
         NavigationLink(value: DeepLinkDestination.settings) {
-            Image(systemName: "gearshape")
+            Image(ccSymbol: "gearshape")
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(Color.primary)
         .accessibilityLabel(CyclocrossPresentation.t("Ajustes", "Settings"))
         .accessibilityHint(CyclocrossPresentation.t("Calendario iCal, notificaciones y privacidad", "iCal calendar, notifications and privacy"))
         .accessibilityIdentifier(AccessibilityID.settingsButton)
@@ -765,6 +801,7 @@ struct CyclocrossView: View {
 }
 
 struct CxRaceCard: View {
+    @Environment(\.stackNavigate) private var navigate
     let race: CxRace
     let date: String
     let now: Date
@@ -773,13 +810,15 @@ struct CxRaceCard: View {
     /// Bloquea la navegación durante un swipe horizontal entre días (patrón
     /// de Hoy: el touch-up no debe abrir la ficha a la vez que cambia el día).
     var disableTap = false
-    /// La ficha no tiene la carga mínima: el toque
+    /// La ficha no tiene nada que mostrar: el toque
     /// abre el aviso de placeholder de Hoy en Carretera en vez de navegar.
     var onPlaceholder: ((CxRace) -> Void)? = nil
     private var tournament: CxTournament? { showTournamentLink ? race.tournament : nil }
     private var currentRound: CxRound? { round.flatMap { $0.total > 1 ? $0 : nil } }
-    private var venue: String? { race.venue.flatMap { $0 != CyclocrossPresentation.name(race) ? $0 : nil } }
-    private var metaDot: some View { Text("·").ccFont(.s12).foregroundStyle(AppTheme.textMuted).accessibilityHidden(true) }
+    private var venue: String? { CyclocrossPresentation.venueLabel(race) }
+    private var metaDot: some View { MetaSeparatorView() }
+    /// Ancho de la columna de título, para compactar los badges.
+    @State private var titleWidth: CGFloat = 0
     private var categories: [CxCategory] { CyclocrossLogic.categories(on: date, race: race) }
     @State private var region = RegionService.shared
     /// Badge de TV: estado de TV de la prueba o hora de la primera emisión del
@@ -818,8 +857,8 @@ struct CxRaceCard: View {
     private var usesCategoryBadges: Bool {
         CyclocrossPresentation.usesCategoryBadges(race: race, categories: categories, at: now)
     }
-    /// Sin documento (Libro de Ruta o Mapa) o sin horarios, la ficha no está
-    /// lista: la card no navega a la carrera ni a sus categorías.
+    /// Sin documento, horarios, inscritos ni clasificaciones, la ficha no tiene
+    /// nada que mostrar: la card no navega a la carrera ni a sus categorías.
     private var open: Bool { CyclocrossLogic.raceOpen(race) }
     private var placeholder: Bool { !open }
     /// Sin ficha lista, los indicadores de categoría no navegan: el toque abre
@@ -854,9 +893,10 @@ struct CxRaceCard: View {
                         // de card.
                         Text(CyclocrossPresentation.name(race)).ccFont(.s16, weight: .medium)
                             .lineLimit(1).truncationMode(.tail)
-                        // Reserva la altura del acceso al torneo: misma
-                        // altura de línea con o sin él.
-                        RaceCompetitionLabel().frame(width: 0).hidden().accessibilityHidden(true)
+                        // La clase califica a la prueba: junto al nombre, antes
+                        // del acceso al torneo (paridad con la web).
+                        CategoryBadge(category: CyclocrossPresentation.raceClass(race.raceClass), height: 20)
+                            .fixedSize().layoutPriority(1)
                         // El acceso al torneo vive solo en la hamburguesa.
                         if let tournament {
                             NavigationLink(value: CxTournamentDestination(tournament, season: race.seasonKey)) {
@@ -865,29 +905,10 @@ struct CxRaceCard: View {
                                 .accessibilityLabel(CyclocrossPresentation.t("Ver torneo \(tournament.name)", "View series \(tournament.nameEn ?? tournament.name)"))
                         }
                     }
-                    // Orden de metadatos: torneo · ronda · localización, en
-                    // una línea. Se recorta primero la sede y después el
-                    // torneo; la ronda no se recorta. En Hoy (con el acceso
-                    // al torneo), torneo en negrita y color principal y
-                    // manga en negrita y gris; en la página de torneo (sin el acceso al
-                    // torneo), solo la manga en negrita y gris.
-                    HStack(spacing: 5) {
-                        if let tournament {
-                            Text(CyclocrossPresentation.t(tournament.name, tournament.nameEn ?? tournament.name))
-                                .ccFont(.s12, weight: .bold).foregroundStyle(AppTheme.textPrimary).lineLimit(1)
-                                .layoutPriority(1)
-                            if currentRound != nil || venue != nil { metaDot.fixedSize() }
-                        }
-                        if let currentRound {
-                            Text("\(currentRound.n)/\(currentRound.total)").ccFont(.s12, weight: .bold).foregroundStyle(AppTheme.textMuted).monospacedDigit()
-                                .fixedSize()
-                            if venue != nil { metaDot.fixedSize() }
-                        }
-                        if let venue {
-                            Text(venue).ccFont(.s12).foregroundStyle(AppTheme.textMuted).lineLimit(1)
-                        }
-                    }
-                    badgesRow
+                    // Alto del acceso al torneo: misma altura de línea con o
+                    // sin él, sin ocupar hueco en la fila.
+                    .frame(minHeight: 20)
+                    metaRow
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             } details: {
                 // Altura única de card: badges y cajas con hora, copa, espera
@@ -913,27 +934,99 @@ struct CxRaceCard: View {
                     .padding(.top, 3)
                 }
             }
-            if open {
-                RaceCardChevron()
-            }
             }.padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 8)
+            // En la rejilla, la fila toma el alto de la tarjeta más alta.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
-    /// Fila de badges de la web (`.race-card__badges`): clase, TV, Resumen y Dorsales.
-    /// Las tres etiquetas tienen la misma altura: la fila no varía con o sin
-    /// TV y dorsales. Una sola línea: si no cabe, Resumen y Dorsales pierden
-    /// primero el icono y después el texto.
-    private var badgesRow: some View {
-        ViewThatFits(in: .horizontal) {
-            badgesLine(showIcon: true, showLabel: true)
-            badgesLine(showIcon: false, showLabel: true)
-            badgesLine(showIcon: true, showLabel: false)
+    /// Segunda línea, como la web: torneo · manga · sede a la izquierda y
+    /// TV, Resumen y Dorsales a la derecha, sin fila propia de badges, para
+    /// que todas las tarjetas midan lo mismo. La fila reserva el alto de una
+    /// etiqueta en todas las tarjetas, también en las que no llevan badges:
+    /// centrada en la línea, la etiqueta no desborda sobre el nombre ni sobre
+    /// la primera fila de categorías. Con una columna de título de 320 pt o
+    /// menos (`@container` de la web), Resumen y Dorsales quedan solo con
+    /// icono.
+    private var metaRow: some View {
+        HStack(alignment: .center, spacing: 8) {
+            metaLine.frame(maxWidth: .infinity, alignment: .leading)
+            ZStack(alignment: .trailing) {
+                // Plantilla invisible: fija el alto de la fila con la misma
+                // etiqueta que usan los badges, sin ocupar ancho.
+                RaceActionLabel(label: "", icon: StartlistIcon.name)
+                    .fixedSize()
+                    .hidden()
+                    .frame(width: 0)
+                    .accessibilityHidden(true)
+                if tv != nil || hasSummary || startlistCategory != nil {
+                    badgesLine(showIcon: true, showLabel: titleWidth > 320)
+                        .fixedSize()
+                }
+            }
         }
-        .padding(.top, 3)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            titleWidth = width
+        }
+    }
+    private enum MetaPart { case tournament, round, venue }
+    private var metaParts: [MetaPart] {
+        var parts: [MetaPart] = []
+        if tournament != nil { parts.append(.tournament) }
+        if currentRound != nil { parts.append(.round) }
+        if venue != nil { parts.append(.venue) }
+        return parts
+    }
+    /// Torneo · manga · sede en una línea. Si no cabe, sale primero la sede
+    /// (antes se recorta si le quedan al menos 72 pt), después la manga, y el
+    /// primer dato (torneo o sede) se recorta con puntos suspensivos.
+    private var metaLine: some View {
+        let parts = metaParts
+        let withoutVenue = parts.count > 1 ? parts.filter { $0 != .venue } : parts
+        return ViewThatFits(in: .horizontal) {
+            metaText(parts, compressVenue: false)
+            metaText(parts, compressVenue: true)
+            metaText(withoutVenue, compressVenue: false)
+            metaText(Array(parts.prefix(1)), compressVenue: false, truncateFirst: true)
+        }
+    }
+    /// Una variante de la línea de datos. El torneo, en negrita y color
+    /// principal; la manga, en negrita y gris; la sede, en gris.
+    private func metaText(_ parts: [MetaPart], compressVenue: Bool, truncateFirst: Bool = false) -> some View {
+        HStack(spacing: 5) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                if index > 0 { metaDot.fixedSize() }
+                let first = index == 0
+                switch part {
+                case .tournament:
+                    if let tournament {
+                        Text(CyclocrossPresentation.t(tournament.name, tournament.nameEn ?? tournament.name))
+                            .ccFont(.s12, weight: .bold).foregroundStyle(AppTheme.textPrimary).lineLimit(1)
+                            .fixedSize(horizontal: !(first && truncateFirst), vertical: false)
+                    }
+                case .round:
+                    if let currentRound {
+                        Text("\(currentRound.n)/\(currentRound.total)").ccFont(.s12, weight: .bold).foregroundStyle(AppTheme.textMuted).monospacedDigit()
+                            .fixedSize()
+                    }
+                case .venue:
+                    if let venue {
+                        let text = Text(venue).ccFont(.s12).foregroundStyle(AppTheme.textMuted).lineLimit(1)
+                        if first && truncateFirst {
+                            text
+                        } else if compressVenue && !first {
+                            text.frame(minWidth: 0, idealWidth: 72, maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            text.fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
+                }
+            }
+        }
     }
     private func badgesLine(showIcon: Bool, showLabel: Bool) -> some View {
         HStack(spacing: 6) {
-            CategoryBadge(category: CyclocrossPresentation.raceClass(race.raceClass)).fixedSize()
             if let tv {
                 // Badge de Hoy de carretera con el estado de TV de la prueba y,
                 // como mucho, una emisión: la hora de la primera del día (o
@@ -944,12 +1037,12 @@ struct CxRaceCard: View {
             }
             if hasSummary {
                 NavigationLink(value: CxDestination(raceId: race.id, anchor: "videos", title: CyclocrossPresentation.name(race))) {
-                    RaceActionLabel(label: showLabel ? CyclocrossPresentation.t("Resumen", "Summary") : "", icon: showIcon ? "tv" : nil,
+                    RaceActionLabel(label: showLabel ? CyclocrossPresentation.t("Resumen", "Highlights") : "", icon: showIcon ? "tv" : nil,
                                     // Solo con el icono: el de TV solo se confundiría con el badge de emisión.
                                     secondIcon: showIcon && !showLabel ? "backward.fill" : nil)
                 }
                 .buttonStyle(CxBadgeLinkStyle()).fixedSize()
-                .accessibilityLabel(CyclocrossPresentation.t("Resumen", "Summary"))
+                .accessibilityLabel(CyclocrossPresentation.t("Resumen", "Highlights"))
             }
             if let startlistCategory {
                 NavigationLink(value: CxDestination(raceId: race.id, anchor: "inscritos-" + startlistCategory.category, title: CyclocrossPresentation.name(race))) {
@@ -964,8 +1057,36 @@ struct CxRaceCard: View {
     }
     var body: some View {
         cardLink.accessibilityHint(placeholder
-            ? CyclocrossPresentation.t("Sin información detallada, pulsa dos veces para ver más", "No detailed information yet, double tap to see more")
+            ? CyclocrossPresentation.t("Sin información detallada; muestra lo disponible", "No detailed information yet; shows what is available")
             : "")
+            // Los enlaces de dentro de la tarjeta (torneo, resumen, dorsales y
+            // categorías) no se alcanzan por separado con VoiceOver: van como
+            // acciones de la tarjeta.
+            .accessibilityActions {
+                if let navigate, !placeholder {
+                    if let tournament {
+                        Button(CyclocrossPresentation.t("Ver torneo", "View tournament")) {
+                            navigate.push(CxTournamentDestination(tournament, season: race.seasonKey))
+                        }
+                    }
+                    if hasSummary {
+                        Button(CyclocrossPresentation.t("Resumen", "Highlights")) {
+                            navigate.push(CxDestination(raceId: race.id, anchor: "videos", title: CyclocrossPresentation.name(race)))
+                        }
+                    }
+                    if let startlistCategory {
+                        Button(CyclocrossPresentation.t("Dorsales", "Startlist") + ": " + CyclocrossPresentation.category(startlistCategory.category)) {
+                            navigate.push(CxDestination(raceId: race.id, anchor: "inscritos-" + startlistCategory.category, title: CyclocrossPresentation.name(race)))
+                        }
+                    }
+                    ForEach(open ? categories : []) { category in
+                        let results = CyclocrossPresentation.categoryCardState(race: race, category: category, at: now) == .results
+                        Button(CyclocrossPresentation.category(category.category) + (results ? ": " + CyclocrossPresentation.t("Resultados", "Results") : "")) {
+                            navigate.push(CxDestination(raceId: race.id, anchor: results ? "resultados-" + category.category : category.category, title: CyclocrossPresentation.name(race)))
+                        }
+                    }
+                }
+            }
     }
 }
 
@@ -1030,7 +1151,7 @@ struct CxCategoryActions: View {
         switch phase {
         case .results:
             // Copa de Hoy en Carretera: trofeo secundario de la columna.
-            Image(systemName: "trophy").font(.body).foregroundStyle(.secondary)
+            Image(ccSymbol: "trophy").font(.cc(.body)).foregroundStyle(AppTheme.textMuted)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .awaiting: WaitingResultsLabel()
         case .cancelled: CxCancelledCross()

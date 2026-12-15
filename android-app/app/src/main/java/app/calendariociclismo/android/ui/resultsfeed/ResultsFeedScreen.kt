@@ -1,6 +1,10 @@
 package app.calendariociclismo.android.ui.resultsfeed
 
+import app.calendariociclismo.android.ui.components.CCSectionTopBar
+import app.calendariociclismo.android.ui.search.CCSearchButton
 import app.calendariociclismo.android.ui.components.CxFiltersMenu
+import app.calendariociclismo.android.ui.theme.CCIcons
+import app.calendariociclismo.android.ui.theme.CCLayout
 import app.calendariociclismo.android.ui.components.FiltersMenuStyle
 import app.calendariociclismo.android.ui.components.ResultsFiltersTipAnchor
 import app.calendariociclismo.android.ui.components.RoadFiltersMenu
@@ -8,8 +12,11 @@ import app.calendariociclismo.android.ui.components.rememberResultsFiltersTip
 import app.calendariociclismo.android.util.CxRaceFilter
 import app.calendariociclismo.android.util.RoadRaceFilter
 import app.calendariociclismo.android.ui.cyclocross.cxTitle
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
+import app.calendariociclismo.android.ui.components.CCSegmentedRow
+import app.calendariociclismo.android.ui.components.CCSegmentedShape
 import app.calendariociclismo.android.ui.components.ccSegmentedColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,8 +88,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -91,6 +96,7 @@ import app.calendariociclismo.android.ui.results.ResultsHeaderCell
 import app.calendariociclismo.android.ui.results.ResultsTableMetrics
 import app.calendariociclismo.android.ui.results.ResultsTableSurface
 import app.calendariociclismo.android.ui.theme.BadgeColor
+import app.calendariociclismo.android.ui.theme.CCColors
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.util.UciRankingKeyItem
@@ -103,7 +109,7 @@ import app.calendariociclismo.android.ui.components.CCCard
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.components.RouteLoadingView
-import app.calendariociclismo.android.ui.components.StageTypeBadge
+import app.calendariociclismo.android.ui.components.stageTypeAnnotated
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
@@ -113,6 +119,7 @@ import app.calendariociclismo.android.ui.theme.colorFromHex
 import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.LocaleHolder
+import app.calendariociclismo.android.util.UciResultsLogic
 import app.calendariociclismo.android.util.RaceLogic
 import app.calendariociclismo.android.util.ResultsFeedLogic
 import app.calendariociclismo.android.util.ResultsSection
@@ -129,6 +136,8 @@ import app.calendariociclismo.android.util.rememberHaptics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import app.calendariociclismo.android.ui.components.metaSeparatorContent
+import app.calendariociclismo.android.ui.components.appendMetaSeparator
 
 /** Ventana del feed: 14 días por página (espejo de WINDOW_DAYS en
  *  resultados-feed.js), contados desde el último día con resultados;
@@ -157,6 +166,9 @@ private data class RankingExplanation(val title: String, val message: String)
  * del índice /resultados/ de la web (`js/resultados-feed.js`): cronología
  * inversa agrupada por fecha, filas con el tinte de la carrera, ganador con
  * nombre canónico y "Cargar más" de 14 en 14 días.
+ *
+ * En tablets y plegables abiertos la pantalla es la misma, con el feed en dos
+ * columnas a todo el ancho, como la web en tableta y el iPad.
  *
  * Solo-online (sin Room), como inscritos/orden de salida/resultados. La
  * construcción y orden de las entradas vive en `ResultsFeedLogic` (testeada);
@@ -214,6 +226,20 @@ fun ResultsFeedScreen(navController: NavController) {
         fromKey > SEASON_START &&
             entries.filter { roadFilter.matches(it.race) }.map { it.date }.toSet().size < ResultsFeedLogic.MIN_DAYS
     fun olderFromKey(): String = maxOf(DateFormatting.dayOffset(fromKey, -WINDOW_DAYS) ?: SEASON_START, SEASON_START)
+    // Inicio que reúne los días que faltan, según la consulta de fechas: el
+    // periodo se pide en una sola lectura y no de 14 en 14 días. Si la
+    // consulta falla, la ventana se amplía 14 días como antes.
+    suspend fun fillFromKey(entries: List<ResultsFeedLogic.FeedEntry>): String {
+        val missing = ResultsFeedLogic.MIN_DAYS - entries.filter { roadFilter.matches(it.race) }.map { it.date }.toSet().size
+        val start = try {
+            app.repository.filteredFillStart(fromKey, SEASON_START, missing, roadFilter)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            null
+        }
+        return if (start != null && start < fromKey) maxOf(start, SEASON_START) else olderFromKey()
+    }
 
     suspend fun reload() {
         if (state !is FeedState.Ready) state = FeedState.Loading
@@ -242,7 +268,7 @@ fun ResultsFeedScreen(navController: NavController) {
             // Menos de MIN_DAYS días que pasen los filtros: se amplía la ventana
             // y la nueva lectura (LaunchedEffect(fromKey)) llega antes de pintar.
             if (needsMoreDays(entries)) {
-                fromKey = olderFromKey()
+                fromKey = fillFromKey(entries)
                 return
             }
             // Commit único: el repositorio ya entrega ganadores y líderes resueltos.
@@ -280,7 +306,7 @@ fun ResultsFeedScreen(navController: NavController) {
         val current = state
         if (current is FeedState.Ready && needsMoreDays(current.entries)) {
             state = FeedState.Loading
-            fromKey = olderFromKey()
+            fromKey = fillFromKey(current.entries)
         }
     }
 
@@ -346,23 +372,12 @@ fun ResultsFeedScreen(navController: NavController) {
         topBar = {
             // Título nativo de la sección, como Ciclocross y Fichajes:
             // «Ránking» con el ránking UCI, que no es un resultado.
-            TopAppBar(
-                title = {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CCHeaderMark()
-                        Text(
-                            text = stringResource(
-                                if (activeSection == ResultsSection.RANKING) R.string.uci_ranking_title else R.string.tab_results
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                        )
-                    }
-                },
-                actions = {
+            CCSectionTopBar(
+                title = stringResource(
+                    if (activeSection == ResultsSection.RANKING) R.string.uci_ranking_title else R.string.tab_results
+                ),
+            ) {
+                    CCSearchButton()
                     // «Filtros» de la vista, con la burbuja de la primera visita.
                     val listReady = when (activeSection) {
                         ResultsSection.ROAD -> state is FeedState.Ready
@@ -393,114 +408,121 @@ fun ResultsFeedScreen(navController: NavController) {
                         }
                         ResultsSection.RANKING -> Unit
                     }
-                },
-            )
+            }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            ResultsSectionSelector(
-                layout = sectionsLayout,
-                active = activeSection,
-                onSelect = {
-                    haptic(Haptics.Event.Selection)
-                    chosenSection = it
-                },
-            )
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                if (activeSection == ResultsSection.CYCLOCROSS) {
-                    PullToRefreshBox(
-                        isRefreshing = cxState.isRefreshing,
-                        onRefresh = { scope.launch { cxState.refresh() } },
-                        state = cxPullRefreshState,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        CxResultsContent(
-                            state = cxState,
-                            adaptiveInfo = adaptiveInfo,
-                            onRetry = { scope.launch { cxState.retry() } },
-                            filter = cxFilter,
-                            onEntryTap = { entry ->
-                                haptic(Haptics.Event.Navigation)
-                                val first = entry.categories.firstOrNull()?.category
-                                navController.navigate(Routes.cxRace(entry.race.id, first?.let { "resultados-$it" }, cxTitle(entry.race)))
-                            },
-                        )
-                    }
-                } else if (activeSection == ResultsSection.ROAD) {
-                    PullToRefreshBox(
-                        isRefreshing = isRefreshing,
-                        onRefresh = { isRefreshing = true },
-                        state = pullRefreshState,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        when (val current = state) {
-                            is FeedState.Loading -> {
-                                RouteLoadingView(message = stringResource(R.string.loading), title = LocaleHolder.t("Últimos resultados", "Latest results"))
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            @Composable
+            fun FeedColumn(modifier: Modifier) {
+                Column(modifier) {
+                    ResultsSectionSelector(
+                        layout = sectionsLayout,
+                        active = activeSection,
+                        onSelect = {
+                            haptic(Haptics.Event.Selection)
+                            chosenSection = it
+                        },
+                    )
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        if (activeSection == ResultsSection.CYCLOCROSS) {
+                            PullToRefreshBox(
+                                isRefreshing = cxState.isRefreshing,
+                                onRefresh = { scope.launch { cxState.refresh() } },
+                                state = cxPullRefreshState,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                CxResultsContent(
+                                    state = cxState,
+                                    adaptiveInfo = adaptiveInfo,
+                                    onRetry = { scope.launch { cxState.retry() } },
+                                    filter = cxFilter,
+                                    onEntryTap = { entry ->
+                                        haptic(Haptics.Event.Navigation)
+                                        val first = entry.categories.firstOrNull()?.category
+                                        val category = first?.let { "resultados-$it" }
+                                        navController.navigate(Routes.cxRace(entry.race.id, category, cxTitle(entry.race)))
+                                    },
+                                )
                             }
-                            is FeedState.Error -> Text(
-                                text = current.message,
-                                modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            is FeedState.Ready -> {
-                                if (current.entries.isEmpty()) {
-                                    FeedEmptyState()
-                                } else {
-                                    val filtered = remember(current.entries, roadFilter) { current.entries.filter { roadFilter.matches(it.race) } }
-                                    FeedList(
-                                        entries = filtered,
-                                        emptyMessage = if (filtered.isEmpty()) stringResource(R.string.results_feed_filter_empty) else null,
-                                        adaptiveInfo = adaptiveInfo,
-                                        showLoadMore = fromKey > SEASON_START,
-                                        loadingMore = loadingMore,
-                                        onLoadMore = {
-                                            haptic(Haptics.Event.PrimaryAction)
-                                            loadingMore = true
-                                            val next = DateFormatting.dayOffset(fromKey, -WINDOW_DAYS) ?: SEASON_START
-                                            fromKey = maxOf(next, SEASON_START)
-                                        },
-                                        onEntryTap = { entry ->
-                                            haptic(Haptics.Event.Navigation)
-                                            navController.navigate(
-                                                Routes.results(
-                                                    entry.race.id,
-                                                    entry.stageNumber,
-                                                    suffix = entry.stageSuffix,
-                                                )
-                                            )
-                                        },
+                        } else if (activeSection == ResultsSection.ROAD) {
+                            PullToRefreshBox(
+                                isRefreshing = isRefreshing,
+                                onRefresh = { isRefreshing = true },
+                                state = pullRefreshState,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                when (val current = state) {
+                                    is FeedState.Loading -> {
+                                        RouteLoadingView(message = stringResource(R.string.loading), title = LocaleHolder.t("Últimos resultados", "Latest results"))
+                                    }
+                                    is FeedState.Error -> Text(
+                                        text = current.message,
+                                        modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                                        color = MaterialTheme.colorScheme.error,
                                     )
+                                    is FeedState.Ready -> {
+                                        if (current.entries.isEmpty()) {
+                                            FeedEmptyState()
+                                        } else {
+                                            val filtered = remember(current.entries, roadFilter) { current.entries.filter { roadFilter.matches(it.race) } }
+                                            FeedList(
+                                                entries = filtered,
+                                                emptyMessage = if (filtered.isEmpty()) stringResource(R.string.results_feed_filter_empty) else null,
+                                                adaptiveInfo = adaptiveInfo,
+                                                showLoadMore = fromKey > SEASON_START,
+                                                loadingMore = loadingMore,
+                                                onLoadMore = {
+                                                    haptic(Haptics.Event.PrimaryAction)
+                                                    loadingMore = true
+                                                    val next = DateFormatting.dayOffset(fromKey, -WINDOW_DAYS) ?: SEASON_START
+                                                    fromKey = maxOf(next, SEASON_START)
+                                                },
+                                                onEntryTap = { entry ->
+                                                    haptic(Haptics.Event.Navigation)
+                                                    navController.navigate(
+                                                        Routes.results(
+                                                            entry.race.id,
+                                                            entry.stageNumber,
+                                                            suffix = entry.stageSuffix,
+                                                        )
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
+                            }
+                        } else {
+                            PullToRefreshBox(
+                                isRefreshing = rankingRefreshing,
+                                onRefresh = { rankingRefreshing = true },
+                                state = rankingPullRefreshState,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                UciRankingContent(
+                                    state = rankingState,
+                                    gender = rankingGender,
+                                    adaptiveInfo = adaptiveInfo,
+                                    onGenderSelect = {
+                                        haptic(Haptics.Event.Selection)
+                                        rankingGender = it
+                                    },
+                                    onRetry = { rankingRefreshing = true },
+                                    onRowTap = { item ->
+                                        val message = item.explanation(LocaleHolder.shouldShowEnglishContent)
+                                        if (message.isNotEmpty()) {
+                                            haptic(Haptics.Event.Selection)
+                                            rankingExplanation = RankingExplanation(item.row.displayName, message)
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
-                } else {
-                    PullToRefreshBox(
-                        isRefreshing = rankingRefreshing,
-                        onRefresh = { rankingRefreshing = true },
-                        state = rankingPullRefreshState,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        UciRankingContent(
-                            state = rankingState,
-                            gender = rankingGender,
-                            adaptiveInfo = adaptiveInfo,
-                            onGenderSelect = {
-                                haptic(Haptics.Event.Selection)
-                                rankingGender = it
-                            },
-                            onRetry = { rankingRefreshing = true },
-                            onRowTap = { item ->
-                                val message = item.explanation(LocaleHolder.shouldShowEnglishContent)
-                                if (message.isNotEmpty()) {
-                                    haptic(Haptics.Event.Selection)
-                                    rankingExplanation = RankingExplanation(item.row.displayName, message)
-                                }
-                            },
-                        )
-                    }
                 }
             }
+
+            FeedColumn(Modifier.fillMaxSize())
         }
     }
 
@@ -538,7 +560,7 @@ private fun ResultsSectionSelector(
             }
         )
     }
-    SingleChoiceSegmentedButtonRow(
+    CCSegmentedRow(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
     ) {
         options.forEachIndexed { index, (section, label) ->
@@ -546,11 +568,7 @@ private fun ResultsSectionSelector(
                 colors = ccSegmentedColors(),
                 selected = active == section,
                 onClick = { if (active != section) onSelect(section) },
-                shape = SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = options.size,
-                    baseShape = RoundedCornerShape(CCRadius.Control),
-                ),
+                shape = CCSegmentedShape,
                 icon = {},
             ) {
                 Text(label, style = CCText.S13, maxLines = 1)
@@ -570,7 +588,7 @@ private fun UciRankingKeyStyle.colors(): BadgeColor {
             BadgeColor(Color(0xFFD3E3FD), Color(0xFF0842A0))
         }
         UciRankingKeyStyle.ORANGE -> {
-            val fg = if (dark) Color(0xFFFFB77C) else Color(0xFFE37400)
+            val fg = if (dark) CCColors.DarkOrange else CCColors.LightOrange
             BadgeColor(fg.copy(alpha = 0.16f), fg)
         }
         UciRankingKeyStyle.GREEN -> {
@@ -578,7 +596,7 @@ private fun UciRankingKeyStyle.colors(): BadgeColor {
             BadgeColor(fg.copy(alpha = 0.16f), fg)
         }
         UciRankingKeyStyle.EXCLUDED -> {
-            val fg = if (dark) Color(0xFFFFB4AB) else Color(0xFFC5221F)
+            val fg = if (dark) CCColors.DarkRed else CCColors.LightRed
             BadgeColor(fg.copy(alpha = 0.14f), fg)
         }
     }
@@ -637,7 +655,6 @@ private fun UciRankingContent(
                 UciTeamRankingLogic.decorate(state.rows, gender.value)
             }
             val keyItems = remember(rows, isEnglish) { UciTeamRankingLogic.keyItems(rows, isEnglish) }
-            val basis = remember(rows, isEnglish) { UciTeamRankingLogic.basisText(rows, isEnglish) }
             Column(Modifier.fillMaxSize()) {
                 // Género y fecha de actualización: la fecha, siempre en una línea, va al
                 // lado del selector si cabe y, si no, debajo (como la web).
@@ -650,17 +667,13 @@ private fun UciRankingContent(
                         RankingGender.Male to stringResource(R.string.uci_ranking_men),
                         RankingGender.Female to stringResource(R.string.uci_ranking_women),
                     )
-                    SingleChoiceSegmentedButtonRow {
+                    CCSegmentedRow {
                         options.forEachIndexed { index, (value, label) ->
                             SegmentedButton(
                                 colors = ccSegmentedColors(),
                                 selected = gender == value,
                                 onClick = { onGenderSelect(value) },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = options.size,
-                                    baseShape = RoundedCornerShape(CCRadius.Control),
-                                ),
+                                shape = CCSegmentedShape,
                                 icon = {},
                             ) {
                                 Text(label, style = CCText.S13, maxLines = 1)
@@ -677,14 +690,6 @@ private fun UciRankingContent(
                             softWrap = false,
                         )
                     }
-                }
-                basis?.let {
-                    Text(
-                        text = it,
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                        style = CCText.S12,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
                 if (rows.isEmpty()) {
                     Text(
@@ -810,6 +815,7 @@ private fun UciRankingRow(
             .fillMaxWidth()
             .heightIn(min = 35.dp)
             .then(clickableModifier)
+            .semantics(mergeDescendants = true) {}
             .padding(horizontal = ResultsTableMetrics.HorizontalPadding, vertical = ResultsTableMetrics.RowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ResultsTableMetrics.ColumnSpacing),
@@ -869,7 +875,7 @@ private fun FeedList(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = AdaptiveLayoutPolicy.feedColumns(maxWidth.value, adaptiveInfo)
         LazyColumn(
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -923,6 +929,9 @@ private fun FeedList(
                             onClick = onLoadMore,
                             enabled = !loadingMore,
                             shape = RoundedCornerShape(CCRadius.Control),
+                            modifier = Modifier.semantics {
+                                if (loadingMore) contentDescription = LocaleHolder.t("Cargando más resultados", "Loading more results")
+                            },
                         ) {
                             if (loadingMore) {
                                 CircularProgressIndicator(
@@ -1002,37 +1011,25 @@ private fun FeedEntryRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            val subtitle = feedSubtitle(entry)
             val rd = entry.rd
-            val showType = rd?.primaryType == "itt" || rd?.primaryType == "ttt"
-            // Como en web e iOS: datos condensados y badge comparten línea.
-            if (subtitle.isNotEmpty() || showType) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (subtitle.isNotEmpty()) {
-                        Text(
-                            text = subtitle,
-                            modifier = Modifier.weight(1f, fill = false),
-                            style = CCText.S13,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (showType) {
-                        StageTypeBadge(
-                            primaryType = rd?.primaryType,
-                            secondaryType = if (
-                                rd?.primaryType == "itt" &&
-                                (rd.secondaryType == "chrono_climb" || rd.secondaryType == "summit_finish")
-                            ) rd.secondaryType else null,
-                            countryCode = race.countryCode,
-                            compact = true,
-                        )
-                    }
-                }
+            // Tipo solo en contrarreloj, como texto de color tras la etapa.
+            val type = if (rd?.primaryType == "itt" || rd?.primaryType == "ttt") {
+                stageTypeAnnotated(
+                    rd.primaryType,
+                    if (rd.primaryType == "itt" && (rd.secondaryType == "chrono_climb" || rd.secondaryType == "summit_finish")) rd.secondaryType else null,
+                    race.countryCode,
+                )
+            } else null
+            val subtitle = feedSubtitle(entry, type)
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    text = subtitle,
+                    inlineContent = metaSeparatorContent(),
+                    style = CCText.S13,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
 
@@ -1043,7 +1040,7 @@ private fun FeedEntryRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.EmojiEvents,
+                    imageVector = CCIcons.Trophy,
                     contentDescription = stringResource(R.string.results_feed_winner_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(14.dp),
@@ -1051,7 +1048,7 @@ private fun FeedEntryRow(
                 // Equipo entre paréntesis y en peso normal tras el nombre
                 // (`.feed-row__team` web).
                 Text(
-                    text = feedTeamLine(entry.winner, entry.winnerTeam, MaterialTheme.colorScheme.onSurfaceVariant),
+                    text = feedTeamLine(entry.winner, entry.winnerTeam, MaterialTheme.colorScheme.onSurfaceVariant, tie = entry.winnerTie),
                     style = CCText.S13,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1187,11 +1184,17 @@ internal fun FeedComplementaryLine(label: String, value: AnnotatedString, colorH
  * Ganador o líder con su equipo entre paréntesis, en peso normal y color
  * atenuado: espejo de `.feed-row__winner` y `.feed-row__team` web.
  */
-internal fun feedTeamLine(name: String, team: String?, dim: Color, bold: Boolean = true): AnnotatedString =
+internal fun feedTeamLine(name: String, team: String?, dim: Color, bold: Boolean = true, tie: String? = null): AnnotatedString =
     buildAnnotatedString {
         if (bold) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(name) } else append(name)
         if (!team.isNullOrBlank()) {
             withStyle(SpanStyle(color = dim, fontWeight = FontWeight.Normal)) { append(" ($team)") }
+        }
+        // Empate en la primera plaza: rótulo gris tras los nombres.
+        if (tie != null) {
+            withStyle(SpanStyle(color = dim, fontWeight = FontWeight.Normal)) {
+                append(" " + UciResultsLogic.tieFeedLabel(tie, LocaleHolder.shouldShowEnglishContent))
+            }
         }
     }
 
@@ -1200,12 +1203,12 @@ internal fun feedTeamLine(name: String, team: String?, dim: Color, bold: Boolean
  * en el idioma de CONTENIDO. Las pruebas de un día van sin etiqueta de etapa
  * (decisión 2026-06-11, igual que la web).
  */
-private fun feedSubtitle(entry: ResultsFeedLogic.FeedEntry): AnnotatedString {
+private fun feedSubtitle(entry: ResultsFeedLogic.FeedEntry, type: AnnotatedString? = null): AnnotatedString {
     val bold = SpanStyle(fontWeight = FontWeight.SemiBold)
     return buildAnnotatedString {
         var first = true
         fun appendSeparator() {
-            if (!first) append(" · ")
+            if (!first) appendMetaSeparator()
             first = false
         }
         val stageLabel = when {
@@ -1219,6 +1222,10 @@ private fun feedSubtitle(entry: ResultsFeedLogic.FeedEntry): AnnotatedString {
         if (stageLabel.isNotEmpty()) {
             appendSeparator()
             withStyle(bold) { append(stageLabel) }
+        }
+        type?.let {
+            appendSeparator()
+            append(it)
         }
         val rd = entry.rd
         rd?.distanceFormatted?.let {
@@ -1252,7 +1259,7 @@ internal fun FeedEmptyState(message: String = stringResource(R.string.results_fe
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
-            imageVector = Icons.Outlined.EmojiEvents,
+            imageVector = CCIcons.Trophy,
             contentDescription = null,
             modifier = Modifier.size(52.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),

@@ -1,5 +1,8 @@
 package app.calendariociclismo.android.widget.today
 
+import app.calendariociclismo.android.util.RaceLogic
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -194,17 +197,19 @@ private fun WidgetRoot(
             )
             size.width < TodayCyclingWidget.WIDE.width -> SmallContent(context, items, now, text, flags, stale)
             size.height >= TodayCyclingWidget.LARGE.height ->
-                ListContent(context, items, day.next, rowsFor(size.height.value, header = true), true, now, today, text, flags, stale)
+                ListContent(context, items, day.next, rowsFor(size.height.value, header = true, fontScale = context.resources.configuration.fontScale), true, now, today, text, flags, stale)
             items.size == 1 -> SingleContent(context, items.first(), now, text, flags, stale)
-            else -> ListContent(context, items, null, rowsFor(size.height.value, header = false), false, now, today, text, flags, stale)
+            else -> ListContent(context, items, null, rowsFor(size.height.value, header = false, fontScale = context.resources.configuration.fontScale), false, now, today, text, flags, stale)
         }
     }
 }
 
-/** Filas que caben en la altura disponible (≈40 dp por fila, más cabecera o pie). */
-private fun rowsFor(heightDp: Float, header: Boolean): Int {
-    val chrome = if (header) 60f else 44f
-    return ((heightDp - chrome) / 40f).toInt().coerceIn(2, 9)
+/** Filas que caben en la altura disponible (≈40 dp por fila con la letra
+ *  normal, más cabecera o pie). Con letra grande cada fila crece y caben menos. */
+private fun rowsFor(heightDp: Float, header: Boolean, fontScale: Float = 1f): Int {
+    val scale = fontScale.coerceIn(1f, 2f)
+    val chrome = (if (header) 60f else 44f) * scale
+    return ((heightDp - chrome) / (40f * scale)).toInt().coerceIn(1, 9)
 }
 
 // ─── Pequeño: la carrera destacada ────────────────────────────────────────────
@@ -224,7 +229,7 @@ private fun SmallContent(
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Flag(item.countryCode, flags, 20)
             Spacer(GlanceModifier.defaultWeight())
-            if (stale) StaleDot()
+            if (stale) StaleDot(text)
         }
         Spacer(GlanceModifier.height(4.dp))
         Text(item.name, style = TextStyle(color = WgPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 2)
@@ -282,7 +287,7 @@ private fun SingleContent(
                 }
                 if (stale) {
                     Spacer(GlanceModifier.width(6.dp))
-                    StaleDot()
+                    StaleDot(text)
                 }
             }
             Spacer(GlanceModifier.height(2.dp))
@@ -301,8 +306,12 @@ private fun SingleContent(
                 }
             } else {
                 Row(modifier = GlanceModifier.fillMaxWidth()) {
-                    val line = listOfNotNull(stageTypeGlyph(item.primaryType), item.detailLine(now, text).ifEmpty { null }).joinToString(" ")
-                    Text(line, style = TextStyle(color = WgSecondary, fontSize = 11.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+                    val detail = item.detailLine(now, text).ifEmpty { null }
+                    val glyph = stageTypeGlyph(item.primaryType)
+                    val line = listOfNotNull(glyph, detail).joinToString(" ")
+                    // TalkBack lee el tipo de etapa en palabras, no el símbolo.
+                    val spoken = listOfNotNull(glyph?.let { RaceLogic.typeLabel(text.context, item.primaryType) }, detail).joinToString(", ")
+                    Text(line, style = TextStyle(color = WgSecondary, fontSize = 11.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight().semantics { contentDescription = spoken })
                     text.distance(item.distanceKm)?.let { Text(it, style = TextStyle(color = WgSecondary, fontSize = 11.sp)) }
                 }
                 item.route?.let { Text(it, style = TextStyle(color = WgTertiary, fontSize = 10.sp), maxLines = 1) }
@@ -356,12 +365,12 @@ private fun ListContent(
         if (showsHeader) {
             Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text.s(R.string.widget_today_label) + " · " + text.today(today),
+                    text.s(R.string.widget_today_label) + " | " + text.today(today),
                     style = TextStyle(color = WgTertiary, fontSize = 11.sp, fontWeight = FontWeight.Medium),
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 if (stale) {
-                    StaleDot()
+                    StaleDot(text)
                     Spacer(GlanceModifier.width(6.dp))
                 }
                 Logo(16)
@@ -384,7 +393,7 @@ private fun ListContent(
                     Logo(16)
                     if (stale) {
                         Spacer(GlanceModifier.width(6.dp))
-                        StaleDot()
+                        StaleDot(text)
                     }
                 }
                 Spacer(GlanceModifier.defaultWeight())
@@ -426,10 +435,13 @@ private fun RaceRow(context: Context, item: WidgetItem, now: Instant, text: Widg
                     }
                 }
                 val glyph = if (!item.isCx && state != WidgetRaceState.REST) stageTypeGlyph(item.primaryType) else null
+                val detailText = item.detailLine(now, text).ifEmpty { null }
+                val spokenDetail = listOfNotNull(glyph?.let { RaceLogic.typeLabel(text.context, item.primaryType) }, detailText).joinToString(", ")
                 Text(
-                    listOfNotNull(glyph, item.detailLine(now, text).ifEmpty { null }).joinToString(" "),
+                    listOfNotNull(glyph, detailText).joinToString(" "),
                     style = TextStyle(color = WgSecondary, fontSize = 11.sp),
                     maxLines = 1,
+                    modifier = GlanceModifier.semantics { contentDescription = spokenDetail },
                 )
             }
             if (badge != null && badge.url == null) {
@@ -454,11 +466,11 @@ private fun NextLine(context: Context, next: WidgetNext, today: LocalDate, text:
         Box(modifier = GlanceModifier.width(24.dp)) { Flag(next.countryCode, flags, 18) }
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
-                text.s(R.string.widget_next) + " · " + text.day(next.date, today),
+                text.s(R.string.widget_next) + " | " + text.day(next.date, today),
                 style = TextStyle(color = WgTertiary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
             )
             Text(
-                listOfNotNull(next.name, next.stageLabel).joinToString(" · "),
+                listOfNotNull(next.name, next.stageLabel).joinToString(" | "),
                 style = TextStyle(color = WgPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold),
                 maxLines = 1,
             )
@@ -566,8 +578,9 @@ private fun Divider() {
 }
 
 @Composable
-private fun StaleDot() {
-    Box(modifier = GlanceModifier.size(6.dp).cornerRadius(3.dp).background(WgTertiary)) {}
+private fun StaleDot(text: WidgetText) {
+    val label = text.s(R.string.widget_stale)
+    Box(modifier = GlanceModifier.size(6.dp).cornerRadius(3.dp).background(WgTertiary).semantics { contentDescription = label }) {}
 }
 
 /** Enlaces internos a la app y externos (texto en directo, Revive). */

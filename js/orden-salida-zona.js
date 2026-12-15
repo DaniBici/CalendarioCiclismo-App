@@ -42,10 +42,27 @@ function tzOffsetLabel(tz, atDate) {
 }
 
 /**
- * Conversión de las horas de una jornada a `userTz`, o null si coinciden con las de la
- * jornada. `firstTime`: la primera hora, para decidirlo; `place`: el lugar de la hora oficial.
+ * Si las horas de un orden de salida usan los segundos: solo cuando alguna no
+ * cae en minuto exacto (salidas cada 30 s). Si no, se muestran como «16:17».
  */
-export function startOrderConversion({ rdDate, raceTz, userTz, firstTime, place, isEn }) {
+export function startOrderShowsSeconds(times) {
+  return times.some(time => /^\d{1,2}:\d{2}:(?!00)\d{2}/.test(String(time || '')));
+}
+
+/** «HH:MM[:SS]» de la base → «HH:MM», o «HH:MM:SS» con `withSeconds`. */
+export function formatStartTime(value, withSeconds) {
+  const m = String(value || '').match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return String(value || '');
+  const hhmm = `${m[1].padStart(2, '0')}:${m[2]}`;
+  return withSeconds ? `${hhmm}:${m[3] || '00'}` : hhmm;
+}
+
+/**
+ * Conversión de las horas de una jornada a `userTz`, o null si coinciden con las de la
+ * jornada. `firstTime`: la primera hora, para decidirlo; `place`: el lugar de la hora oficial;
+ * `withSeconds`: startOrderShowsSeconds de la lista.
+ */
+export function startOrderConversion({ rdDate, raceTz, userTz, firstTime, place, isEn, withSeconds = false }) {
   if (!raceTz || !userTz || raceTz === userTz || !firstTime) return null;
   const formatter = zoneFormatters();
   const probe = raceLocalToInstant(rdDate, firstTime, raceTz, formatter);
@@ -66,10 +83,11 @@ export function startOrderConversion({ rdDate, raceTz, userTz, firstTime, place,
     },
     cellHtml(startTime) {
       const inst = raceLocalToInstant(rdDate, startTime, raceTz, formatter);
-      if (!inst) return escape(startTime);
+      const official = formatStartTime(startTime, withSeconds);
+      if (!inst) return escape(official);
       // Como toLocaleTimeString('en-GB', …) con esas opciones.
-      const time = formatter('time', { locale: 'en-GB', format: {
-        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: userTz,
+      const time = formatter(withSeconds ? 'time-s' : 'time', { locale: 'en-GB', format: {
+        hour: '2-digit', minute: '2-digit', ...(withSeconds ? { second: '2-digit' } : {}), hour12: false, timeZone: userTz,
       } }).format(inst);
       // Si la fecha-en-zona-del-usuario difiere de la fecha de la carrera, anotar +1d / -1d
       const userDate = formatter('date', { locale: 'en-CA', format: { timeZone: userTz, year: 'numeric', month: '2-digit', day: '2-digit' } }).format(inst);
@@ -78,7 +96,7 @@ export function startOrderConversion({ rdDate, raceTz, userTz, firstTime, place,
         const diff = Math.round((Date.parse(userDate) - Date.parse(rdDate)) / 86400000);
         dayHint = diff > 0 ? `+${diff}d ` : `${diff}d `;
       }
-      const tip = isEn ? `${startTime} local time in ${place}` : `${startTime} hora local en ${place}`;
+      const tip = isEn ? `${official} local time in ${place}` : `${official} hora local en ${place}`;
       return `<span title="${escape(tip)}">${dayHint ? `<span class="so-day-shift">${dayHint}</span>` : ''}${escape(time)}</span>`;
     },
   };

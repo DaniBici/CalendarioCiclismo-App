@@ -1,6 +1,7 @@
 package app.calendariociclismo.android.ui.components
 
 import androidx.compose.foundation.layout.Box
+import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -76,7 +77,7 @@ fun RoadFiltersMenu(
     val summary = buildList {
         if (filter.levels.size < RoadRaceFilter.ALL_LEVELS.size) addAll(levels.filter { it.first in filter.levels }.map { it.second })
         if (filter.genders.size < RoadRaceFilter.ALL_GENDERS.size) addAll(genders.filter { it.first in filter.genders }.map { it.second })
-    }.joinToString(" · ")
+    }.joinToString(", ")
     FiltersMenu(
         groups = listOf(
             levels.map { (value, label) -> FilterOption(value, label, value in filter.levels) } to { value: String -> onChange(filter.toggleLevel(value)) },
@@ -105,7 +106,7 @@ fun CxFiltersMenu(
     FiltersMenu(
         groups = listOf(options to { value: String -> onChange(filter.toggleLevel(value)) }),
         isActive = filter.isActive,
-        summary = options.filter { it.checked }.joinToString(" · ") { it.label },
+        summary = options.filter { it.checked }.joinToString(", ") { it.label },
         onClear = { onChange(CxRaceFilter()) },
         style = style,
     )
@@ -129,7 +130,7 @@ private fun FiltersMenu(
                 modifier = Modifier.semantics { stateDescription = state },
             ) {
                 BadgedBox(badge = { if (isActive) Badge() }) {
-                    Icon(Icons.Filled.FilterList, contentDescription = title)
+                    Icon(CCIcons.ListFilter, contentDescription = title)
                 }
             }
             FiltersMenuStyle.Row -> CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
@@ -146,7 +147,7 @@ private fun FiltersMenu(
                     ),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 ) {
-                    Icon(Icons.Filled.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(CCIcons.ListFilter, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(text = title, style = CCText.S13, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
@@ -170,7 +171,7 @@ private fun FiltersMenu(
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.race_filters_clear)) },
-                leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
+                leadingIcon = { Icon(CCIcons.Close, contentDescription = null) },
                 enabled = isActive,
                 onClick = {
                     onClear()

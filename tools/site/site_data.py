@@ -45,7 +45,7 @@ WORKERS = 8
 ATTEMPTS = 3
 MANIFEST = "manifest.json"
 
-CX_SELECT = ("id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,"
+CX_SELECT = ("id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,venueEn,"
              "websiteUrl,logoUrl,isCancelled,createdAt,updatedAt,"
              "cx_tournaments(id,name,nameEn,slug,seasonKey,logoUrl,updatedAt),"
              "cx_race_categories(category,dateKey,startTimeUtc,isCancelled,resultsStatus),cx_videos(id,url)")
@@ -85,7 +85,13 @@ INSCRITOS = {
 }
 INSCRITOS_RESULTS = ("inscritos_results", "race_uci_results?select=globalRiderId,irm,stageRef"
                      "&globalRiderId=not.is.null&irm=not.is.null&{}&order=id.asc")
-INSCRITOS_NAMES = (*INSCRITOS, INSCRITOS_RESULTS[0])
+# Maillots vigentes de cada lista (estado de Inscritos de race_jerseys, filas
+# con stageRef nulo) y diseños de campeón, como js/inscritos.js.
+INSCRITOS_JERSEYS = ("inscritos_jerseys", "rpc/race_jerseys_for_races?p_race_ids={}&stageRef=is.null"
+                     "&select=raceId,globalRiderId,jerseyKind,classKind,designKey,colorHex,isFinal"
+                     "&order=raceId.asc,globalRiderId.asc")
+INSCRITOS_DESIGNS = ("inscritos_jersey_designs", "champion_jersey_designs?select=key,spec&order=key.asc")
+INSCRITOS_NAMES = (*INSCRITOS, INSCRITOS_RESULTS[0], INSCRITOS_JERSEYS[0], INSCRITOS_DESIGNS[0])
 INSCRITOS_WINDOW_DAYS = 7
 IN_CHUNK = 100
 
@@ -104,6 +110,9 @@ IN_CHUNK = 100
 RESULTADOS_BASE = {
     "resultados_stages": "race_uci_stages?select=*&keepForWeb=eq.true&rowCount=gt.0&order=id.asc",
     "resultados_classifications": "race_classifications?select=*&order=raceId.asc,classKind.asc",
+    "resultados_relegations": ("race_result_relegations?select=raceId,stageNumber,classKind,globalRiderId,bib,fromRank"
+                               "&order=id.asc"),
+    "resultados_jersey_designs": "champion_jersey_designs?select=key,spec&order=key.asc",
 }
 # Columnas de TEAM_COLUMNS y TEAM_SEASON_COLUMNS de js/team-appearance.js.
 TEAM_COLUMNS = ("id,name,category,nameAliases,badgeTorsoCenter,badgeTorsoSides,badgeShorts,badgeInnerCircle,"
@@ -116,8 +125,13 @@ RESULTADOS_RIDERS = ("resultados_riders", "startlist_riders_resolved?select=race
 RESULTADOS_TEAMS = ("resultados_teams", f"startlist_teams?select=id,raceId,teamId,teamName,team:teams({TEAM_COLUMNS},"
                     f"team_seasons({SEASON_COLUMNS}))&{{}}&team.team_seasons.year=eq.{{}}&order=id.asc")
 RESULTADOS_RESULTS = ("resultados_results", "race_uci_results?select=stageRef,rank,rankText,bib,riderDisplay,"
-                      "globalRiderId,teamId,resultValue,timeText,gapText,points,uciPoints,irm,sortOrder"
+                      "globalRiderId,teamId,resultValue,timeText,gapText,points,uciPoints,irm,rankTie,sortOrder"
                       "&{}&order=id.asc")
+# Maillots de líder y de campeón (race_jerseys_for_races, GET con la lista de
+# carreras): cada página repite el cálculo, de ahí los tramos más cortos.
+RESULTADOS_JERSEYS = ("resultados_jerseys", "rpc/race_jerseys_for_races?p_race_ids={}"
+                      "&order=raceId.asc,stageRef.asc,globalRiderId.asc")
+RESULTADOS_JERSEYS_CHUNK = 10
 RESULTADOS_CATALOG = {
     "resultados_riders_men": "riders_men?select=id,firstName,lastName,nationality,currentTeamId&order=id.asc",
     "resultados_riders_women": "riders_women?select=id,firstName,lastName,nationality,currentTeamId&order=id.asc",
@@ -126,10 +140,10 @@ RESULTADOS_CATALOG = {
 }
 RESULTADOS_SEASONS = ("resultados_team_seasons", f"team_seasons?select=year,{SEASON_COLUMNS}&year=in.({{}})&order=id.asc")
 RESULTADOS_NAMES = (*RESULTADOS_BASE, RESULTADOS_RIDERS[0], RESULTADOS_TEAMS[0], RESULTADOS_RESULTS[0],
-                    *RESULTADOS_CATALOG, RESULTADOS_SEASONS[0])
+                    RESULTADOS_JERSEYS[0], *RESULTADOS_CATALOG, RESULTADOS_SEASONS[0])
 # Versión del formato de los datos de la caché: entra en la firma de cada
 # carrera, de modo que cambiarla obliga a leerlas todas.
-RESULTADOS_CACHE_CONTRACT = 3
+RESULTADOS_CACHE_CONTRACT = 4
 # Días con los mismos datos antes de volver a leer una carrera (más 0–13 según
 # su id, para repartir las lecturas): cambios de fichas o equipos que no tocan
 # sus clasificaciones (listas y catálogo no tienen marca de modificación).
@@ -156,7 +170,19 @@ ORDEN_ENTRIES = ("orden_entries", "start_order_entries_resolved?select=*&{}&orde
 ORDEN_TEAMS = ("orden_teams", f"startlist_teams?select=raceId,teamId,team:teams({TEAM_COLUMNS},"
                f"team_seasons({SEASON_COLUMNS}))&{{}}&team.team_seasons.year=eq.{{}}&order=id.asc")
 ORDEN_TEAMS_WITHOUT_YEAR = f"startlist_teams?select=raceId,teamId,team:teams({TEAM_COLUMNS})&{{}}&order=id.asc"
-ORDEN_NAMES = (ORDEN_ENTRIES[0], ORDEN_TEAMS[0])
+# Maillots del orden de salida (filas 'day:<raceDayId>' de race_jerseys), el
+# corredor de cada fila de inscritos y los diseños de campeón, como
+# js/orden-salida.js. Solo carreras con algún orden de salida en la ventana
+# (ORDEN_JERSEYS_WINDOW): cada lectura repite el cálculo en la base; las demás
+# páginas reciben los maillots en el navegador.
+ORDEN_JERSEYS = ("orden_jerseys", "rpc/race_jerseys_for_races?p_race_ids={}&stageRef=like.day:*"
+                 "&select=raceId,stageRef,globalRiderId,jerseyKind,classKind,designKey,colorHex,isFinal"
+                 "&order=raceId.asc,stageRef.asc,globalRiderId.asc")
+ORDEN_RIDER_IDS = ("orden_rider_ids", "startlist_riders_resolved?select=id,raceId,globalRiderId"
+                   "&globalRiderId=not.is.null&{}&order=id.asc")
+ORDEN_DESIGNS = ("orden_jersey_designs", "champion_jersey_designs?select=key,spec&order=key.asc")
+ORDEN_JERSEYS_WINDOW = (-7, 60)
+ORDEN_NAMES = (ORDEN_ENTRIES[0], ORDEN_TEAMS[0], ORDEN_JERSEYS[0], ORDEN_RIDER_IDS[0], ORDEN_DESIGNS[0])
 
 # Fechas con la misma forma: la colación en_US las ordena como Python.
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -262,6 +288,12 @@ def in_filter(column, values):
     return f"{column}=in.({quote(','.join(items), safe=',')})"
 
 
+def array_param(values):
+    """Argumento de matriz de PostgREST (`{"a","b"}`), como arrayParam() del prerender."""
+    items = ('"' + re.sub(r'(["\\])', r"\\\1", str(value)) + '"' for value in values)
+    return quote("{" + ",".join(items) + "}", safe="")
+
+
 def chunked(values, size):
     return [values[at:at + size] for at in range(0, len(values), size)]
 
@@ -308,6 +340,20 @@ def orden_scope(days, races):
             seen.add(race_id)
             by_year.setdefault(years.get(race_id), []).append(race_id)
     return day_ids, by_year
+
+
+def orden_jersey_race_ids(days, today):
+    """Carreras con algún orden de salida entre ORDEN_JERSEYS_WINDOW días
+    alrededor de hoy, en el orden de `days`."""
+    since = (today + timedelta(days=ORDEN_JERSEYS_WINDOW[0])).isoformat()
+    until = (today + timedelta(days=ORDEN_JERSEYS_WINDOW[1])).isoformat()
+    ids, seen = [], set()
+    for day in days:
+        race_id, key = day.get("raceId"), str(day.get("dateKey") or "")[:10]
+        if day.get("startOrderImportedAt") and race_id and race_id not in seen and since <= key <= until:
+            seen.add(race_id)
+            ids.append(race_id)
+    return ids
 
 
 def resultados_active(value):
@@ -480,6 +526,8 @@ def fetch(directory, key, transport=None, workers=WORKERS):
         name, path = RESULTADOS_RESULTS
         stage_ids = [stage["id"] for race_id in needing for stage in by_race[race_id]]
         add(name, [path.format(in_filter("stageRef", chunk)) for chunk in chunked(stage_ids, IN_CHUNK)])
+        name, path = RESULTADOS_JERSEYS
+        add(name, [path.format(array_param(chunk)) for chunk in chunked(needing, RESULTADOS_JERSEYS_CHUNK)])
         for name, path in RESULTADOS_CATALOG.items():
             add(name, [path] if needing else [])
         name, path = RESULTADOS_SEASONS
@@ -499,7 +547,15 @@ def fetch(directory, key, transport=None, workers=WORKERS):
                    else ORDEN_TEAMS_WITHOUT_YEAR.format(in_filter("raceId", chunk))
                    for year, ids in sorted(by_year.items(), key=lambda item: (item[0] is None, item[0] or 0))
                    for chunk in chunked(ids, IN_CHUNK)])
-        orden.update({"days": len(day_ids), "races": sum(len(ids) for ids in by_year.values())})
+        jersey_ids = orden_jersey_race_ids(rows_of("race_days"), madrid_today())
+        name, path = ORDEN_JERSEYS
+        add(name, [path.format(array_param(chunk)) for chunk in chunked(jersey_ids, RESULTADOS_JERSEYS_CHUNK)])
+        name, path = ORDEN_RIDER_IDS
+        add(name, [path.format(in_filter("raceId", chunk)) for chunk in chunked(jersey_ids, IN_CHUNK)])
+        name, path = ORDEN_DESIGNS
+        add(name, [path])
+        orden.update({"days": len(day_ids), "races": sum(len(ids) for ids in by_year.values()),
+                      "jerseyRaces": len(jersey_ids)})
         progress["orden"] = 1
 
     def advance():
@@ -512,6 +568,10 @@ def fetch(directory, key, transport=None, workers=WORKERS):
             scope["races"] = len(ids)
             for name, path in INSCRITOS.items():
                 add(name, [path.format(in_filter("raceId", chunk)) for chunk in chunked(ids, IN_CHUNK)])
+            name, path = INSCRITOS_JERSEYS
+            add(name, [path.format(array_param(chunk)) for chunk in chunked(ids, RESULTADOS_JERSEYS_CHUNK)])
+            name, path = INSCRITOS_DESIGNS
+            add(name, [path])
             progress["wave"] = 1
         if progress["wave"] == 1 and complete("inscritos_stages"):
             name, path = INSCRITOS_RESULTS

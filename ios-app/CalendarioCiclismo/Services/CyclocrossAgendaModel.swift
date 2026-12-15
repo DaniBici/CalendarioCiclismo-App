@@ -109,12 +109,13 @@ final class CyclocrossAgendaModel {
         lastTodayKey = opening
         lastTodaySeason = month.season
     }
-    /// Tras cambiar los filtros: conserva el día; si queda sin carreras,
-    /// avanza al siguiente que las tenga.
+    /// Tras cambiar los filtros: vuelve al día en curso de la agenda (en un
+    /// torneo conserva el día); si queda sin carreras, avanza al siguiente que
+    /// las tenga.
     func filtersChanged() {
         rebuild()
         let previous = dateKey
-        settle(on: dateKey)
+        settle(on: tournamentId == nil ? agendaToday : dateKey)
         if dateKey != previous { loadDayInBackground() }
     }
     static func todayKey() -> String {
@@ -276,8 +277,11 @@ final class CyclocrossAgendaModel {
 
     // MARK: - Carga
 
-    func open(_ selectedSeason: String) async {
-        if tournamentId == nil, selectedSeason == season, hasLoaded { return }
+    func open(_ selectedSeason: String, initialDate: String? = nil) async {
+        if tournamentId == nil, selectedSeason == season, hasLoaded {
+            if let initialDate, initialDate != dateKey { navigate(to: initialDate) }
+            return
+        }
         revision += 1
         let generation = revision
         season = selectedSeason
@@ -287,7 +291,12 @@ final class CyclocrossAgendaModel {
         busy = true
         jumpDate = nil
         hasLoaded = false
-        userNavigated = false
+        if let initialDate, CyclocrossLogic.dateInSeason(initialDate, season: selectedSeason) {
+            dateKey = initialDate
+            userNavigated = true
+        } else {
+            userNavigated = false
+        }
         awaitingDay = nil
         defer { if generation == revision { busy = false } }
         guard !allowed.isEmpty else { error = CyclocrossPresentation.t("Temporada inválida", "Invalid season"); months = []; return }

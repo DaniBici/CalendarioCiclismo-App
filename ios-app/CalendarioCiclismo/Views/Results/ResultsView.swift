@@ -75,15 +75,9 @@ struct ResultsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Ancho de la pantalla: la columna de contexto exige ancho regular y al
     /// menos `detailThreshold`, como la ficha de ciclocross; por debajo
-    /// (iPhone Duo en vertical, detalle del iPad con la columna lateral) va
-    /// bajo la clasificación.
+    /// (iPhone Duo en vertical) va bajo la clasificación.
     @State private var viewWidth: CGFloat = 0
-    @State private var viewHeight: CGFloat = 0
-    /// En una pantalla baja (iPhone Duo abierto, iPhone en horizontal o SE)
-    /// la ficha fija dejaba poco sitio a la clasificación: por debajo de este
-    /// alto sube con el contenido y solo quedan fijadas las pestañas.
-    private static let fixedHeaderMinHeight: CGFloat = 760
-    private var headerScrolls: Bool { viewHeight > 0 && viewHeight < Self.fixedHeaderMinHeight }
+    private static let headerTopPadding: CGFloat = AppTheme.Layout.pageTop
 
     var body: some View {
         Group {
@@ -108,24 +102,17 @@ struct ResultsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: {
-            viewWidth = $0.width
-            viewHeight = $0.height
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+            viewWidth = $0
         }
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(LocaleService.t("Clasificaciones", "Classifications"))
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .toolbar {
             if let race = stageRaceForToolbar {
-                if #available(iOS 26, *) {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        raceToolbarLink(race)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        raceToolbarLink(race)
-                    }
+                CCToolbarItem(placement: .topBarTrailing) {
+                    raceToolbarLink(race)
                 }
             }
         }
@@ -159,7 +146,7 @@ struct ResultsView: View {
     }
 
     private func openVideo(_ url: URL) {
-        NativeAppLinkOpener.openIfInstalled(url) { safariURL = url }
+        BroadcastLinkOpener.open(url)
     }
 
     private var stageRaceForToolbar: Race? {
@@ -168,12 +155,11 @@ struct ResultsView: View {
     }
 
     private func raceToolbarLink(_ race: Race) -> some View {
+        // Icono de la vuelta completa (lista de etapas), no el logo, que ya
+        // está en la cabecera.
         NavigationLink(destination: RaceDetailView(raceId: race.id)) {
-            RaceLogo(race.logoUrl, size: 24)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            CompetitionLinkIcon()
         }
-        .buttonStyle(.plain)
         .accessibilityLabel(LocaleService.t(
             "Ver todas las etapas de \(race.localizedName)",
             "View all stages of \(race.localizedName)"
@@ -347,13 +333,9 @@ struct ResultsView: View {
         let activeStage = activeStages.first { $0.classKind == activeClassKind } ?? activeStages.first
 
         VStack(spacing: 0) {
-            // La ficha general permanece fuera del scroll. Documentación y
-            // selector de etapas se desplazan; las pestañas de clasificación
-            // quedan fijadas al recorrer los resultados.
-            if !headerScrolls {
-                headerBlock(data)
-            }
-
+            // La ficha general, con su tira de documentos dentro, sube con el
+            // contenido como en el resto de secciones; las pestañas de
+            // clasificación quedan fijadas al recorrer los resultados.
             if let activeStage {
                 if horizontalSizeClass == .regular,
                    viewWidth == 0 || viewWidth >= AdaptiveLayoutPolicy.detailThreshold,
@@ -361,6 +343,10 @@ struct ResultsView: View {
                    hasResultsStageContext(rd) {
                     HStack(alignment: .top, spacing: 16) {
                         resultsList(data: data, stage: activeStage, isEn: isEn, contextBelow: nil)
+                            // Lista menos columna, separación y sus márgenes.
+                            .environment(\.resultsTeamColumnWidth, AdaptiveLayoutPolicy.teamColumnWidth(
+                                tableWidth: viewWidth - AdaptiveLayoutPolicy.contextColumnWidth(containerWidth: viewWidth) - 64
+                            ))
                         ScrollView {
                             ResultsStageContext(
                                 raceDay: rd,
@@ -368,6 +354,10 @@ struct ResultsView: View {
                                 videos: contextVideos,
                                 onExternal: openVideo
                             )
+                            // Mismo margen superior que la ficha de la lista
+                            // contigua.
+                            .padding(.top, Self.headerTopPadding)
+                            .padding(.bottom, 16)
                         }
                         .frame(width: AdaptiveLayoutPolicy.contextColumnWidth(containerWidth: viewWidth))
                         .padding(.trailing)
@@ -379,26 +369,28 @@ struct ResultsView: View {
                         isEn: isEn,
                         contextBelow: headerRaceDay
                     )
+                    .environment(\.resultsTeamColumnWidth, AdaptiveLayoutPolicy.teamColumnWidth(tableWidth: viewWidth - 32))
                 }
             } else {
-                Spacer()
+                // Sin clasificación activa, solo la ficha.
+                ScrollView { headerBlock(data) }
             }
         }
         .background(AppTheme.background)
     }
 
-    /// Ficha general de la carrera: fija sobre la clasificación o, en
-    /// pantallas bajas, al principio del contenido desplazable.
+    /// Ficha general de la carrera, al principio del contenido desplazable,
+    /// con la tira de documentos dentro.
     private func headerBlock(_ data: UciResultsData) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let rd = headerRaceDay {
-                resultsHeader(raceDay: rd, race: data.race)
+                resultsHeader(data: data, raceDay: rd)
             } else {
                 ResultsPlainHeader(race: data.race)
             }
         }
         .padding(.horizontal)
-        .padding(.top, 12)
+        .padding(.top, Self.headerTopPadding)
         .padding(.bottom, 4)
         .background(AppTheme.background)
     }
@@ -434,161 +426,142 @@ struct ResultsView: View {
         let classificationLabel = config.map { UciResultsLogic.classificationLabel($0, isEn: isEn) }
             ?? resultsClassLabel(stage.classKind)
         let classKinds = sortedStages(data, for: activeStageKey).map(\.classKind)
-        return ScrollView {
-            // Las pestañas de clasificación son la cabecera fijada; las tablas
-            // no fijan su fila de columnas para no superponerse a ellas.
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                if headerScrolls {
+        // El lector de desplazamiento deja a la tabla ir del aviso de una
+        // relegación a la fila del corredor y volver.
+        return ScrollViewReader { scrollProxy in
+            ScrollView {
+                // Las pestañas de clasificación son la cabecera fijada; las tablas
+                // no fijan su fila de columnas para no superponerse a ellas.
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     headerBlock(data)
-                }
-                if let rd = headerRaceDay {
-                    resultsAssetStrip(data: data, raceDay: rd)
-                        .padding(.horizontal)
-                        .padding(.top, 8)
-                        .padding(.bottom, 8)
-                }
+                        .padding(.bottom, 4)
 
-                let keys = stageKeys(data)
-                if keys.count > 1 {
-                    ResultsStageSelector(
-                        stageKeys: keys,
-                        activeKey: activeStageKey,
-                        onSelect: { key in
-                            activeStageKey = key
-                            activeClassKind = sortedStages(data, for: key).first?.classKind
-                            refreshHeaderRaceDay(data)
-                        }
-                    )
-                    .padding(.horizontal)
-                    .padding(.bottom, 4)
-                }
-
-                let hasClassTabs = sortedStages(data, for: activeStageKey).count > 1
-                Section {
-                    ResultsLastUpdate(stage: stage)
+                    let keys = stageKeys(data)
+                    if keys.count > 1 {
+                        ResultsStageSelector(
+                            stageKeys: keys,
+                            activeKey: activeStageKey,
+                            onSelect: { key in
+                                activeStageKey = key
+                                activeClassKind = sortedStages(data, for: key).first?.classKind
+                                refreshHeaderRaceDay(data)
+                            }
+                        )
                         .padding(.horizontal)
                         .padding(.bottom, 4)
-                    if stage.isPendingClassification {
-                        EmptyStateView(
-                            icon: "hourglass",
-                            title: LocaleService.t("Pendiente de publicación", "Pending publication"),
-                            subtitle: LocaleService.t(
-                                "La clasificación está declarada, pero todavía no tiene filas publicadas.",
-                                "The classification is available, but its rows have not been published yet."
-                            )
-                        )
-                        .classificationSwipe(options: classKinds, current: stage.classKind) { activeClassKind = $0 }
-                    } else {
-                        ResultsTableView(
-                            stage: stage,
-                            byDorsal: data.byDorsal,
-                            raceTeams: data.raceTeams,
-                            raceDayPrimaryType: headerRaceDay?.primaryType,
-                            raceYear: data.race.year,
-                            isOneDay: data.race.isOneDay,
-                            isEn: isEn,
-                            selectedTeam: selectedTeam,
-                            reloadToken: rowsReloadToken,
-                            onTeamsResolved: { teamsAvailable = $0 }
-                        )
-                        .id(stage.id)
-                        .padding(.horizontal)
-                        .padding(.bottom, 16)
-                        .contentShape(Rectangle())
-                        .classificationSwipe(options: classKinds, current: stage.classKind) { activeClassKind = $0 }
-                        .task(id: stage.id) { await prefetchNeighbors(of: stage, in: data) }
                     }
-                    if let rd = contextBelow, hasResultsStageContext(rd) {
-                        ResultsStageContext(
-                            raceDay: rd,
-                            race: data.race,
-                            videos: contextVideos,
-                            onExternal: openVideo
-                        )
+
+                    let hasClassTabs = sortedStages(data, for: activeStageKey).count > 1
+                    Section {
+                        ResultsLastUpdate(stage: stage)
+                            .padding(.horizontal)
+                            .padding(.bottom, 4)
+                        if stage.isPendingClassification {
+                            EmptyStateView(
+                                icon: "hourglass",
+                                title: LocaleService.t("Pendiente de publicación", "Pending publication"),
+                                subtitle: LocaleService.t(
+                                    "La clasificación está declarada, pero todavía no tiene filas publicadas.",
+                                    "The classification is available, but its rows have not been published yet."
+                                )
+                            )
+                            .classificationSwipe(options: classKinds, current: stage.classKind) { activeClassKind = $0 }
+                        } else {
+                            ResultsTableView(
+                                stage: stage,
+                                byDorsal: data.byDorsal,
+                                raceTeams: data.raceTeams,
+                                raceDayPrimaryType: headerRaceDay?.primaryType,
+                                raceYear: data.race.year,
+                                isOneDay: data.race.isOneDay,
+                                isFemale: data.race.isFemale,
+                                isEn: isEn,
+                                selectedTeam: selectedTeam,
+                                reloadToken: rowsReloadToken,
+                                scrollProxy: scrollProxy,
+                                onTeamsResolved: { teamsAvailable = $0 }
+                            )
+                            .environment(\.riderJerseys, data.jerseys.marks(stageRef: stage.id))
+                            .id(stage.id)
                             .padding(.horizontal)
                             .padding(.bottom, 16)
-                    }
-                } header: {
-                    // Cabecera fijada: pestañas de clasificación y, debajo, el
-                    // estado («Etapa · Oficial») con el filtro de equipos. En
-                    // carreras de un día solo lleva la línea de estado.
-                    VStack(alignment: .leading, spacing: 4) {
-                        if hasClassTabs {
-                            ResultsClassTabsBar(
-                                stages: sortedStages(data, for: activeStageKey),
-                                classificationConfig: data.classificationConfig,
-                                activeClassKind: stage.classKind,
-                                onSelectClass: { activeClassKind = $0 }
+                            .contentShape(Rectangle())
+                            .classificationSwipe(options: classKinds, current: stage.classKind) { activeClassKind = $0 }
+                            .task(id: stage.id) { await prefetchNeighbors(of: stage, in: data) }
+                        }
+                        if let rd = contextBelow, hasResultsStageContext(rd) {
+                            ResultsStageContext(
+                                raceDay: rd,
+                                race: data.race,
+                                videos: contextVideos,
+                                onExternal: openVideo
+                            )
+                                .padding(.horizontal)
+                                .padding(.bottom, 16)
+                        }
+                    } header: {
+                        // Cabecera fijada: pestañas de clasificación y, debajo, el
+                        // estado («Etapa · Oficial») con el filtro de equipos. En
+                        // carreras de un día solo lleva la línea de estado.
+                        VStack(alignment: .leading, spacing: 4) {
+                            if hasClassTabs {
+                                ResultsClassTabsBar(
+                                    stages: sortedStages(data, for: activeStageKey),
+                                    classificationConfig: data.classificationConfig,
+                                    activeClassKind: stage.classKind,
+                                    onSelectClass: { activeClassKind = $0 }
+                                )
+                            }
+                            ResultsStatusFilterRow(
+                                stage: stage,
+                                classificationLabel: classificationLabel,
+                                showClassificationLabel: hasClassTabs,
+                                teamsAvailable: teamsAvailable,
+                                selectedTeam: selectedTeam,
+                                onSelectTeam: { selectedTeam = $0 }
                             )
                         }
-                        ResultsStatusFilterRow(
-                            stage: stage,
-                            classificationLabel: classificationLabel,
-                            showClassificationLabel: hasClassTabs,
-                            teamsAvailable: teamsAvailable,
-                            selectedTeam: selectedTeam,
-                            onSelectTeam: { selectedTeam = $0 }
-                        )
+                        .padding(.horizontal)
+                        .padding(.vertical, 4)
+                        .background(AppTheme.background)
                     }
-                    .padding(.horizontal)
-                    .padding(.vertical, 4)
-                    .background(AppTheme.background)
                 }
             }
-        }
-        .refreshable {
-            await load(resetSelection: false)
+            .refreshable {
+                await load(resetSelection: false)
+            }
         }
     }
 
-    private func resultsHeader(raceDay: RaceDay, race: Race) -> some View {
-        StageInfoHeader(raceDay: raceDay, race: race)
+    private func resultsHeader(data: UciResultsData, raceDay: RaceDay) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            StageInfoHeader(raceDay: raceDay, race: data.race)
+            resultsAssetStrip(data: data, raceDay: raceDay)
+        }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
             .ccCardSurface()
     }
 
-    /// Barra documental de la jornada activa. Mantiene el orden de Jornada,
-    /// pero excluye su perfil oficial externo; el acceso de regreso se inserta
-    /// tras el Libro de Ruta.
+    /// Barra documental de la jornada activa, con el orden común de las tres
+    /// plataformas: acceso a la jornada · Web oficial · Libro de Ruta ·
+    /// Dorsales · Orden de salida · Rutómetro · Perfil oficial · Perfil
+    /// interactivo · Mapa · Mapa 3D · Puertos.
     @ViewBuilder
     private func resultsAssetStrip(data: UciResultsData, raceDay: RaceDay) -> some View {
         let assets = resultsDocumentationAssets(data: data, raceDay: raceDay)
-        let profileIndex = Constants.assetOrder.firstIndex(of: "profile") ?? Constants.assetOrder.count
+        let asset: (String) -> Asset? = { type in assets.first { $0.type == type } }
         let hasInteractiveProfile = raceDay.hasElevationProfile
-        let hasStaticProfile = assets.contains { $0.type == "profile" }
+        let profileAsset = raceDay.profileNotViewable ? nil : asset("profile")
+        let bothProfiles = hasInteractiveProfile && profileAsset != nil
         let hasInteractiveMap = raceDay.routeGpxUrl?.isEmpty == false
-        let hasStaticMap = assets.contains { $0.type == "map" }
-        let bothMaps = hasInteractiveMap && hasStaticMap
-        let technicalGuide = assets.first { $0.type == "technicalGuide" }
-        let assetsBeforeProfile = assets.filter { asset in
-            asset.type != "technicalGuide" &&
-                (Constants.assetOrder.firstIndex(of: asset.type ?? "") ?? Constants.assetOrder.count) < profileIndex
-        }
-        let officialMap = bothMaps ? assets.first { $0.type == "map" } : nil
-        let assetsFromProfile = assets.filter { asset in
-            if asset.type == "profile" { return false }
-            if asset.type == "map" && bothMaps { return false }
-            return (Constants.assetOrder.firstIndex(of: asset.type ?? "") ?? Constants.assetOrder.count) >= profileIndex
-        }
+        let mapAsset = asset("map")
+        let bothMaps = hasInteractiveMap && mapAsset != nil
+        let portsType = raceDay.primaryType == "sterrato"
+            ? (data.race.countryCode?.uppercased() == "FR" ? "ribinou" : "sterrato")
+            : "ports"
 
         ResultsFittingRail(height: 60) {
-            if let website = data.race.websiteUrl, let url = URL(string: website) {
-                Button { safariURL = url } label: {
-                    ActionStripTile(icon: "globe", label: LocaleService.t("Web oficial", "Official website"))
-                }
-                .buttonStyle(.plain)
-            }
-
-            if let asset = technicalGuide,
-               let urlString = asset.url,
-               let url = URL(string: urlString) {
-                Button { safariURL = url } label: {
-                    ActionStripTile(icon: resultsAssetIcon(for: asset.type), label: asset.typeLabel)
-                }
-                .buttonStyle(.plain)
-            }
-
             NavigationLink(destination: StageDetailView(raceDayId: raceDay.id, raceIdHint: raceDay.raceId, titleHint: StageDetailView.title(raceName: data.race.localizedName, raceDay: raceDay))) {
                 ActionStripTile(
                     icon: "cc.cursor",
@@ -598,6 +571,17 @@ struct ResultsView: View {
                 )
             }
             .buttonStyle(.plain)
+
+            if let website = data.race.websiteUrl, let url = URL(string: website) {
+                Button { safariURL = url } label: {
+                    ActionStripTile(icon: "globe", label: LocaleService.t("Web oficial", "Official website"))
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let guide = asset("technicalGuide") {
+                resultsDocumentTile(guide, type: "technicalGuide")
+            }
 
             if data.race.startlistImportedAt != nil {
                 let provisional = data.race.startlistProvisional == true
@@ -612,41 +596,36 @@ struct ResultsView: View {
                 .buttonStyle(.plain)
             }
 
-            ForEach(assetsBeforeProfile) { asset in
-                if asset.type == "startOrder" {
-                    NavigationLink(destination: StartOrderView(raceDayId: raceDay.id)) {
-                        ActionStripTile(icon: "timer", label: LocaleService.t("Orden de salida", "Start order"))
-                    }
-                    .buttonStyle(.plain)
-                } else if let urlString = asset.url, let url = URL(string: urlString) {
-                    let effectiveType = resultsEffectiveAssetType(asset, race: data.race, raceDay: raceDay, hasProfile: hasStaticProfile || hasInteractiveProfile)
-                    Button { safariURL = url } label: {
-                        ActionStripTile(
-                            icon: resultsAssetIcon(for: effectiveType),
-                            label: Constants.assetTexts[effectiveType] ?? asset.typeLabel
-                        )
-                    }
-                    .buttonStyle(.plain)
+            if asset("startOrder") != nil {
+                NavigationLink(destination: StartOrderView(raceDayId: raceDay.id)) {
+                    ActionStripTile(icon: resultsAssetIcon(for: "startOrder"), label: LocaleService.t("Orden de salida", "Start order"))
                 }
+                .buttonStyle(.plain)
+            }
+
+            if let roadbook = asset("roadbook") {
+                resultsDocumentTile(roadbook, type: "roadbook")
+            }
+
+            if let profileAsset {
+                resultsDocumentTile(profileAsset, type: "profile",
+                                    label: bothProfiles ? LocaleService.t("Perfil oficial", "Official profile") : LocaleService.t("Perfil", "Profile"))
             }
 
             if hasInteractiveProfile {
                 NavigationLink(destination: ElevationProfileView(raceDay: raceDay, race: data.race)) {
                     ActionStripTile(
                         icon: resultsAssetIcon(for: "profile"),
-                        label: LocaleService.t("Perfil", "Profile")
+                        label: bothProfiles
+                            ? LocaleService.t("Perfil interactivo", "Interactive profile")
+                            : LocaleService.t("Perfil", "Profile")
                     )
                 }
                 .buttonStyle(.plain)
             }
 
-            if let asset = officialMap,
-               let urlString = asset.url,
-               let url = URL(string: urlString) {
-                Button { safariURL = url } label: {
-                    ActionStripTile(icon: resultsAssetIcon(for: "map"), label: LocaleService.t("Mapa", "Map"))
-                }
-                .buttonStyle(.plain)
+            if let mapAsset {
+                resultsDocumentTile(mapAsset, type: "map", label: LocaleService.t("Mapa", "Map"))
             }
 
             if hasInteractiveMap {
@@ -661,18 +640,23 @@ struct ResultsView: View {
                 .buttonStyle(.plain)
             }
 
-            ForEach(assetsFromProfile) { asset in
-                if let urlString = asset.url, let url = URL(string: urlString) {
-                    let effectiveType = resultsEffectiveAssetType(asset, race: data.race, raceDay: raceDay, hasProfile: hasStaticProfile || hasInteractiveProfile)
-                    Button { safariURL = url } label: {
-                        ActionStripTile(
-                            icon: resultsAssetIcon(for: effectiveType),
-                            label: Constants.assetTexts[effectiveType] ?? asset.typeLabel
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+            if let ports = asset("ports") {
+                resultsDocumentTile(ports, type: portsType)
             }
+        }
+    }
+
+    /// Documento de la tira: se abre en el navegador interno.
+    @ViewBuilder
+    private func resultsDocumentTile(_ asset: Asset, type: String, label: String? = nil) -> some View {
+        if let urlString = asset.url, let url = URL(string: urlString) {
+            Button { safariURL = url } label: {
+                ActionStripTile(
+                    icon: resultsAssetIcon(for: type),
+                    label: label ?? Constants.assetTexts[type] ?? asset.typeLabel
+                )
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -697,27 +681,17 @@ struct ResultsView: View {
             }
     }
 
-    private func resultsEffectiveAssetType(
-        _ asset: Asset,
-        race: Race,
-        raceDay: RaceDay,
-        hasProfile: Bool
-    ) -> String {
-        guard asset.type == "ports", !hasProfile, raceDay.primaryType == "sterrato" else {
-            return asset.type ?? ""
-        }
-        return race.countryCode?.uppercased() == "FR" ? "ribinou" : "sterrato"
-    }
-
     private func resultsAssetIcon(for type: String?) -> String {
         switch type {
-        case "startOrder": return "timer"
-        case "profile": return "chart.line.uptrend.xyaxis"
+        // Los iconos de la tira de la web (`_ACT_SVGS` de js/shared.js).
+        case "startOrder": return "asset.startOrder"
+        case "profile": return "mountain.2"
         case "map": return "map"
-        case "roadbook": return "doc.text"
-        case "ports": return "mountain.2"
-        case "pave": return "hexagon"
-        case "sterrato", "ribinou": return "circle.grid.3x3.fill"
+        case "roadbook": return "asset.roadbook"
+        case "technicalGuide": return "asset.technicalGuide"
+        case "ports": return "asset.ports"
+        case "pave": return "square.grid.3x3.fill"
+        case "sterrato", "ribinou": return "asset.sterrato"
         default: return "doc"
         }
     }
@@ -783,8 +757,9 @@ struct ResultsStageContext: View {
                             Text(LocaleService.t("Perfil oficial", "Official profile"))
                                 .ccFont(.s14, weight: .semibold)
                             Spacer()
-                            Image(systemName: "arrow.up.right")
-                                .font(.caption2)
+                            Image(ccSymbol: "arrow.up.right")
+                                .font(.cc(.caption2))
+                                .accessibilityHidden(true)
                         }
                         .frame(minHeight: 44)
                     }
@@ -822,9 +797,10 @@ struct ResultsStageContext: View {
 
     private func contextMetric(_ label: String, _ value: String) -> some View {
         HStack {
-            Text(label).ccFont(.s14).foregroundStyle(.secondary)
+            Text(label).ccFont(.s14).foregroundStyle(AppTheme.textMuted)
             Spacer()
             Text(value).ccFont(.s14).monospacedDigit()
         }
+        .accessibilityElement(children: .combine)
     }
 }

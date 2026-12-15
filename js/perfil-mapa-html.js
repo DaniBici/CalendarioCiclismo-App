@@ -8,14 +8,13 @@
 //  build (js/html-fingerprint.js).
 // ─────────────────────────────────────────────────────────────────
 
-import { esc, formatTimeUser, routeBlockDayHtml, resolveTypeBadges, raceUrl, rdLocation, buildRaceHero, buildStageNav, raceSideStageList, buildActionLinks,
-         buildRaceFacts, raceDateKeys, raceLayoutHtml,
-         stageLabel, perfilUrl, enBase, startFinishLabels } from './shared.js';
+import { stageTypesHtml, rdLocation, buildRaceHero, raceSideStageList, buildActionButtons, stageResultsLink,
+         raceLayoutHtml, perfilUrl, enBase } from './shared.js';
 import { fixedDecimal } from './fixed-number.js';
 import { t, getLang } from './i18n.js';
-import { stageProfileHtml } from './stage/profile.js';
-import { computeClimbStats, effectiveSummitAlt } from './stage/climb-detection.js';
-import { splitWaypoints, terrainLabel } from './route-map.js';
+import { stageKeyPointsHtml, stageProfileHtml } from './stage/profile.js';
+import { buildInhouseResultsMatcher } from './services/races.js';
+import { stageScheduleHtml } from './stage/schedule-html.js';
 
 /** Aviso en lugar del contenido (perfil no visible, mapa no disponible…). */
 export function stagePageNoticeHtml(key) {
@@ -32,10 +31,12 @@ function mapaUrl(rd) {
 }
 
 const ARROW_SVG = `<svg class="route-arrow" viewBox="0 0 14 22" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><line x1="7" y1="0" x2="7" y2="17" stroke-width="1.5" stroke-linecap="round"/><polyline points="3,13 7,19 11,13" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+const PIN_SVG = '<svg class="route-block__pin" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
 
-// Recorrido, distancia y horarios. Las horas llevan su instante en
-// <time datetime>, como en la jornada.
-function routeGridHtml(rd, race, timeZoneLabel = null) {
+// Lugares, tipo, distancia y desnivel dentro de la tarjeta de cabecera, como
+// en la jornada y en las apps (css/app.css, `.race-headcard__route`). El
+// horario va en su tarjeta (stageScheduleHtml), como en la jornada.
+function routeCardHtml(rd, race) {
   const isEn = getLang() === 'en';
   const startName  = rdLocation(rd, 'startLocation');
   const finishName = rdLocation(rd, 'finishLocation');
@@ -43,83 +44,47 @@ function routeGridHtml(rd, race, timeZoneLabel = null) {
   const recorridoHtml = !startName
     ? `<div class="route-block__note route-block__note--empty">${t('stage.noData')}</div>`
     : sameLocation
-      ? `<div class="route-block__place route-block__place--solo">${startName}</div><div class="route-block__note">${t('search.startAndFinish')}</div>`
-      : `<div class="route-block__place">${startName}</div>${ARROW_SVG}<div class="route-block__place">${finishName || '-'}</div>`;
-
+      ? `${PIN_SVG}<div class="route-block__place route-block__place--solo">${startName}</div><div class="route-block__note">${t('search.startAndFinish')}</div>`
+      : `${PIN_SVG}<div class="route-block__place">${startName}</div>${ARROW_SVG}<div class="route-block__place">${finishName || '-'}</div>`;
   const kmHtml = rd.distanceKm
     ? `<div class="route-block__km">${fixedDecimal(rd.distanceKm, { lang: isEn ? 'en' : 'es' })}${isEn ? 'km' : ' km'}</div>`
-    : `<div class="route-block__km route-block__km--empty">-</div>`;
+    : '';
   const elevGain = rd.elevationProfile?.elevationGain;
   const elevHtml = elevGain != null
     ? `<div class="route-block__elev">+${String(Math.round(elevGain / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, isEn ? ',' : '.')} m</div>`
     : '';
-  // Tipo de etapa para todas las etapas, con el color de su insignia.
   const tipoHtml = rd.primaryType
-    ? `<div class="route-block__type">${resolveTypeBadges(rd.primaryType, rd.secondaryType, race?.countryCode)}</div>`
+    ? `<div class="route-block__type">${stageTypesHtml(rd.primaryType, rd.secondaryType, race?.countryCode)}</div>`
     : '';
-
-  const startTU  = formatTimeUser(rd.neutralStartTimeUtc, rd.dateKey);
-  const finishTU = formatTimeUser(rd.estimatedFinishTimeUtc, rd.dateKey);
-  const startDay  = routeBlockDayHtml(startTU);
-  const finishDay = routeBlockDayHtml(finishTU);
-  const start  = startTU?.display  ?? null;
-  const finish = finishTU?.display ?? null;
-  const tzDiffers = !!(startTU?.tooltip || finishTU?.tooltip);
-  const { startLabel, finishLabel } = startFinishLabels(rd, race);
-  const startTip  = tzDiffers ? t('profile.startMadrid').replace('{time}', startTU?.tooltip ?? start) : startLabel;
-  const finishTip = tzDiffers ? t('profile.finishMadrid').replace('{time}', finishTU?.tooltip ?? finish) : finishLabel;
-  const timeTag = (iso, text) => `<time datetime="${esc(iso)}">${timeZoneLabel ? `${text} ${timeZoneLabel}` : text}</time>`;
-  // Sin horario (o jornada cancelada) no hay bloque de horarios.
-  const hasHorarios = !rd.isCancelledDay && (start || finish);
-  let horariosHtml;
-  if (start && finish) {
-    horariosHtml = `<div class="route-block__place" data-tooltip="${startTip}">${timeTag(rd.neutralStartTimeUtc, start)}${startDay}</div>${ARROW_SVG}<div class="route-block__place" data-tooltip="${finishTip}">${timeTag(rd.estimatedFinishTimeUtc, finish)}${finishDay}</div>`;
-  } else if (start) {
-    horariosHtml = `<div class="route-block__place" data-tooltip="${startTip}">${timeTag(rd.neutralStartTimeUtc, start)}${startDay}</div><div class="route-block__note">${startLabel}</div>`;
-  } else if (finish) {
-    horariosHtml = `<div class="route-block__place" data-tooltip="${finishTip}">${timeTag(rd.estimatedFinishTimeUtc, finish)}${finishDay}</div><div class="route-block__note">${finishLabel}</div>`;
-  }
-
-  return `<div class="jornada-section jornada-section--route-grid" style="margin-bottom:1.25rem">
-      <div class="route-grid">
-        <div class="route-grid__block">
-          <div class="route-grid__title">${t('stage.route')}</div>
-          <div class="route-grid__body route-grid__body--route">${recorridoHtml}</div>
-        </div>
-        <div class="route-grid__block">
-          <div class="route-grid__title">${t('profile.distance')}</div>
-          <div class="route-grid__body">${kmHtml}${elevHtml}${tipoHtml}</div>
-        </div>
-        ${hasHorarios ? `<div class="route-grid__block">
-          <div class="route-grid__title" data-tooltip="${timeZoneLabel || (tzDiffers ? t('stage.yourTimezone') : t('stage.madridTimezone'))}">${t('stage.schedule')}</div>
-          <div class="route-grid__body route-grid__body--route">${horariosHtml}</div>
-        </div>` : ''}
+  return `<div class="race-headcard__route">
+      <div class="route-grid__block">
+        <div class="route-grid__title">${t('stage.route')}</div>
+        <div class="route-grid__body route-grid__body--route">${recorridoHtml}</div>
+      </div>
+      <div class="route-grid__block route-grid__block--type">
+        <div class="route-grid__title">${t('stage.distanceAndType')}</div>
+        <div class="route-grid__body">${kmHtml}${elevHtml}${tipoHtml}</div>
       </div>
     </div>`;
 }
 
-// Página completa con la composición de la ficha de jornada: en escritorio,
-// selector de etapas, cabecera, enlaces de la carrera y lista de etapas en la
-// columna lateral; pestañas, rejilla de recorrido y `bodyHtml` en la principal.
-// `view`: 'perfil' o 'mapa' (buildActionLinks omite la pestaña de la propia vista).
-function stagePageHtml({ rd, race, siblings, assets, view, urlBuilder, bodyHtml, timeZoneLabel }) {
+// Página completa con la composición de la ficha de jornada: tarjeta de
+// cabecera (carrera, lugares y datos, pestañas), lista de etapas en la columna
+// lateral desde 1360 px y `bodyHtml` en la principal.
+// `uci`: clasificaciones publicadas de la carrera (raceId, raceDayId, stageNumber).
+// `view`: 'perfil' o 'mapa' (buildActionButtons omite la pestaña de la propia vista).
+function stagePageHtml({ rd, race, siblings, assets, uci, view, urlBuilder, bodyHtml, timeZoneLabel = null }) {
   const navSiblings = siblings.filter(s => !s.isRestDay);
   const r = race || {};
-  const { start: raceStart, end: raceEnd } = raceDateKeys(r, siblings.length ? siblings : [rd]);
-  const isOneDay = r.raceFormat === 'one_day';
-  const facts = race ? buildRaceFacts(race, { startKey: raceStart, endKey: raceEnd, dayKey: rd.dateKey,
-    stage: isOneDay ? '' : stageLabel(rd.stageNumber, rd._stageSuffix) }) : '';
-  const { bar, side } = race ? buildActionLinks({
+  const bar = race ? buildActionButtons({
     race, rd, view, assets, hasStartlist: !!race.startlistImportedAt, style: 'margin-bottom:0.85rem', standalone: true,
-  }) : { bar: '', side: '' };
-  const grid = routeGridHtml(rd, r, timeZoneLabel);
+    ...stageResultsLink(race, rd, siblings, buildInhouseResultsMatcher(uci)),
+  }) : '';
   return raceLayoutHtml({
-    navHtml: buildStageNav(navSiblings, rd.id, urlBuilder, raceUrl(r)),
-    headerHtml: buildRaceHero(rd, race, { facts }),
-    sideLinksHtml: side,
-    sideExtraHtml: raceSideStageList(race, navSiblings, { currentId: rd.id, href: urlBuilder }),
-    mainHtml: `${bar}${grid}${bodyHtml}`,
-    facts: !!facts,
+    headerHtml: buildRaceHero(rd, race),
+    cardHtml: routeCardHtml(rd, r) + bar,
+    sideHtml: raceSideStageList(race, navSiblings, { currentId: rd.id, href: urlBuilder }),
+    mainHtml: stageScheduleHtml(rd, r, { timeZoneLabel }) + bodyHtml,
   });
 }
 
@@ -128,58 +93,21 @@ function stagePageHtml({ rd, race, siblings, assets, view, urlBuilder, bodyHtml,
  * stageProfileHtml(), con el gráfico vacío que dibuja mountStageProfile sobre
  * #pfeProfile; sin perfil que mostrar, el aviso de que no hay elevación.
  */
-export function perfilHtml({ rd, race, siblings = [], assets = [], timeZoneLabel = null }) {
+export function perfilHtml({ rd, race, siblings = [], assets = [], uci = [], timeZoneLabel = null }) {
   const profile = stageProfileHtml(rd, race || {}, assets, { points: true, timeZoneLabel });
   const profileHtml = profile
     ? `<div id="pfeProfile" class="${profile.className}">${profile.html}</div>`
     : stagePageNoticeHtml('profile.noElevation');
-  return stagePageHtml({ rd, race, siblings, assets, view: 'perfil', urlBuilder: perfilUrl, bodyHtml: profileHtml, timeZoneLabel });
-}
-
-const fmtInt = (v, sep = '.') => (v != null ? String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, sep) : '?');
-
-// Puntos clave del mapa: puertos, sprints (o parciales en una contrarreloj) y
-// sectores, en cajas como las del perfil.
-function mapKeyPointsHtml(rd) {
-  const isEn = getLang() === 'en';
-  const kmUnit = isEn ? 'km' : ' km';
-  const summits = rd.profileSummits ?? [];
-  const { sprints, terrain, isTimeTrial } = splitWaypoints(rd.profileWaypoints ?? [], rd.primaryType);
-  const profilePts = rd.elevationProfile?.points;
-  const box = (title, items) => `<div class="pfe-box">
-          <p class="pfe-box-title">${title} (${items.length})</p>
-          ${items.map(([km, parts]) => `<div class="pfe-item"><b>${km != null ? `${km}${kmUnit}` : '?'}</b>${esc(parts.filter(Boolean).join(' · '))}</div>`).join('')}
-        </div>`;
-
-  const summitsBox = summits.length ? box(t('profile.climbs'), summits.map(s => {
-    const altRaw = effectiveSummitAlt(s, profilePts);
-    let climb = null;
-    if (s.startKm != null && s.km != null && profilePts?.length) {
-      const stats = computeClimbStats(profilePts, s.startKm, s.km, s.altitude ?? null);
-      if (stats) climb = `${stats.lengthKm}${kmUnit} · ${stats.avgGradient >= 0 ? '' : '−'}${Math.abs(stats.avgGradient).toFixed(1)}%`;
-    }
-    return [s.km, [s.name?.trim() || null, climb, altRaw != null ? `${fmtInt(altRaw, isEn ? ',' : '.')} m` : null,
-      s.category && s.category !== 'M' ? `Cat. ${s.category}` : null]];
-  })) : '';
-  const sprintsBox = sprints.length ? box(isTimeTrial ? t('profile.splits') : t('profile.sprints'), sprints.map(w => [w.km,
-    [w.name?.trim() || null, isTimeTrial ? null : (w.type === 'bonus_sprint' ? t('profile.bonusSprint') : t('profile.intSprint'))]])) : '';
-  const terrainBox = terrain.length ? box(t('profile.sectors'), terrain.map(w => [w.km,
-    [w.name?.trim() || null, terrainLabel(w.type, rd.primaryType), w.lengthKm != null ? `${w.lengthKm}${kmUnit}` : null]])) : '';
-
-  const boxes = [summitsBox, sprintsBox, terrainBox].filter(Boolean);
-  return boxes.length ? `<div class="pfe-section">
-      <p class="pfe-section-title">${t('profile.keyPoints')}</p>
-      <div class="pfe-grid${boxes.length === 1 ? ' pfe-grid--single' : ''}">
-        ${boxes.join('')}
-      </div>
-    </div>` : '';
+  return stagePageHtml({ rd, race, siblings, assets, uci, view: 'perfil', urlBuilder: perfilUrl, bodyHtml: profileHtml, timeZoneLabel });
 }
 
 /**
  * HTML de #mapaEtapaContent: el contenedor del mapa va vacío (lo monta
- * mountRouteMap, con alto reservado en css/app.css) y debajo los puntos clave.
+ * mountStageMap, con alto reservado en css/app.css) y, al lado o debajo, el
+ * mismo panel de Puntos clave de la jornada.
  */
-export function mapaHtml({ rd, race, siblings = [], assets = [], timeZoneLabel = null }) {
-  return stagePageHtml({ rd, race, siblings, assets, view: 'mapa', urlBuilder: mapaUrl, timeZoneLabel,
-    bodyHtml: `<div class="cc-map-wrap" id="ccRouteMapWrap"></div>${mapKeyPointsHtml(rd)}` });
+export function mapaHtml({ rd, race, siblings = [], assets = [], uci = [], timeZoneLabel = null }) {
+  const points = stageKeyPointsHtml(rd, race || {}, { timeZoneLabel });
+  return stagePageHtml({ rd, race, siblings, assets, uci, view: 'mapa', urlBuilder: mapaUrl, timeZoneLabel,
+    bodyHtml: `<div class="stage-profile-layout stage-map-layout${points ? ' stage-profile-layout--points' : ''}"><div class="cc-map-wrap" id="ccRouteMapWrap"></div>${points ? `<div class="stage-side">${points}</div>` : ''}</div>` });
 }

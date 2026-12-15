@@ -86,9 +86,22 @@ function statusOf(text) {
   return irm;
 }
 
+// Un archivo cubre a veces un fin de semana entero (recorridos «SAM -» y
+// «DIM -») con la cabecera fechada el viernes y dt2 igual a dt1 (Copa de
+// Francia en Issoire y Saint-Prouant, stsport.fr). Se acepta la manga desde dt1
+// hasta tres días después de dt2; un archivo de otra edición queda fuera.
+const WICLAX_DATE_SLACK_DAYS = 3;
+
+function wiclaxDateMatches(event, dateKey) {
+  if (!event.dt1 || !dateKey) return true;
+  const day = value => Date.parse(`${value}T00:00:00Z`);
+  const last = event.dt2 && event.dt2 > event.dt1 ? event.dt2 : event.dt1;
+  return day(dateKey) >= day(event.dt1) && day(dateKey) <= day(last) + WICLAX_DATE_SLACK_DAYS * 86400000;
+}
+
 export function parseWiclaxCx(xml, { map, raceId, seasonKey, dateKey, sourceUrl, sourceFileUrl, source = 'manual' }) {
   const event = elements(xml, 'Epreuve')[0] || {};
-  if (event.dt1 && dateKey && event.dt1 !== dateKey) throw new Error(`Fecha del archivo ${event.dt1} distinta de ${dateKey}`);
+  if (!wiclaxDateMatches(event, dateKey)) throw new Error(`Fecha del archivo ${event.dt1} distinta de ${dateKey}`);
   const stage = elements(xml, 'Etape')[0] || {};
   const courses = elements(firstBlock(xml, 'Parcours'), 'Pcs').map(course => course.nom);
   const finished = String(stage.finito ?? '').split(',');
@@ -142,10 +155,12 @@ export function parseWiclaxCx(xml, { map, raceId, seasonKey, dateKey, sourceUrl,
 }
 
 // El visor G-Live recibe la ruta del archivo en `f`; se descarga el .clax directo.
+// La ruta relativa se resuelve, como en el navegador, contra la carpeta del
+// visor: stsport.fr publica `LIVE/g-live.html?f=FFC/x.clax` → `LIVE/FFC/x.clax`.
 export function wiclaxFileUrl(url) {
   const parsed = new URL(url);
   const file = parsed.searchParams.get('f');
-  return file ? new URL(file, parsed.origin).href : parsed.href;
+  return file ? new URL(file, parsed).href : parsed.href;
 }
 
 export async function fetchWiclaxXml(url) {

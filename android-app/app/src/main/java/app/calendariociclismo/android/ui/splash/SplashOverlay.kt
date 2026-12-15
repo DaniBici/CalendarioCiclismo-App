@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,14 +29,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.components.AnimatedRouteProfile
+import app.calendariociclismo.android.ui.components.ccBrandTitle
 import kotlinx.coroutines.delay
 
 /**
@@ -59,6 +59,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun SplashOverlay(
+    iconSizePx: Int,
     dismissing: Boolean,
     onDismissed: () -> Unit,
 ) {
@@ -138,29 +139,31 @@ fun SplashOverlay(
             riderColor = brand,
         )
 
-        // Icono centrado: misma geometría que el adaptive icon y el mismo
-        // recurso que el splash del sistema.
+        // Mismo recurso, tamaño y centro que el icono del splash del sistema,
+        // medido al retirarlo (`MainActivity`); sin medida, el de API 31+ sin
+        // fondo de icono.
+        val iconSize = if (iconSizePx > 0) with(LocalDensity.current) { iconSizePx.toDp() } else 288.dp
         Image(
             painter = painterResource(R.drawable.ic_splash_logo),
             contentDescription = null,
-            modifier = Modifier.size(120.dp),
+            modifier = Modifier.size(iconSize),
         )
 
-        // Texto debajo del icono, desplazado desde el centro.
-        // iOS usa offset(y: 66) — 50 (mitad logo) + 6 (spacing) + ~10 (texto).
+        // Texto debajo de la placa, desplazado desde el centro: el nombre
+        // empieza 18 dp por debajo de la placa, como en iOS
+        // (`LaunchBrandLayout`). 18 dp más separan el borde superior del
+        // nombre del centro del bloque de texto.
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .offset(y = 66.dp)
+                .offset(y = iconSize * PlateHalfHeight + 36.dp)
                 .alpha(textAlpha),
         ) {
             Text(
                 text = stringResource(R.string.splash_app_name),
-                style = CCText.S20,
-                fontWeight = FontWeight.Bold,
+                style = CCText.S20.ccBrandTitle(),
                 color = if (dark) Color(0xFFF2F3F5) else Color(0xFF1F2937),
             )
-            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.splash_tagline),
                 style = CCText.S16,
@@ -171,3 +174,9 @@ fun SplashOverlay(
 }
 
 private val BrandBlue = Color(0xFF1A73E8)
+
+/**
+ * Media altura de la placa respecto al lado de `ic_splash_logo`: 32 unidades
+ * a escala 0,43 en un lienzo de 100 (`ios-app/IconComposer/plate-mark.swift`).
+ */
+private const val PlateHalfHeight = 32f * 0.43f / 2f / 100f

@@ -1,5 +1,9 @@
 package app.calendariociclismo.android.ui.results
 
+import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
+import app.calendariociclismo.android.ui.components.JerseyIcon
+import app.calendariociclismo.android.ui.components.LocalRiderJerseys
+import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.stage.StageVideosPanel
 import app.calendariociclismo.android.util.StageVideoLogic
 import java.math.BigDecimal
@@ -39,6 +43,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -46,6 +51,11 @@ import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.rememberHaptics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -54,6 +64,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -77,11 +89,15 @@ import app.calendariociclismo.android.data.model.RaceClassificationConfig
 import app.calendariociclismo.android.data.model.ResolvedRider
 import app.calendariociclismo.android.data.model.Team
 import app.calendariociclismo.android.ui.components.CCCard
-import app.calendariociclismo.android.ui.components.CC_CARD_ELEVATION
+import app.calendariociclismo.android.ui.components.ccCardShadow
+import app.calendariociclismo.android.ui.theme.scaledByFont
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.theme.neutralFill
 import app.calendariociclismo.android.ui.components.CountryFlag
+import app.calendariociclismo.android.ui.components.RiderNameText
+import app.calendariociclismo.android.ui.components.WholeWordText
+import app.calendariociclismo.android.ui.components.textWidthPx
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.components.MiniElevationProfile
 import app.calendariociclismo.android.ui.rememberApp
@@ -89,6 +105,7 @@ import app.calendariociclismo.android.ui.startlist.TeamColorBands
 import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.UciResultsLogic
 import app.calendariociclismo.android.util.LocaleHolder
+import app.calendariociclismo.android.ui.theme.accentText
 
 // ── Etiqueta de la pestaña de clasificación ────────────────────────
 @Composable
@@ -106,24 +123,26 @@ internal fun classLabel(classKind: String): String = stringResource(
 
 /** Header simple para clasificación final / carrera de un día sin raceDay. */
 @Composable
-internal fun ResultsPlainHeader(race: Race, onBack: () -> Unit) {
+internal fun ResultsPlainHeader(race: Race, onBack: (() -> Unit)?) {
     CCCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
-                    modifier = Modifier.size(18.dp),
-                )
+            if (onBack != null) {
+                IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = CCIcons.ArrowLeft,
+                        contentDescription = stringResource(R.string.action_back),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             if (!race.countryCode.isNullOrBlank()) CountryFlag(countryCode = race.countryCode)
             Text(
                 race.localizedName,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics { heading() },
                 style = CCText.S16,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
@@ -205,7 +224,7 @@ private fun ResultsStageDataCard(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    Icon(CCIcons.ChevronRight, contentDescription = null)
                 }
             }
             raceDay.distanceFormatted?.let {
@@ -334,7 +353,7 @@ private fun StageBandCell(
             modifier = Modifier.padding(horizontal = 8.dp),
             style = CCText.S14,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (selected) colors.primary else colors.onSurfaceVariant,
+            color = if (selected) colors.accentText else colors.onSurfaceVariant,
             maxLines = 1,
         )
     }
@@ -411,8 +430,9 @@ internal fun Modifier.classificationSwipe(
 
 /**
  * Banda de pestañas de clasificación: mismo fondo y mismos separadores que la
- * de etapas. Si caben, cada pestaña ocupa el 1/n del ancho; si no, carril con
- * flechas que centra la activa. Paridad: iOS `ResultsClassTabsBar`.
+ * de etapas. Si caben, cada pestaña ocupa su ancho natural más una parte igual
+ * del sobrante; si no, carril con flechas que centra la activa. Paridad: iOS
+ * `ResultsClassTabsBar`.
  */
 @Composable
 internal fun ResultsClassTabsBar(
@@ -468,6 +488,9 @@ private fun ClassBandTab(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 color = if (selected) colors.onSurface else colors.onSurfaceVariant,
                 maxLines = 1,
+                // Sin partir el rótulo: la celda mide su ancho natural y, si el
+                // redondeo la dejase un píxel corta, se recorta en vez de cortar letras.
+                softWrap = false,
             )
         }
         Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected) colors.primary else Color.Transparent))
@@ -545,17 +568,17 @@ private fun ResultsTeamFilter(
                     selected ?: title,
                     style = CCText.S14,
                     fontWeight = FontWeight.SemiBold,
-                    color = colors.primary,
+                    color = colors.accentText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 140.dp),
                 )
                 if (selected == null) {
                     Icon(
-                        Icons.Filled.ArrowDropDown,
+                        CCIcons.ChevronDown,
                         contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(18.dp),
+                        tint = colors.accentText,
+                        modifier = Modifier.size(18.dp.scaledByFont()),
                     )
                 }
             }
@@ -567,7 +590,7 @@ private fun ResultsTeamFilter(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Filled.Close,
+                        CCIcons.Close,
                         contentDescription = clear,
                         tint = colors.primary,
                         modifier = Modifier.size(16.dp),
@@ -578,12 +601,14 @@ private fun ResultsTeamFilter(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text(allLabel) },
+                modifier = Modifier.semantics { this.selected = selected == null },
                 leadingIcon = { TeamCheck(selected == null) },
                 onClick = { onSelect(null); expanded = false },
             )
             teams.forEach { team ->
                 DropdownMenuItem(
                     text = { Text(team) },
+                    modifier = Modifier.semantics { this.selected = team == selected },
                     leadingIcon = { TeamCheck(team == selected) },
                     onClick = { onSelect(team); expanded = false },
                 )
@@ -594,7 +619,7 @@ private fun ResultsTeamFilter(
 
 @Composable
 private fun TeamCheck(checked: Boolean) {
-    if (checked) Icon(Icons.Filled.Check, contentDescription = null) else Spacer(Modifier.size(24.dp))
+    if (checked) Icon(CCIcons.Check, contentDescription = null) else Spacer(Modifier.size(24.dp))
 }
 
 /**
@@ -715,9 +740,15 @@ internal fun ResultsPublicationStatus(
 @Composable
 internal fun ResultsLastUpdate(stage: RaceUciStage) {
     if (stage.publicationStatus == "official") return
-    val time = stage.lastSyncedAt?.let(DateFormatting::formatResultsSyncedAt) ?: return
+    val timeOnly = UciResultsLogic.classificationIsUpdating(stage)
+    val time = stage.lastSyncedAt?.let { DateFormatting.formatResultsSyncedAt(it, timeOnly) } ?: return
+    val isEn = LocaleHolder.shouldShowEnglishContent
+    val label = when {
+        timeOnly -> if (isEn) "Upd" else "Act"
+        else -> if (isEn) "Last update" else "Última actualización"
+    }
     Text(
-        (if (LocaleHolder.shouldShowEnglishContent) "Last update: " else "Última actualización: ") + time,
+        "$label: $time",
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = CCText.S13,
@@ -741,11 +772,15 @@ internal fun ResultsTable(
     isOneDay: Boolean,
     isEn: Boolean,
     selectedTeam: String?,
+    /** Carrera femenina: la columna de corredores se titula «Corredora». */
+    isFemale: Boolean = false,
     /** Se incrementa en cada pull-to-refresh del padre; entra en la clave del
      *  LaunchedEffect para re-pedir las filas (sin él, el swipe-down no
      *  recargaba la clasificación visible porque stage.id no cambia). */
     reloadToken: Int = 0,
     showTableHeader: Boolean = true,
+    /** Desplaza la lista de la pantalla hasta una fila (saltos de relegación). */
+    scroller: ResultsListScroller? = null,
     onTeamsResolved: (List<String>) -> Unit,
     onHeaderResolved: (ResultsTableHeaderSpec?) -> Unit = {},
 ) {
@@ -761,6 +796,8 @@ internal fun ResultsTable(
     var byRider by remember(stage.id) { mutableStateOf(cached?.byRider ?: emptyMap()) }
     // Override MANUAL de equipo (mig. 112): teamId de la fila → equipo canónico.
     var byTeamOverride by remember(stage.id) { mutableStateOf(cached?.byTeamOverride ?: emptyMap()) }
+    // Relegaciones anotadas de la carrera; vacías si la consulta falla.
+    var relegations by remember(stage.id) { mutableStateOf(cached?.relegations ?: emptyList()) }
 
     // Etapa CANCELADA: la pestaña "Etapa" no tiene clasificación que mostrar (la
     // carrera no llegó a meta). En vez de una tabla vacía ("sin datos", que se
@@ -779,6 +816,7 @@ internal fun ResultsTable(
         val bundle = ResultsRowsCache.bundle(app.repository, stage.id, reloadToken, byDorsal, raceYear) ?: return@LaunchedEffect
         byRider = bundle.byRider
         byTeamOverride = bundle.byTeamOverride
+        relegations = bundle.relegations
         rows = bundle.rows
     }
 
@@ -817,12 +855,17 @@ internal fun ResultsTable(
             else UciResultsLogic.teamsInClass(loaded, byDorsal, byRider, byTeamOverride, isEn),
         )
     }
-    LaunchedEffect(loaded, isTeams, isTtt, stage.classKind) {
+    // Anchos y disposición de la tabla individual: la cabecera fija de la
+    // pantalla espera a que la tabla los mida para pintarse con los mismos.
+    var columns by remember(stage.id) { mutableStateOf<ResultsColumns?>(null) }
+    LaunchedEffect(loaded, isTeams, isTtt, stage.classKind, columns) {
+        if (!isTtt && columns == null) return@LaunchedEffect
         onHeaderResolved(
             ResultsTableHeaderSpec(
                 primaryColumnIsRider = !isTeams && !isTtt,
                 showUciPoints = loaded.any { it.uciPoints != null },
                 isPoints = !isTtt && UciResultsLogic.isPointsClass(stage.classKind),
+                columns = if (isTtt) null else columns,
             )
         )
     }
@@ -864,8 +907,13 @@ internal fun ResultsTable(
     // se mantiene estable porque el contrato pertenece a la clasificación completa.
     val showUciPoints = vms.any { it.uciPoints != null }
 
+    val relegationLayout = remember(relegations, stage.classKind, stage.stageNumber, vms, selectedTeam) {
+        if (isTeams) null else relegationLayout(relegations, stage, vms, visible)
+    }
+
     ResultsClassificationTable(visible, showTeam = !isTeams, showUciPoints = showUciPoints, valueHeader = valueHeader,
-        showTableHeader = showTableHeader, notice = { CarriedStandingsNotice(stage) })
+        showTableHeader = showTableHeader, isFemale = isFemale, notice = { CarriedStandingsNotice(stage) },
+        relegations = relegationLayout, scroller = scroller, onColumnsResolved = { columns = it })
 }
 
 // ── Tabla de clasificación (`.res-table`) ──────────────────────────
@@ -878,6 +926,15 @@ internal fun ResultsTable(
 internal object ResultsTableMetrics {
     val HorizontalPadding = 9.dp
     val RowVerticalPadding = 7.dp
+    /** Fila de una línea (equipo en su columna o sin equipo): 5 de relleno y
+     *  29 de alto mínimo, que con el filete dan los 30 px de `.res-table` en la
+     *  web. Con el equipo en una segunda línea, 7 y 35 (49 px en la web). */
+    val CompactRowVerticalPadding = 5.dp
+    val RowMinHeight = 35.dp
+    val CompactRowMinHeight = 29.dp
+
+    fun verticalPadding(twoLines: Boolean): Dp = if (twoLines) RowVerticalPadding else CompactRowVerticalPadding
+    fun minHeight(twoLines: Boolean): Dp = if (twoLines) RowMinHeight else CompactRowMinHeight
     val HeaderVerticalPadding = 7.dp
     val ColumnSpacing = 8.dp
     val RankWidth = 32.dp
@@ -893,11 +950,21 @@ internal fun ResultsTableSurface(
     shape: Shape = RoundedCornerShape(CCRadius.Surface),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // La forma recorta solo el dibujo. Un Surface recortado con esquinas
+    // distintas (la tabla bajo la cabecera fija solo redondea las de abajo)
+    // comprueba cada pulsación contra un trazado con un rectángulo de 0,01 px,
+    // que en coma flotante desaparece a partir de unos 16.000 px de la tabla:
+    // las filas del fondo de una clasificación larga dejaban de recibir toques.
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = shape,
+        modifier = modifier
+            .fillMaxWidth()
+            .ccCardShadow(shape)
+            .drawWithCache {
+                val clip = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+                onDrawWithContent { clipPath(clip) { this@onDrawWithContent.drawContent() } }
+            },
+        shape = RectangleShape,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = CC_CARD_ELEVATION,
     ) {
         Column(Modifier.fillMaxWidth(), content = content)
     }
@@ -925,44 +992,189 @@ private fun ResultsTableDivider() {
 @Composable
 internal fun ResultsClassificationTable(
     rows: List<UciResultsLogic.ResultRowVM>, showTeam: Boolean, showUciPoints: Boolean, valueHeader: String,
-    showTableHeader: Boolean = true, notice: @Composable () -> Unit = {},
+    showTableHeader: Boolean = true, notice: @Composable () -> Unit = {}, isFemale: Boolean = false,
+    relegations: RelegationLayout? = null, scroller: ResultsListScroller? = null,
+    /** Anchos medidos, para la cabecera fija de la pantalla (`showTableHeader = false`). */
+    onColumnsResolved: ((ResultsColumns) -> Unit)? = null,
 ) {
     val sameTimeLabel = stringResource(R.string.results_same_time)
+    // Saltos entre el aviso de una relegación y la fila del relegado.
+    val relegationCoords = remember { mutableMapOf<String, LayoutCoordinates>() }
+    val highlight = rememberRelegationHighlight(rememberCoroutineScope())
+    // m.t. dinámico: el 1º visible de cada grupo de gap muestra su gap real;
+    // los siguientes con el mismo gap → m.t. (igual que applyTeamFilter web).
+    val displays = remember(rows, sameTimeLabel) { displayValues(rows, sameTimeLabel) }
+    val mixedTeams = remember(rows) { rows.mixesNationalSelections() }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = rememberResultsColumns(rows, displays, showTeam, showUciPoints, valueHeader, mixedTeams, maxWidth)
+    if (onColumnsResolved != null) LaunchedEffect(columns) { onColumnsResolved(columns) }
     Column(Modifier.fillMaxWidth()) {
         notice()
         // Sin cabecera propia (la fija la pantalla bajo las pestañas), la
         // superficie continúa la de esa cabecera.
         ResultsTableSurface(shape = if (showTableHeader) RoundedCornerShape(CCRadius.Surface) else TableBottomShape) {
             if (showTableHeader) {
-                ResultsTableHeaderRow(showTeam = showTeam, showUciPoints = showUciPoints, valueHeader = valueHeader)
+                ResultsTableHeaderRow(showTeam = showTeam, valueHeader = valueHeader, columns = columns, isFemale = isFemale)
                 ResultsTableDivider()
             }
-            // m.t. dinámico: el 1º visible de cada grupo de gap muestra su gap real;
-            // los siguientes con el mismo gap → m.t. (igual que applyTeamFilter web).
-            var prevGap: String? = null
             rows.forEachIndexed { index, vm ->
-                val displayKind: UciResultsLogic.ValueKind
-                val displayValue: String
-                if (vm.valueKind == UciResultsLogic.ValueKind.GAP && vm.rowGap.isNotEmpty()) {
-                    if (prevGap != null && vm.rowGap == prevGap) {
-                        displayKind = UciResultsLogic.ValueKind.SAME_TIME; displayValue = sameTimeLabel
-                    } else {
-                        displayKind = UciResultsLogic.ValueKind.GAP; displayValue = vm.rowGap
-                    }
-                    prevGap = vm.rowGap
-                } else {
-                    displayKind = vm.valueKind
-                    displayValue = if (vm.valueKind == UciResultsLogic.ValueKind.SAME_TIME) sameTimeLabel else vm.valueText
+                val (displayKind, displayValue) = displays[index]
+                relegations?.noticesBefore?.get(index)?.forEach { mark ->
+                    val noticeKey = relegationNoticeKey(mark.id)
+                    val rowKey = relegationRowKey(mark.id)
+                    RelegationNoticeRow(
+                        mark = mark,
+                        isFemale = isFemale,
+                        highlight = { highlight.alphaFor(noticeKey) },
+                        onClick = { highlight.jump(scroller, relegationCoords[rowKey], rowKey) },
+                        modifier = Modifier.onGloballyPositioned { relegationCoords[noticeKey] = it },
+                    )
+                    ResultsTableDivider()
                 }
+                val relegationMark = relegations?.markByRow?.get(index)
                 ResultsRow(
                     vm = vm,
                     showTeam = showTeam,
-                    showUciPoints = showUciPoints,
+                    mixedTeams = mixedTeams,
                     displayKind = displayKind,
                     displayValue = displayValue,
+                    columns = columns,
+                    relegatedFrom = relegationMark?.fromRank,
+                    onRelegationTap = relegationMark?.let { mark ->
+                        {
+                            val noticeKey = relegationNoticeKey(mark.id)
+                            highlight.jump(scroller, relegationCoords[noticeKey], noticeKey)
+                        }
+                    },
+                    highlight = relegationMark?.let { mark ->
+                        val rowKey = relegationRowKey(mark.id)
+                        ({ highlight.alphaFor(rowKey) })
+                    },
+                    modifier = relegationMark?.let { mark ->
+                        Modifier.onGloballyPositioned { relegationCoords[relegationRowKey(mark.id)] = it }
+                    } ?: Modifier,
                 )
                 if (index < rows.lastIndex) ResultsTableDivider()
             }
+        }
+    }
+    }
+}
+
+/** La lista mezcla selecciones nacionales con equipos que no lo son. */
+private fun List<Team>.mixesNationalSelections(): Boolean =
+    any { it.isNationalSelection } && any { !it.isNationalSelection }
+
+@JvmName("rowsMixNationalSelections")
+private fun List<UciResultsLogic.ResultRowVM>.mixesNationalSelections(): Boolean =
+    mapNotNull { it.team }.mixesNationalSelections()
+
+/** Ancho de la columna Equipo, o null si el equipo va bajo el corredor. La
+ *  cabecera fija de la pantalla y la tabla lo calculan con el mismo ancho. */
+private fun teamColumnWidth(showTeam: Boolean, tableWidth: Dp): Dp? =
+    if (showTeam) AdaptiveLayoutPolicy.teamColumnDp(tableWidth.value)?.dp else null
+
+/**
+ * Columnas de una clasificación. UCI y el valor miden lo que su dato más ancho
+ * (o su cabecera) con la letra actual. Si algún nombre no cabe entero en una
+ * línea junto a ellas, la tabla entera pasa a [stacked]: el nombre ocupa su
+ * propia línea a todo el ancho y debajo van equipo, UCI y valor. El equipo que
+ * no cabe junto a ellos acaba en puntos suspensivos. Así la letra grande del
+ * sistema no corta nombres ni parte filas en tres líneas.
+ */
+internal data class ResultsColumns(
+    val rank: Dp,
+    val uci: Dp?,
+    val value: Dp,
+    /** Columna Equipo (tableta); null si el equipo va bajo el corredor. */
+    val teamColumn: Dp?,
+    val stacked: Boolean,
+)
+
+/** Columnas fijas de antes de medir (CRE y cabecera sin tabla). */
+@Composable
+private fun fixedResultsColumns(showTeam: Boolean, showUciPoints: Boolean, tableWidth: Dp) = ResultsColumns(
+    rank = ResultsTableMetrics.RankWidth.scaledByFont(),
+    uci = if (showUciPoints) 44.dp.scaledByFont() else null,
+    value = 72.dp.scaledByFont(),
+    teamColumn = teamColumnWidth(showTeam, tableWidth),
+    stacked = false,
+)
+
+/** Valor que pinta cada fila: el primero de cada grupo de gap lleva el gap y
+ *  los siguientes «m.t.». */
+private fun displayValues(
+    rows: List<UciResultsLogic.ResultRowVM>,
+    sameTimeLabel: String,
+): List<Pair<UciResultsLogic.ValueKind, String>> {
+    var prevGap: String? = null
+    return rows.map { vm ->
+        if (vm.valueKind == UciResultsLogic.ValueKind.GAP && vm.rowGap.isNotEmpty()) {
+            val same = prevGap != null && vm.rowGap == prevGap
+            prevGap = vm.rowGap
+            if (same) UciResultsLogic.ValueKind.SAME_TIME to sameTimeLabel
+            else UciResultsLogic.ValueKind.GAP to vm.rowGap
+        } else {
+            vm.valueKind to if (vm.valueKind == UciResultsLogic.ValueKind.SAME_TIME) sameTimeLabel else vm.valueText
+        }
+    }
+}
+
+private fun uciPointsText(points: Double?): String =
+    points?.let { BigDecimal.valueOf(it).stripTrailingZeros().toPlainString() }.orEmpty()
+
+/** Bandera de 13 de alto (4:3) y cuadrado de colores de 14, cada uno con 5 de hueco. */
+private val FlagLead = (13f * 4 / 3 + 5f).dp
+private val BandsLead = 19.dp
+private val JerseyLead = 21.dp
+
+@Composable
+private fun rememberResultsColumns(
+    rows: List<UciResultsLogic.ResultRowVM>,
+    displays: List<Pair<UciResultsLogic.ValueKind, String>>,
+    showTeam: Boolean,
+    showUciPoints: Boolean,
+    valueHeader: String,
+    mixedTeams: Boolean,
+    tableWidth: Dp,
+): ResultsColumns {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val jerseys = LocalRiderJerseys.current
+    val rank = ResultsTableMetrics.RankWidth.scaledByFont()
+    val maxValue = 72.dp.scaledByFont()
+    val maxUci = 44.dp.scaledByFont()
+    val headerStyle = CCText.S12.copy(fontWeight = FontWeight.Bold)
+    val valueStyle = TabularS14.copy(fontWeight = FontWeight.Bold)
+    val uciStyle = TabularS13.copy(fontWeight = FontWeight.SemiBold)
+    val nameStyle = CCText.S14.copy(fontWeight = FontWeight.SemiBold)
+    val teamStyle = CCText.S12
+    return remember(rows, displays, showTeam, showUciPoints, valueHeader, mixedTeams, tableWidth, density, rank, maxValue, jerseys) {
+        with(density) {
+            fun width(text: String, style: TextStyle): Dp = textWidthPx(text, measurer, style).toDp() + 1.dp
+            // Nunca más anchas que las fijas de antes: un valor largo («1 vuelta
+            // perdida» en CX) sigue acabando en puntos suspensivos.
+            val value = displays.fold(width(valueHeader, headerStyle)) { acc, (_, v) -> maxOf(acc, width(v, valueStyle)) }
+                .coerceAtMost(maxValue)
+            val uci = if (!showUciPoints) null
+                else rows.fold(width("UCI", headerStyle)) { acc, vm -> maxOf(acc, width(uciPointsText(vm.uciPoints), uciStyle)) }
+                    .coerceAtMost(maxUci)
+            val teamColumn = teamColumnWidth(showTeam, tableWidth)
+            // Clasificación por equipos: no hay equipo, corredor ni línea inferior
+            // que ganar apilando. El nombre del equipo ocupa su columna y, si no
+            // cabe, se parte por palabras solo en su fila.
+            if (!showTeam) return@remember ResultsColumns(rank, uci, value, teamColumn, stacked = false)
+            val gap = ResultsTableMetrics.ColumnSpacing
+            val nameWidth = tableWidth - ResultsTableMetrics.HorizontalPadding * 2 - rank - gap -
+                (teamColumn?.let { it + gap } ?: 0.dp) - (uci?.let { it + gap } ?: 0.dp) - gap - value
+            val fits = rows.all { vm ->
+                var lead = if (vm.countryCode.isNotEmpty()) FlagLead else 0.dp
+                if (!showTeam && vm.team?.hasResultBadge(mixedTeams) == true) lead += BandsLead
+                if (vm.globalRiderId?.let { jerseys[it] } != null) lead += JerseyLead
+                lead + width(vm.riderName.ifEmpty { "-" }, nameStyle) <= nameWidth
+            }
+            if (fits) return@remember ResultsColumns(rank, uci, value, teamColumn, stacked = false)
+            ResultsColumns(rank, uci, value, teamColumn = null, stacked = true)
         }
     }
 }
@@ -984,7 +1196,7 @@ private fun CancelledStageNotice() {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Cancel,
+                imageVector = CCIcons.CircleX,
                 contentDescription = null,
                 tint = red,
                 modifier = Modifier.size(16.dp),
@@ -1016,7 +1228,7 @@ private fun CarriedStandingsNotice(stage: RaceUciStage) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Info,
+                imageVector = CCIcons.Info,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(15.dp),
@@ -1034,6 +1246,8 @@ internal data class ResultsTableHeaderSpec(
     val primaryColumnIsRider: Boolean,
     val showUciPoints: Boolean,
     val isPoints: Boolean,
+    /** Anchos medidos por la tabla individual; null en la CRE. */
+    val columns: ResultsColumns? = null,
 )
 
 /**
@@ -1045,18 +1259,24 @@ internal fun ResultsTableHeader(
     showTeam: Boolean,
     showUciPoints: Boolean,
     valueHeader: String,
+    isFemale: Boolean = false,
+    columns: ResultsColumns? = null,
 ) {
-    ResultsTableSurface(shape = TableTopShape) {
-        ResultsTableHeaderRow(showTeam = showTeam, showUciPoints = showUciPoints, valueHeader = valueHeader)
-        ResultsTableDivider()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val resolved = columns ?: fixedResultsColumns(showTeam, showUciPoints, maxWidth)
+        ResultsTableSurface(shape = TableTopShape) {
+            ResultsTableHeaderRow(showTeam = showTeam, valueHeader = valueHeader, columns = resolved, isFemale = isFemale)
+            ResultsTableDivider()
+        }
     }
 }
 
 @Composable
 private fun ResultsTableHeaderRow(
     showTeam: Boolean,
-    showUciPoints: Boolean,
     valueHeader: String,
+    columns: ResultsColumns,
+    isFemale: Boolean = false,
 ) {
     Row(
         modifier = Modifier
@@ -1065,38 +1285,193 @@ private fun ResultsTableHeaderRow(
         horizontalArrangement = Arrangement.spacedBy(ResultsTableMetrics.ColumnSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ResultsHeaderCell("#", Modifier.width(ResultsTableMetrics.RankWidth), align = TextAlign.Center)
+        ResultsHeaderCell("#", Modifier.width(columns.rank), align = TextAlign.Center)
         ResultsHeaderCell(
-            stringResource(if (showTeam) R.string.results_col_rider else R.string.results_col_team),
+            stringResource(
+                when {
+                    !showTeam -> R.string.results_col_team
+                    isFemale -> R.string.results_col_rider_female
+                    else -> R.string.results_col_rider
+                },
+            ),
             Modifier.weight(1f),
         )
-        if (showUciPoints) ResultsHeaderCell("UCI", Modifier.width(44.dp), align = TextAlign.End)
-        ResultsHeaderCell(valueHeader, Modifier.width(72.dp), align = TextAlign.End)
+        columns.teamColumn?.let { ResultsHeaderCell(stringResource(R.string.results_col_team), Modifier.width(it)) }
+        columns.uci?.let { ResultsHeaderCell("UCI", Modifier.width(it), align = TextAlign.End) }
+        ResultsHeaderCell(valueHeader, Modifier.width(columns.value), align = TextAlign.End)
     }
 }
 
 private val TabularS14: TextStyle get() = CCText.S14.copy(fontFeatureSettings = "tnum")
 private val TabularS13: TextStyle get() = CCText.S13.copy(fontFeatureSettings = "tnum")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ResultsRow(
     vm: UciResultsLogic.ResultRowVM,
     showTeam: Boolean,
-    showUciPoints: Boolean,
+    mixedTeams: Boolean,
     displayKind: UciResultsLogic.ValueKind,
     displayValue: String,
+    columns: ResultsColumns,
+    /** Puesto con el que cruzó la meta un corredor relegado (null si no lo es). */
+    relegatedFrom: Int? = null,
+    onRelegationTap: (() -> Unit)? = null,
+    /** Opacidad del resaltado tras un salto (0 sin resaltar). */
+    highlight: (() -> Float)? = null,
+    modifier: Modifier = Modifier,
 ) {
+    val teamColumn = columns.teamColumn
+    val jerseys = LocalRiderJerseys.current
+    // El equipo (o, apilada, la línea de valores) va en una segunda línea bajo el corredor.
+    val twoLines = columns.stacked || (showTeam && teamColumn == null && vm.teamName.isNotEmpty())
+    val accent = MaterialTheme.colorScheme.primary
+    val goToNotice = stringResource(R.string.results_relegation_go_to_notice)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 35.dp)
-            .padding(horizontal = ResultsTableMetrics.HorizontalPadding, vertical = ResultsTableMetrics.RowVerticalPadding),
+            .then(
+                if (highlight == null) Modifier
+                else Modifier.drawBehind {
+                    val a = highlight()
+                    if (a > 0f) drawRect(accent.copy(alpha = 0.14f * a))
+                },
+            )
+            .heightIn(min = ResultsTableMetrics.minHeight(twoLines))
+            .semantics(mergeDescendants = true) {
+                if (onRelegationTap != null) {
+                    customActions = listOf(CustomAccessibilityAction(goToNotice) { onRelegationTap(); true })
+                }
+            }
+            .padding(horizontal = ResultsTableMetrics.HorizontalPadding, vertical = ResultsTableMetrics.verticalPadding(twoLines)),
         horizontalArrangement = Arrangement.spacedBy(ResultsTableMetrics.ColumnSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // # / IRM
-        Box(modifier = Modifier.width(ResultsTableMetrics.RankWidth), contentAlignment = Alignment.Center) {
-            if (vm.rank != null) {
+        ResultsRankCell(vm, Modifier.width(columns.rank))
+
+        val nameColor = if (vm.riderName.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+        if (columns.stacked) {
+            // Nombre a todo el ancho; debajo, equipo, UCI y valor en sus columnas.
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (vm.countryCode.isNotEmpty()) CountryFlag(countryCode = vm.countryCode, height = 13.dp)
+                    if (!showTeam) {
+                        vm.team?.let { team ->
+                            if (team.hasResultBadge(mixedTeams)) TeamColorBands(team)
+                        }
+                    }
+                    RiderNameText(
+                        vm.riderName.ifEmpty { "-" },
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = CCText.S14,
+                        fontWeight = FontWeight.SemiBold,
+                        color = nameColor,
+                        abbreviate = showTeam,
+                    )
+                    vm.globalRiderId?.let { jerseys[it] }?.let { JerseyIcon(it) }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ResultsTableMetrics.ColumnSpacing),
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (showTeam && vm.teamName.isNotEmpty()) ResultsRowTeam(vm, mixedTeams)
+                    }
+                    columns.uci?.let { UciPointsCell(vm.uciPoints, Modifier.width(it)) }
+                    if (relegatedFrom != null) {
+                        RelegatedValueCell(displayKind, displayValue, relegatedFrom, twoLines = false, columns.value, onRelegationTap)
+                    } else {
+                        ResultValueCell(displayKind, displayValue, Modifier.width(columns.value))
+                    }
+                }
+            }
+            return@Row
+        }
+
+        // Corredor (bandera + nombre [+ equipo como subtítulo]) o equipo.
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (vm.countryCode.isNotEmpty()) CountryFlag(countryCode = vm.countryCode, height = 13.dp)
+                if (!showTeam) {
+                    vm.team?.let { team ->
+                        if (team.hasResultBadge(mixedTeams)) TeamColorBands(team)
+                    }
+                }
+                Text(
+                    vm.riderName.ifEmpty { "-" },
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = CCText.S14,
+                    fontWeight = FontWeight.SemiBold,
+                    color = nameColor,
+                    maxLines = if (showTeam) 1 else 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                vm.globalRiderId?.let { jerseys[it] }?.let { JerseyIcon(it) }
+            }
+            // Equipo como subtítulo (en filas de corredor; oculto en pestaña Equipos).
+            if (showTeam && teamColumn == null && vm.teamName.isNotEmpty()) ResultsRowTeam(vm, mixedTeams)
+        }
+
+        teamColumn?.let { width ->
+            Box(Modifier.width(width)) { if (vm.teamName.isNotEmpty()) ResultsRowTeam(vm, mixedTeams) }
+        }
+
+        // Jerarquía compartida: puesto · identidad · [UCI] · resultado.
+        columns.uci?.let { UciPointsCell(vm.uciPoints, Modifier.width(it)) }
+        if (relegatedFrom != null) {
+            RelegatedValueCell(displayKind, displayValue, relegatedFrom, twoLines, columns.value, onRelegationTap)
+        } else {
+            ResultValueCell(displayKind, displayValue, Modifier.width(columns.value))
+        }
+    }
+}
+
+/** Puesto, distintivo IRM, ex aequo o foto-finish de una fila. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ResultsRankCell(vm: UciResultsLogic.ResultRowVM, rankBoxModifier: Modifier) {
+        val tieLabel = vm.tie?.let { UciResultsLogic.tieLabel(it, LocaleHolder.shouldShowEnglishContent) }
+        Box(
+            modifier = if (tieLabel == null) rankBoxModifier else rankBoxModifier.semantics { contentDescription = "$tieLabel, ${vm.rank ?: 0}" },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (tieLabel != null) {
+                // Empate: pulsación larga (o toque) muestra «Ex aequo» / «Foto-finish».
+                val tooltipState = rememberTooltipState(isPersistent = false)
+                val tieScope = rememberCoroutineScope()
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                    tooltip = { PlainTooltip { Text(tieLabel) } },
+                    state = tooltipState,
+                ) {
+                    Box(Modifier.clickable { tieScope.launch { tooltipState.show() } }, contentAlignment = Alignment.Center) {
+                        if (vm.tie == "photo_finish") {
+                            // Foto-finish: el puesto se tapa con FF (PF en inglés).
+                            Text(
+                                if (LocaleHolder.shouldShowEnglishContent) "PF" else "FF",
+                                style = CCText.S12,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            // Ex aequo: el «=» queda fuera del eje del número.
+                            Text(
+                                vm.rank.toString(),
+                                style = TabularS14,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                "=",
+                                style = CCText.S12,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.offset(x = (-9).dp),
+                            )
+                        }
+                    }
+                }
+            } else if (vm.rank != null) {
                 Text(
                     vm.rank.toString(),
                     style = TabularS14,
@@ -1113,54 +1488,72 @@ private fun ResultsRow(
             }
         }
 
-        // Corredor (bandera + nombre [+ equipo como subtítulo]) o equipo.
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (vm.countryCode.isNotEmpty()) CountryFlag(countryCode = vm.countryCode, height = 13.dp)
-                if (!showTeam) {
-                    vm.team?.let { team ->
-                        if (team.hasResultBadge) TeamColorBands(team)
-                    }
-                }
-                Text(
-                    vm.riderName.ifEmpty { "-" },
-                    style = CCText.S14,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (vm.riderName.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            // Equipo como subtítulo (en filas de corredor; oculto en pestaña Equipos).
-            if (showTeam && vm.teamName.isNotEmpty()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    vm.team?.let { team ->
-                        if (team.hasResultBadge) TeamColorBands(team)
-                    }
-                    Text(
-                        vm.teamName,
-                        style = CCText.S12,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+}
 
-        // Jerarquía compartida: puesto · identidad · [UCI] · resultado.
-        if (showUciPoints) UciPointsCell(vm.uciPoints, Modifier.width(44.dp))
-        ResultValueCell(displayKind, displayValue, Modifier.width(72.dp))
+/**
+ * Celda de valor del relegado: el valor de siempre y «↓ 17.º» debajo (fila de
+ * dos líneas) o a su izquierda (fila de una línea, que crece hacia la izquierda
+ * si no cabe). Pulsarla vuelve al aviso; la lectura accesible se suma a la de
+ * la fila y el salto queda como acción de la fila.
+ */
+@Composable
+private fun RelegatedValueCell(
+    kind: UciResultsLogic.ValueKind,
+    value: String,
+    fromRank: Int,
+    twoLines: Boolean,
+    width: Dp,
+    onTap: (() -> Unit)?,
+) {
+    val crossed = stringResource(R.string.results_relegation_crossed_line, relegationA11yRank(fromRank))
+    val a11y = listOf(value, crossed).filter { it.isNotEmpty() }.joinToString(", ")
+    val tapModifier = Modifier
+        .clearAndSetSemantics { contentDescription = a11y }
+        .then(if (onTap != null) Modifier.clickable(onClick = onTap) else Modifier)
+    if (twoLines) {
+        Column(
+            modifier = Modifier.width(width).then(tapModifier),
+            horizontalAlignment = Alignment.End,
+        ) {
+            ResultValueCell(kind, value, Modifier)
+            RelegationFromRank(fromRank)
+        }
+    } else {
+        Row(
+            modifier = Modifier.widthIn(min = width).then(tapModifier),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RelegationFromRank(fromRank)
+            ResultValueCell(kind, value, Modifier)
+        }
+    }
+}
+
+/** Colores y nombre del equipo: bajo el corredor o en su columna. */
+@Composable
+private fun ResultsRowTeam(vm: UciResultsLogic.ResultRowVM, mixedTeams: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        vm.team?.let { team ->
+            if (team.hasResultBadge(mixedTeams)) TeamColorBands(team)
+        }
+        Text(
+            vm.teamName,
+            style = CCText.S12,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 private fun UciPointsCell(points: Double?, modifier: Modifier) {
     Text(
-        points?.let { BigDecimal.valueOf(it).stripTrailingZeros().toPlainString() }.orEmpty(),
+        uciPointsText(points),
         modifier = modifier,
         style = TabularS13,
         fontWeight = FontWeight.SemiBold,
@@ -1207,13 +1600,15 @@ private fun ResultsTttTable(
     val expanded = remember(rows) { mutableStateMapOf<Int, Boolean>() }
     val timeHeader = stringResource(R.string.results_col_time)
     val showUciPoints = rows.any { it.uciPoints != null }
+    val mixedTeams = remember(teams) { teams.mapNotNull { it.team }.mixesNationalSelections() }
+    val jerseys = LocalRiderJerseys.current
 
     ResultsTableSurface(shape = if (showTableHeader) RoundedCornerShape(CCRadius.Surface) else TableBottomShape) {
         if (showTableHeader) {
             ResultsTableHeaderRow(
                 showTeam = false,
-                showUciPoints = showUciPoints,
                 valueHeader = timeHeader,
+                columns = fixedResultsColumns(showTeam = false, showUciPoints = showUciPoints, tableWidth = 0.dp),
             )
             ResultsTableDivider()
         }
@@ -1224,15 +1619,19 @@ private fun ResultsTttTable(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 35.dp)
+                    .heightIn(min = ResultsTableMetrics.CompactRowMinHeight)
                     .clickable(role = Role.Button) { expanded[i] = !isOpen }
-                    .padding(horizontal = ResultsTableMetrics.HorizontalPadding, vertical = ResultsTableMetrics.RowVerticalPadding),
+                    .semantics {
+                        stateDescription = if (isOpen) LocaleHolder.t("Desplegado", "Expanded")
+                        else LocaleHolder.t("Plegado", "Collapsed")
+                    }
+                    .padding(horizontal = ResultsTableMetrics.HorizontalPadding, vertical = ResultsTableMetrics.CompactRowVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(ResultsTableMetrics.ColumnSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     team.rank?.toString() ?: "–",
-                    modifier = Modifier.width(ResultsTableMetrics.RankWidth),
+                    modifier = Modifier.width(ResultsTableMetrics.RankWidth.scaledByFont()),
                     style = TabularS14,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1244,24 +1643,24 @@ private fun ResultsTttTable(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     team.team?.let { teamModel ->
-                        if (teamModel.hasResultBadge) TeamColorBands(teamModel)
+                        if (teamModel.hasResultBadge(mixedTeams)) TeamColorBands(teamModel)
                     }
-                    Text(
+                    // Hasta dos líneas sin partir palabras: con letra grande el
+                    // nombre del equipo no cabe en una.
+                    WholeWordText(
                         team.teamName.ifEmpty { "-" },
                         style = CCText.S14,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Icon(
-                        imageVector = if (isOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        imageVector = if (isOpen) CCIcons.ChevronUp else CCIcons.ChevronDown,
                         contentDescription = null,
                         tint = if (isOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(16.dp.scaledByFont()),
                     )
                 }
-                if (showUciPoints) UciPointsCell(team.uciPoints, Modifier.width(44.dp))
+                if (showUciPoints) UciPointsCell(team.uciPoints, Modifier.width(44.dp.scaledByFont()))
                 val isWinner = team.rank == 1 && team.teamTimeText != null
                 val value = when {
                     team.rank == null -> ""
@@ -1271,7 +1670,7 @@ private fun ResultsTttTable(
                 ResultValueCell(
                     if (isWinner) UciResultsLogic.ValueKind.WINNER_TIME else UciResultsLogic.ValueKind.GAP,
                     value,
-                    Modifier.width(72.dp),
+                    Modifier.width(72.dp.scaledByFont()),
                 )
             }
             // Sub-filas de corredores (al desplegar).
@@ -1280,9 +1679,10 @@ private fun ResultsTttTable(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {}
                             .background(neutralFill.copy(alpha = 0.04f))
                             .padding(
-                                start = ResultsTableMetrics.HorizontalPadding + ResultsTableMetrics.RankWidth + ResultsTableMetrics.ColumnSpacing,
+                                start = ResultsTableMetrics.HorizontalPadding + ResultsTableMetrics.RankWidth.scaledByFont() + ResultsTableMetrics.ColumnSpacing,
                                 end = ResultsTableMetrics.HorizontalPadding,
                                 top = 5.dp,
                                 bottom = 5.dp,
@@ -1291,21 +1691,22 @@ private fun ResultsTttTable(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (rider.countryCode.isNotEmpty()) CountryFlag(countryCode = rider.countryCode, height = 13.dp)
-                        Text(
-                            rider.name.ifEmpty { "-" },
-                            modifier = Modifier.weight(1f),
-                            style = CCText.S14,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            RiderNameText(
+                                rider.name.ifEmpty { "-" },
+                                modifier = Modifier.weight(1f, fill = false),
+                                style = CCText.S14,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            rider.globalRiderId?.let { jerseys[it] }?.let { JerseyIcon(it, Modifier.padding(start = 5.dp)) }
+                        }
                         val indiv = if (!rider.irm.isNullOrEmpty()) {
                             UciResultsLogic.irmLabel(rider.irm, isEn)
                         } else rider.timeText.orEmpty()
-                        if (showUciPoints) UciPointsCell(rider.uciPoints, Modifier.width(44.dp))
+                        if (showUciPoints) UciPointsCell(rider.uciPoints, Modifier.width(44.dp.scaledByFont()))
                         Text(
                             indiv,
-                            modifier = Modifier.width(72.dp),
+                            modifier = Modifier.width(72.dp.scaledByFont()),
                             style = TabularS13,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.End,

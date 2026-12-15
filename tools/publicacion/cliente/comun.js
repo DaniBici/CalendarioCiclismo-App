@@ -1,4 +1,9 @@
 // Lo que comparten las islas de todas las páginas publicadas, sin dependencias de datos.
+// La pantalla de carga de marca entra aquí: cualquier página publicada que supere
+// REVEAL_MS sin terminar de cargar la muestra, sin marcador ni código propio.
+import '../../../js/page-loading.js';
+import { bindSearch } from '../../../js/header-search.js';
+
 export function cabeceraFija() {
   const raiz = document.documentElement;
   const cabecera = document.getElementById('siteHeader');
@@ -7,6 +12,7 @@ export function cabeceraFija() {
     raiz.style.setProperty('--site-header-h', `${fija ? cabecera.getBoundingClientRect().height : 0}px`);
   }).observe(cabecera);
   document.getElementById('navAppsBtn')?.addEventListener('click', evento => window.openAppsModal?.(evento));
+  bindSearch(cabecera);
 }
 
 /** Flecha de volver: a la página de procedencia en este sitio o a `destino`. */

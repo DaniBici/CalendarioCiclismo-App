@@ -3,7 +3,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { piezasBase } from './base-html.mjs';
-import { RESERVA_ANDROID } from './familia-portada.mjs';
+import { RESERVA_ANDROID } from './reserva-android.mjs';
+import { headerHtml } from '../../js/header-html.js';
 
 const quitarScripts = html => html.replace(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>\s*/g, '');
 
@@ -19,7 +20,12 @@ export function conIsla(source, { tema, fuente, css, isla, clasicos }) {
   const cierraMain = source.indexOf('</main>', abreMain) + '</main>'.length;
   const fin = source.lastIndexOf('</body>');
   if (cierraMain < abreMain || fin < cierraMain) return null;
-  return `${partes.head}${source.slice(inicio, cuerpo)}\n${RESERVA_ANDROID}\n${partes.antes}${source.slice(abreCabecera, cierraCabecera)}\n${partes.entre}\n${source.slice(abreMain, cierraMain)}\n`
+  // La cabecera vacía del sitio base la rellenaba js/header.js, que la isla no carga: se escribe aquí.
+  const cabecera = source.slice(abreCabecera, cierraCabecera).replace(/^(<header\b[^>]*>)\s*<\/header>$/, (_, abre) => {
+    const lang = /<html[^>]*\blang="en"/.test(source) ? 'en' : 'es';
+    return `${abre}${headerHtml({ lang, hasBack: /\bdata-back\b/.test(abre), active: null })}</header>`;
+  });
+  return `${partes.head}${source.slice(inicio, cuerpo)}\n${RESERVA_ANDROID}\n${partes.antes}${cabecera}\n${partes.entre}\n${source.slice(abreMain, cierraMain)}\n`
     + `${quitarScripts(source.slice(cierraMain, fin)).trim()}\n<script defer src="${clasicos}"></script>\n<script type="module" src="${isla}"></script>\n</body>\n</html>\n`;
 }
 
@@ -28,7 +34,8 @@ export function paginasBajo(base, dir, omitir = []) {
   const salida = [];
   const recorrer = relativa => {
     for (const entrada of readdirSync(join(base, relativa), { withFileTypes: true })) {
-      if (!entrada.isDirectory() || omitir.includes(entrada.name) && relativa === dir) continue;
+      // Las carpetas ocultas no son páginas: un rsync cortado de vps/base.sh deja .~tmp~ con páginas a medias.
+      if (!entrada.isDirectory() || entrada.name.startsWith('.') || omitir.includes(entrada.name) && relativa === dir) continue;
       const ruta = `${relativa}/${entrada.name}`;
       if (existsSync(join(base, ruta, 'index.html'))) salida.push(ruta);
       recorrer(ruta);

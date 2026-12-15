@@ -1,0 +1,584 @@
+[
+ {
+  "GroupId": 1,
+  "GroupName": "World Ranking",
+  "Rankings": [
+   {
+    "Id": 1,
+    "RankingTypeId": 1,
+    "CategoryId": 22,
+    "GroupId": 1,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI World Ranking"
+   },
+   {
+    "Id": 238,
+    "RankingTypeId": 2,
+    "CategoryId": 22,
+    "GroupId": 1,
+    "RankingTypeName": "Team Ranking",
+    "RankingName": "UCI World Ranking"
+   },
+   {
+    "Id": 9,
+    "RankingTypeId": 3,
+    "CategoryId": 22,
+    "GroupId": 1,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI World Ranking"
+   }
+  ]
+ },
+ {
+  "GroupId": 152,
+  "GroupName": "One Day Race World Ranking",
+  "Rankings": [
+   {
+    "Id": 237,
+    "RankingTypeId": 1,
+    "CategoryId": 22,
+    "GroupId": 152,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "One Day Race World Ranking"
+   }
+  ]
+ },
+ {
+  "GroupId": 153,
+  "GroupName": "Stage Race World Ranking",
+  "Rankings": [
+   {
+    "Id": 236,
+    "RankingTypeId": 1,
+    "CategoryId": 22,
+    "GroupId": 153,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "Stage Race World Ranking"
+   }
+  ]
+ },
+ {
+  "GroupId": 7,
+  "GroupName": "Africa Tour Ranking",
+  "Rankings": [
+   {
+    "Id": 2,
+    "RankingTypeId": 1,
+    "CategoryId": 22,
+    "GroupId": 7,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Africa Tour Ranking"
+   },
+   {
+    "Id": 17,
+    "RankingTypeId": 2,
+    "CategoryId": 22,
+    "GroupId": 7,
+    "RankingTypeName": "Team Ranking",
+    "RankingName": "UCI Africa Tour Ranking"
+   },
+   {
+    "Id": 10,
+    "RankingTypeId": 3,
+    "CategoryId": 22,
+    "GroupId": 7,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Africa Tour Ranking"
+   }
+  ]
+ },
+ {
+  "GroupId": 8,
+  "GroupName": "America Tour Ranking",
+  "Rankings": [
+   {
+    "Id": 3,
+    "RankingTypeId": 1,
+    "CategoryId": 22,
+    "GroupId": 8,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI America Tour Ranking"
+   },
+   {
+    "Id": 18,
+    "RankingTypeId": 2,
+    "CategoryId": 22,
+    "GroupId": 8,
+    "RankingTypeName": "Team Ranking",
+    "RankingName": "UCI America Tour Ranking"
+   },
+   {
+    "Id": 11,
+    "RankingTypeId": 3,
+    "CategoryId": 22,
+    "GroupId": 8,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI America Tour Ranking"
+   }
+  ]
+ },
+ {
+  "GroupId": 9,
+  "GroupName": "Asia Tour Ranking",
+  "Rankings": [
+   {
+    "Id": 4,
+    "RankingTypeId": 1,
+    "CategoryId": 22,
+    "GroupId": 9,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Asia Tour Ranking"
+   },
+   {
+    "Id": 19,
+    "RankingTypeId": 2,
+    "CategoryId": 22,
+    "GroupId": 9,
+    "RankingTypeName": "Team Ranking",
+    "RankingName": "UCI Asia Tour Ranking"
+   },
+   {
+    "Id": 12,
+    "RankingTypeId": 3,
+    "CategoryId": 22,
+    "GroupId": 9,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Asia Tour Ranking"
+   }
+  ]
+ },
+ {
+  "GroupId": 10,
+  "GroupName": "Europe Tour Ranking",
+  "Rankings": [
+   {
+    "Id": 5,
+    "RankingTypeId": 1,
+    "CategoryId": 22,
+    "GroupId": 10,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Europe Tour Ranking"
+   },
+   {
+    "Id": 20,
+    "RankingTypeId": 2,
+    "CategoryId": 22,
+    "GroupId": 10,
+    "RankingTypeName": "Team Ranking",
+    "RankingName": "UCI Europe Tour Ranking"
+   },
+   {
+    "Id": 13,
+    "RankingTypeId": 3,
+    "CategoryId": 22,
+    "GroupId": 10,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Europe Tour Ranking"
+   }
+  ]
+ },
+ {
+  "GroupId": 11,
+  "GroupName": "Oceania Tour Ranking",
+  "Rankings": [
+   {
+    "Id": 6,
+    "RankingTypeId": 1,
+    "CategoryId": 22,
+    "GroupId": 11,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Oceania Tour Ranking"
+   },
+   {
+    "Id": 21,
+    "RankingTypeId": 2,
+    "CategoryId": 22,
+    "GroupId": 11,
+    "RankingTypeName": "Team Ranking",
+    "RankingName": "UCI Oceania Tour Ranking"
+   },
+   {
+    "Id": 14,
+    "RankingTypeId": 3,
+    "CategoryId": 22,
+    "GroupId": 11,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Oceania Tour Ranking"
+   }
+  ]
+ },
+ {
+  "GroupId": 192,
+  "GroupName": "World Ranking (U23)",
+  "Rankings": [
+   {
+    "Id": 342,
+    "RankingTypeId": 1,
+    "CategoryId": 26,
+    "GroupId": 192,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI World Ranking (U23)"
+   },
+   {
+    "Id": 336,
+    "RankingTypeId": 3,
+    "CategoryId": 26,
+    "GroupId": 192,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI World Ranking (U23)"
+   }
+  ]
+ },
+ {
+  "GroupId": 12,
+  "GroupName": "Africa Tour Ranking (U23)",
+  "Rankings": [
+   {
+    "Id": 343,
+    "RankingTypeId": 1,
+    "CategoryId": 26,
+    "GroupId": 12,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Africa Tour Ranking (U23)"
+   },
+   {
+    "Id": 29,
+    "RankingTypeId": 3,
+    "CategoryId": 26,
+    "GroupId": 12,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Africa Tour Ranking (U23)"
+   }
+  ]
+ },
+ {
+  "GroupId": 13,
+  "GroupName": "America Tour Ranking (U23)",
+  "Rankings": [
+   {
+    "Id": 344,
+    "RankingTypeId": 1,
+    "CategoryId": 26,
+    "GroupId": 13,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI America Tour Ranking (U23)"
+   },
+   {
+    "Id": 206,
+    "RankingTypeId": 3,
+    "CategoryId": 26,
+    "GroupId": 13,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI America Tour Ranking (U23)"
+   }
+  ]
+ },
+ {
+  "GroupId": 14,
+  "GroupName": "Asia Tour Ranking (U23)",
+  "Rankings": [
+   {
+    "Id": 345,
+    "RankingTypeId": 1,
+    "CategoryId": 26,
+    "GroupId": 14,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Asia Tour Ranking (U23)"
+   },
+   {
+    "Id": 207,
+    "RankingTypeId": 3,
+    "CategoryId": 26,
+    "GroupId": 14,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Asia Tour Ranking (U23)"
+   }
+  ]
+ },
+ {
+  "GroupId": 15,
+  "GroupName": "Europe Tour Ranking (U23)",
+  "Rankings": [
+   {
+    "Id": 346,
+    "RankingTypeId": 1,
+    "CategoryId": 26,
+    "GroupId": 15,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Europe Tour Ranking (U23)"
+   },
+   {
+    "Id": 208,
+    "RankingTypeId": 3,
+    "CategoryId": 26,
+    "GroupId": 15,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Europe Tour Ranking (U23)"
+   }
+  ]
+ },
+ {
+  "GroupId": 16,
+  "GroupName": "Oceania Tour Ranking (U23)",
+  "Rankings": [
+   {
+    "Id": 347,
+    "RankingTypeId": 1,
+    "CategoryId": 26,
+    "GroupId": 16,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Oceania Tour Ranking (U23)"
+   },
+   {
+    "Id": 209,
+    "RankingTypeId": 3,
+    "CategoryId": 26,
+    "GroupId": 16,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Oceania Tour Ranking (U23)"
+   }
+  ]
+ },
+ {
+  "GroupId": 18,
+  "GroupName": "Nations’ Cup (Men Junior)",
+  "Rankings": [
+   {
+    "Id": 337,
+    "RankingTypeId": 1,
+    "CategoryId": 24,
+    "GroupId": 18,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Nations’ Cup Individual (Men Junior)"
+   },
+   {
+    "Id": 31,
+    "RankingTypeId": 3,
+    "CategoryId": 24,
+    "GroupId": 18,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Nations’ Cup (Men Junior)"
+   }
+  ]
+ },
+ {
+  "GroupId": 2,
+  "GroupName": "World Ranking",
+  "Rankings": [
+   {
+    "Id": 32,
+    "RankingTypeId": 1,
+    "CategoryId": 23,
+    "GroupId": 2,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI World Ranking"
+   },
+   {
+    "Id": 35,
+    "RankingTypeId": 2,
+    "CategoryId": 23,
+    "GroupId": 2,
+    "RankingTypeName": "Team Ranking",
+    "RankingName": "UCI World Ranking"
+   },
+   {
+    "Id": 34,
+    "RankingTypeId": 3,
+    "CategoryId": 23,
+    "GroupId": 2,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI World Ranking"
+   }
+  ]
+ },
+ {
+  "GroupId": 131,
+  "GroupName": "World Ranking (U23)",
+  "Rankings": [
+   {
+    "Id": 211,
+    "RankingTypeId": 3,
+    "CategoryId": 27,
+    "GroupId": 131,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI World Ranking (U23)"
+   }
+  ]
+ },
+ {
+  "GroupId": 19,
+  "GroupName": "Nations’ Cup (Women Junior)",
+  "Rankings": [
+   {
+    "Id": 338,
+    "RankingTypeId": 1,
+    "CategoryId": 25,
+    "GroupId": 19,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Nations’ Cup Individual (Women Junior)"
+   },
+   {
+    "Id": 39,
+    "RankingTypeId": 3,
+    "CategoryId": 25,
+    "GroupId": 19,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Nations’ Cup (Women Junior)"
+   }
+  ]
+ },
+ {
+  "GroupId": 201,
+  "GroupName": "Nations’ Cup European (Men Junior)",
+  "Rankings": [
+   {
+    "Id": 355,
+    "RankingTypeId": 1,
+    "CategoryId": 24,
+    "GroupId": 201,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Nations’ Cup European Individual (Men Junior)"
+   },
+   {
+    "Id": 353,
+    "RankingTypeId": 3,
+    "CategoryId": 24,
+    "GroupId": 201,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Nations’ Cup European (Men Junior)"
+   }
+  ]
+ },
+ {
+  "GroupId": 202,
+  "GroupName": "Nations’ Cup European (Women Junior)",
+  "Rankings": [
+   {
+    "Id": 356,
+    "RankingTypeId": 1,
+    "CategoryId": 25,
+    "GroupId": 202,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Nations’ Cup European Individual (Women Junior)"
+   },
+   {
+    "Id": 354,
+    "RankingTypeId": 3,
+    "CategoryId": 25,
+    "GroupId": 202,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Nations’ Cup European (Women Junior)"
+   }
+  ]
+ },
+ {
+  "GroupId": 203,
+  "GroupName": "Nations’ Cup American (Men Junior)",
+  "Rankings": [
+   {
+    "Id": 359,
+    "RankingTypeId": 1,
+    "CategoryId": 24,
+    "GroupId": 203,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Nations’ Cup American Individual (Men Junior)"
+   },
+   {
+    "Id": 357,
+    "RankingTypeId": 3,
+    "CategoryId": 24,
+    "GroupId": 203,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Nations’ Cup American (Men Junior)"
+   }
+  ]
+ },
+ {
+  "GroupId": 204,
+  "GroupName": "Nations’ Cup American (Women Junior)",
+  "Rankings": [
+   {
+    "Id": 360,
+    "RankingTypeId": 1,
+    "CategoryId": 25,
+    "GroupId": 204,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Nations’ Cup American Individual (Women Junior)"
+   },
+   {
+    "Id": 358,
+    "RankingTypeId": 3,
+    "CategoryId": 25,
+    "GroupId": 204,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Nations’ Cup American (Women Junior)"
+   }
+  ]
+ },
+ {
+  "GroupId": 205,
+  "GroupName": "Nations’ Cup African (Men Junior)",
+  "Rankings": [
+   {
+    "Id": 363,
+    "RankingTypeId": 1,
+    "CategoryId": 24,
+    "GroupId": 205,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Nations’ Cup African Individual (Men Junior)"
+   },
+   {
+    "Id": 361,
+    "RankingTypeId": 3,
+    "CategoryId": 24,
+    "GroupId": 205,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Nations’ Cup African (Men Junior)"
+   }
+  ]
+ },
+ {
+  "GroupId": 206,
+  "GroupName": "Nations’ Cup African (Women Junior)",
+  "Rankings": [
+   {
+    "Id": 364,
+    "RankingTypeId": 1,
+    "CategoryId": 25,
+    "GroupId": 206,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Nations’ Cup African Individual (Women Junior)"
+   },
+   {
+    "Id": 362,
+    "RankingTypeId": 3,
+    "CategoryId": 25,
+    "GroupId": 206,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Nations’ Cup African (Women Junior)"
+   }
+  ]
+ },
+ {
+  "GroupId": 210,
+  "GroupName": "Nations’ Cup Oceania (Women Junior)",
+  "Rankings": [
+   {
+    "Id": 372,
+    "RankingTypeId": 1,
+    "CategoryId": 25,
+    "GroupId": 210,
+    "RankingTypeName": "Individual Ranking",
+    "RankingName": "UCI Nations’ Cup Oceania Individual (Women Junior)"
+   },
+   {
+    "Id": 370,
+    "RankingTypeId": 3,
+    "CategoryId": 25,
+    "GroupId": 210,
+    "RankingTypeName": "Nation Ranking",
+    "RankingName": "UCI Nations’ Cup Oceania (Women Junior)"
+   }
+  ]
+ }
+]

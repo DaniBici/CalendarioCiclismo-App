@@ -54,9 +54,10 @@
 
             <!-- ── Deep links HTTPS (App Links verificados) ─────
                  Requiere /.well-known/assetlinks.json con el SHA-256 del
-                 keystore de release en los dos hosts y sin redirección: en
+                 keystore de release en cada host y sin redirección: en
                  Android 8 a 11 un host sin verificar anula la verificación de
-                 todos. Mismas rutas que /.well-known/apple-app-site-association;
+                 todos. Solo el dominio: GitHub Pages redirige www al dominio,
+                 así que www no se puede verificar y no se declara. Mismas rutas que /.well-known/apple-app-site-association;
                  cada ruta nueva entra también en DeepLink.fromUri, o la app se
                  abre sin destino. -->
             <intent-filter android:autoVerify="true">
@@ -65,7 +66,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https"
                       android:host="calendariociclismo.app" />
-                <data android:host="www.calendariociclismo.app" />
                 <data android:pathPattern="/" />
                 <data android:pathPattern="/en/" />
                 <data android:pathPattern="/calendario/" />

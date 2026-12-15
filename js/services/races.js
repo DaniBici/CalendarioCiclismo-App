@@ -35,8 +35,8 @@ export function annotateDoubleSectors(days) {
 }
 
 // ── Etapas hermanas de la página de jornada ────────────────────────
-// Columnas de las jornadas hermanas: navegación entre etapas
-// (buildStageNav), dobles sectores y resultados de la etapa anterior. Las
+// Columnas de las jornadas hermanas: lista lateral de etapas
+// (raceSideStageList), dobles sectores y resultados de la etapa anterior. Las
 // leen js/jornada.js y el prerender del build
 // (tools/site/prerender-jornadas.mjs), que deben pintar el mismo HTML.
 export const STAGE_SIBLING_COLUMNS = 'id,raceId,dateKey,stageNumber,isRestDay,isCancelledDay,neutralStartTimeUtc,startLocation,startLocationEn,finishLocation,finishLocationEn,slug,slugEn';
@@ -48,17 +48,17 @@ export const STAGE_SIBLING_COLUMNS = 'id,raceId,dateKey,stageNumber,isRestDay,is
 const DAY_COLUMNS = [
   'id','slug','slugEn','raceId','dateKey','stageNumber','isRestDay','isCancelledDay',
   'startLocation','finishLocation','startLocationEn','finishLocationEn','distanceKm','countryCode',
-  'neutralStartTimeUtc','estimatedFinishTimeUtc',
+  'neutralStartTimeUtc','realStartTimeUtc','estimatedFinishTimeUtc',
   'primaryType','secondaryType','startOrderImportedAt','profileNotViewable',
   'elevationProfile','profileSummits','profileWaypoints','routeGpxUrl',
 ];
-export const PERFIL_DAY_COLUMNS = [...DAY_COLUMNS, 'realStartTimeUtc'].join(',');
+export const PERFIL_DAY_COLUMNS = DAY_COLUMNS.join(',');
 export const MAPA_DAY_COLUMNS = DAY_COLUMNS.join(',');
-const SIBLING_COLUMNS = 'id,slug,slugEn,stageNumber,dateKey,startLocation,finishLocation,startLocationEn,finishLocationEn,isRestDay,neutralStartTimeUtc';
+const SIBLING_COLUMNS = 'id,slug,slugEn,stageNumber,dateKey,startLocation,finishLocation,startLocationEn,finishLocationEn,isRestDay,neutralStartTimeUtc,raceId,isCancelledDay';
 export const PERFIL_SIBLING_COLUMNS = SIBLING_COLUMNS;
 export const MAPA_SIBLING_COLUMNS = `${SIBLING_COLUMNS},routeGpxUrl`;
 // Columnas de la carrera embebida en la jornada.
-export const STAGE_PAGE_RACE_COLUMNS = 'id,slug,slugEn,name,nameEn,year,logoUrl,hideFlag,gender,uciCategory,raceFormat,colorHex,countryCode,websiteUrl,startlistImportedAt,startlistProvisional';
+export const STAGE_PAGE_RACE_COLUMNS = 'id,slug,slugEn,name,nameEn,year,logoUrl,hideFlag,gender,uciCategory,eventClass,raceFormat,colorHex,countryCode,websiteUrl,startlistImportedAt,startlistProvisional';
 
 /**
  * Etapas hermanas del selector de perfil y mapa, por número de etapa y, sin

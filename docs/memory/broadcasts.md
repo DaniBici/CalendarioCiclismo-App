@@ -3,9 +3,9 @@
 ## Orden manual
 
 - **DB:** `broadcasts` con columna `sortOrder` (INTEGER NOT NULL DEFAULT 0).
-- **Valores:** posición 0, 1, 2… dentro de la jornada, sin huecos ni negativos ni múltiplos de 10. El panel guarda `acc.length`; el sincronizador del VPS renumera al insertar (`placeBroadcasts`). Normalizado en datos el 2026-10-12 (923 jornadas; 149 reordenadas con emisor español, EITB, Eurosport y TNT primero).
-- **Regla crítica:** el panel DEBE cargar broadcasts con `.order('sortOrder', ascending: true)` al abrir el editor.
-- **Guardado seguro en `saveRaceDay` (`js/panel/jornada-save.js`):** leer IDs antiguas → `INSERT` nuevas (UUIDs frescas) → `DELETE` antiguas por ID. Nunca `DELETE` antes del `INSERT` (si la INSERT falla, se pierden los datos). Mismo patrón para `assets`.
+- **Valores:** posición 0, 1, 2… dentro de la jornada, sin huecos ni negativos ni múltiplos de 10. Una escritura manual (`cc-broadcasts`) numera en el orden de la lista; el sincronizador del VPS renumera al insertar (`placeBroadcasts`). Normalizado en datos el 2026-10-12 (923 jornadas; 149 reordenadas con emisor español, EITB, Eurosport y TNT primero).
+- **Regla crítica:** todo lector de la jornada carga broadcasts con `.order('sortOrder', ascending: true)`.
+- **Sustitución segura de las emisiones de una jornada:** leer IDs antiguas → `INSERT` nuevas (UUIDs frescas) → `DELETE` antiguas por ID. Nunca `DELETE` antes del `INSERT` (si la INSERT falla, se pierden los datos). Mismo patrón para `assets`.
 - **Canal opcional al guardar:** descartar solo filas completamente vacías. Un canal vacío con solo hora o nota es válido ("Por confirmar").
 
 ## Automatización desde el VPS
@@ -58,7 +58,12 @@ rol de base de datos separados del watcher de resultados.
 
 ## Hosts con app nativa preferida
 
-`youtube.com`, `youtu.be`, `hbomax.com`, `play.max.com`, `x.com`, `twitter.com` → intentar primero la app instalada. Sin app receptora, abrir siempre dentro de Calendario Ciclismo mediante `SFSafariViewController` (iOS) o Custom Tabs (Android). iOS usa `.universalLinksOnly`; Android exige una actividad que no sea navegador. Añadir host nuevo → actualizar `prefersNativeApp` en iOS **y** Android.
+`youtube.com`, `youtu.be`, `hbomax.com`, `play.max.com`, `x.com`, `twitter.com` → intentar primero la app instalada. Sin app receptora, depende del tipo de enlace:
+
+- Emisiones y live texto (badge y panel de TV, chip y botón de live texto, Revive, vídeos con enlace): nunca en el navegador interno. Se abren en el navegador del sistema. iOS: `BroadcastLinkOpener` (`UIApplication.open`, que respeta cualquier enlace universal). Android: `openBroadcastUrl` / `openBroadcastLink` (`ACTION_VIEW`).
+- Web oficial: dentro de Calendario Ciclismo mediante `SFSafariViewController` (iOS) o Custom Tabs (Android).
+
+En el primer intento, iOS usa `.universalLinksOnly` y Android exige una actividad que no sea navegador. Añadir host nuevo → actualizar `prefersNativeApp` en iOS **y** Android.
 
 ## Fuentes automáticas
 
@@ -82,9 +87,9 @@ crear o actualizar la emisión; nunca retira una marca Revive existente.
 
 ## Embed YouTube en web (`broadcasts.embeddable`)
 
-`BOOLEAN nullable`. Al guardar en panel se valida la URL contra `https://www.youtube.com/oembed` (`checkYouTubeEmbeddable` en `js/broadcast-embed.js`). 200 → `true`, 401/403/404 → `false` (403: vídeo privado), red/CORS → `null`. Solo se revalida cuando la URL cambia. `js/jornada.js` monta el iframe inline solo si `b.embeddable !== false`; cuando es `false` el botón "Ver" abre en pestaña nueva. El editor muestra `⚠ Embed deshabilitado en YouTube`.
+`BOOLEAN nullable`. Quien escribe la emisión (`cc-broadcasts`) valida la URL contra `https://www.youtube.com/oembed`: 200 → `true`, 401/403/404 → `false` (403: vídeo privado), error de red → `null`. Solo se revalida cuando la URL cambia. `js/jornada.js` monta el iframe inline solo si `b.embeddable !== false`; cuando es `false` el botón "Ver" abre en pestaña nueva.
 
-`cx_broadcasts.embeddable` (2026-10-20) sigue la misma regla: el panel CX lo valida al guardar y vuelve a consultar los `null` de YouTube; `cx_save_media` conserva el valor de una fila con la misma URL cuando la petición no trae la clave. Con `false`, el badge de TV de Ciclocross y "Ver" de la ficha CX abren la pestaña nueva en lugar del modal de TV.
+`cx_broadcasts.embeddable` (2026-10-20) sigue la misma regla; `cx_save_media` conserva el valor de una fila con la misma URL cuando la petición no trae la clave. Con `false`, el badge de TV de Ciclocross y "Ver" de la ficha CX abren la pestaña nueva en lugar del modal de TV.
 
 ## Grupos regionales (`broadcasts.country`) — 17 valores
 

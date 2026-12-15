@@ -10,8 +10,11 @@ import app.calendariociclismo.android.data.model.FeaturedRaceSelection
 import app.calendariociclismo.android.data.model.FeedStartlistIdentityRow
 import app.calendariociclismo.android.data.model.Race
 import app.calendariociclismo.android.data.model.RaceDay
+import app.calendariociclismo.android.data.model.RaceResultRelegation
 import app.calendariociclismo.android.data.model.RaceDayElevationData
 import app.calendariociclismo.android.data.model.RaceDayVideo
+import app.calendariociclismo.android.data.model.RaceWeather
+import app.calendariociclismo.android.data.model.RaceWeatherMapRow
 import app.calendariociclismo.android.data.model.RaceClassificationConfig
 import app.calendariociclismo.android.data.model.RaceUciResultRow
 import app.calendariociclismo.android.data.model.RaceUciStage
@@ -73,10 +76,10 @@ import java.time.YearMonth
 @OptIn(SupabaseInternal::class)
 class SupabaseService : CxRemote {
 
-    private val cxAgendaColumns = "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,tournamentId,colorHex,logoUrl,isCancelled,timezone,tvStatus," +
+    private val cxAgendaColumns = "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,venueEn,tournamentId,colorHex,logoUrl,isCancelled,timezone,tvStatus," +
         "assets(type,url)," +
         "cx_tournaments(id,name,nameEn,slug,colorHex,logoUrl)," +
-        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)," +
+        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)," +
         "cx_broadcasts(id,raceId,category,channel,startTimeUtc,url,country,sortOrder,embeddable)," +
         "cx_videos(id,raceId,category,title,titleEn,channel,url,sortOrder)"
 
@@ -110,11 +113,14 @@ class SupabaseService : CxRemote {
             order("id", Order.ASCENDING)
         }.decodeList()
 
-    /** Columnas del índice: las de la agenda sin documentos, emisiones ni
-     *  estado de TV (el badge de TV necesita las emisiones del día). */
-    private val cxIndexColumns = "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,tournamentId,colorHex,logoUrl,isCancelled,timezone," +
+    /** Columnas del índice: las de la agenda junto a estado de TV, documentos y
+     *  presencia de emisiones para calcular los materiales de Próximas sin
+     *  descargas extra por prueba. */
+    private val cxIndexColumns = "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,venueEn,tournamentId,colorHex,logoUrl,isCancelled,timezone,tvStatus," +
+        "assets(type,url)," +
         "cx_tournaments(id,name,nameEn,slug,colorHex,logoUrl)," +
-        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)"
+        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)," +
+        "cx_broadcasts(id,raceId)"
 
     override suspend fun cxSeasonIndex(season: String): List<CxRace> {
         val months = app.calendariociclismo.android.util.CyclocrossLogic.months(season)
@@ -200,6 +206,28 @@ class SupabaseService : CxRemote {
     }
 
     private val videoFeedJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+    /**
+     * Fecha y carrera de las jornadas con vídeos en [sinceKey, beforeKey), de la
+     * más reciente a la más antigua (como mucho [limit] filas). Sitúa de una vez
+     * el inicio que reúne los días mínimos con un filtro estrecho. Espejo de
+     * `roadProbeStart` en `js/videos-feed.js`.
+     */
+    suspend fun videoDayDates(beforeKey: String, sinceKey: String, limit: Long): List<FeedDateProbe> {
+        val raw = client.from("race_days").select(
+            columns = Columns.raw("stageDate:dateKey,race:races!inner(uciCategory,gender,name),race_day_videos!inner(id)")
+        ) {
+            filter {
+                and {
+                    lt("dateKey", beforeKey)
+                    gte("dateKey", sinceKey)
+                }
+            }
+            order("dateKey", Order.DESCENDING)
+            limit(limit)
+        }.data
+        return videoFeedJson.decodeFromString(raw)
+    }
 
     /** Datos del widget «Carreras de hoy» (RPC `widget_day`), en JSON crudo. */
     suspend fun widgetDay(params: JsonObject): String =
@@ -376,6 +404,18 @@ class SupabaseService : CxRemote {
         CxTournamentGeneral(tournament.await(), stateRows, standings.await(), catalog.await(), races)
     }
 
+    @Serializable
+    private data class CxVideoRef(val id: String, val raceId: String)
+
+    /** Pruebas de ciclocross con al menos un vídeo en `cx_videos`. Solo ids, por lotes. */
+    suspend fun cxVideoRaceIds(raceIds: List<String>): Set<String> =
+        inChunks(raceIds, 50) { chunk ->
+            selectAllPages<CxVideoRef>("cx_videos", Columns.raw("id,raceId")) {
+                filter { isIn("raceId", chunk) }
+                order("id", Order.ASCENDING)
+            }
+        }.mapTo(HashSet()) { it.raceId }
+
     override suspend fun cxDetail(id: String): CxDetail? = coroutineScope {
         val race = client.from("cx_races").select(columns = Columns.raw("*,cx_tournaments(*),cx_race_categories(*)")) {
             filter { eq("id", id); eq("editorialStatus", "published") }
@@ -421,18 +461,47 @@ class SupabaseService : CxRemote {
 
     // ─────────── Races ───────────
 
-    /** Carreras de un año. Paginada: un año puede superar el tope de filas por respuesta. */
-    suspend fun racesByYear(year: Int): List<Race> =
-        selectAllPages("races", RACE_COLUMNS) {
-            filter { eq("year", year) }
+    // ─────────── Buscador ───────────
+    // Lecturas ligeras del índice del buscador (util/SearchLogic.kt). Espejo de
+    // `readIndex` en `js/services/search-index.js`.
+
+    /** Carreras de varios años con solo lo que muestra y filtra el buscador. */
+    suspend fun searchRaces(years: List<Int>): List<Race> =
+        selectAllPages<Race>("races", SEARCH_RACE_COLUMNS) {
+            filter { isIn("year", years) }
+            order("id", Order.ASCENDING)
+        }.map { it.withEventClass() }
+
+    /** Jornadas publicadas del rango, con salida, llegada y hora para el doble sector. */
+    suspend fun searchRaceDays(startKey: String, endKey: String): List<RaceDay> =
+        selectAllPages<RaceDay>("race_days", SEARCH_RACE_DAY_COLUMNS) {
+            filter {
+                eq("editorialStatus", "published")
+                gte("dateKey", startKey)
+                lte("dateKey", endKey)
+            }
             order("id", Order.ASCENDING)
         }
+
+    /** Pruebas de ciclocross publicadas de todas las temporadas. */
+    suspend fun searchCxRaces(): List<CxRace> =
+        selectAllPages<CxRace>("cx_races", SEARCH_CX_COLUMNS) {
+            filter { eq("editorialStatus", "published") }
+            order("id", Order.ASCENDING)
+        }
+
+    /** Carreras de un año. Paginada: un año puede superar el tope de filas por respuesta. */
+    suspend fun racesByYear(year: Int): List<Race> =
+        selectAllPages<Race>("races", RACE_COLUMNS) {
+            filter { eq("year", year) }
+            order("id", Order.ASCENDING)
+        }.map { it.withEventClass() }
 
     suspend fun raceById(id: String): Race =
         client.from("races").select(columns = RACE_COLUMNS) {
             filter { eq("id", id) }
             limit(1)
-        }.decodeSingle()
+        }.decodeSingle<Race>().withEventClass()
 
     /** Id por el slug de la página web: `slug` en español, `slugEn` en inglés. */
     private suspend fun idByWebSlug(table: String, slug: String, english: Boolean): String? =
@@ -449,7 +518,7 @@ class SupabaseService : CxRemote {
         inChunks(ids, ID_CHUNK) { chunk ->
             client.from("races").select(columns = RACE_COLUMNS) {
                 filter { isIn("id", chunk) }
-            }.decodeList<Race>()
+            }.decodeList<Race>().map { it.withEventClass() }
         }
 
     /** Selección editorial de hasta dos carreras por fecha. */
@@ -464,13 +533,13 @@ class SupabaseService : CxRemote {
 
     /** Carreras cuyo intervalo se solapa con el rango solicitado. */
     suspend fun racesOverlapping(startKey: String, endKey: String): List<Race> =
-        selectAllPages("races", RACE_COLUMNS) {
+        selectAllPages<Race>("races", RACE_COLUMNS) {
             filter {
                 lte("startDate", endKey)
                 gte("endDate", startKey)
             }
             order("id", Order.ASCENDING)
-        }
+        }.map { it.withEventClass() }
 
     /** Jornadas y carreras necesarias para un mes, incluidas las carreras
      * referenciadas por una jornada aunque sus fechas estén desalineadas. */
@@ -613,6 +682,40 @@ class SupabaseService : CxRemote {
         return all
     }
 
+    /**
+     * Jornadas publicadas ligeras para Próximas de carretera: los campos
+     * necesarios para derivar materiales (`hasProfile`, `hasRoute`, `tvStatus`)
+     * y la sede de pruebas de un día, sin descargar el array completo de puntos
+     * del perfil (`elevationProfile->points->1` basta para saber si hay ≥ 2).
+     * Espejo de `tools/publicacion/portada.sql`.
+     */
+    suspend fun upcomingRoadDays(
+        startKey: String,
+        endKey: String,
+    ): List<app.calendariociclismo.android.util.UpcomingRoadDay> {
+        val columns = "id,raceId,dateKey,stageNumber,isRestDay,isCancelledDay,tvStatus," +
+            "routeGpxUrl,profileNotViewable,finishLocation,finishLocationEn,estimatedFinishTimeUtc," +
+            "profilePoint:elevationProfile->points->1"
+        val all = mutableListOf<app.calendariociclismo.android.util.UpcomingRoadDay>()
+        var offset = 0L
+        val chunk = 1000L
+        while (true) {
+            val page = client.from("race_days").select(columns = Columns.raw(columns)) {
+                filter {
+                    eq("editorialStatus", "published")
+                    gte("dateKey", startKey)
+                    lte("dateKey", endKey)
+                }
+                order("id", Order.ASCENDING)
+                range(offset, offset + chunk - 1)
+            }.decodeList<app.calendariociclismo.android.util.UpcomingRoadDayRaw>()
+            all.addAll(page.map { it.toSummary() })
+            if (page.size < chunk) break
+            offset += chunk
+        }
+        return all
+    }
+
     /** Jornada de `/jornada/<slug>/` o `/en/stage/<slug>/`. */
     suspend fun raceDayIdByWebSlug(slug: String, english: Boolean): String? =
         idByWebSlug("race_days", slug, english)
@@ -658,6 +761,27 @@ class SupabaseService : CxRemote {
             order("sortOrder", Order.ASCENDING)
         }.decodeList()
 
+    /** Previsión de la jornada (`race_weather`, lectura anónima). Null sin fila. */
+    suspend fun raceWeatherByRaceDay(id: String): RaceWeather? =
+        client.from("race_weather").select(columns = Columns.list("raceDayId", "status", "summary")) {
+            filter { eq("raceDayId", id) }
+            limit(1)
+        }.decodeList<RaceWeather>().firstOrNull()
+
+    /** Previsión de una carrera de ciclocross (`race_weather.cxRaceId`). Null sin fila. */
+    suspend fun raceWeatherByCxRace(id: String): RaceWeather? =
+        client.from("race_weather").select(columns = Columns.list("cxRaceId", "status", "summary")) {
+            filter { eq("cxRaceId", id) }
+            limit(1)
+        }.decodeList<RaceWeather>().firstOrNull()
+
+    /** Previsión con la capa del «Mapa del tiempo» (`segments` y `points`). Null sin fila. */
+    suspend fun raceWeatherMapByRaceDay(id: String): RaceWeatherMapRow? =
+        client.from("race_weather").select(columns = Columns.list("status", "summary", "segments", "points", "forecastIssuedAt")) {
+            filter { eq("raceDayId", id) }
+            limit(1)
+        }.decodeList<RaceWeatherMapRow>().firstOrNull()
+
     suspend fun raceDayVideosByRaceDays(ids: List<String>): List<RaceDayVideo> {
         if (ids.isEmpty()) return emptyList()
         return client.from("race_day_videos").select(columns = RACE_DAY_VIDEO_COLUMNS) {
@@ -665,6 +789,20 @@ class SupabaseService : CxRemote {
             order("sortOrder", Order.ASCENDING)
         }.decodeList()
     }
+
+    // ─────────── Presencia de vídeos (Próximas) ───────────
+
+    @Serializable
+    private data class RaceDayVideoRef(val id: String, val raceDayId: String)
+
+    /** Jornadas con al menos un vídeo en `race_day_videos`, de cualquier tipo. Solo ids, por lotes. */
+    suspend fun raceDayIdsWithVideos(dayIds: List<String>): Set<String> =
+        inChunks(dayIds, 50) { chunk ->
+            selectAllPages<RaceDayVideoRef>("race_day_videos", Columns.raw("id,raceDayId")) {
+                filter { isIn("raceDayId", chunk) }
+                order("id", Order.ASCENDING)
+            }
+        }.mapTo(HashSet()) { it.raceDayId }
 
     // ─────────── Assets ───────────
 
@@ -871,6 +1009,34 @@ class SupabaseService : CxRemote {
             order("position", Order.ASCENDING)
         }.decodeList()
 
+    /** Maillots de líder y de campeón de una carrera (RPC `race_jerseys`, js/jerseys.js). */
+    suspend fun raceJerseyRows(raceId: String): List<app.calendariociclismo.android.data.model.RaceJerseyRow> =
+        client.postgrest.rpc("race_jerseys", buildJsonObject { put("p_race_id", JsonPrimitive(raceId)) })
+            .decodeList()
+
+    private val jerseyDesignsByKey = java.util.concurrent.ConcurrentHashMap<String, app.calendariociclismo.android.data.model.ChampionJerseyDesign>()
+    private val jerseyDesignsRequested = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Diseños de campeón de las claves que aparecen en `rows` (y su variante
+     * «:female»), con caché por clave durante la sesión: la tabla entera pesa
+     * demasiado para leerla en cada pantalla.
+     */
+    suspend fun championJerseyDesigns(
+        rows: List<app.calendariociclismo.android.data.model.RaceJerseyRow>,
+    ): List<app.calendariociclismo.android.data.model.ChampionJerseyDesign> {
+        val keys = rows.filter { it.jerseyKind == "champion" }.mapNotNull { it.designKey }
+            .flatMap { listOf(it, "$it:female") }.toSet()
+        val missing = keys.filter { jerseyDesignsRequested.add(it) }
+        if (missing.isNotEmpty()) {
+            client.from("champion_jersey_designs").select(columns = Columns.raw("key,spec")) {
+                filter { isIn("key", missing) }
+            }.decodeList<app.calendariociclismo.android.data.model.ChampionJerseyDesign>()
+                .forEach { jerseyDesignsByKey[it.key] = it }
+        }
+        return keys.mapNotNull { jerseyDesignsByKey[it] }
+    }
+
     suspend fun raceClassificationsByRaceIds(raceIds: List<String>): List<RaceClassificationConfig> =
         inChunks(raceIds, 20) { chunk ->
             client.from("race_classifications").select(
@@ -908,6 +1074,14 @@ class SupabaseService : CxRemote {
             order("sortOrder", Order.ASCENDING)
         }.decodeList()
 
+    // Relegaciones anotadas de una carrera (pocas filas; una consulta por carrera).
+    suspend fun raceResultRelegations(raceId: String): List<RaceResultRelegation> =
+        client.from("race_result_relegations").select(
+            columns = Columns.raw("id,raceId,stageNumber,classKind,globalRiderId,bib,fromRank")
+        ) {
+            filter { eq("raceId", raceId) }
+        }.decodeList()
+
     // Filas con abandono (irm) de un conjunto de etapas — para tachar inscritos.
     // CLAVE: el filtro `globalRiderId IS NOT NULL` + `irm IS NOT NULL` va EN EL
     // SERVIDOR (no en memoria): traer todas las filas de todas las etapas y filtrar
@@ -929,6 +1103,12 @@ class SupabaseService : CxRemote {
     // de los resultados; el modelo StartlistRider de las startlists no lo lleva).
     // El select sin columnas trae también currentTeamId (equipo ACTUAL del
     // corredor) — gate de los enlaces a ficha, espejo de resultados.js.
+    /** Corredor de cada fila de inscritos, para cruzar el orden de salida con los maillots. */
+    suspend fun startlistRiderIds(raceId: String): List<app.calendariociclismo.android.data.model.StartlistRiderRef> =
+        client.from("startlist_riders_resolved").select(columns = Columns.raw("id,globalRiderId")) {
+            filter { eq("raceId", raceId) }
+        }.decodeList<app.calendariociclismo.android.data.model.StartlistRiderRef>().filter { it.globalRiderId != null }
+
     suspend fun startlistRidersResolvedFull(raceId: String): List<StartlistRiderResolved> =
         client.from("startlist_riders_resolved").select {
             filter { eq("raceId", raceId) }
@@ -989,6 +1169,34 @@ class SupabaseService : CxRemote {
     @Serializable
     private data class StageDateEntry(val stageDate: String? = null)
 
+    @Serializable
+    data class FeedDateRace(val uciCategory: String? = null, val gender: String? = null, val name: String? = null)
+
+    @Serializable
+    data class FeedDateProbe(val stageDate: String? = null, val race: FeedDateRace? = null)
+
+    /**
+     * Fecha y carrera de las clasificaciones del feed en [sinceKey, beforeKey),
+     * de la más reciente a la más antigua (como mucho [limit] filas). Sitúa de
+     * una vez el inicio que reúne los días mínimos con un filtro estrecho.
+     * Espejo de `filteredFillStart` en `js/resultados-feed.js`. El rango va
+     * dentro de un `and` explícito (ver nota de raceUciStagesFeed).
+     */
+    suspend fun resultsFeedDates(beforeKey: String, sinceKey: String, limit: Long): List<FeedDateProbe> =
+        client.from("race_uci_stages").select(columns = Columns.raw("stageDate,race:races!inner(uciCategory,gender,name)")) {
+            filter {
+                eq("keepForWeb", true)
+                gt("rowCount", 0)
+                isIn("classKind", listOf("stage", "gc"))
+                and {
+                    lt("stageDate", beforeKey)
+                    gte("stageDate", sinceKey)
+                }
+            }
+            order("stageDate", Order.DESCENDING)
+            limit(limit)
+        }.decodeList()
+
     /**
      * Último día con clasificaciones del feed hasta [toKey] (incluido), con los
      * filtros de [raceUciStagesFeed]. Ancla la ventana inicial de Últimos
@@ -1038,7 +1246,7 @@ class SupabaseService : CxRemote {
     suspend fun raceUciRank1(stageRefs: List<String>): List<UciRank1Row> {
         if (stageRefs.isEmpty()) return emptyList()
         return client.from("race_uci_results").select(
-            columns = Columns.raw("stageRef,raceId,bib,globalRiderId,teamId,riderDisplay,irm")
+            columns = Columns.raw("stageRef,raceId,bib,globalRiderId,teamId,riderDisplay,irm,rankTie")
         ) {
             filter {
                 eq("rank", 1)
@@ -1232,7 +1440,7 @@ class SupabaseService : CxRemote {
     /**
      * Elimina permanentemente el registro de push (derecho de supresión).
      * Vía RPC SECURITY DEFINER: anon no tiene acceso directo a push_subscriptions
-     * (migración 125). Ver también set_push_subscription_v3 para el registro.
+     * (migración 125). El registro va por set_push_subscription_v4.
      */
     suspend fun deletePushToken(token: String) {
         client.postgrest.rpc(
@@ -1433,10 +1641,24 @@ class SupabaseService : CxRemote {
          * Columnas de `races` que decodifica [Race]. Mantener sincronizada con
          * el modelo: un campo nuevo de [Race] debe añadirse aquí.
          */
+        private val SEARCH_RACE_COLUMNS = Columns.raw(
+            "id,name,nameEn,uciCategory,gender,raceFormat,countryCode,colorHex,logoUrl," +
+                "hideFlag,isNoClickable,isCancelled,startDate,endDate,year,slug,eventClass"
+        )
+        private val SEARCH_RACE_DAY_COLUMNS = Columns.raw(
+            "id,raceId,dateKey,slug,isRestDay,isCancelledDay,stageNumber,startLocation,finishLocation," +
+                "startLocationEn,finishLocationEn,neutralStartTimeUtc,countryCode,hasAssets"
+        )
+        private val SEARCH_CX_COLUMNS = Columns.raw(
+            "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,venueEn," +
+                "colorHex,logoUrl,isCancelled,cx_tournaments(id,name,nameEn,slug,colorHex,logoUrl)"
+        )
+
         private val RACE_COLUMNS = Columns.raw(
             "id,name,nameEn,uciCategory,gender,raceFormat,countryCode,colorHex,logoUrl," +
                 "websiteUrl,hideFlag,isGrandTour,isNoClickable,isCancelled,startDate,endDate,year," +
-                "slug,originalName,startlistImportedAt,startlistProvisional,createdAt"
+                "slug,originalName,startlistImportedAt,startlistProvisional,createdAt," +
+                "startlistScore,startlistGrade,startlistScoreRankingDate,startlistScoreFrozen,levelSortIndex,eventClass"
         )
 
         /** Columnas de `teams` que decodifica [Team]. */

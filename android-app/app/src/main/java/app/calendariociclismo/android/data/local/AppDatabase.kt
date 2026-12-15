@@ -30,7 +30,7 @@ import app.calendariociclismo.android.data.local.dao.CxCacheDao
         CxDetailCacheEntity::class,
         RaceDayVideoEntity::class,
     ],
-    version = 20,
+    version = 21,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -101,6 +101,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 5.3: nota de la lista de salida y clave del orden Nivel de Hoy.
+                db.execSQL("ALTER TABLE `races` ADD COLUMN `startlistScore` INTEGER")
+                db.execSQL("ALTER TABLE `races` ADD COLUMN `startlistGrade` TEXT")
+                db.execSQL("ALTER TABLE `races` ADD COLUMN `startlistScoreRankingDate` TEXT")
+                db.execSQL("ALTER TABLE `races` ADD COLUMN `startlistScoreFrozen` INTEGER")
+                db.execSQL("ALTER TABLE `races` ADD COLUMN `levelSortIndex` REAL")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -110,7 +121,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 DB_NAME,
             )
-            .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
+            .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
             .fallbackToDestructiveMigration()
             .build()
 

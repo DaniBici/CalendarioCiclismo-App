@@ -61,12 +61,19 @@
   --btn-primary-text: #0b0c0f;
   --profile-dark-correction: 1;
   --profile-light-correction: 0;
+  /* Clases de pendiente de la ficha de puerto (js/stage/climb-sheet.js): menos
+     del 3 %, 3 a 6, 6 a 9, 9 a 12 y más del 12 %. `--slope-ink-N` es el color
+     del porcentaje dentro del tramo (4,5:1 o más sobre su relleno). */
+  --slope-0: #6b7585; --slope-1: #d9a93a; --slope-2: #ec8b3b; --slope-3: #ef6a3c; --slope-4: #ff8a6a;
+  --slope-ink-0: #fff; --slope-ink-1: #111; --slope-ink-2: #111; --slope-ink-3: #111; --slope-ink-4: #111;
   /* A 55% sobre --bg-card compone un gris grafito oscuro: mantiene visible la
      silueta pendiente y deja al menos ~3:1 frente a colores de carrera desde
      la luminancia mínima corregida. El gris claro anterior componía #838990 y
      se confundía con identificativos claros como el #999999 de Flandrien. */
   --profile-pending-color: #53575f;
-  --page-width: min(var(--content-max), calc(100vw - 2 * var(--page-gutter)));
+  /* 100vw incluye las zonas seguras laterales que el body ya reserva con
+     padding (notch en horizontal): se descuentan para no desbordar. */
+  --page-width: min(var(--content-max), calc(100vw - 2 * var(--page-gutter) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   /* La navegación vive dentro de la cabecera: no añade altura propia. */
   --primary-nav-h: 0px;
   --dorsal-bg-a: #1c1e22;
@@ -81,13 +88,19 @@
   --modal-header:     var(--bg-header);
   --modal-field:      var(--bg);
   --modal-border:     var(--border);
+  /* Fondo del segmento activo: disciplina, filtros, pestañas de Resultados y divisiones de Fichajes. */
+  --segment-active-bg: color-mix(in srgb, var(--accent) 15%, var(--bg));
 }
 /* Tema claro. La cabecera y la barra inferior son una superficie, como las
    tarjetas, igual que en el tema oscuro (el panel conserva su token). */
 html.light {
   --bg-header: var(--bg-card);
+  /* Al 12 %: al 15 % el azul de --accent-text quedaba en 4,47:1. */
+  --segment-active-bg: color-mix(in srgb, var(--accent) 12%, var(--bg));
   --profile-dark-correction: 0;
   --profile-light-correction: 1;
+  --slope-0: #c5cfdc; --slope-1: #f3c969; --slope-2: #ec8b3b; --slope-3: #c9421a; --slope-4: #8a1c12;
+  --slope-ink-0: #1f1f1f; --slope-ink-1: #1f1f1f; --slope-ink-2: #1f1f1f; --slope-ink-3: #fff; --slope-ink-4: #fff;
   --profile-pending-color: #657185;
   --dorsal-bg-a: #eeeff2;
   --loading-terrain: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -95,6 +108,10 @@ html.light {
 /* Reset. */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { font-size: var(--fs-4); scroll-behavior: smooth; }
+/* Safari en iPhone agranda por su cuenta los bloques de texto al girar a
+   horizontal (recuentos de la cabecera, nombres de equipos y corredores):
+   los tamaños son los de la hoja también en horizontal. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Canal de la barra de scroll reservado: sin él, las vistas que no desbordan
    (Programa de CX) se recentran media barra a la derecha respecto a las que
    sí. Sin efecto con barras superpuestas. */
@@ -147,7 +164,7 @@ p { text-wrap-style: pretty; }
   @view-transition { navigation: auto; }
 }
 ::view-transition-old(root),
-::view-transition-new(root) { animation-duration: 0.2s; }
+::view-transition-new(root) { animation-duration: var(--dur); }
 .site-header { view-transition-name: site-header; }
 .primary-nav { view-transition-name: primary-nav; }
 ::view-transition-group(site-header),
@@ -156,6 +173,15 @@ p { text-wrap-style: pretty; }
 ::view-transition-old(primary-nav) { animation: none; }
 ::view-transition-new(site-header),
 ::view-transition-new(primary-nav) { animation: none; opacity: 0; }
+/* Cambio de vista dentro de la misma página (js/view-fade.js): la cabecera
+   ya es la definitiva en las dos capturas y se funde con el resto, sin
+   moverse (el botón de volver de Fichajes entra y sale así). */
+html.cc-vt-same::view-transition-old(site-header),
+html.cc-vt-same::view-transition-old(primary-nav) { animation: var(--dur) both cc-vt-out; }
+html.cc-vt-same::view-transition-new(site-header),
+html.cc-vt-same::view-transition-new(primary-nav) { animation: var(--dur) both cc-vt-in; opacity: 1; }
+@keyframes cc-vt-out { to { opacity: 0; } }
+@keyframes cc-vt-in { from { opacity: 0; } }
 /* Accesibilidad. Suelo de foco global: garantiza un indicador visible en todo control
    enfocable con teclado. Los componentes pueden afinarlo, pero ninguno
    se queda sin nada. :where() mantiene especificidad 0. */
@@ -185,7 +211,7 @@ main:focus, main:focus-visible { outline: none; }
 .skip-link:focus {
   left: 1rem;
   top: 0.5rem;
-  z-index: 1000;
+  z-index: var(--z-tooltip);
   background: var(--bg-card);
   color: var(--text);
   padding: 0.6rem 1rem;
@@ -252,7 +278,7 @@ main :where(a, button, select, input, textarea, [tabindex]) { scroll-margin-top:
 
 /* ═══ Cabecera, navegación y pie ════════════════════════════════════════ */
 
-/* Una sola franja: marca, cinco destinos y acciones. Por debajo de 1280 px los
+/* Una sola franja: marca, cinco destinos y acciones. Por debajo de 1400 px los
    destinos bajan a una segunda fila dentro de la misma cabecera; por debajo de
    601 px forman la barra inferior y la cabecera se desplaza con la página.
    Las barras fijas de cada página leen --site-header-h (js/header.js), que vale
@@ -260,7 +286,7 @@ main :where(a, button, select, input, textarea, [tabindex]) { scroll-margin-top:
 .site-header {
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: var(--z-header);
   padding: env(safe-area-inset-top, 0) 0 0;
   background: var(--bg-header);
   border-bottom: 1px solid var(--border);
@@ -322,7 +348,7 @@ main :where(a, button, select, input, textarea, [tabindex]) { scroll-margin-top:
 .back-btn--placeholder { visibility: hidden; pointer-events: none; }
 button.back-btn { border: 0; font-family: inherit; cursor: pointer; }
 
-/* Acciones: Apps · Apoyar · idioma. */
+/* Acciones: Apps · Apoyar · tema · idioma. */
 .header-actions {
   display: flex;
   align-items: center;
@@ -338,7 +364,7 @@ button.back-btn { border: 0; font-family: inherit; cursor: pointer; }
 }
 .header-action-icon svg { display: block; width: 100%; height: 100%; }
 .header-actions__divider { display: none; }
-.nav-apps-btn, .header-support-link {
+.nav-search-btn, .nav-apps-btn, .header-support-link {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -353,7 +379,30 @@ button.back-btn { border: 0; font-family: inherit; cursor: pointer; }
   cursor: pointer;
   transition: color var(--transition), background var(--transition);
 }
-.nav-apps-btn:hover, .header-support-link:hover { color: var(--header-text); background: var(--hover-bg); }
+.nav-search-btn:hover, .nav-apps-btn:hover, .header-support-link:hover { color: var(--header-text); background: var(--hover-bg); }
+/* La lupa va sola, sin rótulo, en todos los anchos. */
+.nav-search-btn { width: 32px; padding: 0; justify-content: center; }
+
+/* Tema claro / oscuro (js/theme.js): muestra el icono del tema al que se
+   pasa, sol en oscuro y luna en claro. */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--transition), background var(--transition);
+}
+.theme-toggle:hover { color: var(--header-text); background: var(--hover-bg); }
+.theme-toggle svg { display: block; }
+html.light .theme-toggle__light, html:not(.light) .theme-toggle__dark { display: none; }
 
 /* Idioma: doble botón, con el aspecto del conmutador CX | Ruta
    (.discipline-switch): una pieza con las dos opciones y la activa tintada. */
@@ -408,20 +457,6 @@ button.back-btn { border: 0; font-family: inherit; cursor: pointer; }
 .cc-scroll-arrow:disabled { opacity: 0.3; cursor: default; }
 .cc-scroll-arrow:not(:disabled):hover { color: var(--text); background: var(--hover-bg); }
 .cc-scroll-arrow:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
-/* Carriles de recursos, etapas y clasificaciones: un filete de 24px, centrado y
-   del mismo color en los tres, separa cada flecha de las celdas. */
-:is(.asset-links-wrap, .res-stages, .res-tabs__scroll) > .cc-scroll-arrow { position: relative; }
-:is(.asset-links-wrap, .res-stages, .res-tabs__scroll) > .cc-scroll-arrow::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  width: 1px;
-  height: var(--control-h-sm);
-  transform: translateY(-50%);
-  background: color-mix(in srgb, var(--text) 20%, transparent);
-}
-:is(.asset-links-wrap, .res-stages, .res-tabs__scroll) > .cc-scroll-arrow[data-direction=prev]::after { right: 0; }
-:is(.asset-links-wrap, .res-stages, .res-tabs__scroll) > .cc-scroll-arrow[data-direction=next]::after { left: 0; }
 .cc-scroll-arrow[data-direction=up], .cc-scroll-arrow[data-direction=down] {
   width: 100%;
   min-height: 28px;
@@ -493,6 +528,18 @@ button.back-btn { border: 0; font-family: inherit; cursor: pointer; }
   object-fit: contain;
   flex: none;
 }
+svg.giro-countdown__logo { color: var(--accent); }
+/* Cintillo «featuredTeams»: los logos de cuatro equipos en rejilla 2 × 2. UAE y
+   Lease a Bike llevan una variante para la vista oscura (la predeterminada). */
+.giro-countdown__teams { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; gap: 4px; width: 40px; height: 40px; flex: none; }
+.giro-countdown__team { width: 100%; height: 100%; object-fit: contain; min-width: 0; }
+.giro-countdown__team--claro { display: none; }
+html.light .giro-countdown__team--claro { display: block; }
+html.light .giro-countdown__team--oscuro { display: none; }
+@media (prefers-color-scheme: light) {
+  html:not(.dark) .giro-countdown__team--claro { display: block; }
+  html:not(.dark) .giro-countdown__team--oscuro { display: none; }
+}
 .giro-countdown__body {
   display: flex;
   align-items: baseline;
@@ -514,7 +561,26 @@ button.back-btn { border: 0; font-family: inherit; cursor: pointer; }
   overflow-wrap: anywhere;
 }
 .giro-countdown__days strong { font-weight: 600; }
-.giro-countdown__chevron { flex: none; color: var(--accent-text); }
+.giro-countdown__chevron { flex: none; color: var(--text-muted); }
+
+/* Cintillo en tarjeta, como en iOS y Android, en todos los anchos: centrado y
+   con el ancho máximo de las tiras de cabecera de las apps (640). Título y
+   subtítulo en dos líneas; el subtítulo, en una sola con puntos suspensivos. */
+.giro-countdown { padding-top: var(--gap-block); }
+.giro-card {
+  max-width: 640px;
+  padding-inline: 12px;
+  border-bottom: 0;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow);
+}
+.giro-countdown__link { justify-content: flex-start; padding-block: 6px; }
+.giro-countdown__body { flex-direction: column; align-items: flex-start; gap: 3px; max-width: 100%; }
+.giro-countdown__days { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; line-height: 1.35; }
+@media (max-width: 600px) {
+  .giro-countdown { padding-top: 8px; }
+}
 
 /* Pie: banda a todo el ancho con fondo y filete propios. Arriba, la marca con
    su descripción y dos columnas de enlaces (Secciones y Más); abajo, tras un
@@ -627,12 +693,10 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
 .site-footer a.site-footer__brand:hover { color: var(--text); text-decoration: none; }
 .site-footer a.site-footer__brand:focus-visible { outline: 2px solid var(--text); outline-offset: 4px; border-radius: var(--radius-sm); }
 .site-footer__mark { color: var(--brand-text); }
-.site-footer p.site-footer__desc { max-width: 38ch; font-size: var(--fs-2); line-height: 1.45; }
+.site-footer p.site-footer__desc { max-width: 38ch; font-size: var(--fs-2); line-height: 1.5; }
 .site-footer__col { min-width: 0; }
 .site-footer p.site-footer__heading {
   font: 700 var(--fs-1)/1.2 var(--font-body);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 .site-footer__list {
@@ -658,18 +722,23 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   /* Enlaces del pie con 40 px de alto táctil. */
   .site-footer .footer-link { min-height: 40px; }
   .header-support-link>span:last-child, .nav-apps-btn>span:last-child { display: none; }
-  .nav-apps-btn, .header-support-link { width: 40px; padding: 0; justify-content: center; }
+  .nav-search-btn, .nav-apps-btn, .header-support-link, .theme-toggle { width: 40px; padding: 0; justify-content: center; }
   /* Zona táctil de 44 px; la cabecera mide 56 px y no crece. */
-  .nav-apps-btn, .header-support-link, .back-btn { min-height: 44px; }
+  .nav-search-btn, .nav-apps-btn, .header-support-link, .theme-toggle, .back-btn { min-height: 44px; }
+  /* Los botones de icono ya dejan 12 px de aire a cada lado del icono: con
+     4 px entre ellos y 12 px entre marca y acciones, Apps · Apoyar · tema ·
+     idioma caben desde 320 px, y con la flecha de volver desde 360 px. */
+  .site-header__inner { column-gap: 0.75rem; }
+  .header-actions { gap: 0.25rem; }
   .lang-switcher { min-height: var(--control-h-lg); }
   .lang-btn { min-width: 40px; }
-  .back-btn { width: 40px; height: 44px; }
+  .back-btn { width: 40px; height: 44px; margin-right: -0.5rem; }
   .back-btn--placeholder { display: none; }
   /* Barra inferior: celdas iguales, sin desplazamiento. */
   .primary-nav {
     position: fixed;
     inset: auto 0 0;
-    z-index: 150;
+    z-index: var(--z-nav);
     padding-bottom: env(safe-area-inset-bottom);
     background: var(--bg-header);
     border-top: 1px solid var(--border);
@@ -687,23 +756,27 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   .primary-nav__inner a>span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .primary-nav__icon { width: 22px; height: 22px; }
   .primary-nav a.active::after { top: -1px; bottom: auto; right: 30%; left: 30%; }
-  .giro-countdown__link { justify-content: flex-start; padding-block: 6px; }
-  .giro-countdown__body { flex-direction: column; align-items: flex-start; gap: 0; max-width: 100%; }
-  /* Subtítulo del cintillo en una sola línea, con puntos suspensivos si no cabe. */
-  .giro-countdown__days { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+}
+
+@media (max-width: 359px) {
+  /* Con la lupa son cinco botones y el selector de idioma: por debajo de 360 px
+     se estrechan para que las acciones sigan en la fila de la marca. */
+  .nav-search-btn, .nav-apps-btn, .header-support-link, .theme-toggle { width: 32px; }
+  .lang-btn { min-width: 34px; }
 }
 
 @media (min-width: 601px) and (max-width: 760px) {
-  /* Tableta estrecha: acciones solo con icono, para que marca y acciones
-     quepan en la primera fila con sus huecos simétricos. */
+  /* Tableta estrecha: acciones solo con icono y 4 px entre ellas, para que
+     marca y acciones quepan en la primera fila con sus huecos simétricos. */
   .header-support-link>span:last-child, .nav-apps-btn>span:last-child { display: none; }
   .nav-apps-btn, .header-support-link { width: 32px; padding: 0; justify-content: center; }
+  .header-actions { gap: 0.25rem; }
 }
 
-@media (min-width: 601px) and (max-width: 1279px) {
+@media (min-width: 601px) and (max-width: 1399px) {
   /* Tableta y escritorio estrecho: los destinos ocupan una segunda fila
-     dentro de la cabecera. Marca, menú y acciones necesitan unos 1140 px
-     para compartir fila; por debajo de 1280 px las acciones se partían. */
+     dentro de la cabecera. Marca, menú y acciones necesitan unos 1360 px (seis destinos)
+     para compartir fila; por debajo de 1400 px las acciones se partían. */
   .primary-nav { order: 3; flex-basis: 100%; margin-inline: calc(-1 * var(--page-gutter)); border-top: 1px solid var(--border); }
   .primary-nav__inner a { min-height: 44px; }
 }
@@ -713,7 +786,7 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   .header-actions { margin-right: var(--back-slot); }
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1400px) {
   .primary-nav__inner a { min-height: 56px; }
   /* Menú centrado en la página, independiente del ancho de la marca y de las
      acciones. */
@@ -739,7 +812,7 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   color: var(--text-muted);
   max-width: 320px;
   margin: 0 auto;
-  line-height: 1.6;
+  line-height: 1.5;
 }
 .empty-state .btn--ghost {
   display: inline-flex;
@@ -811,7 +884,7 @@ html.cc-booting::before {
   content: '';
   position: fixed;
   inset: 0;
-  z-index: 799;   /* sobre todo hasta que corre page-loading.js */
+  z-index: var(--z-boot);   /* sobre todo hasta que corre page-loading.js */
   background: var(--bg);
   animation: cc-curtain-failsafe 5s step-end forwards;
 }
@@ -821,7 +894,7 @@ html.cc-booting::before {
   inset: 0;
   /* Bajo la cabecera (100) y la barra inferior (150), sobre las barras fijas
      de cada página (90): la navegación sigue visible durante la carga. */
-  z-index: 95;
+  z-index: var(--z-loading);
   background: var(--bg);
   display: flex;
   align-items: center;
@@ -981,7 +1054,7 @@ html.cc-booting::before {
 /* Vídeos usa botones en lugar de enlaces (js/videos-feed-html.js). */
 :where(button.discipline-switch__option) { border: 0; background: none; cursor: pointer; }
 .discipline-switch__option:is(a, button, :has(> .discipline-switch__select)):not(.discipline-switch__option--active):hover { color: var(--text); background: var(--bg-card-hover); }
-.discipline-switch__option--active { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 15%, var(--bg)); font-weight: 700; }
+.discipline-switch__option--active { color: var(--accent-text); background: var(--segment-active-bg); font-weight: 700; }
 /* Chincheta de Carretera, la de los chips (`.tcat-pin`): botón en Hoy de
    carretera y en Resultados; en la agenda de Ciclocross, solo el icono cuando
    está fijada. En Resultados, el botón de la vista ocupa toda la opción y la
@@ -993,6 +1066,10 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
 .discipline-switch__select { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .discipline-switch__select::before { content: ''; position: absolute; inset: 0; }
 .discipline-switch__option > button.discipline-switch__pin { position: relative; z-index: 1; }
+/* En la opción activa (selección inversa), la chincheta toma el color del
+   texto: en azul de acento no se veía sobre el fondo oscuro. */
+.discipline-switch__option--active :is(.tcat-pin, span.discipline-switch__pin) { color: inherit; }
+.discipline-switch__option--active .tcat-pin:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
 /* Franja de Hoy en escritorio: chips, desplegables y conmutador a la misma
    altura que este (28 px); los desplegables medían 36 px. En móvil los iguala
    la regla de hasta 600 px (32 px). */
@@ -1009,7 +1086,7 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   background: var(--bg-card);
   position: sticky;
   top: calc(var(--site-header-h, 56px) + var(--primary-nav-h));
-  z-index: 50;
+  z-index: var(--z-sticky);
 }
 .temporada-filters__inner {
   display: flex;
@@ -1020,13 +1097,6 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   max-width: var(--content-max);
   margin: 0 auto;
   padding: 0.6rem 0;
-}
-.temporada-filters__row1 {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  flex-wrap: wrap;
 }
 .temporada-filter-cats { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 /* País: ancho flexible pero acotado. */
@@ -1067,7 +1137,7 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   transition: color var(--transition), background var(--transition);
 }
 .tcat-btn:hover { color: var(--text); background: var(--bg-card-hover); }
-.tcat-btn--active, .tcat-btn--active:hover { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 15%, var(--bg)); font-weight: 700; }
+.tcat-btn--active, .tcat-btn--active:hover { color: var(--accent-text); background: var(--segment-active-bg); font-weight: 700; }
 /* Chincheta: fija el filtro como predeterminado. */
 .tcat-pin {
   display: inline-flex;
@@ -1115,24 +1185,9 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   transition: background var(--transition), color var(--transition);
 }
 .btn-ical:hover { background: var(--badge-neutral-hover); }
-/* Acciones al pie de la ficha (Añadir al calendario, Reportar cambios): enlaces
-   con icono, como las acciones del pie, sin caja. */
-.ical-bar .btn-ical { padding: 4px 0; background: none; color: var(--text-muted); font: 500 var(--fs-2) var(--font-display); }
-.ical-bar .btn-ical:hover { background: none; color: var(--text); text-decoration: underline; }
 .btn-ical svg { flex-shrink: 0; }
 /* Temporada: en la fila de los selectores, con texto; en móvil, solo el icono. */
 .btn-ical--inline { flex-shrink: 0; }
-/* Contenedor del botón bajo Mes y la agenda. */
-.ical-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem 1.5rem;
-  width: var(--page-width);
-  max-width: var(--content-max);
-  margin: 1.5rem auto 0;
-  padding: 0 0 1.5rem;
-}
 
 @media (max-width: 600px) {
   .btn-label-short { display: inline; }
@@ -1164,12 +1219,9 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   .agenda-filters__inner:has(.discipline-switch) .agenda-date { order: 1; flex-basis: 100%; margin-right: 0; }
   .agenda-filters__inner:has(.discipline-switch) .agenda-filter-slot { margin-left: auto; }
   .agenda-filters__inner:not(:has(.discipline-switch)) .agenda-date__wd { display: none; }
-  /* Móvil: botón iCal solo con icono; «Filtros» de Temporada y Mes, en su
-     propia línea bajo los selectores. */
+  /* Móvil: botón iCal de Temporada solo con icono. */
   .btn-ical--inline { padding: 0.28rem 0.5rem; gap: 0.3rem; }
   .btn-ical__label { display: none; }
-  .temporada-filters__row1, .cal-mes-bar__row1 { flex-wrap: wrap; }
-  .temporada-filters__row1 > .temporada-filter-slot, .cal-mes-bar__row1 > .temporada-filter-slot { order: 1; width: 100%; }
 }
 
 /* ═══ Agenda Hoy ════════════════════════════════════════════════════════ */
@@ -1178,8 +1230,8 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
    en una unidad y dejan pasar las tarjetas bajo una superficie opaca. */
 .hoy-sticky, .cx-agenda-sticky {
   position: sticky;
-  top: calc(var(--site-header-h, 56px) + var(--primary-nav-h) + var(--giro-h, 0px));
-  z-index: 90;
+  top: calc(var(--site-header-h, 56px) + var(--primary-nav-h));
+  z-index: var(--z-sticky-top);
   background: var(--bg);
 }
 
@@ -1193,7 +1245,8 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   justify-content: center;
   gap: 0.4rem;
   width: var(--page-width);
-  max-width: var(--content-max);
+  /* Centrado con el ancho del cintillo, como `headerStripMaxWidth` en las apps. */
+  max-width: 640px;
   margin-inline: auto;
   padding: 0.75rem 0 0.5rem;
   background: transparent;
@@ -1403,15 +1456,21 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   color: var(--accent-text);
   text-decoration: underline;
 }
-.race-card:hover {
-  background: linear-gradient(to right, color-mix(in srgb, var(--card-color, var(--accent)) 12%, var(--bg-card-hover)) var(--progress, 0%), var(--bg-card-hover) var(--progress, 0%));
-}
 /* Con perfil de elevación: fondo sólido (sin gradiente de progreso) y hueco para el SVG. */
 .race-card--elevation {
   background: var(--bg-card);
   padding-bottom: 58px;
 }
-.race-card--elevation:hover { background: var(--bg-card-hover); }
+/* Solo con ratón: en táctil el hover se quedaba puesto tras un toque. En claro la
+   ficha sigue blanca y gana sombra (tokens): --bg-card-hover se confunde con el
+   fondo de la página. */
+@media (hover: hover) and (pointer: fine) {
+  .race-card:not(.race-card--rest-day, .race-card--placeholder):hover {
+    background: linear-gradient(to right, color-mix(in srgb, var(--card-color, var(--accent)) 12%, var(--card-hover)) var(--progress, 0%), var(--card-hover) var(--progress, 0%));
+    box-shadow: var(--card-hover-shadow);
+  }
+  .race-card--elevation:not(.race-card--rest-day, .race-card--placeholder):hover { background: var(--card-hover); }
+}
 /* Silueta del perfil, anclada al pie de la tarjeta. */
 .race-card__elevation {
   position: absolute;
@@ -1445,7 +1504,6 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   cursor: default;
   /* Conserva la elevación heredada: homogénea con el resto de la lista. */
 }
-.race-card--rest-day:hover, .race-card--placeholder:hover { background: var(--bg-card); }
 /* Solo bandera (Campeonatos Nacionales): la columna conserva el ancho del logo
    (32 px) y el nombre arranca a la misma altura que en las demás tarjetas. */
 .race-card__flag { font-size: var(--fs-6); line-height: 1; width: 32px; flex: none; text-align: center; }
@@ -1476,6 +1534,9 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   gap: 0.25rem;
   flex-shrink: 0;
 }
+/* En la línea del nombre, la categoría mide lo mismo que el acceso a la
+   competición (20 px). */
+.race-card__name-cat .badge { height: 1.25rem; padding-block: 0; }
 .race-card__sub {
   font-size: var(--fs-2);
   color: var(--text-muted);
@@ -1500,7 +1561,11 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   flex-shrink: 0;
   white-space: nowrap;
 }
-.race-card__elev { font-weight: 400; flex-shrink: 0; white-space: nowrap; }
+.race-card__elev { font-weight: 400; white-space: nowrap; }
+/* Si la línea no cabe, se recorta antes el recorrido; el desnivel, el último y
+   con puntos suspensivos (sin cortar una cifra). */
+.race-card__sub .race-card__elev { flex: 0 0.001 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.race-card__sub .stage-types { flex: none; }
 /* Fila unificada de badges bajo el nombre (paridad iOS):
    Categoría → Cancelada → Tipo → TV → Inscritos → Orden salida */
 .race-card__badges {
@@ -1512,7 +1577,6 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   min-width: 0;
 }
 .race-card__badges:empty { display: none; }
-.race-card__types--inline { display: inline-flex; align-items: center; gap: 0.35rem; }
 .race-card__stage {
   color: var(--text);
   font-weight: 700;
@@ -1522,8 +1586,25 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   flex-shrink: 0;
   white-space: nowrap;
 }
-.race-card__sep { color: var(--text-dim); }
-/* El · que vive dentro del envoltorio de la ruta recupera el hueco hacia el
+/* Separador de datos: filete vertical de 1 px en lugar del «·», que sigue en
+   el texto (copiar, lectores sin estilos) y se desplaza fuera del recorte. El
+   color sale de `color`: gris atenuado salvo donde una regla lo cambia. */
+.sep, .race-card__sep, .tr-legend__sep, .tr-team-header__sep {
+  display: inline-block;
+  width: 1px;
+  height: 0.8em;
+  margin-inline: 0.2em;
+  vertical-align: -0.06em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-indent: 1em;
+  color: var(--text-dim);
+  background: currentColor;
+}
+/* En el subtítulo de las tarjetas, el hueco lo pone el gap del flex; el filete
+   no encoge aunque la línea no quepa. */
+.race-card__sep { margin-inline: 0; flex: none; }
+/* El filete que vive dentro del envoltorio de la ruta recupera el hueco hacia el
    texto: el gap del subtítulo solo separa elementos hermanos. */
 .race-card__sep--in-route { margin-right: 0.35rem; }
 .race-card__meta {
@@ -1584,53 +1665,58 @@ button.badge {
 .badge--female {
   background: var(--badge-neutral-bg);
   color: var(--text-muted);
-  padding-inline: 0.35rem;
+  gap: 0;
+  padding-inline: 0.3rem;
 }
-.badge--female svg { display: block; width: 1lh; height: 1lh; }
-/* tipo de etapa */
-.badge--type-flat { background: var(--type-flat-bg); color: var(--type-flat-color); }
-.badge--type-rolling { background: var(--type-roll-bg); color: var(--type-roll-color); }
-.badge--type-cotas { background: var(--type-cotas-bg); color: var(--type-cotas-color); }
-.badge--type-medium { background: var(--type-med-bg); color: var(--type-med-color); }
-.badge--type-high { background: var(--type-high-bg); color: var(--type-high-color); }
-.badge--type-uphill { background: var(--type-uphill-bg); color: var(--type-uphill-color); }
-.badge--type-chrono { background: var(--type-chrono-bg); color: var(--type-chrono-color); }
-.badge--type-cobbles { background: var(--type-cobble-bg); color: var(--type-cobble-color); }
-.badge--type-sterra { background: var(--type-sterra-bg); color: var(--type-sterra-color); }
+.badge--female::before { content: "\200b"; }
+.badge--female svg { display: block; width: 1em; height: 1em; }
+/* Tipo de etapa: dato fijo de la jornada, en texto seminegrita con el color de
+   su terreno (sin caja de distintivo). */
+.stage-types { font-weight: 600; white-space: nowrap; }
+.stage-type--flat { color: var(--type-flat-color); }
+.stage-type--rolling { color: var(--type-roll-color); }
+.stage-type--cotas { color: var(--type-cotas-color); }
+.stage-type--medium { color: var(--type-med-color); }
+.stage-type--high { color: var(--type-high-color); }
+.stage-type--uphill { color: var(--type-uphill-color); }
+.stage-type--chrono { color: var(--type-chrono-color); }
+.stage-type--cobbles { color: var(--type-cobble-color); }
+.stage-type--sterra { color: var(--type-sterra-color); }
 .race-card__meta-top { display: flex; align-items: center; gap: 0.4rem; }
 .race-card__overview-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /* WCAG 2.5.8: mínimo 24×24 px del objetivo táctil. */
-  width: 1.5rem;
-  height: 1.5rem;
+  /* 20 px: cabe en la línea del nombre (16 px × 1,3 en móvil). El objetivo
+     táctil lo amplía ::after (WCAG 2.5.8). */
+  width: 1.25rem;
+  height: 1.25rem;
   border-radius: var(--radius-sm);
   background: var(--badge-neutral-bg);
   color: var(--text-muted);
   font-size: var(--fs-1);
   line-height: 1;
   text-decoration: none;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-fast), color var(--dur-fast);
   flex-shrink: 0;
 }
 .race-card__overview-btn:hover { background: var(--badge-neutral-hover); color: var(--text); }
 /* Zona pulsable de 32 px sin crecer el icono. */
 .race-card__overview-btn { position: relative; }
-.race-card__overview-btn::after { content: ''; position: absolute; inset: -4px; }
+.race-card__overview-btn::after { content: ''; position: absolute; inset: -6px; }
 .badge--tv { background: var(--badge-neutral-bg); color: var(--text); }
 /* Los badges que son enlaces sí son objetivos táctiles: 24 px de alto
    mínimo (WCAG 2.5.8). Los badges informativos no se tocan. */
 a.badge { min-height: 24px; }
 .badge--tv-link { text-decoration: none; }
 .badge--tv-link:hover { background: var(--badge-neutral-hover); }
-.badge--notv { background: rgba(136,136,136,0.1); color: var(--text-dim); }
-.badge--notv-es { background: rgba(220,53,69,0.15); color: var(--red, #dc3545); }
-.badge--pend { background: rgba(232,135,71,0.15); color: var(--orange); }
-.badge--livetext { background: rgba(109,213,140,0.15); color: var(--green); text-decoration: none; }
-.badge--livetext:hover { background: rgba(109,213,140,0.3); }
-.badge--tv--live { background: rgba(109,213,140,0.15); color: var(--green); }
-.badge--tv--live:hover { background: rgba(109,213,140,0.3); }
+.badge--notv { background: var(--badge-neutral-bg); color: var(--text-muted); }
+.badge--notv-es { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); }
+.badge--pend { background: color-mix(in srgb, var(--orange) 15%, transparent); color: var(--orange); }
+.badge--livetext { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); text-decoration: none; }
+.badge--livetext:hover { background: color-mix(in srgb, var(--green) 30%, transparent); }
+.badge--tv--live { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
+.badge--tv--live:hover { background: color-mix(in srgb, var(--green) 30%, transparent); }
 .badge--livetext--pre { background: var(--badge-neutral-bg); color: var(--text); }
 .badge--livetext--pre:hover { background: var(--badge-neutral-hover); }
 .badge--results { background: var(--badge-neutral-bg); color: var(--text); text-decoration: none; }
@@ -1680,7 +1766,7 @@ a.badge { min-height: 24px; }
   border-radius: var(--radius);
   background: var(--bg-card);
   color: var(--text);
-  box-shadow: var(--card-shadow), 0 8px 24px rgba(0,0,0,0.25);
+  box-shadow: var(--popover-shadow);
 }
 /* Cerrado por defecto; abierto con popover o, sin él, con la clase. */
 .menu-popover { display: none; }
@@ -1726,23 +1812,23 @@ a.badge { min-height: 24px; }
 }
 .agenda-filter-btn:hover { color: var(--text); }
 .agenda-filter-btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
-.agenda-filter-btn--active, .agenda-filter-btn--active:hover { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 15%, var(--bg)); }
-.agenda-filter-btn svg:last-child { color: #888; }
+.agenda-filter-btn--active, .agenda-filter-btn--active:hover { color: var(--accent-text); background: var(--segment-active-bg); }
+.agenda-filter-btn svg:last-child { color: var(--text-dim); }
 .agenda-filter-btn--active svg:last-child { color: currentColor; }
 /* Burbuja única sobre «Filtros» para quien ya conocía la web
    (js/components/today-tip.js): tarjeta con flecha hacia el botón. */
 .today-tip {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--z-tooltip);
   width: min(340px, calc(100vw - 32px));
   padding: 18px 20px 16px;
   border-radius: var(--radius);
   background: var(--bg-card);
   color: var(--text);
-  box-shadow: var(--card-shadow), 0 8px 24px rgba(0,0,0,0.25);
+  box-shadow: var(--popover-shadow);
   opacity: 0;
   transform: translateY(-4px);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity var(--dur) ease, transform var(--dur) ease;
 }
 .today-tip--visible { opacity: 1; transform: none; }
 .today-tip::before {
@@ -1756,7 +1842,7 @@ a.badge { min-height: 24px; }
   transform: rotate(45deg);
 }
 .today-tip__title { margin: 0 0 6px; font: 600 var(--fs-3) var(--font-body); }
-.today-tip__text { margin: 0; font: 400 var(--fs-2)/1.45 var(--font-body); color: var(--text-muted); }
+.today-tip__text { margin: 0; font: 400 var(--fs-2)/1.5 var(--font-body); color: var(--text-muted); }
 .today-tip__actions { display: flex; justify-content: flex-end; margin-top: 14px; }
 .today-tip__btn {
   padding: 7px 14px;
@@ -1799,7 +1885,7 @@ a.badge { min-height: 24px; }
 .bib-search {
   position: absolute;
   inset: auto;
-  z-index: 60;
+  z-index: var(--z-dropdown);
   box-sizing: border-box;
   width: min(21rem, calc(100vw - 16px));
   margin: 0;
@@ -1808,7 +1894,7 @@ a.badge { min-height: 24px; }
   border-radius: var(--radius);
   background: var(--bg-card);
   color: var(--text);
-  box-shadow: var(--card-shadow), 0 8px 24px rgba(0,0,0,0.25);
+  box-shadow: var(--popover-shadow);
   font-family: var(--font-body);
 }
 .bib-search__head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0 1rem 0.5rem; }
@@ -1832,12 +1918,12 @@ a.badge { min-height: 24px; }
 .bib-search__result { min-height: 9.5rem; padding-top: 0.5rem; }
 .bib-search__note { margin: 0; padding: 0.35rem 1rem; font-size: var(--fs-2); color: var(--text-muted); }
 .bib-search__hit { display: flex; align-items: center; gap: 0.85rem; padding: 0.25rem 1rem 0.6rem; }
-.bib-search__bib { font: 700 2.25rem/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.bib-search__bib { font: 700 var(--fs-7)/1 var(--font-display); font-variant-numeric: tabular-nums; }
 .bib-search__who { min-width: 0; }
-.bib-search__name { display: flex; align-items: center; gap: 0.4rem; font-size: var(--fs-4, 1.05rem); font-weight: 700; }
+.bib-search__name { display: flex; align-items: center; gap: 0.4rem; font-size: var(--fs-4); font-weight: 700; }
 .bib-search__name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bib-search__team { font-size: var(--fs-2); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bib-search__out { font-size: var(--fs-2); color: var(--red, #dc3545); }
+.bib-search__out { font-size: var(--fs-2); color: var(--red); }
 .bib-search__hit--out .bib-search__name > span:last-child { text-decoration: line-through; }
 .bib-search__mates-title { padding: 0.35rem 1rem 0.15rem; border-top: 1px solid var(--border-light); font-size: var(--fs-1); color: var(--text-dim); }
 .badge--startlist.badge--icon { background: none; color: var(--text-muted); }
@@ -1850,18 +1936,18 @@ a.badge { min-height: 24px; }
   font-weight: 600;
 }
 .badge--asset {
-  background: rgba(136,136,136,0.1);
+  background: var(--badge-neutral-bg);
   color: var(--text-dim);
   font-size: var(--fs-3);
   padding: 0.2rem 0.45rem;
   border-radius: var(--radius-sm);
   line-height: 1.4;
-  transition: background 0.15s;
+  transition: background var(--dur-fast);
 }
-.badge--asset:hover { background: rgba(136,136,136,0.2); }
+.badge--asset:hover { background: var(--badge-neutral-hover); }
 /* Solo color: tipografía, espaciado y caja los hereda de .badge para que
    "Cancelada" se lea igual que el resto de badges de la fila. */
-.badge--cancelled-day { background: rgba(229,85,85,0.12); color: var(--red); }
+.badge--cancelled-day { background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); }
 .race-card__logo {
   display: flex;
   flex-direction: column;
@@ -2072,6 +2158,10 @@ html.dark .race-card__elevation--time path:last-of-type { fill-opacity: 0.5; }
     align-self: start;
     margin-top: 0;
   }
+  /* Terminada: los iconos ocupan una fila y la línea de datos usa el ancho de
+     debajo. */
+  #raceList .race-card--finished:not(.race-card--placeholder)>.race-card__meta { grid-row: 1; }
+  #raceList .race-card--finished:not(.race-card--placeholder) .race-card__sub { grid-column: 2 / -1; }
   /* Hora apilada y contenida: cartel pequeño sobre la hora. */
   #raceList .race-card__schedule:not(.race-card__schedule--waiting) { flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.15; }
   #raceList .race-card__schedule>span { font-size: var(--fs-1); }
@@ -2114,7 +2204,7 @@ div.stage-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 0.5re
 
 /* Altura única de las tarjetas de carretera de Hoy y Competición: todas miden
    lo que una tarjeta completa (nombre, subtítulo, fila de etiquetas y banda
-   del miniperfil), tengan o no perfil, subtítulo, etiquetas o botón ☰. Nombre,
+   del miniperfil), tengan o no perfil, subtítulo, etiquetas o botón de competición. Nombre,
    subtítulo y etiquetas ocupan una línea cada uno: la ruta se recorta con «…»
    y las etiquetas que no caben quedan fuera de la tarjeta. El contenido se
    alinea arriba y la banda del perfil, abajo. --road-card-h suma, en el mismo
@@ -2192,7 +2282,7 @@ div.stage-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 0.5re
   font-weight: 700;
   font-size: var(--fs-7);
   letter-spacing: -0.01em;
-  line-height: 1.05;
+  line-height: 1.1;
   color: var(--text);
   /* Es un <h1>: se anula el margen del navegador para que no cambie nada. */
   margin: 0;
@@ -2211,9 +2301,44 @@ div.stage-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 0.5re
   letter-spacing: 0.01em;
   margin-top: 0.4rem;
 }
-.race-header__label { color: var(--text); }
 .race-header__date { color: var(--text-muted); font-size: var(--fs-4); margin-top: 0.3rem; }
-.race-header__stats { font-size: var(--fs-2); color: var(--text-dim); margin-top: 0.35rem; }
+/* Nota de la lista de salida a la derecha de la cabecera de inscritos
+   (js/startlist/level.js): letra del nivel sobre su color y puntuación debajo. */
+/* Sin saltar de línea en móvil (la regla de 600 px deja envolver la cabecera). */
+.race-header__inner:has(> .sl-level) { align-items: center; flex-wrap: nowrap; }
+.sl-level { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; cursor: default; }
+.sl-level__grade {
+  display: flex; align-items: center; justify-content: center;
+  width: 56px; height: 56px;
+  font: 700 var(--fs-6)/1 var(--font-display);
+  color: var(--level-text);
+}
+.sl-level__grade--S { background: var(--level-s-bg); }
+.sl-level__grade--A { background: var(--level-a-bg); }
+.sl-level__grade--B { background: var(--level-b-bg); color: var(--level-b-text); }
+.sl-level__grade--C { background: var(--level-c-bg); }
+.sl-level__grade--D { background: var(--level-d-bg); }
+.sl-level__grade--E { background: var(--level-e-bg); }
+.sl-level__grade--F { background: var(--level-f-bg); }
+.sl-level__score { font: 600 var(--fs-3)/1 var(--font-display); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .sl-level { gap: 4px; }
+  .sl-level__grade { width: 44px; height: 44px; font-size: var(--fs-5); }
+  .sl-level__score { font-size: var(--fs-2); }
+}
+/* Fila propia de dorsales y orden de salida, bajo la barra de pestañas (shared.raceViewHeadHtml). */
+.race-view-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 28px;
+  margin-bottom: 0.85rem;
+}
+.race-view-head__text { min-width: 0; margin: 0; font: 600 var(--fs-2)/1.4 var(--font-display); color: var(--text-muted); }
+.race-view-head__text strong { color: var(--text); font-weight: 700; }
+.race-view-head .btn-ical { flex: none; }
+.race-view-head__actions { display: flex; flex: none; align-items: center; gap: 0.5rem; }
 /* Dentro de los contenedores de página, la cabecera y las secciones ocupan
    todo el ancho sin margen propio. */
 #jornadaContent .race-header,
@@ -2225,15 +2350,12 @@ div.stage-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 0.5re
   max-width: none;
   padding-inline: 0;
 }
-/* Tras el selector de etapas, la cabecera no repite el respiro superior. */
-.race-layout:has(.stage-nav) .race-header { padding-top: 1rem; }
 
-/* Columna lateral de carretera (js/shared.js raceLayoutHtml): jornada, perfil,
-   mapa, competición, resultados, inscritos y orden de salida. Por debajo de
-   1360 px no hay columnas: la lateral y la principal se disuelven
-   (display: contents), los datos de carrera y los enlaces laterales se ocultan
-   y los bloques conservan su estructura de siempre (selector de etapas,
-   cabecera, barra de pestañas). */
+/* Marco de la ficha de carrera (js/shared.js raceLayoutHtml): jornada, perfil,
+   mapa, competición, resultados, inscritos, orden de salida y ciclocross. Por
+   debajo de 1360 px no hay columnas: la lateral y la principal se disuelven
+   (display: contents), la lista lateral se oculta y los bloques se apilan:
+   cabecera, barra de pestañas y selector de etapas. */
 .race-layout {
   --side-w: 280px;
   position: relative;
@@ -2247,8 +2369,12 @@ div.stage-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 0.5re
 }
 #jornadaContent .race-layout, #competicionContent .race-layout { width: 100%; max-width: none; }
 .race-layout__side, .race-layout__main { display: contents; }
+/* Jornada, mapa y perfil: la columna principal es un bloque a cualquier ancho,
+   para que los márgenes entre paneles se fundan y no se sumen (20 px, como en
+   escritorio amplio). */
+:is(#jornadaContent, #mapaEtapaContent, #perfilEtapaContent) .race-layout__main { display: block; min-width: 0; }
 nav.stage-list { display: none; }
-.race-header__facts, .race-side-links { display: none; }
+.race-header__facts { display: none; }
 
 /* Lista de etapas de la columna lateral (shared.buildStageList). */
 .stage-list ol { margin: 0; padding: 0; list-style: none; }
@@ -2269,11 +2395,10 @@ nav.stage-list { display: none; }
 .stage-list__item:hover, .stage-list__all:hover { background: var(--hover-bg); }
 .stage-list__n { flex: none; font-weight: 700; }
 .stage-list__route { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
-/* Etapa en la que estamos: texto de acento, fondo tintado y filete a la izquierda. */
+/* Etapa en la que estamos: texto de acento y fondo tintado. */
 .stage-list__item[aria-current="page"], .stage-list__all[aria-current="page"] {
   color: var(--accent-text);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 .stage-list__item[aria-current="page"] .stage-list__route { color: inherit; }
 .stage-list__gc { border-bottom: 1px solid var(--border); }
@@ -2295,22 +2420,24 @@ nav.stage-list { display: none; }
     align-items: start;
   }
   .race-layout__side, .race-layout__main { display: block; min-width: 0; }
+  /* La cabecera ocupa todo el ancho, como en los demás anchos; debajo van la
+     columna lateral y la principal. Sin lista lateral no hay columna y la
+     principal ocupa todo el ancho. */
+  .race-layout > .race-headcard { grid-column: 1 / -1; }
+  .race-layout:not(:has(> .race-layout__side)) { grid-template-columns: minmax(0, 1fr); }
   /* Fija bajo la cabecera; si es más alta que la ventana, se desplaza dentro. */
   .race-layout__side {
     position: sticky;
-    top: calc(var(--site-header-h, 0px) + 0.5rem);
-    max-height: calc(100svh - var(--site-header-h, 0px) - 1rem);
+    top: calc(var(--site-header-h, 0px) + 0.75rem);
+    max-height: calc(100svh - var(--site-header-h, 0px) - 1.25rem);
     overflow-y: auto;
     scrollbar-width: thin;
     /* El relleno lateral evita recortar la sombra de las tarjetas. */
     padding: 0 6px 1rem;
     margin-inline: -6px;
   }
-  /* Con la lista lateral, el selector de etapas sobra. */
-  .race-layout:has(nav.stage-list) .stage-nav { display: none; }
   .race-layout__side nav.stage-list {
     display: block;
-    margin-top: 0.75rem;
     overflow: hidden;
     border-radius: var(--radius);
     background: var(--bg-card);
@@ -2319,49 +2446,19 @@ nav.stage-list { display: none; }
   /* Solo la última fila de la tarjeta («Ver todas las etapas») va sin filete:
      la última etapa conserva el suyo, que la separa de la general final. */
   .race-layout__side nav.stage-list > :last-child { border-bottom: 0; }
-  /* La cabecera conserva en la columna lateral su tamaño de siempre: el texto
-     se parte en líneas dentro del ancho de la columna. */
-  .race-layout__side .race-header__inner { flex-wrap: wrap; align-items: flex-start; }
-  .race-layout__side .race-header__main { flex-wrap: nowrap; }
-  .race-layout__side .race-header__text { flex: 1 1 0; }
-  /* Con datos de carrera (categoría y fechas), el detalle de etapa y la fecha
-     de la jornada sobran: la etapa va como primera línea de los datos
-     (--stage) y en la lista lateral. */
-  .race-layout--facts .race-header__facts {
-    display: flex;
-    flex-direction: column;
-    margin-top: 0.3rem;
-    font-family: var(--font-display);
-    font-size: var(--fs-2);
-    font-weight: 600;
-    line-height: 1.4;
-    color: var(--text-muted);
-  }
-  .race-layout--facts .race-header__fact--stage { color: var(--text); font-weight: 700; }
-  .race-layout--facts .race-header__detail,
-  .race-layout--facts .race-header__date { display: none; }
-  .race-layout--facts .race-header__subtitle:not(:has(.race-header__label)) { display: none; }
-  /* Web oficial · Libro de ruta · Dorsales: copias de las celdas marcadas con
-     data-side-link de la barra de pestañas. Desde 1360 px solo se ven en la
-     columna; la barra se oculta si no le queda otra celda. */
-  .race-side-links {
+  /* Datos del torneo de ciclocross (número de pruebas y fechas), en una línea
+     bajo el nombre con el estilo del subtítulo. */
+  .race-header__facts {
     display: flex;
     flex-wrap: wrap;
-    margin-top: 0.75rem;
-    overflow: hidden;
-    border-radius: var(--radius);
-    background: var(--bg-card);
-    box-shadow: var(--card-shadow);
+    margin-top: 0.4rem;
+    font-family: var(--font-display);
+    font-size: var(--fs-4);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--text-muted);
   }
-  /* Con el selector de tipo para ganar a .asset-btn (flex: 0 0 auto, más abajo):
-     los enlaces ocupan el ancho de su texto y pasan a otra línea si no caben. */
-  nav.race-side-links > * { flex: 1 1 auto; min-width: 0; min-height: 40px; padding-inline: 0.5rem; }
-  nav.race-side-links .asset-btn__label { width: auto; }
-  .race-side-links[hidden] { display: none; }
-  .race-layout .asset-links [data-side-link],
-  .race-layout .res-tabs__inner > [data-side-link] { display: none; }
-  .race-layout .asset-links-wrap--side-only,
-  .race-layout .asset-links-wrap--side-only + hr { display: none; }
+  .race-header__fact + .race-header__fact::before { content: ' · '; white-space: pre; }
   /* Los bloques de página que se montan en la columna principal ocupan su ancho. */
   .race-layout__main :is(.res-layout, .res-stages, .res-tabs, .res-table-wrap, .so-table-wrap, .so-filters__inner, .so-tz-note, .startlist-toolbar, .startlist-grid, .cc-assets-standalone) {
     width: 100%;
@@ -2407,7 +2504,7 @@ nav.stage-list { display: none; }
   gap: 0.5rem;
   margin-top: 1rem;
   padding: 0.55rem 0.9rem;
-  background: rgba(229,85,85,0.1);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
   border-radius: var(--radius);
   color: var(--red);
   font-family: var(--font-display);
@@ -2453,14 +2550,14 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
   font-weight: 400;
   letter-spacing: 0.04em;
   text-transform: none;
-  color: var(--text-tertiary, var(--text-muted));
+  color: var(--text-muted);
   opacity: 0.7;
   margin-left: 0.4em;
 }
 .jornada-description { max-width: 75ch; text-align: left; }
 .jornada-description p {
   font-size: var(--fs-3);
-  line-height: 1.65;
+  line-height: 1.5;
   margin: 0;
   text-align: left;
 }
@@ -2563,9 +2660,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
   justify-content: center;
   margin-top: 0.15rem;
 }
-/* Texto en el color de su tipo, sin caja de etiqueta. */
-.route-block__type .badge { gap: 0; padding: 0; background: none; font-size: var(--fs-2); font-weight: 600; }
-.route-block__type .badge + .badge::before { content: '·'; margin: 0 0.3em; color: var(--text-muted); }
+.route-block__type .stage-types { font-size: var(--fs-2); }
 .route-arrow {
   width: 14px;
   height: 22px;
@@ -2621,7 +2716,12 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
 .tv-entry__platform { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-3); line-height: 1.3; overflow-wrap: anywhere; }
 .tv-entry__info { min-width: 0; }
 .tv-entry__actions { display: flex; align-items: center; gap: 0.75rem; white-space: nowrap; }
+/* Emisiones de otra región: en el HTML, ocultas hasta pulsar «Todas»
+   (`.tv-panel--all`), que muestra también su insignia y retira el aviso. */
 .tv-region-badge { display: none; }
+.tv-panel:not(.tv-panel--all) .tv-entry--regional-hidden { display: none; }
+.tv-panel--all .tv-region-badge { display: inline-flex; }
+.tv-panel--all .tv-no-region-msg { display: none; }
 .tv-entry__channel { font-size: var(--fs-2); color: var(--text-muted); }
 .tv-entry__time { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-3); }
 .tv-link-btn, .result-btn {
@@ -2676,6 +2776,8 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
 .stage-text-panel .info-row { margin: 0; padding: 10px 12px; border-top: 1px solid var(--border); }
 .stage-text-panel .stage-profile-heading + .info-row { border-top: 0; }
 .stage-text-panel .info-row__label { font-size: var(--fs-2); }
+/* Anclas de Próximas: el panel no queda bajo la cabecera fija. */
+#tv, #perfil, #pfeProfile { scroll-margin-top: calc(var(--site-header-h, 0px) + 1rem); }
 /* Panel de televisión: misma superficie, cabecera y filas que Puntos clave. */
 #jornadaContent .tv-panel { padding: 0; margin: 20px 0; }
 .tv-panel {
@@ -2808,7 +2910,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
   font-size: var(--fs-2);
   font-weight: 600;
   letter-spacing: 0;
-  line-height: 1.12;
+  line-height: 1.15;
   text-align: center;
   text-transform: none;
   white-space: nowrap;
@@ -2818,7 +2920,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
   transition: background var(--transition), color var(--transition);
 }
 .asset-btn:hover { color: var(--text); background: var(--hover-bg); }
-.asset-btn svg { color: var(--text-muted); flex: none; }
+.asset-btn svg { color: var(--text-muted); flex: none; stroke-width: 1.6; }
 .asset-btn__label {
   display: block;
   width: 100%;
@@ -2832,92 +2934,9 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
    marca (--accent, idéntico en claro y oscuro) con texto e icono en blanco. */
 .asset-btn--results { color: var(--accent-text); font-weight: 700; }
 .asset-btn--results svg { color: currentColor; }
-
-/* Fila de la clasificación general bajo las etapas (Competición): una caja de
-   tarjeta con trofeo, rótulo y nota. */
-.competition-gc {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  margin-top: 0.5rem;
-  padding: 0.9rem 1rem;
-  border-radius: var(--radius);
-  background: var(--bg-card);
-  box-shadow: var(--card-shadow);
-  color: var(--text);
-  text-decoration: none;
-  transition: background-color var(--transition);
-}
-.competition-gc:hover { background: var(--hover-bg); }
-.competition-gc:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.competition-gc__icon { flex: none; width: 22px; height: 22px; }
-.competition-gc__text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.competition-gc__label { font: 600 var(--fs-4)/1.3 var(--font-display); }
-.competition-gc__note { font-size: var(--fs-2); color: var(--text-muted); }
-.competition-gc__chev { flex: none; font-size: var(--fs-5); color: var(--text-muted); }
-@media (min-width: 761px) { .competition-gc { padding: 1rem 1.5rem; } }
-
-/* Navegación entre etapas. */
-.stage-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-card);
-}
-.stage-nav__picker {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--bg-card);
-  box-shadow: var(--card-shadow);
-}
-.stage-nav__picker:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
-.stage-nav__arrow {
-  flex-shrink: 0;
-  padding: 0 0.55rem;
-  height: 32px;
-  font-size: var(--fs-4);
-  line-height: 1;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: color var(--transition), background var(--transition);
-}
-.stage-nav__arrow:hover:not(.disabled) { color: var(--text); background: rgba(128,128,128,0.08); }
-.stage-nav__arrow.disabled { opacity: 0.3; cursor: default; }
-.stage-nav__select {
-  flex: 1;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-family: var(--font-display);
-  font-size: var(--fs-2);
-  font-weight: 600;
-  padding: 0.35rem 0.5rem;
-  cursor: pointer;
-  min-width: 0;
-}
-.stage-nav__race {
-  font-family: var(--font-display);
-  font-size: var(--fs-1);
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text-muted);
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: color var(--transition);
-}
-.stage-nav__race:hover { color: var(--accent-text); }
+/* Pestaña de la propia vista: sin cambio de grosor, que movería las siguientes. */
+.asset-btn[aria-current] { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.asset-btn[aria-current] svg { color: currentColor; }
 
 /* Perfil de la etapa y lista de puntos clave (js/stage/profile.js). */
 .stage-profile-layout {
@@ -3040,7 +3059,6 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
 /* Columna lateral: Puntos clave y, en escritorio, las acciones de la jornada. */
 .stage-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .stage-side__actions:empty { display: none; }
-.stage-side__actions .ical-bar { justify-content: flex-start; width: auto; margin: 0; padding: 0 2px; }
 .stage-key-shell { display: flex; flex-direction: column; min-height: 0; }
 .stage-key-list { overflow-y: auto; scrollbar-width: thin; min-height: 0; }
 .stage-key-row {
@@ -3096,7 +3114,6 @@ button.stage-key-row { cursor: pointer; }
 @media (max-width: 600px) {
   .race-header__name { font-size: var(--fs-6); }
   .race-header__inner { flex-wrap: wrap; }
-  .race-header__inner .btn-ical { align-self: flex-end; }
   .race-header { padding-block: 1.5rem 1rem; }
   .jornada-hero { padding: 1.5rem 1rem 1rem; }
   .jornada-section { padding: 1rem; }
@@ -3116,7 +3133,6 @@ button.stage-key-row { cursor: pointer; }
   .route-grid, .route-grid--2col, .route-grid--1col { grid-template-columns: 1fr; }
   .route-grid__block + .route-grid__block { border-left: 0; border-top: 1px solid var(--border); }
   .route-block__km { font-size: var(--fs-5); }
-  .stage-nav__race { display: none; }
 }
 
 @media (min-width: 761px) {
@@ -3187,6 +3203,13 @@ button.stage-key-row { cursor: pointer; }
 .video-fold__body { padding: 0 12px 12px; }
 .video-fold__body:empty { display: none; }
 .video-frame { display: block; width: 100%; aspect-ratio: 16/9; border: 0; border-radius: var(--radius-sm); background: #000; }
+/* Miniatura con botón (js/video-facade.js): ocupa el sitio del reproductor, que se crea al pulsarla. */
+.video-facade { position: relative; display: block; width: 100%; aspect-ratio: 16/9; padding: 0; border: 0; border-radius: var(--radius-sm); background: #000; overflow: hidden; cursor: pointer; }
+.video-facade--cx { border-radius: var(--radius); }
+.video-facade img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.video-facade__play { position: absolute; top: 50%; left: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: rgba(0, 0, 0, .72); transition: background-color .15s; }
+.video-facade__play::after { content: ""; position: absolute; top: 50%; left: 50%; margin: -12px 0 0 -7px; border-style: solid; border-width: 12px 0 12px 20px; border-color: transparent transparent transparent #fff; }
+.video-facade:hover .video-facade__play, .video-facade:focus-visible .video-facade__play { background: rgba(0, 0, 0, .9); }
 
 /* ═══ Inscritos y orden de salida ═══════════════════════════════════════ */
 
@@ -3224,7 +3247,7 @@ button.stage-key-row { cursor: pointer; }
   padding: 1rem 0 3rem;
 }
 .startlist-toolbar + .startlist-grid { padding-top: 0; }
-.startlist-team { background: var(--bg-card); box-shadow: var(--card-shadow); min-width: 0; }
+.startlist-team { background: var(--bg-card); box-shadow: var(--card-shadow); border-radius: var(--radius); overflow: hidden; min-width: 0; }
 .startlist-team__header {
   background: var(--bg-card-hover);
   overflow: hidden;
@@ -3233,11 +3256,11 @@ button.stage-key-row { cursor: pointer; }
   gap: 0.55rem;
   /* Altura uniforme: acomoda el cuadrado sin desfase con cabeceras sin él. */
   min-height: 38px;
-  padding: 8px 10px;
+  padding: 8px 12px;
 }
 .startlist-team__header--enriched {
   /* Fondo y color los fija el style inline por equipo */
-  transition: background 0.2s ease;
+  transition: background var(--dur) ease;
 }
 .startlist-team__name {
   font-family: var(--font-display);
@@ -3271,6 +3294,37 @@ button.stage-key-row { cursor: pointer; }
 /* Franjas en un solo elemento (teamStripes): un hijo vacío conserva la línea
    base de la caja con hijos, y con ella su posición vertical. */
 .team-stripes::before { content: ''; flex: 1; }
+/* Maillot de líder o de campeón junto al nombre (js/jerseys.js): dibujo de
+   18 unidades a 16 px, con filete del color de borde para que el blanco no
+   desaparezca. */
+.cc-jersey {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  vertical-align: -3px;
+  margin-left: 5px;
+  overflow: visible;
+}
+/* El maillot del corredor es un botón (su texto sale en el tooltip de los
+   distintivos, js/rider-tooltip.js), con área de toque mayor que el dibujo. */
+.cc-jersey-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  margin-left: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 0;
+  cursor: help;
+}
+.cc-jersey-mark::after { content: ''; position: absolute; inset: -8px -6px; }
+.cc-jersey-mark > .cc-jersey { margin-left: 0; }
+/* En Inscritos, dentro del grupo de distintivos, con su mismo espaciado. */
+.startlist-rider__marks > .cc-jersey-mark { margin-left: 0; }
+/* Filete debajo del dibujo: con 2 px solo asoma el píxel exterior. */
+.cc-jersey__edge { stroke: var(--border-light); stroke-width: 2; stroke-linejoin: round; }
 .startlist-team__riders { padding: 0.4rem 0; }
 .startlist-rider {
   display: flex;
@@ -3309,11 +3363,59 @@ button.stage-key-row { cursor: pointer; }
   flex: 1;
   min-width: 0;
 }
+/* Con distintivos, el nombre deja de ocupar el resto de la fila: los
+   distintivos van pegados a él. */
+.startlist-rider__name:has(+ .startlist-rider__marks) { flex: 0 1 auto; }
 /* Fila interactiva: realce sutil al pasar por encima (el tooltip cuelga de aquí). */
+/* Distintivos junto al nombre (riderMarksHtml de js/inscritos-html.js): J/Y
+   jóvenes, en blanco como el maillot; W, WorldTeam con su filial, en el azul
+   de la categoría WorldTour; P, ProTeam con su filial, relleno neutro; D,
+   filial con su matriz, solo contorno; S, stagiaire, contorno discontinuo. El
+   aviso, en js/rider-tooltip.js. */
+.startlist-rider__marks {
+  display: inline-flex;
+  gap: 3px;
+  flex-shrink: 0;
+  align-self: center;
+}
+.rider-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--text-muted);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  font: 700 9.5px/1 var(--font-display);
+  cursor: help;
+}
+/* Área de toque mayor que el círculo, sin moverlo. */
+.rider-mark::after { content: ''; position: absolute; inset: -6px -2px; }
+.rider-mark--youth { background: #fff; border-color: var(--border-light); color: #1f1f1f; }
+.rider-mark--worldteam { background: var(--badge-wt-bg); border-color: var(--badge-wt-color); color: var(--badge-wt-color); }
+.rider-mark--proteam { background: var(--badge-neutral-hover); border-color: var(--text-muted); color: var(--text); }
+.rider-mark--trainee { border-style: dashed; }
+/* Motivo de «fuera de carrera» en la misma línea, a la derecha. La fila ya va
+   atenuada (--out); el motivo no se tacha. */
+.startlist-rider__out {
+  margin-left: auto;
+  padding-left: 0.4rem;
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--red);
+  font-size: var(--fs-2);
+  font-weight: 600;
+}
+.startlist-rider--out .rider-mark { opacity: 0.7; }
+.rider-tip__mark { font-size: var(--fs-2); color: var(--text); }
 .startlist-rider[data-rider-name] {
   cursor: default;
   border-radius: var(--radius-btn);
-  transition: background 0.12s ease;
+  transition: background var(--dur-fast) ease;
 }
 /* Corredor fuera de carrera (abandono/DNS/OTL/DSQ, según resultados in-house):
    nombre tachado + fila atenuada. Opacidad (no color fijo) → respeta dark mode.
@@ -3324,20 +3426,22 @@ button.stage-key-row { cursor: pointer; }
 /* Ficha emergente de corredor (js/rider-tooltip.js). */
 .rider-tip {
   position: absolute;
-  z-index: 1200;
+  z-index: var(--z-overlay);
   min-width: 168px;
   max-width: 260px;
   padding: 0.6rem 0.75rem;
   background: var(--bg-card);
   border-radius: var(--radius);
-  box-shadow: var(--card-shadow), 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--popover-shadow);
   font-size: var(--fs-3);
   line-height: 1.4;
   pointer-events: none;
   opacity: 0;
   transform: translateY(2px);
-  transition: opacity 0.12s ease, transform 0.12s ease;
+  transition: opacity var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
+/* Texto de un distintivo o de un maillot: una línea corta, caja ajustada. */
+.rider-tip--mark { min-width: 0; padding: 0.35rem 0.6rem; }
 .rider-tip--visible { opacity: 1; transform: translateY(0); pointer-events: auto; }
 /* Puente invisible que cubre el hueco fila↔tooltip para que el ratón pueda
    cruzar hasta el tooltip sin pasar por una zona "muerta" que lo cierre. */
@@ -3353,7 +3457,7 @@ button.stage-key-row { cursor: pointer; }
 /* Motivo de "fuera de carrera" en el tooltip (ABN/NS/FC/EXP + etapa). */
 .rider-tip__dnf {
   margin-top: 0.2rem;
-  color: var(--danger, #dc2626);
+  color: var(--red);
   font-size: var(--fs-2);
   font-weight: 600;
 }
@@ -3381,12 +3485,17 @@ button.stage-key-row { cursor: pointer; }
   border-bottom: 2px solid var(--border);
   white-space: nowrap;
 }
-.so-th--time { width: 6.5rem; }
-.so-th--dorsal { width: 3.5rem; text-align: center; }
+/* Horario a la medida de «16:17»; con segundos («16:17:30») o con el aviso
+   de día («+1d») la columna crece (clases de js/orden-salida-html.js). */
+.so-th--time { width: 4.5rem; }
+.so-table--secs .so-th--time { width: 5.75rem; }
+.so-table--shift .so-th--time { width: 6.5rem; }
+.so-table--secs.so-table--shift .so-th--time { width: 7.75rem; }
+.so-th--dorsal { width: 3.25rem; text-align: center; }
 .so-th--rider { min-width: 10rem; }
 .so-th--team { width: 42%; min-width: 10rem; color: var(--text-muted); }
-.so-row { border-bottom: 1px solid var(--border); transition: background 0.1s; }
-.so-row:hover { background: var(--bg-hover, rgba(0,0,0,0.03)); }
+.so-row { border-bottom: 1px solid var(--border); transition: background var(--dur-fast); }
+.so-row:hover { background: var(--hover-bg); }
 .so-td { padding: 0.55rem 0.75rem; vertical-align: middle; }
 .so-td--time {
   font-family: var(--font-display);
@@ -3395,12 +3504,9 @@ button.stage-key-row { cursor: pointer; }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.so-td--dorsal {
-  text-align: center;
-  font-weight: 600;
-  color: var(--text-muted);
-  font-size: var(--fs-2);
-}
+.so-td--dorsal { text-align: center; }
+/* El dorsal con la caja de inscritos (.startlist-rider__dorsal). */
+.so-td--dorsal .startlist-rider__dorsal { display: inline-block; box-sizing: border-box; line-height: 1.4; }
 .so-td--rider { font-weight: 500; }
 /* El equipo ocupa una sola línea: uno largo se recorta con puntos suspensivos
    (max-width: 0 deja que la columna tome su ancho de la cabecera). */
@@ -3426,14 +3532,17 @@ button.stage-key-row { cursor: pointer; }
   font-weight: 500;
   color: var(--text);
 }
-/* Barra de filtros en orden de salida */
+/* Barra de filtros en orden de salida: el selector de etapas de
+   Clasificaciones (.res-stages, css/resultados.css), fijo bajo la navegación
+   sobre el fondo de la página. */
 .so-filters {
   position: sticky;
   top: calc(var(--site-header-h, 56px) + var(--primary-nav-h));
-  z-index: 50;
-  background: var(--bg-card);
-  border-bottom: 1px solid var(--border);
+  z-index: var(--z-sticky);
+  background: var(--bg);
 }
+.so-filters .res-stages { width: 100%; margin: 0; }
+.so-filter-btn { border: 0; cursor: pointer; }
 .so-filters__inner {
   display: flex;
   flex-wrap: wrap;
@@ -3446,6 +3555,59 @@ button.stage-key-row { cursor: pointer; }
 }
 .so-table-wrap.so-filter--tt .so-row:not([data-is-tt]) { display: none; }
 .so-table-wrap.so-filter--gc .so-row:not([data-is-gc]) { display: none; }
+/* Búsqueda del orden de salida (js/orden-salida-busqueda.js): ocupa la banda
+   en lugar de los filtros, con el fondo y la sombra de la banda. */
+.so-filters[hidden], .so-search[hidden], .so-row[hidden] { display: none; }
+.so-filters--search .res-stages { display: none; }
+.so-search { display: flex; flex: 1; align-items: stretch; gap: 0.5rem; min-width: 0; }
+.so-search__field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 0.75rem;
+  border-radius: var(--radius);
+  background: var(--rail-bg);
+  box-shadow: var(--rail-shadow);
+  color: var(--text-muted);
+  cursor: text;
+}
+.so-search__field:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.so-search__input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 600 max(1rem, var(--fs-3)) var(--font-display);
+  outline: none;
+}
+.so-search__input::placeholder { color: var(--text-dim); font-weight: 500; }
+.so-search__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--rail-bg);
+  box-shadow: var(--rail-shadow);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.so-search__close:hover { color: var(--text); background: var(--hover-bg); }
+/* Aviso sin coincidencias, como .startlist-empty (que la paridad del prerender
+   lee como página sin datos). */
+.so-search-empty { padding: 3rem 1.5rem; text-align: center; color: var(--text-muted); font-size: var(--fs-4); }
+.so-search-empty[hidden] { display: none; }
+@media (max-width: 760px) {
+  .so-search__field { min-height: 48px; }
+  .so-search__close { width: 48px; }
+}
 .so-tz-note {
   width: var(--page-width);
   max-width: var(--content-max);
@@ -3469,7 +3631,7 @@ button.stage-key-row { cursor: pointer; }
   font-size: 0.7em;
   font-weight: 600;
   color: var(--text-muted);
-  background: var(--bg-subtle, rgba(0,0,0,0.06));
+  background: var(--badge-neutral-bg);
   border-radius: var(--radius-sm);
   vertical-align: 1px;
 }
@@ -3481,7 +3643,10 @@ button.stage-key-row { cursor: pointer; }
 @media (max-width: 600px) {
   .so-th--dorsal, .so-td--dorsal { display: none; }
   .so-table { table-layout: fixed; }
-  .so-th--time { width: 5.5rem; }
+  .so-th--time { width: 4rem; }
+  .so-table--secs .so-th--time { width: 5.25rem; }
+  .so-table--shift .so-th--time { width: 6rem; }
+  .so-table--secs.so-table--shift .so-th--time { width: 7.25rem; }
   .so-th--rider { min-width: 0; }
   .so-th--team { min-width: 0; width: 5.5rem; }
   .so-td--time { font-size: var(--fs-3); }
@@ -3506,55 +3671,14 @@ button.stage-key-row { cursor: pointer; }
   width: var(--page-width);
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: 0.5rem 0 4rem;
+  /* Sin relleno inferior: hasta el pie queda solo su margen, como en las
+     demás fichas. */
+  padding: 0;
 }
 .pfe-wrap .race-header, .pfe-wrap .jornada-section {
   width: 100%;
   max-width: none;
   padding-inline: 0;
-}
-.pfe-section { margin-top: 1.5rem; }
-.pfe-section-title {
-  font-family: var(--font-display);
-  font-size: var(--fs-1);
-  font-weight: 700;
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--text-muted);
-  margin: 0 0 0.6rem;
-}
-.pfe-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-.pfe-grid--single { grid-template-columns: 1fr; }
-.pfe-box {
-  background: var(--bg-card);
-  box-shadow: var(--card-shadow);
-  border-radius: var(--radius);
-  padding: 0.75rem 1rem;
-}
-.pfe-grid--single .pfe-box { columns: 2; column-gap: 1.5rem; }
-.pfe-box-title {
-  font-family: var(--font-display);
-  font-size: var(--fs-1);
-  font-weight: 700;
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--text-muted);
-  margin: 0 0 0.5rem;
-  column-span: all;
-}
-.pfe-item {
-  font-size: var(--fs-2);
-  padding: 0.28rem 0;
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
-  break-inside: avoid;
-}
-.pfe-item:last-child { border-bottom: none; }
-.pfe-item b {
-  color: var(--text-muted);
-  padding-right: 0.55rem;
-  margin-right: 0.55rem;
-  border-right: 1px solid var(--border);
 }
 .pfe-loading {
   color: var(--text-muted);
@@ -3577,7 +3701,19 @@ button.stage-key-row { cursor: pointer; }
   height: 560px;
   border-radius: var(--radius);
   overflow: hidden;
-  background: var(--bg-subtle, var(--bg-card));
+  background: var(--bg-card);
+}
+/* Mapa y Puntos clave con la rejilla de la jornada. Sin contenedor de consulta:
+   retendría el mapa ampliado (position: fixed) en algunos navegadores. */
+.stage-map-layout { container-type: normal; margin-top: 0; }
+/* Tras la tarjeta Horario, el mismo hueco que entre los demás bloques. */
+.jornada-section--schedule + .stage-map-layout { margin-top: var(--gap-block); }
+.stage-map-layout .cc-map-wrap { min-width: 0; margin-bottom: 0; }
+/* En dos columnas, Puntos clave mide lo mismo que el hueco del mapa; la lista
+   se desplaza dentro. */
+@media (min-width: 761px) {
+  .stage-map-layout .stage-key-panel { height: calc(560px + 0.8rem); }
+  .stage-map-layout .stage-key-shell { flex: 1; }
 }
 /* Contenedor sin montar (página generada en el build, antes de mountRouteMap):
    el mismo alto que con el mapa, padding incluido. */
@@ -3643,70 +3779,8 @@ button.stage-key-row { cursor: pointer; }
   background: var(--border);
   margin: 2px 0;
 }
-/* Perfil SVG superpuesto: a ras del borde inferior y a todo el ancho del mapa. */
-.cc-map-profile {
-  position: absolute;
-  left: 0.4rem;
-  right: 0.4rem;
-  bottom: 0.4rem;
-  z-index: 4;
-  background: linear-gradient(to top, var(--bg-card) 20%, transparent);
-  border-radius: 0 0 var(--radius) var(--radius);
-  pointer-events: none;
-}
-.cc-map-profile svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  opacity: 0.94;
-  pointer-events: auto;     /* recorrer el perfil sitúa el punto en el mapa */
-  cursor: crosshair;
-  touch-action: pan-y;      /* el gesto vertical sigue desplazando la página */
-}
-.cc-map-wrap:has(.cc-map-profile:not([hidden])) .maplibregl-ctrl-bottom-right {
-  bottom: var(--cc-profile-h, 0px);
-}
-.cc-map-profile svg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* Marca del km recorrido: línea, punto en la silueta y lectura km · m. */
-.cc-map-profile-mark { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; }
-.cc-map-profile-mark[hidden] { display: none; }
-.cc-map-profile-line {
-  position: absolute;
-  top: var(--cc-profile-y);
-  bottom: 0;
-  left: -1px;
-  width: 2px;
-  background: var(--text);
-  opacity: 0.55;
-}
-.cc-map-profile-dot {
-  position: absolute;
-  top: var(--cc-profile-y);
-  left: 0;
-  width: 12px;
-  height: 12px;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: #111;
-  transform: translate(-50%, -50%);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.45);
-}
-.cc-map-profile-readout {
-  position: absolute;
-  top: var(--cc-profile-y);
-  left: 0;
-  transform: translate(calc(-1 * var(--cc-profile-x)), calc(-100% - 12px));
-  padding: 0.2rem 0.5rem;
-  color: var(--text);
-  background: var(--bg-card);
-  border-radius: var(--radius);
-  box-shadow: var(--card-shadow);
-  font-size: var(--fs-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-/* Punto de la traza que corresponde al km recorrido en el perfil; oscuro como
-   la bandera de salida para destacar sobre la línea del recorrido. */
+/* Punto de la traza que corresponde a un km elegido en Puntos clave; oscuro
+   como la bandera de salida para destacar sobre la línea del recorrido. */
 .cc-map-cursor {
   width: 18px;
   height: 18px;
@@ -3716,6 +3790,80 @@ button.stage-key-row { cursor: pointer; }
   box-shadow: 0 1px 4px rgba(0,0,0,0.5);
   pointer-events: none;
 }
+/* Capa del «Mapa del tiempo» (js/stage/weather-map.js). Marcador: icono,
+   temperatura con la flecha del viento y hora de paso; no se pulsa. */
+.cc-map-wx {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 0.35rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--bg-card);
+  color: var(--text);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  pointer-events: none;
+  line-height: 1.15;
+}
+.cc-map-wx__icon { grid-row: span 2; width: 22px; height: 22px; }
+.cc-map-wx__temp { display: flex; align-items: center; gap: 0.15rem; font-size: 13px; font-weight: 700; }
+.cc-map-wx__wind { width: 12px; height: 12px; color: var(--text-muted); }
+.cc-map-wx__time { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+/* Leyenda: la intensidad del viento lateral, abajo a la izquierda. */
+.cc-map-wx-legend {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+  max-width: calc(100% - 28px);
+  padding: 0.35rem 0.6rem;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  font-size: var(--fs-2);
+}
+.cc-map-wx-legend__title { color: var(--text); font-weight: 600; }
+.cc-map-wx-legend__item { display: inline-flex; align-items: center; gap: 0.3rem; }
+.cc-map-wx-legend__item i { display: block; width: 18px; height: 5px; box-shadow: 0 0 0 1px #3c4043; }
+html:not(.light) .cc-map-wx-legend__item i { box-shadow: 0 0 0 1px #fff; }
+/* Botón (i) de créditos: panel bajo el botón, alineado a la derecha. */
+.cc-map-info-ctrl { position: relative; }
+/* Los grupos de controles de MapLibre son blancos en los dos temas: los iconos
+   propios llevan la misma tinta que zoom y brújula (en oscuro se perdían). */
+.cc-map-wrap :is(.cc-map-info-ctrl > button, .cc-map-expand-ctrl button) { color: #333; }
+.cc-map-info-ctrl > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 29px;
+  height: 29px;
+  color: var(--text);
+  background: var(--bg-card);
+  border: none;
+  cursor: pointer;
+}
+.cc-map-info-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(260px, 70vw);
+  padding: 0.55rem 0.75rem;
+  background: var(--bg-card);
+  color: var(--text);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  font-size: var(--fs-2);
+  line-height: 1.4;
+}
+.cc-map-info-panel[hidden] { display: none; }
+.cc-map-info-panel p { margin: 0 0 0.4rem; }
+.cc-map-info-panel p:last-child { margin: 0; }
+.cc-map-info-panel a { color: var(--accent); }
 /* Botón de expandir + controles MapLibre: icono centrado, tema de la app. */
 .cc-map-expand-ctrl button {
   display: flex;
@@ -3732,7 +3880,7 @@ button.stage-key-row { cursor: pointer; }
 .cc-map-wrap.cc-map--expanded {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: var(--z-overlay);
   margin: 0;
   padding: 0;
   border: none;
@@ -3740,18 +3888,10 @@ button.stage-key-row { cursor: pointer; }
   background: var(--bg);
 }
 .cc-map-wrap.cc-map--expanded .cc-map { height: 100%; border-radius: 0; }
-.cc-map-wrap.cc-map--expanded .cc-map-profile {
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 0;
-}
 body.cc-map-expanded-lock { overflow: hidden; }   /* sin desplazamiento de fondo */
 
 @media (max-width: 600px) {
-  .pfe-grid { grid-template-columns: 1fr; }
-  .pfe-grid--single .pfe-box { columns: 1; }
-  .pfe-wrap .jornada-section--route-grid { display: none; }
+  .pfe-wrap :is(.race-headcard__route, .jornada-section--schedule) { display: none; }
   .cc-map { height: 420px; }
   .cc-map-wrap:empty { height: calc(420px + 0.8rem); }
 }
@@ -3765,7 +3905,7 @@ body.cc-map-expanded-lock { overflow: hidden; }   /* sin desplazamiento de fondo
    z-index), deja inerte el resto de la página, los cierra con Escape y
    devuelve el foco al control que los abrió. El propio <dialog> es el velo a
    pantalla completa; ::backdrop queda vacío. */
-dialog:is(#assetModalOverlay, .report-modal-overlay, .rd-modal-overlay) {
+dialog:is(#assetModalOverlay, .rd-modal-overlay) {
   width: 100%;
   height: 100%;
   max-width: none;
@@ -3774,7 +3914,7 @@ dialog:is(#assetModalOverlay, .report-modal-overlay, .rd-modal-overlay) {
   border: 0;
   color: inherit;
 }
-dialog:is(#assetModalOverlay, .report-modal-overlay, .rd-modal-overlay)::backdrop { background: none; }
+dialog:is(#assetModalOverlay, .rd-modal-overlay)::backdrop { background: none; }
 body:has(dialog:modal) { overflow: hidden; }
 
 /* Visor de documentos (rutómetros, perfiles, PDF). */
@@ -3786,7 +3926,6 @@ body:has(dialog:modal) { overflow: hidden; }
   align-items: center;
   justify-content: center;
   padding: 1rem;
-  backdrop-filter: blur(4px);
 }
 #assetModalOverlay[open] { display: flex; }
 .asset-modal {
@@ -3799,7 +3938,7 @@ body:has(dialog:modal) { overflow: hidden; }
   width: 100%;
   max-width: 1100px;
   max-height: calc(100vh - 2rem);
-  box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+  box-shadow: var(--modal-shadow);
 }
 /* PDF e iframes ocupan toda la pantalla; las imágenes, solo la altura necesaria. */
 .asset-modal--document { height: calc(100vh - 2rem); }
@@ -3865,107 +4004,12 @@ body:has(dialog:modal) { overflow: hidden; }
   border: none;
 }
 
-/* Informar de un cambio en la jornada. */
-.report-modal-overlay {
-  display: none;
-  position: fixed;
-  inset: 0;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  background: var(--modal-scrim);
-}
-.report-modal-overlay[open] { display: flex; }
-.report-modal {
-  position: relative;
-  background: var(--modal-surface);
-  box-shadow: var(--card-shadow);
-  color: var(--text);
-  border-radius: calc(var(--radius) * 2);
-  width: 100%;
-  max-width: 440px;
-  padding: 1.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-.report-modal__bar { display: flex; align-items: center; justify-content: space-between; }
-.report-modal__title {
-  font-family: var(--font-display);
-  font-size: var(--fs-4);
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text);
-}
-.report-modal__close {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0.25rem;
-  display: flex;
-  align-items: center;
-}
-.report-modal__close:hover { color: var(--text); }
-.report-modal__form { display: flex; flex-direction: column; gap: 0.75rem; }
-.report-modal__row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-.report-modal__field { display: flex; flex-direction: column; gap: 0.75rem; }
-.report-modal__label {
-  font-family: var(--font-display);
-  font-size: var(--fs-1);
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text-muted);
-  margin-bottom: -0.35rem;
-}
-.report-modal__input, .report-modal__select, .report-modal__textarea {
-  background: var(--modal-field);
-  border: 0;
-  border-radius: var(--radius);
-  padding: 0.6rem 0.75rem;
-  font-family: var(--font-body);
-  font-size: var(--fs-3);
-  color: var(--text);
-  width: 100%;
-}
-.report-modal__input:focus, .report-modal__select:focus, .report-modal__textarea:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.report-modal__textarea { resize: vertical; min-height: 70px; }
-.report-modal__submit {
-  align-self: flex-end;
-  background: var(--accent-dim);
-  color: var(--accent-text);
-  border: none;
-  border-radius: var(--radius-pill);
-  padding: 0.55rem 1.25rem;
-  font-family: var(--font-display);
-  font-size: var(--fs-2);
-  font-weight: 600;
-  letter-spacing: 0;
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition);
-}
-.report-modal__submit:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
-.report-modal__submit:disabled { opacity: 0.5; cursor: not-allowed; }
-.report-modal__success {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 1rem 0;
-  color: var(--text);
-}
-
 /* Carreras sin ficha: ayuda flotante en escritorio (#ph-tooltip) y diálogo
    en móvil (#ph-banner), a partir de data-ph-tooltip. */
 #ph-tooltip {
   display: none;
   position: fixed;
-  z-index: 9999;
+  z-index: var(--z-top);
   pointer-events: none;
   background: var(--bg-header);
   color: var(--header-text);
@@ -3980,16 +4024,17 @@ body:has(dialog:modal) { overflow: hidden; }
   box-shadow: 0 2px 8px rgba(0,0,0,0.18);
   opacity: 0.92;
 }
+/* Aviso anclado al elemento al tocar en móvil (data-ph-anchor): en varias líneas. */
+#ph-tooltip.ph-tooltip--anchored { white-space: normal; max-width: min(280px, calc(100vw - 16px)); }
 #ph-banner {
   display: none;
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: var(--z-top);
   align-items: center;
   justify-content: center;
   padding: 1rem;
   background: var(--modal-scrim);
-  backdrop-filter: blur(2px);
 }
 #ph-banner-box {
   background: var(--modal-surface);
@@ -3997,7 +4042,7 @@ body:has(dialog:modal) { overflow: hidden; }
   border-radius: calc(var(--radius) * 2);
   width: 100%;
   max-width: 360px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--modal-shadow);
   overflow: hidden;
 }
 .ph-banner__bar {
@@ -4049,7 +4094,6 @@ body:has(dialog:modal) { overflow: hidden; }
   justify-content: center;
   padding: 1rem;
   background: var(--modal-scrim);
-  backdrop-filter: blur(2px);
 }
 .rd-modal-overlay[open] { display: flex; }
 .rd-modal {
@@ -4061,7 +4105,7 @@ body:has(dialog:modal) { overflow: hidden; }
   max-width: 540px;
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--modal-shadow);
 }
 /* Variante TV: solo el vídeo, en un diálogo más ancho. */
 .rd-modal--tv { max-width: 900px; }
@@ -4119,6 +4163,152 @@ body:has(dialog:modal) { overflow: hidden; }
   0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
   40%           { opacity: 1;   transform: scale(1);   }
 }
+
+/* Buscador (js/buscador.js): <dialog> anclado arriba, con el velo y el botón de
+   cierre de .rd-modal. La barra con el campo es fija; la lista se desplaza. */
+.search-modal.rd-modal-overlay[open] { align-items: flex-start; padding-top: min(12vh, 6rem); }
+.search-modal__box {
+  display: flex;
+  flex-direction: column;
+  max-width: 640px;
+  max-height: calc(100dvh - min(12vh, 6rem) - 1rem);
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+.search-modal__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: none;
+  padding: 0.25rem 0.5rem 0.25rem 1rem;
+  background: var(--modal-header);
+  color: var(--text-muted);
+}
+.search-modal__bar:has(+ .search-modal__body:not([hidden])) { border-bottom: 1px solid var(--modal-border); }
+.search-modal__icon { flex: none; }
+.search-modal__input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 500 var(--fs-4) var(--font-display);
+}
+.search-modal__input::placeholder { color: var(--text-dim); }
+.search-modal__body { overflow-y: auto; overscroll-behavior: contain; padding: 0.35rem; }
+.search-modal__msg { margin: 0; padding: 1.25rem 1rem; text-align: center; font-size: var(--fs-3); color: var(--text-muted); }
+.search-modal__msg .rd-modal__loading { padding: 0.5rem; }
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+.search-row[aria-selected="true"] { background: var(--accent-dim); }
+.search-row__logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  width: 32px;
+  flex: none;
+}
+.search-row__logo--team { justify-content: center; }
+.search-row__logo--team .team-stripes { margin: 0; }
+.search-row__flag { display: inline-flex; }
+.search-row__flag img { display: block; width: 1.25em; height: 0.95em; border-radius: var(--radius-sm); }
+.search-row__main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.search-row__name,
+.search-row__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-row__name { font-size: var(--fs-4); font-weight: 500; line-height: 1.3; }
+.search-row__fem { font-size: 0.75em; font-weight: 400; opacity: 0.7; }
+.search-row__sub { margin-top: 0.05rem; font-size: var(--fs-2); color: var(--text-muted); }
+.search-modal__body { max-height: calc(100dvh - 14rem); }
+@media (max-width: 600px) {
+  .search-modal.rd-modal-overlay[open] { padding: 0.5rem; }
+  .search-modal__box { max-height: calc(100dvh - 1rem); }
+  /* El teclado en pantalla tapa la mitad inferior: la lista cabe en la superior. */
+  .search-modal__body { max-height: 45dvh; }
+}
+
+/* Ficha de puerto (js/stage/climb-sheet.js): <dialog> con dos tarjetas como
+   las del perfil de la jornada: el perfil del puerto (con la leyenda de
+   pendientes) y los datos. Reutiliza el velo y el botón de cierre de
+   .rd-modal y las tarjetas .stage-profile-panel. La leyenda y las cifras se
+   centran respecto al dibujo: el script fija --cs-ml y --cs-mr (eje de
+   altitud y margen derecho del dibujo) y marca --wide desde 560 unidades de
+   dibujo. */
+.climb-sheet .climb-sheet__box {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.climb-sheet__bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 2px 2px 0; }
+.climb-sheet__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-5);
+  font-weight: 700;
+  line-height: 1.25;
+  min-width: 0;
+}
+.climb-sheet__category { margin-top: 2px; font-size: var(--fs-3); color: var(--text-muted); }
+.climb-sheet__category--honor { font-weight: 600; color: var(--accent-text); }
+.climb-sheet__graphic {
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.climb-sheet__graphic:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-sm); }
+.climb-sheet__legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 4px var(--cs-mr, 16px) 14px var(--cs-ml, 44px);
+  font-size: var(--fs-1);
+  color: var(--text-muted);
+}
+.climb-sheet__legend li { display: flex; align-items: center; gap: 6px; }
+.climb-sheet__swatch { flex: none; width: 22px; height: 14px; }
+.climb-sheet__figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px 8px;
+  margin: 14px var(--cs-mr, 16px) 16px var(--cs-ml, 44px);
+  text-align: center;
+}
+.climb-sheet__box--wide .climb-sheet__figures { grid-template-columns: repeat(6, 1fr); gap: 0 8px; }
+.climb-sheet__figures dt { font-size: var(--fs-1); color: var(--text-muted); white-space: nowrap; }
+.climb-sheet__figures dd { font-size: var(--fs-4); font-weight: 600; }
+@media (max-width: 600px) {
+  .climb-sheet .climb-sheet__box { padding: 12px; }
+}
+/* Móvil en horizontal: el alto no da para dos tarjetas apiladas; el perfil y
+   los datos van en dos columnas. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .climb-sheet .climb-sheet__box { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; max-width: 920px; }
+  .climb-sheet__bar { grid-column: 1 / -1; }
+  .climb-sheet .climb-sheet__figures,
+  .climb-sheet__box--wide .climb-sheet__figures { grid-template-columns: repeat(2, 1fr); gap: 12px 8px; margin: 14px 12px 16px; }
+}
+.stage-profile-graphic .ep-climb-hit { cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) {
+  .climb-sheet[open] .climb-sheet__box { animation: climbSheetIn var(--dur) ease-out; }
+}
+@keyframes climbSheetIn { from { opacity: 0; } }
 
 /* Apps (js/apps-modal.js). */
 .apps-modal__header-logo {
@@ -4233,7 +4423,7 @@ body:has(dialog:modal) { overflow: hidden; }
   text-decoration: none;
   color: var(--text);
   min-width: 0;
-  transition: background 0.15s;
+  transition: background var(--dur-fast);
 }
 .sus-feed__link:hover { background: var(--bg-card-hover); }
 .sus-feed__body { flex: 1; min-width: 0; }
@@ -4264,7 +4454,7 @@ body:has(dialog:modal) { overflow: hidden; }
   border-radius: var(--radius);
   color: var(--text-muted);
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-fast), color var(--dur-fast);
 }
 .sus-feed__copy:hover { background: var(--bg-card-hover); color: var(--text); }
 .sus-feed__copy.copied { color: var(--accent-text); }
@@ -4301,10 +4491,6 @@ body:has(dialog:modal) { overflow: hidden; }
   .sus-feed__link { padding: 0.9rem 1rem; }
 }
 
-@media (max-width: 480px) {
-  .report-modal__row { grid-template-columns: 1fr; }
-}
-
 /* ═══ Avisos ════════════════════════════════════════════════════════════ */
 
 /* Banner de la app de Android. Hueco reservado antes del primer pintado para el smart-banner de Android (ver el script
@@ -4321,13 +4507,13 @@ html.cc-android-banner-pending body::before { content: ''; display: block; heigh
   background: var(--bg-card);
   border-bottom: 1px solid var(--border);
   position: relative;
-  z-index: 90;
+  z-index: var(--z-sticky-top);
 }
 .android-app-banner__close {
   background: none;
   border: none;
   cursor: pointer;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   /* Icono de 21 px con zona táctil de 44 px; el margen negativo conserva la
      altura de 56 px del banner. */
   padding: 0.875rem;
@@ -4354,7 +4540,7 @@ html.cc-android-banner-pending body::before { content: ''; display: block; heigh
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.android-app-banner__sub { font-size: var(--fs-1); color: var(--text-secondary); line-height: 1.3; }
+.android-app-banner__sub { font-size: var(--fs-1); color: var(--text-muted); line-height: 1.3; }
 .android-app-banner__btn {
   font-family: var(--font-display);
   font-size: var(--fs-2);
@@ -4379,7 +4565,7 @@ html.cc-android-banner-pending body::before { content: ''; display: block; heigh
   position: fixed;
   right: var(--page-gutter);
   bottom: var(--page-gutter);
-  z-index: 300;
+  z-index: var(--z-consent);
   width: min(24rem, calc(100% - 2 * var(--page-gutter)));
   max-height: calc(100dvh - 2 * var(--page-gutter));
   overflow-y: auto;
@@ -4441,3 +4627,582 @@ html.cc-android-banner-pending body::before { content: ''; display: block; heigh
 html.videos-wait #videosFeedPanel { position: relative; min-height: 12rem; }
 html.videos-wait #videosFeedPanel > :not(.videos-wait__loading) { visibility: hidden; }
 html.videos-wait .videos-wait__loading { position: absolute; inset: 0 0 auto; }
+/* ── Selectores ───────────────────────────────────────────────────
+   Todos como el conmutador de la web (`.discipline-switch`, arriba): pieza
+   en la superficie de tarjeta y la opción activa con el acento, azul en claro
+   y lima en oscuro, en todos los anchos (decisión de Dani, 2026-12-08). Los
+   modos del perfil toman el mismo aspecto; Fichajes, en css/fichajes.css. */
+.stage-profile-modes {
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--card-shadow);
+  background: var(--bg-card);
+}
+.stage-profile-modes button { border-radius: var(--radius-pill); color: var(--text-muted); font-weight: 500; }
+.stage-profile-modes [aria-pressed=true] { color: var(--accent-text); background: var(--segment-active-bg); font-weight: 700; }
+
+/* ── Fichas en móvil: estructura de las apps ──────────────────────
+   Barra superior: la cabecera del sitio lleva solo volver, el título de la
+   vista y el botón de la competición (js/shared.js, `mountMobileTopbar`), sobre
+   el fondo de la página y fija, como la barra de iOS y Android. */
+.site-header__title, .site-header__competition, .site-header__trailing { display: none; }
+/* Piezas de cabecera exclusivas del formato móvil (fechas cortas, recuento de
+   inscritos dentro de la tarjeta y sede/torneo de ciclocross bajo la fecha). */
+.race-header__date-short,
+.race-header__startlist-counts,
+.race-header__cx-meta { display: none; }
+/* Rótulo de cada hora del horario: solo para lectores de pantalla en
+   escritorio; visible bajo la hora en móvil. */
+.route-block__label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (max-width: 600px) {
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .site-header {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-header, 40);
+    background: var(--bg);
+    border-bottom: 0;
+    box-shadow: none;
+  }
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .site-header .site-logo,
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .site-header .header-actions { display: none; }
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .site-header__inner {
+    display: grid;
+    grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(44px, 1fr);
+    align-items: center;
+    column-gap: 4px;
+    min-height: 56px;
+  }
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .site-header__title {
+    grid-column: 2;
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-top: 2px;
+    font: 600 var(--fs-4)/1 var(--font-display);
+    color: var(--header-text);
+  }
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .site-header__trailing {
+    grid-column: 3;
+    justify-self: end;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 44px;
+    margin-right: -8px;
+  }
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .site-header__competition,
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .site-header__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--header-text);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .site-header__competition:active,
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .site-header__action:active { background: var(--hover-bg); }
+  html:is(.has-mobile-topbar, :has(#siteHeader .site-header__title)) .back-btn { color: var(--header-text); margin: 0 0 0 -8px; }
+  /* En móvil, buscar y descargar PDF viven en la barra superior, como en las apps;
+     el recuento de inscritos vive dentro de la cabecera de la tarjeta. */
+  html.has-mobile-topbar .race-view-head #btnDescargarPdf,
+  html.has-mobile-topbar .race-view-head #btnBuscarOrden,
+  html.has-mobile-topbar .race-view-head__actions,
+  html.has-mobile-topbar #inscritosContent .race-headcard ~ .race-layout__main > .race-view-head,
+  html.has-mobile-topbar #startOrderContent .race-headcard ~ .race-layout__main > .race-view-head { display: none; }
+
+}
+
+/* ═══ Tarjeta de cabecera de las fichas ═════════════════════════════════ */
+
+/* Primera tarjeta de las fichas (jornada, clasificaciones, inscritos, orden de
+   salida, perfil, mapa, competición y ciclocross), como en las apps y en todos
+   los anchos: la cabecera de la carrera y, dentro, lo que la vista le pase
+   (shared.raceLayoutHtml → `cardHtml`): la tira de documentos y, en la
+   jornada, lugares, tipo y datos. El horario de la jornada va en la siguiente. */
+.race-layout > .race-headcard {
+  min-width: 0;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow);
+}
+@media (min-width: 1360px) {
+  .race-layout > .race-headcard { grid-column: 1 / -1; }
+  .race-layout:has(> .race-headcard) { row-gap: var(--gap-block); }
+}
+@media (max-width: 600px) {
+  .race-layout:has(> .race-headcard) { margin-top: 8px; padding-top: 0; }
+}
+:is(#jornadaContent, #competicionContent, #mapaEtapaContent, #perfilEtapaContent, #cxRaceContent, #cxAgendaContent, #resultsContent, #inscritosContent, #startOrderContent) .race-headcard > .race-header,
+.race-headcard > .race-header { width: auto; max-width: none; margin: 0; padding: 14px 16px 8px; }
+:is(#jornadaContent, #competicionContent, #mapaEtapaContent, #perfilEtapaContent, #cxRaceContent, #cxAgendaContent, #resultsContent, #inscritosContent, #startOrderContent) .race-headcard > .race-header:only-child,
+.race-headcard > .race-header:only-child { padding-bottom: 14px; }
+
+/* Lugares y datos de la jornada, sin títulos ni bordes de la rejilla. */
+.race-headcard__route .route-grid__block { padding: 2px 16px; border: 0; background: none; box-shadow: none; }
+.race-headcard__route .route-grid__block--type { padding-bottom: 10px; }
+.race-headcard__route .route-grid__title { display: none; }
+.race-headcard__route .route-grid__body {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: baseline;
+  text-align: left;
+}
+.race-headcard__route .route-grid__block:first-child .route-grid__body { gap: 0.4rem; align-items: center; }
+.race-headcard__route .route-grid__block:first-child .route-arrow { transform: rotate(-90deg); height: 12px; width: auto; }
+.race-headcard__route .route-block__place--solo { font-size: var(--fs-4); line-height: 1.2; }
+.race-headcard__route .route-block__note { color: var(--text-muted); }
+.race-headcard__route .route-grid__body:has(.route-block__place--solo) :is(.route-block__place--solo, .route-block__note) { align-self: baseline; }
+.race-headcard__route .route-block__type { order: 1; margin: 0; }
+.race-headcard__route .route-block__km { order: 2; }
+.race-headcard__route .route-block__elev { order: 3; }
+.race-headcard__route .route-grid__block--type :is(.route-block__km, .route-block__elev) {
+  margin: 0;
+  font: 400 var(--fs-2)/1.4 var(--font-body);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.race-headcard__route .route-grid__block--type .route-block__elev::before,
+.race-headcard__route .route-grid__block--type .route-grid__body:has(.route-block__type) .route-block__km::before {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 0.8em;
+  margin-inline: 0.43em;
+  vertical-align: -0.06em;
+  background: var(--text-dim);
+}
+
+/* Desde 601 px, lugares como en la tarjeta del iPad: icono de ubicación y
+   texto regular. El móvil conserva su línea sin icono. */
+.route-block__pin { display: none; }
+@media (min-width: 601px) {
+  .race-headcard__route .route-block__pin { display: block; flex: none; color: var(--text-muted); }
+  .race-headcard__route .route-grid__block:first-child .route-block__place { font-weight: 400; }
+}
+
+/* Tira de documentos dentro de la tarjeta. */
+.race-headcard .asset-links-wrap { width: auto; max-width: calc(100% - 32px); min-width: 0; overflow: hidden; margin: 2px 16px 16px !important; box-shadow: var(--card-shadow); border: 0; background: var(--bg-card); }
+.race-headcard > .cx-race-docs { padding: 0; }
+/* «Ficha de la carrera» no sale en móvil: allí lleva a la competición el
+   botón de la barra superior. */
+@media (max-width: 600px) {
+  .race-headcard .asset-btn--race-sheet { display: none; }
+}
+/* Desde 601 px, como la fila de acciones del iPad: icono sobre el texto y
+   celdas de igual ancho mientras caben (si no, el carril se desplaza). El
+   móvil conserva su carril. */
+@media (min-width: 601px) {
+  .race-headcard .asset-btn {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 4px;
+    min-width: max-content;
+    min-height: 66px;
+    padding: 8px 12px;
+  }
+}
+
+/* Cabecera de carrera como `RaceDayHeading` en iOS y Android:
+   logo + bandera a la izquierda, nombre (16 seminegrita) + categoría (13 gris)
+   al lado, separador horizontal y debajo etapa (20 negrita) + fecha (14 gris). */
+.race-headcard > .race-header .race-header__main:has(.race-header__stage),
+.race-headcard > .race-header .race-header__main:has(.race-header__category) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 0;
+  align-items: center;
+}
+.race-headcard > .race-header .race-header__main:has(.race-header__stage) .race-header__text,
+.race-headcard > .race-header .race-header__main:has(.race-header__stage) .race-header__subtitle,
+.race-headcard > .race-header .race-header__main:has(.race-header__category) .race-header__text,
+.race-headcard > .race-header .race-header__main:has(.race-header__category) .race-header__subtitle {
+  display: contents;
+}
+.race-headcard > .race-header .race-header__brand {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  gap: 4px;
+}
+.race-headcard > .race-header .race-header__logo {
+  height: 32px;
+  min-width: 32px;
+  width: 32px;
+}
+.race-headcard > .race-header .race-header__flag { font-size: 15px; line-height: 1; }
+.race-headcard > .race-header .race-header__flag--solo { grid-column: 1; grid-row: 1 / span 2; font-size: 20px; }
+.race-headcard > .race-header .race-header__name {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  font-size: var(--fs-4);
+  font-weight: 600;
+  line-height: 1.25;
+  align-self: end;
+}
+.race-headcard > .race-header .race-header__main:not(:has(.race-header__category)) .race-header__name {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.race-headcard > .race-header .race-header__category {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: 2px;
+  font-size: var(--fs-2);
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--text-muted);
+  align-self: start;
+}
+.race-headcard > .race-header .race-header__sub-sep,
+.race-headcard > .race-header .race-header__detail { display: none; }
+.race-headcard > .race-header .race-header__stage {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font: 700 var(--fs-5)/1.2 var(--font-display);
+  color: var(--text);
+}
+.race-headcard > .race-header .race-header__date {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  margin-top: 4px;
+  font-size: var(--fs-3);
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.race-headcard > .race-header .race-header__main:has(.race-header__category):not(:has(.race-header__stage)) .race-header__date {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.race-headcard > .race-header .race-header__cx-meta {
+  grid-column: 1 / -1;
+  grid-row: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.race-headcard > .race-header .race-header__cx-venue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-4);
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--text);
+}
+.race-headcard > .race-header .race-header__cx-pin { flex: none; color: var(--text-muted); }
+.race-headcard > .race-header .race-header__cx-tournament {
+  font-size: var(--fs-3);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+.race-headcard > .race-header .race-header__cx-tournament-link { color: inherit; text-decoration: none; }
+.race-headcard > .race-header .race-header__cx-round { font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* Cabecera de competición (sin etapa: Competición e Inscritos): identidad
+   grande como `RaceHeaderCard` en iOS y `RaceCompetitionIdentity` en Android. */
+.race-headcard > .race-header .race-header__main:not(:has(.race-header__stage)):not(:has(.race-header__category)) {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+}
+.race-headcard > .race-header .race-header__main:not(:has(.race-header__stage)):not(:has(.race-header__category)) .race-header__brand {
+  gap: 4px;
+}
+.race-headcard > .race-header .race-header__main:not(:has(.race-header__stage)):not(:has(.race-header__category)) .race-header__logo {
+  height: 48px;
+  min-width: 48px;
+  width: 48px;
+}
+.race-headcard > .race-header .race-header__main:not(:has(.race-header__stage)):not(:has(.race-header__category)) .race-header__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  row-gap: 4px;
+}
+.race-headcard > .race-header .race-header__main:not(:has(.race-header__stage)):not(:has(.race-header__category)) .race-header__name {
+  flex: 1 0 100%;
+  order: 1;
+  margin: 0;
+  font-size: var(--fs-5);
+  font-weight: 700;
+  line-height: 1.15;
+}
+.race-headcard > .race-header .race-header__main:not(:has(.race-header__stage)):not(:has(.race-header__category)) .race-header__subtitle:has(.race-header__comp-stages, .race-header__comp-cat) {
+  display: contents;
+}
+.race-headcard > .race-header .race-header__main:not(:has(.race-header__stage)):not(:has(.race-header__category)) .race-header__subtitle {
+  flex: 1 0 100%;
+  order: 2;
+  margin-top: 0;
+  font-size: var(--fs-2);
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.race-headcard > .race-header .race-header__comp-cat {
+  flex: 1 0 100%;
+  order: 2;
+  font-family: var(--font-body);
+  font-size: var(--fs-2);
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.race-headcard > .race-header .race-header__comp-stages {
+  order: 3;
+  font-family: var(--font-body);
+  font-size: var(--fs-2);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.race-headcard > .race-header .race-header__comp-sep { display: none; }
+.race-headcard > .race-header .race-header__main:not(:has(.race-header__stage)):not(:has(.race-header__category)) .race-header__date:has(.race-header__date-short) {
+  display: contents;
+}
+.race-headcard > .race-header .race-header__main:not(:has(.race-header__stage)):not(:has(.race-header__category)) .race-header__date:not(:has(.race-header__date-short)) {
+  flex: 1 0 100%;
+  order: 4;
+  margin-top: 0;
+  font-size: var(--fs-2);
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.race-headcard > .race-header .race-header__date:has(.race-header__date-short) .race-header__date-long { display: none; }
+.race-headcard > .race-header .race-header__date-short {
+  display: inline;
+  order: 4;
+  font-family: var(--font-body);
+  font-size: var(--fs-2);
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.race-headcard > .race-header .race-header__text:has(.race-header__comp-stages) .race-header__date-short::before {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 0.8em;
+  margin-inline: 0.43em;
+  vertical-align: -0.06em;
+  background: var(--text-dim);
+}
+/* Ficha CX sin categoría (Copa del Mundo…): la misma cabecera que con ella,
+   no la de competición: nombre junto al logo, separador, fecha y debajo sede
+   y torneo (`race-header__cx-meta`), sin el subtítulo, que los repetiría. */
+.race-headcard > .race-header .race-header__main:has(.race-header__cx-meta):not(:has(.race-header__category)) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 0;
+  align-items: center;
+}
+.race-headcard > .race-header .race-header__main:has(.race-header__cx-meta):not(:has(.race-header__category)) .race-header__text { display: contents; }
+.race-headcard > .race-header .race-header__main:has(.race-header__cx-meta):not(:has(.race-header__category)) .race-header__subtitle { display: none; }
+.race-headcard > .race-header .race-header__main:has(.race-header__cx-meta):not(:has(.race-header__category)) .race-header__brand { gap: 4px; }
+.race-headcard > .race-header .race-header__main:has(.race-header__cx-meta):not(:has(.race-header__category)) .race-header__logo { height: 32px; min-width: 32px; width: 32px; }
+.race-headcard > .race-header .race-header__main:has(.race-header__cx-meta):not(:has(.race-header__category)) .race-header__name {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  flex: none;
+  order: 0;
+  font-size: var(--fs-4);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.race-headcard > .race-header .race-header__main:has(.race-header__cx-meta):not(:has(.race-header__category)) .race-header__date.race-header__date {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  flex: none;
+  order: 0;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-3);
+}
+.race-headcard > .race-header .race-header__startlist-counts {
+  display: block;
+  flex: 1 0 100%;
+  order: 5;
+  margin-top: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-2);
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.race-headcard > .race-header .race-header__startlist-counts strong {
+  font-weight: 700;
+  color: var(--text);
+}
+
+
+/* Datos del torneo de ciclocross bajo el nombre, como «8 rondas» en las apps. */
+.race-headcard .race-header__facts {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  order: 5;
+  margin-top: 0;
+  font: 400 var(--fs-2)/1.3 var(--font-body);
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+.race-headcard .race-header__fact + .race-header__fact::before {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 0.8em;
+  margin-inline: 0.43em;
+  vertical-align: -0.06em;
+  background: var(--text-dim);
+}
+
+/* Horario de la jornada: tarjeta propia con las dos horas en fila y su rótulo. */
+.jornada-section.jornada-section--schedule { margin-top: var(--gap-block); padding: 0; }
+.jornada-section--schedule .route-grid { display: block; margin: 0; }
+.jornada-section--schedule .route-grid__block { padding: 0; }
+.jornada-section--schedule .route-grid__title {
+  margin: 0;
+  padding: 12px 16px;
+  text-align: center;
+  font-size: var(--fs-4);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+}
+.jornada-section--schedule .route-grid__body {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+}
+.jornada-section--schedule .route-block__place {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+}
+.jornada-section--schedule .route-arrow { transform: rotate(-90deg); height: 12px; width: auto; }
+.jornada-section--schedule .route-block__label {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  text-align: center;
+  font: 400 var(--fs-2)/1.3 var(--font-body);
+  color: var(--text-muted);
+}
+
+/* Columna «Tiempo» de la tarjeta Horario: dos columnas también en móvil. */
+.jornada-section--schedule .route-grid--weather { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 10.5rem); }
+.jornada-section--schedule .route-grid--weather .route-grid__block + .route-grid__block { border-left: 1px solid var(--border); border-top: 0; }
+.jornada-section--schedule .route-grid--weather .route-grid__title { border-bottom: 0; text-align: center; }
+.jornada-section--schedule .route-grid--weather .route-grid__body { padding-top: 4px; }
+.jornada-section--schedule .route-grid--weather .route-grid__block--weather .route-grid__title { cursor: help; }
+.jornada-section--schedule .route-grid__body.weather-col { flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 4px 8px 16px; }
+.weather-col__main { display: flex; white-space: nowrap; align-items: center; justify-content: center; gap: 8px; }
+.weather-col__icon { width: 1.9rem; height: 1.9rem; flex: none; }
+.weather-col__temp { font: 600 var(--fs-5)/1.1 var(--font-body); font-variant-numeric: tabular-nums; }
+.weather-col__wind { display: flex; white-space: nowrap; align-items: center; justify-content: center; gap: 4px; font: 400 var(--fs-2)/1.3 var(--font-body); color: var(--text-muted); }
+.weather-col__map { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; font: 400 var(--fs-2)/1.25 var(--font-body); color: var(--accent); text-align: center; text-decoration: none; }
+.weather-col__map-icon { width: 1rem; height: 1rem; flex: none; }
+.weather-col__map:hover { text-decoration: underline; }
+.route-grid__block--weather { animation: weather-fade 0.25s ease both; }
+@keyframes weather-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .route-grid__block--weather { animation: none; } }
+
+/* Un solo hueco (--gap-block) entre tarjetas y bloques consecutivos. */
+.race-headcard ~ .race-layout__main > .race-view-head { margin: var(--gap-block) 0 0; }
+/* El recuento de inscritos va dentro de la tarjeta; su fila conserva solo el PDF. */
+#inscritosContent .race-headcard ~ .race-layout__main > .race-view-head .race-view-head__text { display: none; }
+#inscritosContent .race-headcard ~ .race-layout__main > .race-view-head { justify-content: flex-end; }
+#inscritosContent .race-headcard ~ .race-layout__main > .startlist-grid { margin-top: var(--gap-block); padding-top: 0; gap: var(--gap-block); }
+#startOrderContent .race-headcard ~ .race-layout__main > .res-layout { margin-top: 0; }
+#startOrderContent .so-filters__inner { padding: var(--gap-block) 0; }
+#startOrderContent .so-table-wrap { margin-top: 0; }
+#startOrderContent .so-filters[hidden] ~ .so-table-wrap { margin-top: var(--gap-block); }
+.race-headcard ~ .race-layout__main > .res-stages,
+#competicionContent .race-headcard ~ .race-layout__main > div:first-child > .stage-list { margin-top: var(--gap-block); }
+#competicionContent .stage-list { gap: var(--gap-block); }
+#resultsContent .res-stages { margin-bottom: 0; }
+#resultsContent #resTabs { padding: var(--gap-block) 0; gap: var(--gap-block); }
+#resultsContent #resTableWrap { padding-top: 0; }
+#cxRaceContent .race-headcard ~ .race-layout__main > .cx-sticky-nav { margin-top: 0; padding-top: var(--gap-block); }
+/* Con la columna lateral al lado (desde 1360 px) la lista de rondas arranca en el
+   borde superior de la principal: las pestañas no añaden el respiro bajo la tarjeta. */
+@media (min-width: 1360px) {
+  #cxRaceContent .race-layout:has(> .race-layout__side) > .race-layout__main > .cx-sticky-nav { padding-top: 0; }
+}
+#cxRaceContent .race-layout .cx-sticky-nav .res-tabs { padding: 0 0 var(--gap-block); }
+#cxRaceContent .race-layout .cx-category-nav { margin: 0 0 var(--gap-block); }
+#cxRaceContent .cx-classification-page { padding-top: 0; }
+#jornadaContent .stage-profile-layout,
+#perfilEtapaContent .stage-profile-layout { margin-block: var(--gap-block); gap: var(--gap-block); }
+
+/* ═══ Tarjetas de etapa de Competición ══════════════════════════════════ */
+
+/* Tarjetas de etapa de Competición como en las apps, en todos los anchos:
+   «E3» o «Pról» en su columna, la fecha pequeña encima, el recorrido en
+   seminegrita y debajo tipo, distancia y desnivel. */
+/* Misma altura para todas las tarjetas de la lista, también la de descanso. */
+#competicionContent .stage-list > .race-card {
+  --road-card-h: calc(1rem + var(--fs-2) * 1.35 + 2px + var(--fs-4) * 1.3 + var(--fs-2) * 1.4 + 0.3rem + 1.5rem + 58px);
+}
+#competicionContent .stage-list > .race-card:has(> .race-card__stage-short) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 0.75rem;
+  row-gap: 0;
+}
+/* Fecha y, debajo, recorrido y datos en la columna central; los iconos de la
+   derecha, centrados a su lado sin ensanchar la fila de la fecha. */
+#competicionContent .race-card:has(> .race-card__stage-short) > .race-card__main { display: contents; }
+#competicionContent .race-card:has(> .race-card__stage-short) .race-card__name { grid-column: 2; grid-row: 1; align-self: end; }
+#competicionContent .race-card:has(> .race-card__stage-short) > .race-card__meta { grid-column: 3; grid-row: 1 / span 2; align-self: center; margin: 0; }
+#competicionContent .race-card:has(> .race-card__stage-short) .race-card__sub { grid-column: 2; grid-row: 2; align-self: start; }
+#competicionContent .race-card:has(> .race-card__stage-short) .race-card__badges { grid-column: 2 / -1; grid-row: 3; }
+#competicionContent .race-card > .race-card__stage-short {
+  display: block;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  min-width: 1.75rem;
+  font: 600 var(--fs-3)/1.3 var(--font-display);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+#competicionContent .race-card:has(> .race-card__stage-short) .race-card__name { min-height: 0; font-size: var(--fs-2); line-height: 1.35; color: var(--text-muted); }
+#competicionContent .race-card:has(> .race-card__stage-short) :is(.race-card__title, .race-card__name .sep) { display: none; }
+#competicionContent .race-card:has(> .race-card__stage-short) .race-card__sub { flex-wrap: wrap; row-gap: 0; margin-top: 2px; }
+#competicionContent .race-card:has(> .race-card__stage-short) .race-card__route-wrap {
+  order: -1;
+  flex: 0 0 100%;
+  font: 600 var(--fs-4)/1.3 var(--font-display);
+  color: var(--text);
+}
+#competicionContent .race-card:has(> .race-card__stage-short) :is(.race-card__sep--in-route, .race-card__sep--after-route) { display: none; }
+#competicionContent .race-card:has(> .race-card__stage-short) .race-card__km { font-weight: 400; color: var(--text-muted); }

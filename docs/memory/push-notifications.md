@@ -31,6 +31,8 @@ Las tres categorías enriquecidas dejaron de estar bloqueadas en 4.3.
 
 ### RPC `set_push_subscription_with_categories(p_token, p_platform, p_is_active, p_region, p_categories)`
 
+Las apps dejaron de llamarla el 2026-05-13. La sustituyeron `full`, luego v2 y v3, y desde la 5.1 (publicada el 2026-10-19) llaman `set_push_subscription_v4`. Esas cuatro firmas antiguas se retiraron en `20261209105403_retire_legacy_push_rpcs.sql`. v3 permanece solo porque v4 la llama por dentro, sin `EXECUTE` para `anon`.
+
 Una sola llamada atómica: upsert en `push_subscriptions` + `DELETE` + `INSERT` de categorías. `SECURITY DEFINER` con `search_path = public, pg_temp`, `GRANT EXECUTE` a `anon, authenticated`. Retorna el `id` de la subscripción.
 
 Las apps iOS y Android la usan en lugar del upsert directo a la tabla. Beneficios:
@@ -75,11 +77,11 @@ El seguimiento es independiente del modo y los filtros de carretera y **no** act
 
 ### Panel admin
 
-La vista de Notificaciones de `panel/app.html` es común a las dos áreas del panel. `js/panel/notifications.js` la acota al área activa con `panelArea()` (`applyPushArea()`), sin duplicar la vía de envío:
+La vista Notificaciones de `panel/app.html` (`js/panel/notifications.js`) tiene un solo formulario con los destinos de las dos disciplinas; el destino decide la categoría (`resolveCxPushTarget`) y la vía de envío es la misma:
 
 - Carretera: categoría `general`; destinos de competición, jornada, dorsales, perfil, orden de salida, mercado de fichajes y equipo. El recuento filtra `push_subscription_categories.category='general'`.
 - Ciclocross: categoría `cyclocross`; destinos `cxRace/<id>` y pestaña `cyclocross`. El recuento usa `cxPushSubscriberQuery`.
-- `loadScheduledNotifications()` y `loadPushHistory()` filtran por la categoría del área (`.eq('category', _pushAreaCategory())`).
+- `loadScheduledNotifications()` y `loadPushHistory()` reúnen `general` y `cyclocross` y omiten los avisos automáticos de manga (`cx_auto_dispatch`).
 
 Todas las categorías son gratuitas.
 
@@ -110,6 +112,64 @@ para las jornadas de las próximas 48 h, aunque no hubiera resultados. Ahora:
   histórica no notifica. El ciclocross conserva su dispatcher propio.
 - `auto_dispatch_premium_pushes()` mantiene solo `race_start` y `tv_start`. Las
   programaciones `results` por reloj pendientes se cancelaron al desplegar.
+
+## Textos y caducidad de los avisos automáticos (2026-12-05)
+
+Formato elegido por Dani el 2026-12-05: la carrera en el título y un solo dato
+en el texto. Imagen: el logo de la carrera (`races.logoUrl`; en ciclocross,
+`cx_races.logoUrl` o el del torneo). Sin punto centrado en ningún aviso.
+
+| Aviso | Título | Texto |
+| --- | --- | --- |
+| Salida (`race_start`) | «Vuelta del Biobío, etapa 4» | «Salida en 30 min. Lebu → San Pedro de la Paz, 152 km»; sin meta, «Lieja, 260 km»; sin lugares, «108 km» |
+| Emisión (`tv_start`) | igual | «📺 Eurosport (HBO Max) en 5 min» |
+| Resultados (`results`) | igual | «Resultados de la etapa» o «Resultados de la carrera» |
+| CX, primera emisión | «Ruddervoorde» | «📺 Sporza en 5 min» |
+| CX, resultados | «Ruddervoorde» | «Resultados oficiales» |
+
+En inglés: «Starts in 30 min», «📺 <canal> in 5 min», «Stage results»/«Race
+results», «Official results». En vueltas el título lleva «, etapa N» («, stage
+N»). Migraciones `20261205111442_push_avisos_carrera_arriba_y_tv_cx`,
+`20261205111743_push_cx_resultados_todas_las_categorias` y
+`20261205112136_push_avisos_logo_y_emoji_tv`.
+
+Ciclocross ya no avisa de la salida de cada manga. La primera emisión de cada
+día se avisa por grupo de países 5 minutos antes (`cc-cx-push.md`), y los
+resultados con un único aviso por carrera y día cuando todas sus categorías
+están oficiales.
+
+En Android, los avisos automáticos (`createdBy` `auto_dispatch` y
+`cx_auto_dispatch`) con imagen se envían solo con datos (`imageStyle` =
+`thumbnail`): desde la versión 786 la app pone el logo como icono grande y no
+lo amplía al desplegar; las anteriores lo muestran en grande.
+
+En iOS, `send-push` añade `aps.category` = `race_logo` a los mismos avisos
+cuando llevan imagen (`imageAsThumbnail`). La extensión de servicio adjunta el
+logo como siempre, y la extensión de contenido `NotificationContentExtension`
+(categoría `race_logo`, `UNNotificationExtensionDefaultContentHidden`) despliega
+el aviso con título, texto y el logo a 38 pt a la derecha. Con una extensión de
+contenido el sistema no muestra el adjunto en el aviso desplegado. Como
+`UNNotificationExtensionDefaultContentHidden` quita también el título y el
+texto del sistema, la vista los repite. La app registra la categoría
+en `AppDelegate`; las versiones sin la extensión (5.2.10 y anteriores) ignoran
+la categoría y siguen ampliando el logo. La extensión enlaza
+`UserNotificationsUI.framework` de forma explícita en `project.yml`: sin él se
+cierra al arrancar y el aviso desplegado sale vacío.
+
+Para probarlo en el simulador: `xcrun simctl push` no ejecuta la extensión de
+servicio (Xcode 27.2), así que el aviso llega sin adjunto y la vista desplegada
+sale sin logo. El logo se prueba con un aviso local con adjunto y la categoría
+`race_logo`, programado desde un parche temporal de la app. El aviso se
+despliega arrastrando el banner hacia abajo.
+
+`send-push` cancela sin enviar los `race_start` y `tv_start` de
+`auto_dispatch` que se procesan más de 10 minutos después de su `scheduledAt`
+(`errorMessage` «Aviso automático caducado sin enviar»). Cubre las carreras
+que vencen fuera de la franja 08:00–22:00 y las caídas del cron. Los
+`results` sí se envían a las 08:00.
+
+Quien sigue una jornada suelta recibe el `tv_start` de su grupo de países,
+como el resto de públicos; antes recibía uno por cada grupo.
 
 ## Edge Function `supabase/functions/send-push/index.ts`
 
@@ -171,11 +231,10 @@ Generadas con `web-push generate-vapid-keys`:
 
 En `push_subscriptions`: `platform='web'`, `deviceToken = JSON.stringify(PushSubscription.toJSON())`.
 
-### UX — `.ical-bar` muestra `[ 🔔 Alertas ]  [ 🗓 Calendario ]`
+### UX en la web
 
-- Desktop: click Alertas → modal de onboarding push.
-- Móvil (≤ 768px): click Alertas → `openAppsModal()` (invita a bajarse la app).
-- El botón se oculta automáticamente si el navegador no soporta Web Push.
-- iOS Safari sin PWA: no tiene soporte — se redirige al modal de apps.
+La web no ofrece alertas push en la jornada ni tiene barra de acciones aparte
+(`.ical-bar`, retirada el 2026-12-08): «Añadir al calendario» va al final de la
+tira de acciones de la tarjeta de cabecera (`js/stage/ical-modal.js`).
 
 Texto del modal: el de la antigua pantalla de notificaciones de las apps (anterior a la bienvenida única de la 5.2.2), con "web" en lugar de "app".

@@ -46,7 +46,7 @@ struct TodayFiltersTip: Tip {
             ))
         }
     }
-    var image: Image? { Image(systemName: "line.3.horizontal.decrease.circle") }
+    var image: Image? { Image(ccSymbol: "line.3.horizontal.decrease.circle") }
     var rules: [Rule] {
         switch discipline {
         case .road: [#Rule(Self.$appReady) { $0 }, #Rule(Self.$roadVisible) { $0 }]
@@ -67,7 +67,7 @@ struct TodaySortTip: Tip {
             "Arrange the races you have chosen by category, by end time or by TV time (for those that have it). It is saved too."
         ))
     }
-    var image: Image? { Image(systemName: "arrow.up.arrow.down") }
+    var image: Image? { Image(ccSymbol: "arrow.up.arrow.down") }
     var rules: [Rule] {
         switch discipline {
         case .road: [#Rule(TodayFiltersTip.$roadVisible) { $0 }]
@@ -91,7 +91,7 @@ struct ResultsFiltersTip: Tip {
             "The filters you apply in the Today or Calendar sections carry over to Results. That way you only see the classifications you care about."
         ))
     }
-    var image: Image? { Image(systemName: "line.3.horizontal.decrease.circle") }
+    var image: Image? { Image(ccSymbol: "line.3.horizontal.decrease.circle") }
     var rules: [Rule] { [#Rule(TodayFiltersTip.$appReady) { $0 }, #Rule(Self.$visible) { $0 }] }
     var actions: [Action] { [Action(id: "done", title: LocaleService.t("Entendido", "Got it"))] }
 }
@@ -145,29 +145,32 @@ enum TodayTips {
 
 /// Contenido de la burbuja: el de TipKit (icono, título, texto, cierre y
 /// acción) con el botón de radio de control de la app en lugar de la cápsula.
+/// El popover de TipKit no hereda la tinta de la app (`ContentView`): icono y
+/// botón llevan `AppTheme.accent` explícito, o saldrían en el azul del sistema
+/// también en oscuro.
 struct TodayTipStyle: TipViewStyle {
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .top, spacing: 14) {
                 configuration.image?
-                    .font(.title2)
-                    .foregroundStyle(Color.accentColor)
+                    .font(.cc(.title2))
+                    .foregroundStyle(AppTheme.accent)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     configuration.title?
                         .ccFont(.s16, weight: .semibold)
                     configuration.message?
                         .ccFont(.s14)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Button {
                     configuration.tip.invalidate(reason: .tipClosed)
                 } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    Image(ccSymbol: "xmark")
+                        .font(.cc(13, weight: .semibold))
+                        .foregroundStyle(AppTheme.textMuted)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
@@ -184,6 +187,7 @@ struct TodayTipStyle: TipViewStyle {
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.roundedRectangle(radius: AppTheme.Radius.control))
+                .tint(AppTheme.accent)
             }
         }
         // Margen interior más amplio que el de TipKit: el texto no roza el

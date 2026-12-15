@@ -12,14 +12,32 @@ final class StartOrderViewModel {
     var race: Race?
     /// Equipos con la paleta efectiva del año de la carrera, para las bandas.
     var teams: [Team] = []
+    /// Maillots que se llevan en la jornada, por `riderId` de la fila
+    /// (filas 'day:<raceDayId>' de race_jerseys).
+    var jerseys: [String: JerseyMark] = [:]
     /// Verdadero hasta la primera carga: la pantalla no se pinta vacía antes.
     var isLoading = true
     var error: String?
     var activeFilter: Filter = .all
+    /// Búsqueda abierta desde la barra: mientras dura sustituye a los filtros
+    /// Todos / Contrarrelojistas / General, que vuelven al cerrarla.
+    var isSearching = false
+    var searchText = ""
+    /// Texto plegado de cada fila (corredor, equipo y su nombre traducido),
+    /// por id; se rehace al recargar.
+    @ObservationIgnored private var searchKeys: [String: String] = [:]
 
     enum Filter: String { case all, tt, gc }
 
+    func closeSearch() {
+        isSearching = false
+        searchText = ""
+    }
+
     var filteredEntries: [StartOrderEntry] {
+        if isSearching, let matches = searchMatcher() {
+            return entries.filter(matches)
+        }
         switch activeFilter {
         case .all: return entries
         case .tt:
@@ -29,6 +47,51 @@ final class StartOrderViewModel {
             let set = Set(raceDay?.startOrderGcDorsals ?? [])
             return entries.filter { set.contains($0.dorsal) }
         }
+    }
+
+    /// Búsqueda con la regla de la web (js/orden-salida-busqueda.js): con
+    /// cifras, dorsales que empiezan por ellas; con letras, cada palabra
+    /// tecleada empieza una palabra del corredor o del equipo, sin acentos ni
+    /// mayúsculas. nil con la consulta vacía.
+    private func searchMatcher() -> ((StartOrderEntry) -> Bool)? {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        if query.allSatisfy({ $0.isASCII && $0.isNumber }) {
+            var bib = Substring(query)
+            while bib.count > 1, bib.first == "0" { bib = bib.dropFirst() }
+            return { String($0.dorsal).hasPrefix(bib) }
+        }
+        let words = Self.searchFold(query).split(separator: " ")
+        guard !words.isEmpty else { return nil }
+        return { [self] entry in
+            let key = searchKey(for: entry)
+            return words.allSatisfy { key.contains(" \($0)") }
+        }
+    }
+
+    private func searchKey(for entry: StartOrderEntry) -> String {
+        if let key = searchKeys[entry.id] { return key }
+        let team = entry.teamName ?? ""
+        let localized = team.isEmpty ? "" : Team.localizedName(
+            team, team: UciResultsLogic.findMatchingTeam(team, teams: teams),
+            isEnglish: LocaleService.shouldShowEnglishContent
+        )
+        let key = " " + Self.searchFold([entry.riderName ?? "", team, localized].joined(separator: " "))
+        searchKeys[entry.id] = key
+        return key
+    }
+
+    /// Plegado de `foldName` (js/name-fold.js): minúsculas, sin marcas, letras
+    /// latinas sin descomposición a ASCII y solo letras y cifras.
+    static func searchFold(_ value: String) -> String {
+        var text = value.lowercased()
+        for (from, to) in [("ß", "ss"), ("æ", "ae"), ("œ", "oe"), ("þ", "th"), ("đ", "d"), ("ł", "l"),
+                           ("ø", "o"), ("ı", "i"), ("ħ", "h"), ("ŧ", "t"), ("ŀ", "l"), ("ð", "d"), ("ŋ", "n")] {
+            text = text.replacingOccurrences(of: from, with: to)
+        }
+        text = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        let parts = text.split { !(($0.isASCII && ($0.isLetter || $0.isNumber))) }
+        return parts.joined(separator: " ")
     }
 
     /// CRE (contrarreloj por equipos): salen equipos, no corredores. La vista
@@ -90,7 +153,15 @@ final class StartOrderViewModel {
             if let rId = raceDays.first?.raceId {
                 async let raceReq: Race? = try? await service.race(byId: rId)
                 async let startlistTeamIdsReq: [String]? = Self.startlistTeamIds(raceId: rId)
+                async let jerseyRowsReq = raceDays.first?.primaryType == "ttt" ? [] : service.raceJerseyRows(raceId: rId)
+                async let riderIdsReq = Self.startlistRiderIds(raceId: rId)
                 self.race = await raceReq
+                let jerseyRows = await jerseyRowsReq
+                let marks = RaceJerseys(rows: jerseyRows, designs: await service.championJerseyDesigns(for: jerseyRows),
+                                        gender: self.race?.gender, classLabels: [:]).marks(stageRef: "day:\(raceDayId)")
+                var byRiderId: [String: JerseyMark] = [:]
+                for row in await riderIdsReq { if let mark = marks[row.globalRiderId] { byRiderId[row.id] = mark } }
+                self.jerseys = byRiderId
                 if let year = self.race?.year {
                     self.teams = await Self.teams(year: year, startlistTeamIds: await startlistTeamIdsReq)
                 } else {
@@ -99,14 +170,31 @@ final class StartOrderViewModel {
             } else {
                 self.race = nil
                 self.teams = []
+                self.jerseys = [:]
             }
 
             self.entries = try await entriesReq
+            searchKeys = [:]
 
             error = nil
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// Corredor de cada fila de inscritos, para cruzar el orden con los maillots.
+    private struct StartlistRiderRef: Decodable, Sendable {
+        let id: String
+        let globalRiderId: String
+    }
+
+    private static func startlistRiderIds(raceId: String) async -> [StartlistRiderRef] {
+        (try? await SupabaseService.shared.client.from("startlist_riders_resolved")
+            .select("id,globalRiderId")
+            .eq("raceId", value: raceId)
+            .not("globalRiderId", operator: .is, value: "null")
+            .execute()
+            .value) ?? []
     }
 
     /// Fila mínima de startlist_teams (referencia al equipo canónico).
@@ -181,6 +269,29 @@ final class StartOrderViewModel {
 
     // MARK: - Time helpers
 
+    /// Segundos solo si alguna salida no cae en minuto exacto (salidas cada
+    /// 30 s); si no, «16:17». Como la web y el PDF.
+    var showsSeconds: Bool {
+        entries.contains { entry in
+            let parts = entry.startTime.split(separator: ":")
+            return parts.count > 2 && parts[2] != "00"
+        }
+    }
+
+    /// Si alguna hora convertida cae en otro día («+1d»): la columna Salida
+    /// reserva el aviso en todas las filas.
+    var hasDayShift: Bool {
+        shouldConvertTime && entries.contains { convertedTime(for: $0).dayShift != nil }
+    }
+
+    /// «HH:MM[:SS]» de la base → «HH:MM», o «HH:MM:SS» si la lista usa segundos.
+    func displayTime(_ raw: String) -> String {
+        let parts = raw.split(separator: ":").map(String.init)
+        guard parts.count >= 2 else { return raw }
+        let hhmm = "\(parts[0].count == 1 ? "0" + parts[0] : parts[0]):\(parts[1])"
+        return showsSeconds ? "\(hhmm):\(parts.count > 2 ? parts[2] : "00")" : hhmm
+    }
+
     /// Indica si conviene convertir la hora de la carrera a hora del usuario.
     var shouldConvertTime: Bool {
         guard let raceTz = raceDay?.timezone, !raceTz.isEmpty else { return false }
@@ -201,7 +312,7 @@ final class StartOrderViewModel {
         guard let raceTz = raceDay?.timezone,
               let rdDate = raceDay?.effectiveDate,
               let instant = raceLocalInstant(date: rdDate, time: entry.startTime, tz: raceTz) else {
-            return (entry.startTime, nil)
+            return (displayTime(entry.startTime), nil)
         }
         let userTz = TimeZone.current
         let userStr = formatTime(instant, in: userTz)
@@ -277,7 +388,7 @@ final class StartOrderViewModel {
 
     private func formatTime(_ date: Date, in tz: TimeZone?) -> String {
         let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss"
+        f.dateFormat = showsSeconds ? "HH:mm:ss" : "HH:mm"
         f.timeZone = tz
         return f.string(from: date)
     }

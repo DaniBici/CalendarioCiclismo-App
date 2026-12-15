@@ -23,6 +23,9 @@ select
             jsonb_build_object('raceId', d."raceId", 'dateKey', d."dateKey"))) order by a.id), '[]'::json)
      from assets a join race_days d on d.id = a."raceDayId"
     where a.type = 'technicalGuide') as guides,
+  (select coalesce(json_agg(json_build_object('raceId', u."raceId", 'raceDayId', u."raceDayId",
+            'stageNumber', u."stageNumber") order by u.id), '[]'::json)
+     from race_uci_stages u where u."keepForWeb" and u."rowCount" > 0) as uci,
   (select coalesce(json_agg(to_json(e) order by e."sortOrder", e.id), '[]'::json)
      from start_order_entries_resolved e where e."raceDayId" in (select id from orden_days)) as orden_entries,
   (select coalesce(json_agg(json_build_object('raceId', st."raceId", 'teamId', st."teamId", 'team', (
@@ -42,4 +45,9 @@ select
                 from visible_teams t where t.id = st."teamId"))
           order by st.id), '[]'::json)
      from startlist_teams st join races r on r.id = st."raceId"
-    where st."raceId" in (select "raceId" from orden_days)) as orden_teams;
+    where st."raceId" in (select "raceId" from orden_days)) as orden_teams,
+  -- Sin maillots en el volcado local: calcularlos para todas las carreras en
+  -- una consulta cargaría la base; el navegador los pinta al abrir la página.
+  (select '[]'::json) as orden_jerseys,
+  (select '[]'::json) as orden_rider_ids,
+  (select '[]'::json) as orden_jersey_designs;

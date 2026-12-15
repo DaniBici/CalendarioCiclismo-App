@@ -8,8 +8,20 @@ import {isReviveBroadcast} from '../broadcast-priority.js';
 import {t,getLang} from '../i18n.js';
 
 export {cxEscape as cxEsc};
+
+// Cabecera de la columna de corredores de una tabla CX: «Corredora» en las
+// categorías femeninas (WE, WU, WJ), deducida de la categoría de las filas.
+export function cxRiderHeader(rows) {
+  return t(String(rows?.[0]?.category||'').startsWith('W')?'cx.riderFemale':'cx.rider');
+}
 export {cxSeason,cxSeasonMonths};
 export const cxRaceName = (race,lang='es') => lang==='en'&&race.nameEn?race.nameEn:race.name;
+// Sede de la prueba en el idioma de la página: en inglés, "venueEn" si existe
+// (Amberes → Antwerpen); si no, venue. Espejo de CyclocrossPresentation.venue
+// (iOS) y CxPresentation.venue (Android).
+export const cxVenue = (race,lang='es') => (lang==='en'&&race.venueEn?race.venueEn:race.venue)||'';
+// Sede de la línea secundaria: sin sede o cuando repite el nombre, vacía.
+export const cxVenueLabel = (race,lang='es') => {const venue=cxVenue(race,lang);return venue&&venue!==cxRaceName(race,lang)?venue:'';};
 export const cxRaceUrl = (race,lang='es',category='') =>
   `${lang==='en'?'/en/cyclocross/':'/ciclocross/'}${encodeURIComponent(lang==='en'?(race.slugEn||race.slug):race.slug)}/${category?`#${category}`:''}`;
 export const cxTournamentUrl = (tournament,lang='es') => `${lang==='en'?'/en/cyclocross/series/':'/ciclocross/torneos/'}${encodeURIComponent(tournament.slug)}/`;
@@ -118,8 +130,8 @@ function cxAwaitsResults(race) {
   const identity=`${tournament.slug||''} ${tournament.name||''}`.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
   return identity.includes('superprestige')||identity.includes('x2o')||identity.includes('worldcup')||identity.includes('copadelmundo');
 }
-// Card no clicable (placeholder de Hoy en Carretera): cancelada o ficha sin
-// la carga mínima completa (Libro de Ruta o Mapa, y algún horario).
+// Card no clicable (placeholder de Hoy en Carretera): cancelada o sin nada que
+// abrir (ni documento, ni horario, ni inscritos, ni clasificaciones).
 export function cxRacePlaceholder(race) {
   return !!race.isCancelled||!cxRaceOpen(race);
 }
@@ -154,18 +166,19 @@ function cxTournamentColor(tournament) {
   return CX_TOURNAMENT_COLORS[key]||null;
 }
 export const cxColor = race => cxTournamentColor(race.cx_tournaments)||(/^#[0-9a-f]{6}$/i.test(race.colorHex||'')?race.colorHex:null);
-// Una carrera CX se abre desde el calendario con la ficha mínima completa (al
-// menos un documento —Libro de Ruta o Mapa— y algún horario) o si alguna de sus
-// pruebas ya tiene clasificaciones publicadas.
+// Una carrera CX se abre desde Hoy, Próximas y los torneos en cuanto tiene algo
+// que mostrar: un documento (Libro de Ruta o Mapa), algún horario, inscritos en
+// alguna de sus pruebas o clasificaciones publicadas. Espejo de
+// CyclocrossLogic.raceOpen (iOS y Android).
 const CX_DOC_TYPES=['technicalGuide','map'];
 const CX_RESULTS_STATUSES=['official','provisional'];
 function cxHasClassifications(race) {
   return (race.cx_race_categories||[]).some(c=>CX_RESULTS_STATUSES.includes(c.resultsStatus));
 }
-function cxRaceOpen(race) {
-  const hasDocs=(race.assets||[]).some(a=>CX_DOC_TYPES.includes(a.type)&&a.url);
-  const hasSchedule=(race.cx_race_categories||[]).some(c=>c.startTimeUtc);
-  return hasDocs&&hasSchedule||cxHasClassifications(race);
+export function cxRaceOpen(race) {
+  return (race.assets||[]).some(a=>CX_DOC_TYPES.includes(a.type)&&a.url)
+    ||(race.cx_race_categories||[]).some(c=>c.startTimeUtc||c.startlistImportedAt)
+    ||cxHasClassifications(race);
 }
 export function cxCategories(race,dateKey=null) {
   return CX_CATEGORIES.map(code=>(race.cx_race_categories||[]).find(c=>c.category===code))
@@ -186,7 +199,7 @@ function cxAgendaTime(race,dateKey=null) {
 // Copa del Mundo, Europeo, C1, C2, otros Continentales, Nacionales y NAC.
 // Espejo de CyclocrossLogic.classRank (iOS y Android).
 const CX_CLASS_ORDER=['CM','CDM','CC_EU','C1','C2','CC','CN','NAC'];
-function cxClassRank(race) {
+export function cxClassRank(race) {
   const key=race?.class==='CC'&&/europ/i.test(`${race.name||''} ${race.nameEn||''}`)?'CC_EU':race?.class;
   const index=CX_CLASS_ORDER.indexOf(key);
   return index<0?CX_CLASS_ORDER.length:index;
@@ -521,8 +534,14 @@ export function cxAgendaVideo(race,dateKey,videos,visibleBroadcasts=[]) {
   return cxRaceMedia(race,all,visibleBroadcasts||[],videos||[],{results}).videos.find(row=>(!row.category||codes.has(row.category))&&cxYouTubeVideoId(row.url))||null;
 }
 // Badge de dorsales de la tarjeta de Agenda: primera categoría del día con
-// lista cargada que aún no tiene resultados ni está cancelada.
+// lista cargada que aún no tiene resultados ni está cancelada. Desaparece,
+// aunque falten resultados, cuando ninguna categoría del día sigue en disputa:
+// todas canceladas, con resultados o pasada su llegada estimada + 30 min. Solo
+// cuenta el horario de las categorías, haya o no emisiones.
 export function cxAgendaStartlistCategory(race,dateKey,at=new Date()) {
   if(race.isCancelled)return null;
-  return cxCategories(race,dateKey).find(c=>c.startlistImportedAt&&!['results','cancelled'].includes(cxCategoryCardState(race,c,at)))||null;
+  const categories=cxCategories(race,dateKey),now=new Date(at).getTime();
+  const live=categories.some(c=>!c.isCancelled&&!['official','provisional'].includes(c.resultsStatus)&&now<cxCategoryConcludedAt(race,c).getTime());
+  if(!live)return null;
+  return categories.find(c=>c.startlistImportedAt&&!['results','cancelled'].includes(cxCategoryCardState(race,c,at)))||null;
 }

@@ -38,7 +38,7 @@ private val LightScheme = lightColorScheme(
     // de filtro: primary al ~15%, ver ChampionshipsScreen.FilterChips). Como el
     // segmento se rellena opaco, horneamos el azul al 14% sobre blanco.
     secondaryContainer = CCColors.LightSegmentedActive,
-    onSecondaryContainer = CCColors.LightAccent,
+    onSecondaryContainer = CCColors.LightAccentText,
     tertiary = CCColors.LightOrange,
     background = CCColors.LightBg,
     onBackground = CCColors.LightText,

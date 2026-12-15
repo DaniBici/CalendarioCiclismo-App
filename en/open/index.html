@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script>!function(){var l=window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>
+  <script>!function(){var t;try{t=localStorage.getItem("cc-theme")}catch(e){}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="apple-itunes-app" content="app-id=6761902611">
   <title>Open data - Calendario Ciclismo App</title>
@@ -30,13 +30,13 @@
   <meta property="og:description" content="How Calendario Ciclismo is made: where the data comes from and who it is owed to.">
   <meta property="og:url" content="https://calendariociclismo.app/en/open/">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg">
+  <meta property="og:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg">
   <meta property="og:image:alt" content="Calendario Ciclismo">
   <meta property="og:site_name" content="Calendario Ciclismo App">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="How Calendario Ciclismo is made">
   <meta name="twitter:description" content="How Calendario Ciclismo is made: data sources and attribution.">
-  <meta name="twitter:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg">
+  <meta name="twitter:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg">
   <meta name="twitter:image:alt" content="Calendario Ciclismo">
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/app.css">
@@ -311,6 +311,15 @@
         (served via OpenFreeMap), satellite imagery is from <strong>Esri</strong>, and the 3D
         relief elevation data comes from <strong>AWS Terrain Tiles</strong>. Thanks to those who
         maintain these commons.
+      </p>
+    </section>
+
+    <section>
+      <h2>Race weather</h2>
+      <p>
+        Forecasts in the Weather card are data from
+        <a class="link" href="https://www.met.no/en" target="_blank" rel="noopener">MET Norway</a>,
+        published under the <a class="link" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> licence.
       </p>
     </section>
 

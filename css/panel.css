@@ -125,8 +125,7 @@ a { color: inherit; text-decoration: none; }
 
 .field input:not([type="checkbox"]):not([type="radio"]),
 .field select,
-.field textarea,
-.asset-row .asset-url-input {
+.field textarea {
   width: 100%;
   background: var(--bg-input);
   border: 0;
@@ -151,36 +150,6 @@ a { color: inherit; text-decoration: none; }
   -webkit-appearance: radio;
   appearance: radio;
   accent-color: var(--accent);
-}
-
-/* Radios del editor del cintillo — escapan del estilo global de `.field input`
-   porque allí los inputs son full-width con padding/appearance:none. */
-.hl-target-option {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  cursor: pointer;
-  font-size: var(--fs-3);
-  color: var(--text);
-  padding: 0.5rem 0.7rem;
-  background: var(--bg-card);
-  box-shadow: var(--card-shadow);
-  border-radius: var(--radius);
-  transition: background var(--transition);
-}
-.hl-target-option:hover { background-image: linear-gradient(var(--hover-bg), var(--hover-bg)); }
-.hl-target-option input[type="radio"] {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  padding: 0;
-  flex-shrink: 0;
-  -webkit-appearance: radio;
-  appearance: radio;
-  accent-color: var(--accent);
-}
-.hl-target-option:has(input[type="radio"]:checked) {
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-card));
 }
 
 .field select {
@@ -208,7 +177,6 @@ a { color: inherit; text-decoration: none; }
   white-space: nowrap;
 }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-#hl-cx-retry[hidden] { display: none; }
 
 .btn--primary  { background: var(--accent); color: var(--btn-primary-text); }
 .btn--primary:hover:not(:disabled) { opacity: 0.85; }
@@ -226,7 +194,6 @@ a { color: inherit; text-decoration: none; }
 
 .btn--danger { background: transparent; color: var(--red); }
 .btn--danger:hover:not(:disabled) { background: var(--hover-bg); }
-
 
 .btn--full { width: 100%; }
 
@@ -398,7 +365,6 @@ a { color: inherit; text-decoration: none; }
 }
 .date-nav__arrow:hover { background: var(--hover-bg); color: var(--text); }
 
-
 .date-nav__input {
   flex: 1;
   min-width: 0;
@@ -425,12 +391,6 @@ html.dark  .date-nav__input { color-scheme: dark; }
 }
 
 /* "Añadir jornada" empujado al extremo derecho de la barra de fecha */
-.date-nav__add {
-  flex-shrink: 0;
-  margin-left: auto;
-  padding: 0.4rem 0.85rem;
-  font-size: var(--fs-2);
-}
 
 .sidebar__list {
   flex: 1;
@@ -467,17 +427,6 @@ html.dark  .date-nav__input { color-scheme: dark; }
 .sidebar-item.active   { background: var(--accent-dim); }
 /* La corona va en la última columna: bandera y nombre quedan en la misma
    posición que en las agendas sin corona (ciclocross, dorsales). */
-.sidebar-item--feature-selectable { grid-template-columns:auto minmax(0,1fr) 24px; }
-.sidebar-item--feature-selectable > .sidebar-featured-crown { grid-column:3; grid-row:1; }
-.sidebar-featured-crown { display:grid; place-items:center; width:24px; height:28px; padding:0; border:0; background:transparent; color:var(--text-muted); cursor:pointer; opacity:0; transition:opacity .15s; }
-.sidebar-featured-crown svg { width:22px; height:22px; }
-.sidebar-featured-crown[aria-pressed=true] { color:var(--accent); opacity:1; }
-.sidebar-featured-crown[aria-pressed=true] svg { fill:currentColor; }
-.sidebar-item:hover .sidebar-featured-crown, .sidebar-featured-crown:focus-visible { opacity:1; }
-.sidebar-featured-crown:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.sidebar-featured-crown:disabled { cursor:wait; }
-.sidebar-featured-status { margin:0; padding:.5rem .75rem; color:var(--red); font-size: var(--fs-2); }
-@media(hover:none) { .sidebar-featured-crown { opacity:.55; } .sidebar-featured-crown[aria-pressed=true] { opacity:1; } }
 
 .sidebar-item__flag  { font-size: var(--fs-4); line-height: 1; flex-shrink: 0; }
 .sidebar-item__info  { min-width: 0; overflow: hidden; }
@@ -493,15 +442,6 @@ html.dark  .date-nav__input { color-scheme: dark; }
   font-size: var(--fs-2);
   color: var(--text-muted);
 }
-.sidebar-pending-divider {
-  padding: 0.75rem 0.75rem 0.35rem;
-  font-size: var(--fs-2);
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.sidebar-item--pending { color: var(--text-muted); }
-.sidebar-item--pending:hover { color: var(--text); }
 
 /* ── Main editor area ─────────────────────────────────────────── */
 .editor-area {
@@ -570,36 +510,9 @@ html.dark  .date-nav__input { color-scheme: dark; }
 .editor-topbar__actions [hidden] { display: none !important; }
 
 /* ── Editor tabs ─────────────────────────────────────────────── */
-.editor-tabs {
-  position: sticky;
-  top: var(--topbar-height);
-  background: var(--bg-header);
-  display: flex;
-  gap: 0;
-  padding: 0 1.25rem;
-  z-index: 9;
-}
-.editor-tabs[hidden] { display: none; }
+
 /* Sin barra de pestañas, el hueco que dejaba bajo la cabecera pasa al contenido. */
 .editor-content:has(> .editor-tabs[hidden]) { padding-top: 1rem; }
-.editor-tab {
-  background: none;
-  border: none;
-  padding: 0.7rem 1.1rem;
-  font-family: var(--font-display);
-  font-size: var(--fs-2);
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  transition: color var(--transition), border-color var(--transition);
-}
-.editor-tab:hover { color: var(--text); }
-.editor-tab--active {
-  color: var(--accent-text);
-  border-bottom-color: var(--accent-text);
-}
 
 .editor-content {
   padding: 1.25rem 1.25rem;
@@ -631,31 +544,8 @@ html.dark  .date-nav__input { color-scheme: dark; }
   color: var(--text);
 }
 
-/* Sección avanzada colapsable (<details>): la cabecera es el <summary>,
-   con caret de disclosure y una pista a la derecha. */
-.editor-section--advanced > summary {
-  cursor: pointer;
-  list-style: none;
-  justify-content: flex-start;
-  gap: 0.5rem;
-}
-.editor-section--advanced > summary::-webkit-details-marker { display: none; }
-.editor-advanced__summary::before {
-  content: '▸';
-  color: var(--text-muted);
-  font-size: var(--fs-1);
-  transition: transform var(--transition);
-}
-.editor-section--advanced[open] > .editor-advanced__summary::before { transform: rotate(90deg); }
 /* `.editor-section__body` tiene display:flex explícito, que pisa el ocultado
    nativo del <details> cerrado → forzar el colapso a mano. */
-.editor-section--advanced:not([open]) > .editor-section__body { display: none; }
-.editor-advanced__hint {
-  margin-left: auto;
-  font-size: var(--fs-2);
-  color: var(--text-muted);
-  font-weight: 400;
-}
 
 .editor-section__body {
   padding: 1rem;
@@ -674,353 +564,8 @@ html.dark  .date-nav__input { color-scheme: dark; }
 .field-row--3 { grid-template-columns: 1fr 1fr 1fr; }
 .field-row--4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
 
-/* ── TV entries ───────────────────────────────────────────────── */
-.tv-entry-panel {
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--border);
-}
-.tv-entry-panel:first-child { padding-top: 0; }
-.tv-entry-panel__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.75rem;
-}
-.tv-entry-panel__label {
-  font-family: var(--font-display);
-  font-size: var(--fs-3);
-  font-weight: 600;
-  color: var(--text);
-}
-
-/* ── Toggle ES/EN por sección ────────────────────────────────── */
-.lang-toggle {
-  background: transparent;
-  color: var(--accent-text);
-  font-family: var(--font-display);
-  font-size: var(--fs-2);
-  font-weight: 600;
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background var(--transition);
-}
-.lang-toggle:hover { background: var(--hover-bg); }
-/* Cabecera de pair (cuando no reutiliza .editor-section__header) */
-.lang-pair__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-.lang-pair__label {
-  font-family: var(--font-display);
-  font-size: var(--fs-2);
-  font-weight: 600;
-  color: var(--text-muted);
-}
-/* Rótulo de un par ES/EN fuera de `.field`: mismo estilo que `.field label`. */
-.lang-pair__header > label { font-size: var(--fs-2); font-weight: 600; color: var(--text-muted); }
-/* Mostrar/ocultar campos por idioma activo en su contenedor */
-[data-lang="es"] .lang-field--en { display: none; }
-[data-lang="en"] .lang-field--es { display: none; }
-/* Marca visual sobre los inputs en modo EN */
-[data-lang="en"] .lang-field--en input,
-[data-lang="en"] .lang-field--en textarea,
-[data-lang="en"] .lang-field--en .md-wysiwyg {
-  background-color: var(--accent-dim);
-}
-
-/* ── Badges de estado de traducción EN ──────────────────────── */
-.en-badge {
-  font-size: var(--fs-1);
-  font-weight: 600;
-  color: var(--text-muted);
-}
-.en-badge--auto    { color: var(--green); }
-.en-badge--manual  { color: var(--text-muted); }
-.en-badge--stale,
-.en-badge--pending { color: var(--orange); }
-
-/* ── Asset entries ────────────────────────────────────────────── */
-.asset-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border);
-}
-/* La última fila cierra contra el borde de la sección: sin filete propio. */
-.asset-row:last-child { border-bottom: 0; }
-.asset-row__type {
-  font-family: var(--font-display);
-  font-size: var(--fs-3);
-  font-weight: 600;
-  color: var(--text);
-  min-width: 80px;
-}
-.asset-row input {
-  flex: 1;
-  font-family: var(--font-display);
-  font-size: var(--fs-3);
-}
-.asset-row__type { min-width: 130px; }
-.asset-row__remove {
-  flex-shrink: 0;
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  font-size: var(--fs-3);
-  line-height: 1;
-  padding: 0.3rem 0.45rem;
-  cursor: pointer;
-  border-radius: var(--radius);
-  transition: color var(--transition), background var(--transition);
-}
-.asset-row__remove:hover { color: var(--red); background: var(--hover-bg); }
-
-.assets-add__select {
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--text);
-  font-family: var(--font-body);
-  font-size: var(--fs-1);
-  padding: 0.3rem 0.55rem;
-  cursor: pointer;
-}
-.assets-add__select:disabled { opacity: 0.4; cursor: not-allowed; }
-
-.assets-empty {
-  padding: 1rem 0.5rem;
-  text-align: center;
-  font-size: var(--fs-2);
-  color: var(--text-muted);
-}
-
-/* ── Annotation rows (profile summits & waypoints) ───────────── */
-.ann-row {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.3rem 0;
-  border-bottom: 1px solid var(--border);
-}
-.ann-row:last-child { border-bottom: none; }
-.ann-row--header {
-  padding-bottom: 0.2rem;
-  display: flex;
-  gap: 0.4rem;
-  font-size: var(--fs-2);
-  font-weight: 600;
-  color: var(--text-muted);
-}
-.ann-row input[type="number"],
-.ann-row input[type="text"] {
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: var(--fs-2);
-  padding: 0.25rem 0.4rem;
-  height: 2rem;
-}
-.ann-row input[type="number"] { width: 4.5rem; flex-shrink: 0; }
-.ann-row .ann-name--wide      { flex: 1; min-width: 0; width: auto; }
-.ann-row select {
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: var(--fs-2);
-  padding: 0.25rem 0.3rem;
-  height: 2rem;
-  flex-shrink: 0;
-}
-.ann-row .ann-cat  { width: 3.5rem; }
-.ann-row .ann-side { width: 4.5rem; }
-/* Inputs de hora (pie/cima del puerto, paso de localidad). El ancho vive aquí
-   —no inline— para poder pasarlo a auto en el grid móvil. */
-.ann-row .ann-foot-time,
-.ann-row .ann-time { width: 5.5em; flex-shrink: 0; }
-/* Longitud (km) de pavé/sterrato en localidades: el JS solo alterna su display;
-   el ancho vive aquí para poder pasarlo a auto en el grid móvil. */
-.ann-row .ann-len { width: 5.5em; flex-shrink: 0; }
-/* Long. · % del puerto (la calcula el detector). Los estilos viven aquí y NO
-   inline en la plantilla: el flex-basis inline ganaba a la hoja y desbordaba
-   la fila en el grid móvil. */
-.ann-row .ann-stats {
-  flex: 0 0 6.5rem;
-  font-size: var(--fs-1);
-  color: var(--text-muted);
-  text-align: right;
-  white-space: nowrap;
-}
-
-/* Puertos — en escritorio las cabeceras comparten exactamente la rejilla de
-   sus campos. Con el antiguo flex, los huecos de los botones ⌖/✕ desplazaban
-   "long. · %" y cada encabezado acababa sobre la columna equivocada. */
-@media (min-width: 601px) {
-  .editor-section__body:has(#summitsList) .ann-row--header,
-  #summitsList .ann-row {
-    display: grid;
-    grid-template-columns: 4.5rem 4.5rem minmax(6rem, 1fr) 3.5rem 4.5rem 4.5rem 5.5em 5.5em 2rem 6.5rem 2rem;
-    column-gap: 0.4rem;
-    align-items: center;
-  }
-  #summitsList .ann-row > * { min-width: 0; }
-  #summitsList .ann-row .ann-km,
-  #summitsList .ann-row .ann-alt,
-  #summitsList .ann-row .ann-name--wide,
-  #summitsList .ann-row .ann-cat,
-  #summitsList .ann-row .ann-side,
-  #summitsList .ann-row .ann-start,
-  #summitsList .ann-row .ann-foot-time,
-  #summitsList .ann-row .ann-time,
-  #summitsList .ann-row .ann-stats,
-  #summitsList .ann-row .ann-detect-btn,
-  #summitsList .ann-row .ann-del-btn { width: auto; }
-}
-
 /* ── Summit rows — 2-row grid on mobile ──────────────────────── */
 @media (max-width: 600px) {
-  /* Hide column headers: placeholders serve as labels in the grid layout */
-  .editor-section__body:has(#summitsList) .ann-row--header,
-  .editor-section__body:has(#waypointsList) .ann-row--header {
-    display: none;
-  }
-
-  #summitsList .ann-row {
-    display: grid;
-    /* 3 líneas de campos + stats. Con 5 campos por línea (el diseño anterior)
-       no cabe nada a ~290px: o se aplastaba el Nombre a ~19 caracteres, o
-       km/alt/inicio quedaban en una cifra. Las horas —que necesitan ~5.5em o
-       el navegador esconde el texto y deja solo el icono del reloj— bajan a
-       su propia línea junto al ⌖, y así el Nombre se queda con una línea
-       entera y las cifras con columnas legibles. */
-    grid-template-areas:
-      "name  name  name  del"
-      "km    alt   cat   start"
-      "foot  time  side  det"
-      "stats stats stats stats";
-    /* Todas las pistas en unidades del root: `5.5em` heredaba el tamaño de
-       fuente de la fila y se iba a 88px (las 4 columnas sumaban 326px en una
-       fila de 292px → el ✕/⌖ y las stats acababan fuera de la pantalla). */
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 3.6rem 3.4rem;
-    column-gap: 0.3rem;
-    row-gap: 0.3rem;
-    align-items: center;
-  }
-  #summitsList .ann-row .ann-del-btn,
-  #summitsList .ann-row .ann-detect-btn { justify-self: end; }
-  /* Sin esto, los <input>/<select> conservan su min-width:auto (anchura
-     intrínseca por el atributo size) y desbordan las columnas 1fr → la fila se
-     sale a la derecha y campos como cat/side/inicio/horas quedan fuera de vista. */
-  #summitsList .ann-row > * { min-width: 0; }
-  #summitsList .ann-row .ann-km         { grid-area: km;    width: auto; }
-  #summitsList .ann-row .ann-alt        { grid-area: alt;   width: auto; }
-  #summitsList .ann-row .ann-name--wide { grid-area: name; }
-  #summitsList .ann-row .ann-cat        { grid-area: cat;   width: auto; }
-  #summitsList .ann-row .ann-side       { grid-area: side;  width: auto; }
-  #summitsList .ann-row .ann-start      { grid-area: start; width: auto; }
-  #summitsList .ann-row .ann-foot-time  { grid-area: foot;  width: auto; }
-  #summitsList .ann-row .ann-time       { grid-area: time;  width: auto; }
-  #summitsList .ann-row .ann-detect-btn { grid-area: det; }
-  #summitsList .ann-row .ann-stats {
-    grid-area: stats;
-    flex: none;
-    width: auto;
-    min-width: 0;
-    max-width: 100%;
-    white-space: normal;
-  }
-  #summitsList .ann-row .ann-del-btn    { grid-area: del; }
-
-  /* Localidades — mismo problema en flex (el Nombre se aplastaba a un sliver
-     entre km y el selector de tipo). Grid de 2 filas; la longitud de pavé va en
-     una 3.ª fila solo cuando el tipo la muestra (display:none la oculta). */
-  #waypointsList .ann-row {
-    display: grid;
-    grid-template-areas:
-      "name name name del"
-      "km   type type time"
-      "len  len  .    .";
-    /* Columnas por contenido, NO repeat(4, 1fr): con columnas iguales el ✕
-       se llevaba ~68px a costa del Nombre. km/hora se acotan a lo que piden
-       (la hora necesita ~5.5em: por debajo el navegador esconde el texto y
-       deja solo el icono del reloj) y el resto va al Nombre y al Tipo. */
-    grid-template-columns: 4.2rem minmax(0, 1fr) minmax(0, 1fr) 5.5em;
-    column-gap: 0.3rem;
-    row-gap: 0.3rem;
-    align-items: center;
-  }
-  /* El ✕ vive en la columna de la hora (línea 1) pero no debe estirarse. */
-  #waypointsList .ann-row .ann-del-btn { justify-self: end; }
-  #waypointsList .ann-row > * { min-width: 0; }
-  #waypointsList .ann-row .ann-km         { grid-area: km;   width: auto; }
-  #waypointsList .ann-row .ann-len        { grid-area: len;  width: auto; }
-  #waypointsList .ann-row .ann-name--wide { grid-area: name; }
-  #waypointsList .ann-row .ann-type       { grid-area: type; width: auto; }
-  #waypointsList .ann-row .ann-time       { grid-area: time; width: auto; }
-  #waypointsList .ann-row .ann-del-btn    { grid-area: del; }
-}
-
-/* ── Race selector modal ──────────────────────────────────────── */
-.modal__search {
-  padding: 0.75rem 1.25rem;
-}
-.modal__list {
-  overflow-y: auto;
-  flex: 1;
-  padding: 0.5rem;
-}
-.modal__list::-webkit-scrollbar { width: 4px; }
-.modal__list::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--radius-sm); }
-
-.race-option {
-  padding: 0.65rem 0.75rem;
-  border-radius: var(--radius);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  transition: background var(--transition);
-}
-.race-option:hover { background: var(--hover-bg); }
-.race-option__flag { font-size: var(--fs-5); width: 1.75rem; text-align: center; flex-shrink: 0; }
-.race-option__name {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-3);
-}
-.race-option__cat { font-size: var(--fs-2); color: var(--text-muted); }
-
-.race-modal-section-label {
-  font-size: var(--fs-2);
-  font-weight: 600;
-  color: var(--text-muted);
-  padding: 0.5rem 0.75rem 0.25rem;
-}
-.race-modal-divider {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  margin-top: 0.25rem;
-}
-.race-modal-divider::before,
-.race-modal-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-.race-modal-divider span {
-  font-size: var(--fs-2);
-  font-weight: 600;
-  color: var(--text-muted);
-  white-space: nowrap;
 }
 
 /* ── Color preview ────────────────────────────────────────────── */
@@ -1088,62 +633,7 @@ html.dark  .date-nav__input { color-scheme: dark; }
   font-size: var(--fs-4);
   font-weight: 600;
 }
-/* ── Races header ─────────────────────────────────────────────── */
-.races-header {
-  padding: 1.25rem var(--page-gutter);
-  background: var(--bg-header);
-}
-.races-header__inner {
-  max-width: var(--content-max);
-  margin: 0 auto;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-.races-header__row1 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.races-header__row1 .panel-view-actions {flex-wrap:wrap}
-/* Toggle de subvista Carreras / Challenges (segmentado) */
-.races-subview-toggle {
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 2px;
-}
-.races-subview-btn {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-3);
-  color: var(--text-muted);
-  background: none;
-  border: none;
-  border-radius: var(--radius-sm);
-  padding: 0.35rem 0.75rem;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-.races-subview-btn:hover { color: var(--text); background: var(--hover-bg); }
-.races-subview-btn.active {
-  background: var(--accent-dim);
-  color: var(--accent-text);
-}
-.races-header__row2 {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-.races-filters {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
+/* ── Selectores de las vistas (Métricas, Fichajes) ─────────────── */
 .races-select {
   background: var(--bg-input);
   border: 0;
@@ -1154,17 +644,6 @@ html.dark  .date-nav__input { color-scheme: dark; }
   font-size: var(--fs-3);
   padding: 0.3rem 0.6rem;
   cursor: pointer;
-}
-.races-search {
-  flex: 1;
-  min-width: 140px;
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--text);
-  font-family: var(--font-display);
-  font-size: var(--fs-3);
-  padding: 0.3rem 0.75rem;
 }
 
 /* ── Responsive ───────────────────────────────────────────────── */
@@ -1190,36 +669,11 @@ html.dark  .date-nav__input { color-scheme: dark; }
   .date-nav { flex-wrap: wrap; }
   .date-nav__picker { width: auto; flex: 1; }
   .date-nav__input { font-size: var(--fs-1); }
-  .date-nav__add { margin-left: 0; flex: 1 0 100%; font-size: var(--fs-2); padding: 0.5rem; }
 
-  /* Vista Carreras */
-  .races-header { padding: 0.75rem; }
-  .races-header__row1 { gap: 0.5rem; }
-  .races-subview-btn { font-size: var(--fs-2); padding: 0.3rem 0.6rem; }
-  .races-new-btn { font-size: var(--fs-2); padding: 0.35rem 0.65rem; white-space: nowrap; }
-  .races-header__row2 { flex-direction: column; align-items: stretch; gap: 0.5rem; }
-  .races-filters { flex-wrap: wrap; gap: 0.4rem; }
   .races-select { font-size: var(--fs-2); flex: 1; min-width: 100px; }
-  .races-search { width: 100%; box-sizing: border-box; font-size: var(--fs-2); }
 
   .editor-placeholder { padding: 2rem 1rem; }
   .editor-placeholder__icon { font-size: var(--fs-5); margin-bottom: 0.5rem; }
-
-  /* Editor tabs: padding más compacto para que las 5 pestañas quepan sin
-     desbordar el ancho. Si aún así no caben (móviles muy estrechos), el
-     contenedor scrollea en horizontal en vez de ensanchar la página. */
-  .editor-tabs {
-    padding: 0 0.5rem;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    scrollbar-width: none;
-  }
-  .editor-tabs::-webkit-scrollbar { display: none; }
-  .editor-tab {
-    padding: 0.7rem 0.7rem;
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
 
   /* Editor topbar: dos filas en móvil — título arriba, botones abajo */
   .editor-topbar {
@@ -1247,122 +701,9 @@ html.dark  .date-nav__input { color-scheme: dark; }
 
   /* Evitar auto-zoom de iOS Safari (umbral: font-size < 16px) */
   .field input:not([type="checkbox"]):not([type="radio"]),
-  .field select,
-  .field textarea,
-  .races-search,
-  .races-select,
-  .modal__search input { font-size: var(--fs-4); }
-}
-
-/* ── Panel tabs ───────────────────────────────────────────────── */
-/* ── Races list view ──────────────────────────────────────────── */
-.race-list-item {
-  width: 100%;
-  font: inherit;
-  text-align: left;
-  color: var(--text);
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.65rem 1rem;
-  background: transparent;
-  cursor: pointer;
-  transition: background var(--transition);
-  position: relative;
-}
-
-.race-list-item:hover { background: var(--hover-bg); }
-.panel-catalog-empty {color:var(--text-muted);font-size: var(--fs-3);padding:2rem 0;text-align:center}
-
-.race-list-item__flag { font-size: var(--fs-5); flex-shrink: 0; width: 1.75rem; text-align: center; }
-.race-list-item__main { flex: 1; min-width: 0; }
-.race-list-item__name {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-3);
-}
-.race-list-item__sub {
-  font-size: var(--fs-2);
-  color: var(--text-muted);
-  margin-top: 0.1rem;
-}
-.race-list-item__cat {
-  font-family: var(--font-display);
-  font-size: var(--fs-1);
-  font-weight: 600;
-  color: var(--text-muted);
-  background: var(--badge-neutral-bg);
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-}
-
-/* ── Cuadrícula de categorías (Carreras / Equipos) ────────────── */
-.cat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 0.75rem;
-  margin-top: 0.25rem;
-}
-.cat-grid__btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  min-height: 88px;
-  padding: 1rem 0.75rem;
-  background: var(--bg-card);
-  border-radius: var(--radius);
-  box-shadow: var(--card-shadow);
-  color: var(--text);
-  cursor: pointer;
-  text-align: center;
-  transition: background var(--transition);
-}
-.cat-grid__btn:hover { background-image: linear-gradient(var(--hover-bg), var(--hover-bg)); }
-.cat-grid__label {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-4);
-  line-height: 1.2;
-}
-.cat-grid__count {
-  font-size: var(--fs-2);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Cabecera "← Categorías" al ver una categoría concreta */
-.cat-back {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.85rem;
-}
-.cat-back__btn {
-  background: transparent;
-  border-radius: var(--radius-sm);
-  color: var(--accent-text);
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-2);
-  padding: 0.35rem 0.5rem;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--transition);
-}
-.cat-back__btn:hover { background: var(--hover-bg); }
-.cat-back__title {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-4);
-}
-
-@media (max-width: 768px) {
-  .cat-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0.5rem; }
-  .cat-grid__btn { min-height: 76px; padding: 0.75rem 0.5rem; }
-  .cat-grid__label { font-size: var(--fs-3); }
+.field select,
+.field textarea,
+.races-select { font-size: var(--fs-4); }
 }
 
 /* ── Upload inline ────────────────────────────────────────────── */
@@ -1373,32 +714,10 @@ html.dark  .date-nav__input { color-scheme: dark; }
 }
 .field-upload-wrap input { flex: 1; }
 
-.inline-upload-btn {
-  flex-shrink: 0;
-  background: transparent;
-  color: var(--accent-text);
-  border-radius: var(--radius-sm);
-  padding: 0 0.6rem;
-  height: 34px;
-  font-size: var(--fs-2);
-  font-family: var(--font-display);
-  font-weight: 600;
-  cursor: pointer;
-  transition: background var(--transition);
-  white-space: nowrap;
-}
-.inline-upload-btn:hover { background: var(--hover-bg); }
-
-/* ── Vistas (Carreras, Equipos, …): superpuestas a la derecha del rail ── */
+/* ── Vistas (Métricas, Fichajes, Notificaciones): superpuestas a la derecha del rail ── */
 .panel-layout { position: relative; }
 
-#racesView,
 #analyticsView,
-#operationsView,
-#startlistsView,
-#ridersView,
-#teamsView,
-#highlightsView,
 #fichajesView,
 #notificationsView {
   position: absolute;
@@ -1409,95 +728,6 @@ html.dark  .date-nav__input { color-scheme: dark; }
   z-index: 10;
   background: var(--bg);
   padding: 0;
-}
-
-
-/* ── Correcciones post-migración Material You ──────────────────── */
-/* ── Editor Markdown WYSIWYG ────────────────────────────────────── */
-.md-editor {
-  display: flex;
-  flex-direction: column;
-}
-.md-wysiwyg {
-  padding: 0.5rem 0.75rem;
-  border: 0;
-  border-radius: 0 0 var(--radius) var(--radius);
-  background: var(--bg-input);
-  min-height: 80px;
-  font-size: var(--fs-3);
-  font-family: var(--font-body);
-  color: var(--text);
-  line-height: 1.6;
-}
-.md-wysiwyg:empty::before {
-  content: attr(data-placeholder);
-  color: var(--text-dim);
-  pointer-events: none;
-}
-.md-wysiwyg h2 { font-size: var(--fs-4); font-weight: 700; margin: 0.6rem 0 0.2rem; }
-.md-wysiwyg h3 { font-size: var(--fs-3); font-weight: 600; margin: 0.5rem 0 0.2rem; }
-/* El contenido inicial se carga en <p>, pero Chrome/Safari pueden crear un
-   <div> al pulsar Enter. Ambos representan un párrafo editorial y deben
-   ocupar exactamente el mismo espacio; el serializador los guarda igual. */
-.md-wysiwyg > p,
-.md-wysiwyg > div { margin: 0; }
-.md-wysiwyg > p + p,
-.md-wysiwyg > p + div,
-.md-wysiwyg > div + p,
-.md-wysiwyg > div + div { margin-top: 0.65rem; }
-.md-wysiwyg ul { margin: 0.25rem 0; padding-left: 1.25rem; }
-.md-wysiwyg li { margin: 0.1rem 0; }
-.md-wysiwyg hr { border: none; border-top: 1px solid var(--border); margin: 0.5rem 0; }
-.md-wysiwyg blockquote {
-  border-left: 3px solid var(--border);
-  margin: 0.35rem 0;
-  padding: 0.15rem 0.65rem;
-  color: var(--text-muted);
-}
-.md-wysiwyg blockquote p { margin: 0; }
-.md-wysiwyg a { color: var(--accent-text); text-decoration: underline; }
-
-/* ── Barra de herramientas Markdown ────────────────────────────── */
-.md-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  padding: 0.35rem 0.4rem;
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius) var(--radius) 0 0;
-}
-.md-toolbar__btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 1.75rem;
-  min-width: 1.75rem;
-  padding: 0 0.4rem;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font-family: var(--font-body);
-  font-size: var(--fs-2);
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition);
-  white-space: nowrap;
-  gap: 0.25rem;
-}
-.md-toolbar__btn:hover {
-  background: var(--hover-bg);
-  color: var(--text);
-}
-.md-toolbar__btn:active { background: var(--badge-neutral-hover); }
-.md-toolbar__btn svg {
-  flex-shrink: 0;
-}
-.md-toolbar__sep {
-  width: 1px;
-  background: var(--border);
-  margin: 0.2rem 0.1rem;
-  align-self: stretch;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1658,6 +888,14 @@ html.dark  .date-nav__input { color-scheme: dark; }
 
 .ga-peak-summary strong {
   color: var(--text);
+}
+
+/* Cifra medida por GA4 junto a la extrapolada, pequeña y con asterisco. */
+.ga-measured {
+  font-size: max(0.55em, var(--fs-1));
+  font-weight: 500;
+  color: var(--text-dim);
+  margin-left: 0.15em;
 }
 
 .ga-hour-chart {
@@ -1923,7 +1161,6 @@ html.dark .ga-stacked-segment[data-platform="android"] .ga-stacked-label { color
   font-size: var(--fs-2);
 }
 
-
 /* ── Overlay de carga (auth guard) ───────────────────────────────── */
 .panel-overlay {
   position: fixed;
@@ -1963,8 +1200,9 @@ html.dark .ga-stacked-segment[data-platform="android"] .ga-stacked-label { color
   white-space: nowrap;
 }
 .badge--wt, .badge--pro, .badge--1, .badge--2, .badge--wc { background: var(--badge-neutral-bg); color: var(--text-muted); }
-.badge--female { background: var(--badge-neutral-bg); color: var(--text-muted); padding-inline: 0.35rem; }
-.badge--female svg { display: block; width: 1lh; height: 1lh; }
+.badge--female { background: var(--badge-neutral-bg); color: var(--text-muted); gap: 0; padding-inline: 0.3rem; }
+.badge--female::before { content: "\200b"; }
+.badge--female svg { display: block; width: 1em; height: 1em; }
 .roster-stagiaire-badge {
   margin-left: 0.35rem;
   vertical-align: middle;
@@ -2002,7 +1240,7 @@ html.dark .ga-stacked-segment[data-platform="android"] .ga-stacked-label { color
 
    ⚠ REGLA: `.u-hidden` es SOLO para nodos ocultos ESTÁTICAMENTE. Los
    nodos que el JS togglea por `.style.display` (paneles *View, selectores
-   condicionales del cintillo/push, filas opcionales) NO deben usar esta
+   condicionales de las notificaciones, filas opcionales) NO deben usar esta
    clase — mezclar `style.display=` con una clase `display:none` rompe el
    toggle. Para esos, o se dejan inline o se migra el JS a classList en el
    mismo commit.
@@ -2012,28 +1250,18 @@ html.dark .ga-stacked-segment[data-platform="android"] .ga-stacked-label { color
 .u-row            { display: flex; align-items: center; gap: 0.5rem; }
 .u-row--gap-sm    { gap: 0.35rem; }   /* 7× display:flex;gap:0.35rem;align-items:center */
 .u-stack          { display: flex; flex-direction: column; gap: 0.75rem; } /* 5× */
-.u-between        { display: flex; align-items: center; justify-content: space-between; } /* 4× */
+ /* 4× */
 .u-stack--xs      { gap: 0.25rem; }   /* modificador de .u-stack */
 .u-row--gap-xs    { gap: 0.2rem; }    /* modificador de .u-row */
 /* caja de icono centrada (3×): inline-flex 1.6em */
 .u-icon-box       { display: inline-flex; align-items: center; justify-content: center; width: 1.6em; }
 
 /* — Sizing — */
-/* muestra de color cuadrada */
-.u-w-color {
-  width: 40px;
-  height: 34px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  border-radius: var(--radius-sm);
-}
-.u-w-time { width: 4.5rem; }   /* input de hora en anotaciones (5×) */
+
 /* botones pequeños recurrentes (padding+fs) */
 .u-btn-xs { padding: 0.2rem 0.5rem; font-size: var(--fs-1); }
 .u-btn-sm { padding: 0.3rem 0.6rem; white-space: nowrap; }
-/* input a ancho completo, fs 0.85 (3×) */
-.u-input-block { width: 100%; box-sizing: border-box; font-size: var(--fs-3); padding: 0.35rem 0.5rem; }
+
 /* input con borde estándar (3×) */
 .u-input-bordered {
   padding: 0.35rem 0.5rem;
@@ -2043,16 +1271,7 @@ html.dark .ga-stacked-segment[data-platform="android"] .ga-stacked-label { color
   border-radius: var(--radius-sm);
   color: var(--text);
 }
-/* checkbox del editor (4×): cuadrado pequeño con accent */
-.u-checkbox {
-  width: 15px;
-  height: 15px;
-  accent-color: var(--accent);
-  cursor: pointer;
-  flex-shrink: 0;
-  position: relative;
-  z-index: 1;
-}
+
 /* chip-input pequeño con borde (4×) */
 .u-chip-input {
   font-size: var(--fs-1);
@@ -2062,26 +1281,7 @@ html.dark .ga-stacked-segment[data-platform="android"] .ga-stacked-label { color
   border-radius: var(--radius-sm);
   color: var(--text);
 }
-/* input pequeño que crece (4×): flex:1 + borde + 0.82rem */
-.u-input-sm {
-  flex: 1;
-  min-width: 4rem;
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: var(--fs-2);
-  padding: 0.2rem 0.4rem;
-}
-/* cabecera de sección colapsable clicable (4×) */
-.u-collapse-header {
-  font-family: var(--font-display);
-  font-size: var(--fs-2);
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-  user-select: none;
-}
+
 /* Muestra de color fija: evita que Safari estire el input nativo. */
 .field input[type="color"].u-color-dot,
 input[type="color"].u-color-dot {
@@ -2109,16 +1309,7 @@ input[type="color"].u-color-dot {
 /* — Texto — */
 .u-dim            { color: var(--text-dim); font-weight: 400; } /* 14× */
 .u-hint           { font-weight: 400; opacity: 0.6; }          /* 11× */
-/* color exacto (--text-dim ≠ --text-muted; ver tokens) */
-/* tamaños de fuente atómicos (se componen con u-c-*) */
-/* sub-label en bloque (3×): 0.78rem muted con margen inferior */
-.u-sublabel       { display: block; font-size: var(--fs-2); color: var(--text-muted); margin-bottom: 0.3rem; }
-/* hint "— explicación" tras un label (6×): peso 400, opacidad 0.55, 0.78rem */
-.u-field-hint     { font-weight: 400; opacity: 0.55; font-size: var(--fs-2); }
-/* truncado de una línea (3×) */
-.u-truncate       { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* nota de lista vacía: dim + padding + centrado (4×) */
-.u-empty-note     { color: var(--text-dim); padding: 1rem; text-align: center; }
+
 /* — Padding atómico — */
 /* Rótulo menor de sección */
 .u-micro {
@@ -2130,8 +1321,6 @@ input[type="color"].u-color-dot {
 /* — Iconos inline (SVG de banderas/UI dentro de texto) — */
 /* 5× en app.html + 10× en panel.js: display:inline-block;vertical-align:-0.15em */
 .u-inline-icon    { display: inline-block; vertical-align: -0.15em; }
-
-/* — Estado — (ver ⚠ regla arriba: solo ocultos estáticamente) */
 
 /* — Componentes recurrentes (BEM, no utilidad) — */
 /* 6× cabecera de sección a ancho completo con borde inferior */
@@ -2193,26 +1382,12 @@ input[type="color"].u-color-dot {
   white-space: nowrap;
 }
 @media (max-width: 700px) {
-  .panel-view-row--teams,
   .panel-view-row--transfers {
     align-items: stretch;
     flex-direction: column;
     gap: 0.75rem;
   }
-  .panel-view-row--teams #teamsSearch {
-    width: 100% !important;
-    min-width: 0;
-  }
-  .panel-view-actions--teams {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    width: 100%;
-  }
-  .panel-view-actions--teams .btn {
-    width: 100%;
-    min-width: 0;
-    white-space: normal;
-  }
+
   .panel-view-actions--transfers {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2339,18 +1514,12 @@ input[type="color"].u-color-dot {
    relleno, como la cabecera, y alinean la primera con el borde de las secciones
    (el porcentaje se resuelve contra .editor-content). Dejan aire sobre el
    panel que sigue. */
-.cc-drawer__body .editor-tabs {
-  margin-inline: calc(-1 * var(--editor-gutter));
-  margin-bottom: 1rem;
-  padding-inline: max(var(--editor-gutter), calc((100% - var(--editor-content-width)) / 2 + var(--editor-gutter)));
-}
+
 .cc-drawer__body .editor-section {
   width: 100%;
   max-width: var(--editor-content-width);
   margin-inline: auto;
 }
-/* El perfil conserva más ancho, también centrado. */
-.cc-drawer__body .editor-section[data-tab="perfil"] { max-width: var(--content-max); }
 .cc-drawer__body .field { min-width: 0; }
 
 .team-editor-layout {
@@ -2405,15 +1574,7 @@ input[type="color"].u-color-dot {
 /* Selector de carrera dentro del drawer: el body del drawer ya scrollea y
    tiene padding, así que se neutraliza el del selector (heredado del modal
    antiguo) para que no doble márgenes ni cree un scroller anidado. */
-.cc-drawer__body .modal__search {
-  padding: 0 0 0.75rem;
-  margin-bottom: 0.25rem;
-}
-.cc-drawer__body .modal__list {
-  overflow: visible;
-  flex: none;
-  padding: 0;
-}
+
 .cc-drawer__body::-webkit-scrollbar { width: 4px; }
 .cc-drawer__body::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--radius-sm); }
 
@@ -2424,7 +1585,7 @@ input[type="color"].u-color-dot {
   .cc-drawer__header { gap: 0.65rem; padding: 0.5rem 0.75rem; }
   .cc-drawer__title { font-size: var(--fs-4); }
   .cc-drawer__body { padding: 0.75rem; }
-  .cc-drawer__body .editor-tabs { top: 0; }
+
   .cc-drawer__body .editor-content { --editor-gutter: 0.75rem; }
   .cc-drawer__body .field-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
   .team-editor-layout { grid-template-columns: minmax(0, 1fr); }
@@ -2490,17 +1651,7 @@ input[type="color"].u-color-dot {
   color: var(--text-muted);
   white-space: pre-wrap;   /* respeta los \n de los mensajes */
 }
-.cc-dialog__input {
-  width: 100%;
-  box-sizing: border-box;
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--text);
-  font-family: var(--font-body);
-  font-size: var(--fs-3);
-  padding: 0.55rem 0.7rem;
-}
+
 .cc-dialog__actions {
   display: flex;
   gap: 0.5rem;
@@ -2519,18 +1670,6 @@ input[type="color"].u-color-dot {
   }
   .cc-dialog__actions { margin-top: 0.5rem; }
   .cc-dialog__actions .btn { flex: 1; padding-top: 0.6rem; padding-bottom: 0.6rem; }
-}
-
-/* ── Estilos heredados de revisión de enlaces carrera↔competición ── */
-
-.uci-chip {
-  display: inline-block;
-  font-size: var(--fs-1);
-  font-weight: 600;
-  padding: 0.1rem 0.45rem;
-  border-radius: var(--radius-sm);
-  background: var(--badge-neutral-bg);
-  color: var(--text-muted);
 }
 
 /* ── Pestaña "Resultados" del editor de jornada (clasificaciones UCI) ── */
@@ -2565,7 +1704,6 @@ input[type="color"].u-color-dot {
 .ru-class-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
 .ru-class-row__label { font-weight: 600; font-size: var(--fs-2); }
 .ru-class-row__meta { font-size: var(--fs-1); color: var(--text-muted); }
-.ru-chip-lock { background: none; color: var(--orange); white-space: nowrap; }
 
 /* Interruptores de la fila de clasificación (oficialidad y bloqueo) */
 .ru-switch {
@@ -2615,7 +1753,6 @@ input[type="color"].u-color-dot {
   background: var(--bg-subtle, rgba(0,0,0,0.04));
   border-radius: var(--radius);
 }
-.ru-ed-note .uci-chip { margin-right: 0.4rem; }
 
 .ru-edit-table { width: 100%; border-collapse: collapse; font-size: var(--fs-1); }
 .ru-edit-table th {
@@ -2765,325 +1902,6 @@ input[type="color"].u-color-dot {
   font-size: var(--fs-2);
 }
 
-/* ── Digitalizador manual del perfil de elevación ─────────────── */
-.profile-digitizer { width: 100%; min-width: 0; }
-.profile-digitizer__topbar,
-.profile-digitizer__toolbar,
-.profile-digitizer__footer {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  flex-wrap: wrap;
-}
-.profile-digitizer__file-label { position: relative; overflow: hidden; }
-.profile-digitizer__file-label input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.profile-digitizer__filename,
-.profile-digitizer__counter,
-.profile-digitizer__status {
-  color: var(--text-muted);
-  font-size: var(--fs-2);
-}
-.profile-digitizer__filename {
-  max-width: 22rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.profile-digitizer__counter { margin-left: auto; }
-.profile-digitizer__pdf-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--text-muted);
-  font-size: var(--fs-1);
-}
-.profile-digitizer__pdf-nav[hidden] { display: none; }
-.profile-digitizer__pdf-nav .btn { padding: 0.25rem 0.5rem; }
-.profile-digitizer__help {
-  margin: 0.7rem 0;
-  color: var(--text-muted);
-  font-size: var(--fs-2);
-  line-height: 1.45;
-}
-.profile-digitizer__canvas-wrap {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-height: 260px;
-  overflow: auto;
-  border-radius: var(--radius);
-  background: var(--bg-input);
-}
-.profile-digitizer__canvas-wrap canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-  cursor: crosshair;
-  touch-action: none;
-}
-.profile-digitizer__canvas-wrap .profile-digitizer__magnifier {
-  position: absolute;
-  z-index: 2;
-  width: 128px;
-  height: 128px;
-  border: 2px solid #111;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
-  pointer-events: none;
-}
-.profile-digitizer__magnifier[hidden] { display: none; }
-.profile-digitizer__empty {
-  position: absolute;
-  color: var(--text-dim);
-  font-size: var(--fs-2);
-  pointer-events: none;
-}
-.profile-digitizer__empty[hidden] { display: none; }
-.profile-digitizer__toolbar { margin-top: 0.6rem; }
-.profile-digitizer__laps {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.55rem;
-  margin-top: 0.6rem;
-  padding: 0.7rem;
-  background: var(--bg);
-  border-radius: var(--radius);
-}
-.profile-digitizer__laps > span { color: var(--text-muted); }
-.profile-digitizer__laps label { display: flex; align-items: center; gap: 0.4rem; }
-.profile-digitizer__laps input { width: 4.5rem; }
-.profile-digitizer__calibration {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
-  margin-top: 0.85rem;
-}
-.profile-digitizer__reference {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 0.55rem;
-  font-size: var(--fs-2);
-}
-.profile-digitizer__reference strong { font-family: var(--font-display); }
-.profile-digitizer__reference span { color: var(--text-muted); text-align: right; }
-.profile-digitizer__reference input { min-width: 0; }
-.profile-digitizer__reference .btn { white-space: nowrap; }
-.profile-digitizer__footer {
-  justify-content: flex-end;
-  margin-top: 0.9rem;
-}
-.profile-digitizer__status { margin-right: auto; }
-
-@media (max-width: 700px) {
-  .profile-digitizer__calibration { grid-template-columns: 1fr; }
-  .profile-digitizer__canvas-wrap { min-height: 190px; }
-  .profile-digitizer__counter { margin-left: 0; }
-  .profile-digitizer__reference { grid-template-columns: 1fr; }
-  .profile-digitizer__reference span { text-align: left; }
-  .profile-digitizer__footer .btn--primary { width: 100%; }
-}
-
-/* ── Monitor de operaciones del VPS ───────────────────────────── */
-.operations-updated {
-  color: var(--text-muted);
-  font-size: var(--fs-1);
-  white-space: nowrap;
-}
-.operations-header-meta {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.6rem;
-}
-.operations-refresh {
-  padding: 0.3rem 0.62rem;
-  font-size: var(--fs-1);
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.operations-layout {
-  width: 100%;
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: 1.25rem var(--page-gutter);
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-.operations-job-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem;
-  align-items: start;
-}
-.operations-card,
-.operations-source,
-.operations-section {
-  box-shadow: var(--card-shadow);
-  border-radius: var(--radius-lg);
-  background: var(--bg-card);
-}
-.operations-card,
-.operations-section { box-shadow: var(--card-shadow); }
-.operations-card { padding: 1rem; }
-.operations-card__head,
-.operations-source__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 0.8rem;
-}
-.operations-card__title { font-size: var(--fs-4); font-weight: 600; }
-.operations-card__cadence,
-.operations-card__meta,
-.operations-source__time {
-  color: var(--text-muted);
-  font-size: var(--fs-2);
-}
-.operations-card__time { margin-top: 1.1rem; font-size: var(--fs-3); font-weight: 600; }
-.operations-card__meta { margin-top: 0.25rem; }
-.operations-catalog {
-  margin-top: 0.75rem;
-  padding-top: 0.7rem;
-  color: var(--text-muted);
-  font-size: var(--fs-1);
-  line-height: 1.45;
-}
-.operations-catalog p { margin: 0; }
-.operations-catalog__mode {
-  margin-top: 0.5rem;
-  color: var(--text);
-  font-weight: 650;
-}
-.operations-catalog__details { margin-top: 0.55rem; }
-.operations-catalog__details summary {
-  width: fit-content;
-  cursor: pointer;
-  color: var(--accent-text);
-  font-weight: 600;
-}
-.operations-catalog__details > p { margin-top: 0.55rem; }
-.operations-catalog__breakdown { margin: 0.6rem 0 0; }
-.operations-catalog__breakdown > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.8rem;
-  padding: 0.24rem 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-.operations-catalog__breakdown dt { min-width: 0; }
-.operations-catalog__breakdown dd { margin: 0; color: var(--text); font-weight: 700; }
-.operations-catalog__resolved { margin-top: 0.55rem; color: var(--green); font-weight: 650; }
-.operations-card__error {
-  margin-top: 0.7rem;
-  padding: 0.55rem;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--red) 10%, transparent);
-  color: var(--red);
-  font-size: var(--fs-1);
-  overflow-wrap: anywhere;
-}
-.operations-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  white-space: nowrap;
-  color: var(--text-muted);
-  font-size: var(--fs-1);
-  font-weight: 600;
-}
-.operations-status i {
-  width: 0.48rem;
-  height: 0.48rem;
-  border-radius: 50%;
-  background: var(--text-dim);
-}
-.operations-status--success i,
-.operations-status--noop i,
-.operations-status--done i { background: var(--green); }
-.operations-status--running i { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 18%, transparent); }
-.operations-status--pending i { background: var(--orange); }
-.operations-status--partial i,
-.operations-status--warning i { background: var(--orange); }
-.operations-status--error i { background: var(--red); }
-.operations-status--stale i { background: var(--red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 18%, transparent); }
-.operations-force {
-  margin-top: 1rem;
-  padding: 0.38rem 0.72rem;
-  font-size: var(--fs-1);
-}
-.operations-force:disabled { cursor: default; opacity: 0.72; }
-.operations-section { padding: 1rem; }
-.operations-section__title { margin: 0 0 0.85rem; font-size: var(--fs-4); font-weight: 600; }
-.operations-source-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.7rem;
-  align-items: start;
-}
-.operations-source { padding: 0.8rem; background: var(--bg); }
-.operations-source__numbers {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.25rem 0.7rem;
-  margin: 0.75rem 0;
-  color: var(--text-muted);
-  font-size: var(--fs-1);
-}
-.operations-source__numbers b { color: var(--text); }
-.operations-source__issues,
-.operations-source__note {
-  margin: 0.7rem 0;
-  padding: 0.55rem 0.6rem;
-  border-radius: var(--radius);
-  font-size: var(--fs-1);
-  line-height: 1.45;
-}
-.operations-source__issues {
-  color: color-mix(in srgb, var(--orange) 78%, var(--text));
-  background: color-mix(in srgb, var(--orange) 10%, transparent);
-}
-.operations-source__note {
-  color: var(--text-muted);
-  background: color-mix(in srgb, var(--text-dim) 8%, transparent);
-}
-.operations-source__issue-list {
-  margin: 0.4rem 0 0;
-  padding-left: 1rem;
-  color: var(--text-muted);
-}
-.operations-source__details { margin-top: 0.45rem; }
-.operations-source__details summary { cursor: pointer; color: var(--accent-text); font-weight: 600; }
-.operations-source__issue-list li + li { margin-top: 0.3rem; }
-.operations-source__issue-list a { color: var(--accent-text); white-space: nowrap; }
-.operations-table-wrap { overflow-x: auto; }
-.operations-table { width: 100%; border-collapse: collapse; font-size: var(--fs-3); font-variant-numeric: tabular-nums; }
-.operations-table th,
-.operations-table td { padding: 0.65rem; border-top: 1px solid var(--border); text-align: left; white-space: nowrap; }
-.operations-table th { color: var(--text-muted); font-size: var(--fs-2); font-weight: 600; }
-
-@media (max-width: 720px) {
-  .operations-job-grid { grid-template-columns: 1fr; }
-}
-@media (max-width: 900px) {
-  .operations-source-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 600px) {
-  .operations-layout { padding: 0.8rem; }
-  .operations-source-grid { grid-template-columns: 1fr; }
-  .panel-view-row--operations { align-items: flex-start; flex-direction: column; gap: 0.45rem; }
-  .operations-header-meta { width: 100%; justify-content: space-between; }
-  .operations-updated { white-space: normal; }
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -3096,53 +1914,6 @@ input[type="color"].u-color-dot {
   border: 0;
 }
 
-/* Controles editoriales compartidos por fecha, carrera y jornada. */
-.panel-presentation { padding:14px; margin:12px 0; border-radius: var(--radius); background:var(--bg-card); box-shadow:var(--card-shadow); min-width:0; }
-.panel-presentation label { display:grid; gap:5px; margin-bottom:10px; font-size: var(--fs-3); }
-.panel-presentation input,.panel-presentation select { min-width:0; width:100%; box-sizing:border-box; }
-.panel-presentation h3 { margin:0 0 10px; }
-.panel-presentation p { font-size: var(--fs-2); margin:8px 0; }
-.classification-editor-rows { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:4px 20px; margin-bottom:12px; }
-.classification-editor-row { display:grid; grid-template-columns:1fr 38px 75px auto; gap:8px; align-items:center; padding:6px 0; }
-.panel-presentation .classification-editor-row label { margin:0; }
-.classification-editor-row [data-color-label] { font-size: var(--fs-1); color:var(--text-muted); }
-.panel-presentation .classification-editor-row input[type="color"] { width:38px; height:32px; padding:2px; cursor:pointer; }
-
-.panel-presentation input,.panel-presentation select { font:inherit; padding:7px 9px; border:0; border-radius: var(--radius-sm); color:var(--text); background:var(--bg-input); }
-.panel-presentation button { font:600 var(--fs-2) var(--font-body); padding:6px 8px; border-radius: var(--radius-sm); color:var(--accent-text); background:transparent; cursor:pointer; overflow-wrap:anywhere; }
-.panel-presentation button:hover:not(:disabled) { background:var(--hover-bg); }
-.panel-presentation button:disabled { opacity:.5; cursor:default; }
-
-.day-timing-editor .editor-section__body { gap: 0.7rem; }
-.day-editor-note {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-1);
-  line-height: 1.45;
-}
-.day-timing-editor [role="status"] { margin: 0; font-size: var(--fs-2); color: var(--text-muted); }
-.day-timing-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  font-size: var(--fs-2);
-}
-.day-timing-toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
-.day-timing-conditional[hidden],
-.day-timing-editor [hidden] { display: none !important; }
-
-@media (max-width: 600px) {
-  .day-timing-editor .field-row--2 { grid-template-columns: 1fr; }
-}
-
-/* Filas de los catálogos compartidos por carretera y ciclocross. */
-.panel-team-row,.panel-rider-row {display:flex;align-items:center;gap:.5rem;padding:.55rem .75rem;background:transparent;color:var(--text);text-align:left}
-.panel-team-row:hover,.panel-rider-row:hover {background:var(--hover-bg)}
-.panel-team-row {cursor:pointer}.panel-team-row__name {flex:1;font-size: var(--fs-3);min-width:0}.panel-team-row__meta {font-size: var(--fs-2);color:var(--text-muted);white-space:nowrap}.panel-team-row .btn {padding:.25rem .5rem;font-size: var(--fs-2);flex-shrink:0}
-.panel-rider-row {cursor:pointer;width:100%}.panel-rider-row__flag {width:1.5em;text-align:center}.panel-rider-row__name {flex:1;min-width:0;font-size: var(--fs-3)}.panel-rider-row__team {display:block;font-size: var(--fs-2);color:var(--text-muted)}.panel-catalog-count {font-size: var(--fs-2);color:var(--text-muted);margin-bottom:.5rem}
-@media(max-width:600px){.panel-team-row {flex-wrap:wrap}.panel-team-row__name {flex-basis:65%}.panel-team-row__meta {white-space:normal}}
-
 /* ════════════════════════════════════════════════════════════════════
    COMPONENTES MIGRADOS DE ESTILOS EN LÍNEA
    ────────────────────────────────────────────────────────────────────
@@ -3154,10 +1925,7 @@ input[type="color"].u-color-dot {
    ════════════════════════════════════════════════════════════════════ */
 
 /* — Botones compactos — */
-.btn--mini    { padding: 0.2rem 0.5rem; font-size: var(--fs-1); }
-.btn--icon-xs { padding: 0.2rem 0.4rem; font-size: var(--fs-1); }
-.btn--xs      { padding: 0.25rem 0.5rem; font-size: var(--fs-1); }
-.btn--tiny    { padding: 0.15rem 0.4rem; font-size: var(--fs-1); }
+
 .btn--compact { padding: 0.3rem 0.7rem; font-size: var(--fs-1); }
 .btn--row     { padding: 0.25rem 0.7rem; font-size: var(--fs-1); }
 /* Un .btn--ghost con color propio lo conserva en hover, como con el
@@ -3177,24 +1945,7 @@ input[type="color"].u-color-dot {
 /* — Listas y formularios comunes — */
 /* Aviso de lista vacía en selectores */
 .panel-empty { padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: var(--fs-2); }
-/* Campo y selector sobre fondo de página dentro de un drawer */
-.panel-input {
-  width: 100%;
-  box-sizing: border-box;
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--text);
-}
-/* Botón con aspecto de enlace */
-.link-button {
-  background: none;
-  border: none;
-  color: var(--accent-text);
-  cursor: pointer;
-  font-size: inherit;
-  text-decoration: underline;
-}
+
 /* Casilla con texto en línea; el hueco va con u-gap-*. La etiqueta en el
    selector iguala a `.field label` y, al ir después, prevalece. */
 label.panel-check-label { display: inline-flex; align-items: center; cursor: pointer; }
@@ -3223,81 +1974,9 @@ label.panel-check-label { display: inline-flex; align-items: center; cursor: poi
   justify-content: space-between;
   align-items: center;
 }
-/* Pie de un drawer con acciones a la derecha (se compone con .u-row) */
-.panel-drawer-footer { justify-content: flex-end; flex-wrap: wrap; padding-top: 0.75rem; }
-/* Fila de guardado bajo un editor (se compone con .u-row) */
-.panel-save-row { gap: 0.75rem; margin-top: 1.25rem; padding-top: 0.75rem; }
-/* Pie de acciones de un formulario en drawer */
-.panel-form-actions {
-  margin-top: 1.25rem;
-  padding-top: 0.75rem;
-  display: flex;
-  gap: 0.5rem;
-  justify-content: flex-end;
-}
 
-/* — Selector de carrera y alta de carrera (race-picker.js) — */
-/* Mayor especificidad que `.modal__search input` (móvil, 1rem): el
-   estilo en línea anterior mantenía 0.875rem en todas las anchuras. */
-.modal__search .race-search-input {
-  width: 100%;
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--text);
-  font-size: var(--fs-3);
-  padding: 0.5rem 0.75rem;
-}
-.race-modal-footer { padding: 0.75rem 0 0; margin-top: 0.75rem; }
-.nr-check-row { gap: 0.6rem; padding: 0.25rem 0 0; }
-.nr-check-row--first { padding: 0.5rem 0 0.25rem; }
-.nr-flag-check { accent-color: var(--orange); }
-.nr-flag-label { color: var(--orange); }
-.nr-danger-check { accent-color: var(--red); }
-.nr-danger-label { color: var(--red); }
+/* — Selectores de corredor (rider-merge.js, results-pickers.js) — */
 
-/* — Editor de jornada: filas de anotación y emisiones (jornada-fields.js) — */
-.ann-row .ann-detect-btn { padding: 0.2rem 0.45rem; font-size: var(--fs-1); flex-shrink: 0; }
-.ann-row .ann-del-btn    { padding: 0.2rem 0.5rem; font-size: var(--fs-1); flex-shrink: 0; }
-.tv-entry-panel__actions { display: flex; gap: 0.25rem; align-items: center; }
-.tv-entry-panel__toggles {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding-top: 0.25rem;
-  flex-wrap: wrap;
-}
-.tv-entry-panel__toggles label { margin: 0; font-weight: normal; cursor: pointer; }
-
-/* — Inscritos: selector de corredor (startlist-picker.js) — */
-.sl-picker-popover { width: 400px; }
-.sl-picker-box {
-  background: var(--bg);
-  border-radius: var(--radius);
-  padding: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-.sl-picker-heading {
-  font-size: var(--fs-2);
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-bottom: 0.3rem;
-}
-.sl-picker-fields { display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: center; }
-.sl-picker-field {
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: var(--fs-2);
-  padding: 0.2rem 0.35rem;
-}
-.sl-picker-field--last  { flex: 1.4; min-width: 6rem; font-weight: 700; }
-.sl-picker-field--first { flex: 1.2; min-width: 5rem; }
-.sl-picker-field--nat   { width: 2.8rem; text-transform: lowercase; text-align: center; }
-.sl-picker-field--wide  { width: 100%; box-sizing: border-box; font-size: var(--fs-1); }
-.sl-picker-flag { font-size: var(--fs-4); min-width: 1.4rem; text-align: center; }
-.sl-picker-input,
 .merge-picker-input,
 .ru-pick-input {
   width: 100%;
@@ -3310,74 +1989,12 @@ label.panel-check-label { display: inline-flex; align-items: center; cursor: poi
   box-sizing: border-box;
   margin-bottom: 0.4rem;
 }
-.sl-picker-results,
 .merge-picker-results,
 .ru-pick-results { display: flex; flex-direction: column; gap: 0.2rem; min-height: 1.2rem; }
-/* Resultado de búsqueda; --current marca el match vigente */
-.sl-match-row {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0.4rem;
-  background: transparent;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-2);
-  color: var(--text);
-}
-.sl-match-row:hover { background: var(--hover-bg); }
-.sl-match-row--current { background: var(--accent-dim); }
-.sl-match-pick { display: flex; align-items: center; gap: 0.4rem; flex: 1; min-width: 0; cursor: pointer; }
+
 /* ✓ / ? de corredor verificado; el color lo pone u-c-ok / u-c-warn */
 .sl-verify-mark { font-size: var(--fs-1); font-weight: 700; flex-shrink: 0; }
-/* Acciones mínimas de fila: fusionar (verde) y borrar (contorno) */
-.sl-mini-action { border-radius: var(--radius-sm); cursor: pointer; flex-shrink: 0; }
-.sl-mini-action--merge  { background: var(--accent); color: var(--btn-primary-text); border: none; }
-.sl-mini-action--delete { background: transparent; color: var(--red); }
-.sl-dup-row {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--fs-2);
-}
 
-/* — Inscritos: editor de equipos y corredores (startlist-picker.js, startlists.js) — */
-.sl-edit-team { background: var(--bg-card); box-shadow: var(--card-shadow); border-radius: var(--radius); margin-bottom: 0.75rem; overflow: hidden; }
-.sl-edit-team-header {
-  border-bottom: 1px solid var(--border);
-  padding: 0.5rem 0.75rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-.sl-team-name {
-  flex: 1;
-  min-width: 180px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-2);
-  padding: 0.25rem 0.4rem;
-  outline: none;
-  transition: border-color 0.15s;
-}
-.sl-team-name:focus { border-color: var(--accent); }
-.sl-team-enrich-slot { display: flex; align-items: center; gap: 0.35rem; }
-/* El display (inline-flex/none) lo decide el JS según la lista provisional */
-.sl-confirmed-cell {
-  align-items: center;
-  gap: 0.25rem;
-  font-size: var(--fs-1);
-  color: var(--text-dim);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.sl-team-order-controls { gap: 0.25rem; align-items: center; }
 /* Cuadrado de colores del equipo: tres franjas (teamStripes de team-appearance.js). */
 .team-stripes {
   display: inline-flex;
@@ -3392,100 +2009,11 @@ label.panel-check-label { display: inline-flex; align-items: center; cursor: poi
 /* Franjas en un solo elemento (teamStripes): un hijo vacío conserva la línea
    base de la caja con hijos, y con ella su posición vertical. */
 .team-stripes::before { content: ''; flex: 1; }
-/* Equipo resuelto: cuadrado de colores y nombre */
-.sl-team-resolved {
-  display: inline-flex;
-  align-items: center;
-  font-size: var(--fs-2);
-  font-weight: 600;
-  color: var(--text);
-}
-.sl-edit-riders { padding: 0.35rem 0; }
-.sl-edit-team__footer { padding: 0.3rem 0.75rem 0.5rem; }
-.sl-edit-rider {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.15rem 0.75rem;
-  font-size: var(--fs-2);
-  flex-wrap: wrap;
-}
-.sl-edit-rider > div.sl-edit-rider__main { display: flex; align-items: center; gap: 0.35rem; flex: 1; min-width: 0; }
-.sl-dorsal {
-  width: 3.2rem;
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font-size: var(--fs-2);
-  padding: 0.2rem 0.3rem;
-  text-align: right;
-}
-.sl-country {
-  width: 3rem;
-  background: var(--bg-input);
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font-size: var(--fs-1);
-  padding: 0.2rem 0.3rem;
-  text-align: center;
-  text-transform: lowercase;
-}
-.sl-rider-match-btn {
-  background: transparent;
-  border-radius: var(--radius-sm);
-  padding: 0.05rem 0.4rem;
-  font-size: var(--fs-1);
-  font-weight: 700;
-  cursor: pointer;
-  flex-shrink: 0;
-  color: var(--text-dim);
-}
-.sl-rider-match-btn:hover { background: var(--hover-bg); }
-.sl-rider-match-btn.is-matched { color: var(--green); }
-.sl-remove-rider-btn { padding: 0.15rem 0.35rem; font-size: var(--fs-1); color: var(--text-dim); flex-shrink: 0; }
-.btn--ghost.sl-remove-rider-btn:hover:not(:disabled) { color: var(--text-dim); }
-/* El display lo alterna el JS al proponer candidatos */
-.sl-rider-suggestion { width: 100%; padding: 0.1rem 0.75rem 0.3rem 4.2rem; }
 
 /* Móvil (drawer a pantalla completa): un corredor por fila y cabecera de
    equipo en dos líneas. Los campos conservan 16px para que iOS no amplíe la
    vista al enfocarlos; el código de país sustituye a la bandera. */
 @media (max-width: 768px) {
-  .sl-edit-team { margin-bottom: 0.5rem; }
-  .sl-edit-team-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.35rem 0.5rem;
-    padding: 0.4rem 0.5rem;
-  }
-  .sl-team-name { grid-column: 1; min-width: 0; font-size: var(--fs-4); padding: 0.2rem 0.3rem; }
-  .sl-remove-team-btn { grid-column: 2; grid-row: 1; }
-  .sl-team-enrich-slot { grid-column: 1; min-width: 0; flex-wrap: wrap; }
-  .sl-team-enrich-slot:empty { display: none; }
-  .sl-team-order-controls { grid-column: 2; grid-row: 2; justify-self: end; }
-  .sl-confirmed-cell { grid-column: 1 / -1; }
-  .sl-edit-riders { padding: 0.2rem 0; }
-  .sl-edit-rider { padding: 0.1rem 0.4rem; }
-  .sl-edit-rider > div.sl-edit-rider__main { gap: 0.25rem; }
-  .sl-edit-rider input {
-    height: 32px;
-    min-width: 0;
-    padding: 0 0.3rem;
-    font-size: var(--fs-4);
-  }
-  .sl-dorsal { flex: 0 0 2.6rem; width: 2.6rem; }
-  .sl-flag-preview { display: none; }
-  .sl-country { flex: 0 0 2.2rem; width: 2.2rem; }
-  .sl-edit-rider .sl-firstname { flex: 1 1 0; }
-  .sl-edit-rider .sl-lastname { flex: 1.3 1 0; }
-  .sl-rider-match-btn, .sl-remove-rider-btn { height: 32px; padding: 0; }
-  /* Ancho fijo: «✓ BD» y 🔗 ocupan lo mismo y las columnas quedan alineadas. */
-  .sl-rider-match-btn { flex: 0 0 2.6rem; }
-  .sl-remove-rider-btn { flex: 0 0 32px; }
-  .sl-rider-suggestion { padding: 0.1rem 0 0.3rem; }
-  .sl-edit-team__footer { padding: 0.2rem 0.4rem 0.4rem; }
 }
 
 /* — Estructura de las vistas (panel/app.html) — */
@@ -3500,15 +2028,7 @@ label.panel-check-label { display: inline-flex; align-items: center; cursor: poi
   box-sizing: border-box;
 }
 .panel-view-body--stack { display: flex; flex-direction: column; gap: 1rem; }
-.panel-view-note { max-width: var(--content-max); margin: 0.5rem auto 0; color: var(--text-dim); font-size: var(--fs-2); }
-.panel-view-inline-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: var(--fs-1);
-  color: var(--text-dim);
-  white-space: nowrap;
-}
+
 /* Búsquedas y selectores de la cabecera de vista */
 .panel-search {
   padding: 0.4rem 0.7rem;
@@ -3518,23 +2038,15 @@ label.panel-check-label { display: inline-flex; align-items: center; cursor: poi
   border-radius: var(--radius);
   color: var(--text);
 }
-.panel-search--grow  { flex: 1; max-width: 360px; }
-.panel-search--year  { width: auto; min-width: 82px; padding: 0.4rem 0.55rem; }
-.panel-search--fixed { width: 200px; }
+
 /* Botón de cabecera de vista. Doble clase para prevalecer sobre
    .panel-view-actions .btn y sus variantes móviles, como el estilo en línea. */
 .btn.btn--view   { padding: 0.4rem 0.8rem; font-size: var(--fs-2); }
-.btn.btn--nowrap { white-space: nowrap; }
+
 .btn--ghost.u-c-warn:hover:not(:disabled) { color: var(--orange); }
 
 /* — Notificaciones push (panel/app.html) — */
-.push-area-label {
-  font-size: var(--fs-2);
-  font-weight: 400;
-  color: var(--text-muted);
-  margin-left: 0.5rem;
-  vertical-align: middle;
-}
+
 .push-platforms { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; font-size: var(--fs-3); }
 .push-platforms label { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; cursor: pointer; }
 .push-debug { background: var(--bg); border-radius: var(--radius); padding: 0.6rem 0.85rem; }
@@ -3680,38 +2192,11 @@ label.panel-field-heading {
 /* Casillas de jornada dentro de .field: superan a `.field label` */
 .field label.editor-check { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; }
 .editor-check__box { width: 16px; height: 16px; cursor: pointer; accent-color: var(--accent); }
-.editor-check__box--danger { accent-color: var(--red); }
-.editor-race-name {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-4);
-  flex: 1;
-}
+
 /* Slugs: el id supera a `.field input:not([type="checkbox"]):not([type="radio"])`
    (0,3,1), como lo hacía el estilo en línea también en móvil. */
-#ed-slug,
-#ed-slug-en,
-#er-slug { flex: 1; }
-#ed-slug,
-#ed-slug-en,
-#er-slug,
-#er-slugEn { font-family: var(--font-display); font-size: var(--fs-3); }
-.editor-hint { font-size: var(--fs-2); color: var(--text-muted); margin: 0 0 0.5rem; }
-.editor-hint--sm { font-size: var(--fs-1); margin: 0.25rem 0 0; }
-.so-group-fields { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
-.editor-gpx-summary { font-size: var(--fs-3); color: var(--text-muted); margin-bottom: 0.5rem; }
+
 .editor-actions { display: flex; align-items: center; gap: 0.6rem; }
-/* El display (flex/none) lo alterna el JS al subir o borrar el GPX */
-.editor-profile-hidden {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin-top: 0.5rem;
-  cursor: pointer;
-  font-size: var(--fs-2);
-  color: var(--text-muted);
-}
-.editor-profile-hidden__box { width: 14px; height: 14px; cursor: pointer; accent-color: var(--red); }
 
 /* — Editor de equipo (teams.js) — */
 /* Título de sección en los cajones */
@@ -3980,115 +2465,6 @@ html.dark  .ru-sync-time { color-scheme: dark; }
   background: var(--bg-card);
 }
 
-/* — Cintillo (highlights.js) — */
-.hl-target-options { display: flex; flex-direction: column; gap: 0.5rem; }
-.hl-race-option {
-  padding: 0.5rem 0.7rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border-bottom: 1px solid var(--border);
-}
-/* El display lo alterna el JS */
-.hl-race-results {
-  max-height: 200px;
-  overflow-y: auto;
-  border-radius: var(--radius);
-  margin-top: 0.25rem;
-  background: var(--bg);
-}
-.hl-race-selected {
-  padding: 0.5rem 0.7rem;
-  background: var(--bg);
-  border-radius: var(--radius);
-  margin-top: 0.25rem;
-  align-items: center;
-  gap: 0.6rem;
-}
-/* Opacidad y sombra de arrastre las pone el JS */
-.hl-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.55rem 0.75rem;
-  background: var(--bg-card);
-}
-.hl-handle {
-  color: var(--text-dim);
-  font-size: var(--fs-5);
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  padding: 0.35rem 0.2rem;
-  margin: -0.35rem -0.1rem;
-  line-height: 1;
-}
-
-/* — Challenges (challenges.js) — */
-.challenge-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--dot-color);
-  margin-right: 0.35rem;
-  flex-shrink: 0;
-}
-.challenge-item {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.65rem 1rem;
-}
-.cg-edit-btn,
-.cg-delete-btn {
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-2);
-  cursor: pointer;
-  font-family: inherit;
-}
-.cg-edit-btn   { padding: 0.35rem 0.6rem; background: transparent; color: var(--accent-text); font-weight: 600; }
-.cg-delete-btn { padding: 0.35rem 0.6rem; background: transparent; color: var(--red); font-weight: 600; }
-.cg-edit-btn:hover,
-.cg-delete-btn:hover { background: var(--hover-bg); }
-.cg-race-picker { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.5rem; align-items: start; }
-/* Por id: superan a `.field input:not(…)` y `.field select` como el estilo en línea */
-#cg-slug { font-family: monospace; }
-#cg-search-available {
-  padding: 0.3rem 0.5rem;
-  border-radius: var(--radius-sm);
-  border: 0;
-  background: var(--bg-input);
-  color: var(--text);
-  font-size: var(--fs-2);
-  font-family: inherit;
-}
-#cg-available,
-#cg-selected {
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: var(--text);
-  font-size: var(--fs-2);
-  font-family: inherit;
-  padding: 0.25rem;
-  width: 100%;
-  cursor: pointer;
-}
-
-/* — Enlace con DataRide (uci-link.js) — */
-.uci-candidate { gap: 0.5rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--border); }
-.uci-link-head { padding: 0.3rem 0.5rem; background: var(--panel-subtle-bg); border-radius: var(--radius); margin-bottom: 0.5rem; }
-.uci-unlink-btn,
-.btn--ghost.uci-unlink-btn:hover:not(:disabled) { font-size: var(--fs-1); padding: 0 0.5rem; margin-left: 0.4rem; color: var(--red); }
-.uci-collision {
-  padding: 0.35rem 0.5rem;
-  background: color-mix(in srgb, var(--orange) 12%, transparent);
-  border-radius: var(--radius);
-  margin-bottom: 0.5rem;
-  line-height: 1.4;
-}
-
 /* — Notificaciones programadas e historial (notifications.js) — */
 .push-badge { font-size: var(--fs-1); font-weight: 600; }
 .push-badge--muted  { color: var(--text-muted); }
@@ -4149,14 +2525,14 @@ html.dark  .ru-sync-time { color-scheme: dark; }
 .u-flex            { display: flex; }
 .u-block           { display: block; }
 .u-grid            { display: grid; }
-.u-col             { flex-direction: column; }
+
 .u-cols-2          { grid-template-columns: 1fr 1fr; }
 .u-wrap            { flex-wrap: wrap; }
 .u-items-center    { align-items: center; }
 .u-items-end       { align-items: end; }
 .u-items-start     { align-items: flex-start; }
 .u-self-center     { align-self: center; }
-.u-justify-between { justify-content: space-between; }
+
 .u-justify-end     { justify-content: flex-end; }
 .u-grow            { flex: 1; }
 .u-shrink-0        { flex-shrink: 0; }
@@ -4174,51 +2550,44 @@ html.dark  .ru-sync-time { color-scheme: dark; }
 .u-w-150em         { width: 1.5em; }
 .u-w-160           { width: 1.6rem; }
 .u-w-160em         { width: 1.6em; }
-.u-w-200           { width: 2rem; }
+
 .u-w-240           { width: 2.4rem; }
 .u-w-280           { width: 2.8rem; }
 .u-w-460           { width: 4.6rem; }
 .u-w-500           { width: 5rem; }
-.u-w-550em         { width: 5.5em; }
-.u-w-600           { width: 6rem; }
+
 .u-w-700           { width: 7rem; }
-.u-w-800           { width: 8rem; }
+
 .u-w-900           { width: 9rem; }
 .u-w-950           { width: 9.5rem; }
 .u-w-1100          { width: 11rem; }
-.u-w-1200          { width: 12rem; }
+
 .u-w-auto          { width: auto; }
 .u-w-full          { width: 100%; }
-.u-minw-140        { min-width: 1.4rem; }
+
 .u-minw-180        { min-width: 1.8rem; }
 .u-minw-220        { min-width: 2.2rem; }
 .u-minw-800        { min-width: 8rem; }
 .u-minw-900        { min-width: 9rem; }
 .u-minw-1000       { min-width: 10rem; }
 .u-minw-1200       { min-width: 12rem; }
-.u-maxw-120px      { max-width: 120px; }
-.u-maxw-full       { max-width: 100%; }
-.u-h-175           { height: 1.75rem; }
+
 .u-h-300           { height: 3rem; }
 .u-m0              { margin: 0; }
 .u-mb-015          { margin-bottom: 0.15rem; }
 .u-mb-020          { margin-bottom: 0.2rem; }
-.u-mb-025          { margin-bottom: 0.25rem; }
-.u-mb-030          { margin-bottom: 0.3rem; }
+
 .u-mb-035          { margin-bottom: 0.35rem; }
-.u-mb-040          { margin-bottom: 0.4rem; }
-.u-mb-050          { margin-bottom: 0.5rem; }
+
 .u-mb-060          { margin-bottom: 0.6rem; }
 .u-mb-075          { margin-bottom: 0.75rem; }
-.u-mb-100          { margin-bottom: 1rem; }
+
 .u-min0            { min-width: 0; }
 .u-ml-025          { margin-left: 0.25rem; }
 .u-ml-030          { margin-left: 0.3rem; }
 .u-ml-040          { margin-left: 0.4rem; }
 .u-ml-auto         { margin-left: auto; }
-.u-mono            { font-family: monospace; }
-.u-mr-030          { margin-right: 0.3rem; }
-.u-mr-030em        { margin-right: 0.3em; }
+
 .u-mt-010          { margin-top: 0.1rem; }
 .u-mt-015          { margin-top: 0.15rem; }
 .u-mt-020          { margin-top: 0.2rem; }
@@ -4237,16 +2606,15 @@ html.dark  .ru-sync-time { color-scheme: dark; }
 .u-mt-110          { margin-top: 1.1rem; }
 .u-mt-n050         { margin-top: -0.5rem; }
 .u-p-030           { padding: 0.3rem; }
-.u-p-035           { padding: 0.35rem; }
+
 .u-p-100           { padding: 1rem; }
 .u-pl-0            { padding-left: 0; }
-.u-pl-160          { padding-left: 1.6rem; }
+
 .u-pointer         { cursor: pointer; }
 .u-pt-035          { padding-top: 0.35rem; }
-.u-pt-180          { padding-top: 1.8rem; }
+
 .u-px-0            { padding-left: 0; padding-right: 0; }
-.u-px-035          { padding-left: 0.35rem; padding-right: 0.35rem; }
-.u-px-040          { padding-left: 0.4rem; padding-right: 0.4rem; }
+
 .u-px-045          { padding-left: 0.45rem; padding-right: 0.45rem; }
 .u-px-050          { padding-left: 0.5rem; padding-right: 0.5rem; }
 .u-px-055          { padding-left: 0.55rem; padding-right: 0.55rem; }
@@ -4257,7 +2625,7 @@ html.dark  .ru-sync-time { color-scheme: dark; }
 .u-px-080          { padding-left: 0.8rem; padding-right: 0.8rem; }
 .u-px-100          { padding-left: 1rem; padding-right: 1rem; }
 .u-py-0            { padding-top: 0; padding-bottom: 0; }
-.u-py-010          { padding-top: 0.1rem; padding-bottom: 0.1rem; }
+
 .u-py-015          { padding-top: 0.15rem; padding-bottom: 0.15rem; }
 .u-py-020          { padding-top: 0.2rem; padding-bottom: 0.2rem; }
 .u-py-025          { padding-top: 0.25rem; padding-bottom: 0.25rem; }
@@ -4265,7 +2633,7 @@ html.dark  .ru-sync-time { color-scheme: dark; }
 .u-py-035          { padding-top: 0.35rem; padding-bottom: 0.35rem; }
 .u-py-040          { padding-top: 0.4rem; padding-bottom: 0.4rem; }
 .u-py-050          { padding-top: 0.5rem; padding-bottom: 0.5rem; }
-.u-py-055          { padding-top: 0.55rem; padding-bottom: 0.55rem; }
+
 .u-py-100          { padding-top: 1rem; padding-bottom: 1rem; }
 .u-fs-1            { font-size: var(--fs-1); }
 .u-fs-2            { font-size: var(--fs-2); }
@@ -4273,41 +2641,38 @@ html.dark  .ru-sync-time { color-scheme: dark; }
 .u-fs-4            { font-size: var(--fs-4); }
 .u-fs-5            { font-size: var(--fs-5); }
 .u-fw-400          { font-weight: 400; }
-.u-fw-500          { font-weight: 500; }
+
 .u-fw-600          { font-weight: 600; }
 .u-fw-700          { font-weight: 700; }
-.u-lh-100          { line-height: 1; }
+
 .u-lh-130          { line-height: 1.3; }
-.u-lh-135          { line-height: 1.35; }
+
 .u-c-accent        { color: var(--accent-text); }
-.u-c-caution       { color: var(--orange); }
+
 .u-c-danger        { color: var(--red); }
 .u-c-dim           { color: var(--text-dim); }
-.u-c-done          { color: var(--green); }
+
 .u-c-error         { color: var(--red); }
 .u-c-muted         { color: var(--text-muted); }
 .u-c-ok            { color: var(--green); }
-.u-c-orange        { color: var(--orange); }
+
 .u-c-pending       { color: var(--orange); }
 .u-c-red           { color: var(--red); }
 .u-c-text          { color: var(--text); }
 .u-c-warn          { color: var(--orange); }
 .u-o55             { opacity: 0.55; }
-.u-o60             { opacity: 0.6; }
+
 .u-o65             { opacity: 0.65; }
-.u-o70             { opacity: 0.7; }
-.u-oy-auto         { overflow-y: auto; }
+
 .u-accent          { accent-color: var(--accent); }
 .u-center          { text-align: center; }
 .u-clip            { overflow: hidden; }
 .u-ellipsis        { text-overflow: ellipsis; }
-.u-help            { cursor: help; }
-.u-italic          { font-style: italic; }
+
 .u-lower           { text-transform: lowercase; }
 .u-nowrap          { white-space: nowrap; }
 .u-relative        { position: relative; }
 .u-right           { text-align: right; }
-.u-strike          { text-decoration: line-through; }
 
 /* Campos sin borde: el foco dibuja un anillo interior. Al final del archivo
    para prevalecer sobre las reglas de cada campo de igual especificidad. */
@@ -4318,3 +2683,5 @@ html.dark  .ru-sync-time { color-scheme: dark; }
 }
 /* El relleno translúcido del desplegable no se aplica a su lista nativa. */
 select option { background-color: var(--bg-card); color: var(--text); }
+.ru-td-rank .ru-tie { width: 100%; margin-top: 0.2rem; font-size: var(--fs-1); }
+.ru-td-rank .ru-tie[hidden] { display: none; }

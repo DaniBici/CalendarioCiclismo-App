@@ -104,7 +104,7 @@ export function parseSmartwebTable(html) {
   const header = [...table.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(([, cell]) => cellText(cell).toUpperCase())
     .map(cell => HEADER_ALIASES[cell] || cell);
   if (JSON.stringify(header) !== JSON.stringify(HEADER)) throw new Error(`Cabecera smartweb inesperada: ${header.join(' | ')}`);
-  return [...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)]
+  const rows = [...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)]
     .map(([, row]) => [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(([, cell]) => cellText(cell)))
     .filter(cells => cells.length)
     .map((cells, index) => {
@@ -112,6 +112,11 @@ export function parseSmartwebTable(html) {
       const [pos, bib, firstName, lastName, team, region, time] = cells;
       return { pos, bib, firstName, lastName, team, region, time };
     });
+  // La federación gallega repite cada fila en las clasificaciones conjuntas
+  // (ELITE-SUB23 y FEM ELITE-SUB23; Boiro 12-12-2026): dos filas idénticas
+  // seguidas son la misma clasificación publicada dos veces.
+  const signature = row => [row.pos, row.bib, row.firstName, row.lastName, row.team, row.region, row.time].join('\u0000');
+  return rows.filter((row, index) => index === 0 || signature(row) !== signature(rows[index - 1]));
 }
 
 // «00:53:21.787», «1:00:17» → segundos enteros (sin centésimas); otro texto → null.

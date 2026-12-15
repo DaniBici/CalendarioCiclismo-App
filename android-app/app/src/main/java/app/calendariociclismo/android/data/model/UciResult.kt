@@ -66,6 +66,7 @@ data class UciRank1Row(
     val bib: String? = null,
     val teamId: String? = null,
     val riderDisplay: String? = null,
+    val rankTie: String? = null,
 )
 
 /** Identidad mínima de startlist para resolver por dorsal líderes sin ficha enlazada. */
@@ -99,11 +100,31 @@ data class RaceUciResultRow(
      *  las centésimas del reparto de una CRE o de un ex-aequo. */
     val uciPoints: Double? = null,
     val irm: String? = null,          // DNF | DNS | OTL | DSQ
+    /** Lectura de un empate de puesto: `ex_aequo` o `photo_finish`. Null con el
+     *  puesto repetido en pareja se lee como ex aequo. */
+    val rankTie: String? = null,
     val sortOrder: Int = 0,
 ) {
     /** Dorsal numérico (la UCI puede traer bibs de equipo no numéricos en CRE). */
     val dorsalInt: Int? get() = bib?.toIntOrNull()
 }
+
+/**
+ * Relegación anotada a mano (`race_result_relegations`): el corredor cruzó la
+ * meta en `fromRank` y la clasificación oficial ya lo trae en su puesto final.
+ * Se identifica por carrera, etapa (null en una clásica) y clasificación, que
+ * sobreviven a la recarga de las filas.
+ */
+@Serializable
+data class RaceResultRelegation(
+    val id: String,
+    val raceId: String,
+    val stageNumber: Int? = null,
+    val classKind: String = "stage",
+    val globalRiderId: String,
+    val bib: String? = null,
+    val fromRank: Int,
+)
 
 /**
  * Vista `startlist_riders_resolved`: nombre/país canónicos desde
@@ -162,6 +183,8 @@ data class UciResultsData(
     val sectoredStageNumbers: Set<Int> = emptySet(),
     val classificationConfig: List<RaceClassificationConfig> = emptyList(),
     val assets: List<Asset> = emptyList(),
+    /** Maillots de líder y de campeón de cada tabla (RPC race_jerseys). */
+    val jerseys: RaceJerseys = RaceJerseys(),
 )
 
 @Serializable

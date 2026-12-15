@@ -18,7 +18,7 @@ SUPABASE_URL = "https://bcecwlkynpgovnzhbpah.supabase.co"
 ANON_KEY = os.environ.get("SUPABASE_ANON_KEY")
 BASE_URL = "https://calendariociclismo.app"
 BASE_URL_EN = os.environ.get("EN_BASE_URL", "https://calendariociclismo.app/en")
-DEFAULT_OG_IMAGE = "https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg"
+DEFAULT_OG_IMAGE = "https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg"
 DEFAULT_OG_IMAGE_ALT = "Calendario Ciclismo"
 
 if not ANON_KEY:
@@ -334,9 +334,9 @@ def og_page(title, description, canonical_url,
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<script>!function(){{var l=window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}}()</script>
+<script>!function(){{var t;try{{t=localStorage.getItem("cc-theme")}}catch(e){{}}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}}()</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="robots" content="{esc(robots)}">
 <meta name="apple-itunes-app" content="app-id=6761902611">{f'<meta name="date" content="{esc(date_published)}">' if date_published else ''}{f'<meta name="last-modified" content="{esc(date_modified)}">' if date_modified else ''}
@@ -808,9 +808,9 @@ def og_page_en(title, description, canonical_url,
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script>!function(){{var l=window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}}()</script>
+<script>!function(){{var t;try{{t=localStorage.getItem("cc-theme")}}catch(e){{}}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}}()</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="robots" content="{esc(robots)}">
 <meta name="apple-itunes-app" content="app-id=6761902611">{f'<meta name="date" content="{esc(date_published)}">' if date_published else ''}{f'<meta name="last-modified" content="{esc(date_modified)}">' if date_modified else ''}
@@ -880,15 +880,32 @@ OG_FAMILY_DIRS = {
 }
 parser = argparse.ArgumentParser()
 parser.add_argument("--family", help="Familias separadas por comas: " + ",".join(OG_FAMILY_DIRS))
-parser.add_argument("--stage-slugs", help="Slugs nuevos separados por comas para generación incremental")
+parser.add_argument("--stage-slugs", help="Jornadas nuevas (slugs ES separados por comas): su jornada, "
+                    "inscritos, perfil, mapa y orden de salida, resultados y la competición de su carrera")
+parser.add_argument("--race-slugs", help="Competiciones de carretera (slugs ES separados por comas)")
+parser.add_argument("--cx-slugs", help="Carreras CX (slugs ES separados por comas): ficha, inscritos y "
+                    "resultados, su torneo y las fichas del torneo cuya insignia de ronda cambia")
 args = parser.parse_args()
 OG_FAMILIES = set(args.family.split(",")) if args.family else None
 if OG_FAMILIES is not None and not OG_FAMILIES.issubset(OG_FAMILY_DIRS):
     parser.error(f"--family admite: {', '.join(OG_FAMILY_DIRS)}")
 SELECTED_STAGE_SLUGS = set(args.stage_slugs.split(",")) if args.stage_slugs else set()
+SELECTED_RACE_SLUGS = set(args.race_slugs.split(",")) if args.race_slugs else set()
+SELECTED_CX_SLUGS = set(args.cx_slugs.split(",")) if args.cx_slugs else set()
+# Con alguna selección, cada familia emite solo lo que le corresponde. Los
+# destinos de cada selección se resuelven antes de escribir ningún fichero.
+SELECTIVE = bool(SELECTED_STAGE_SLUGS or SELECTED_RACE_SLUGS or SELECTED_CX_SLUGS)
+# SELECTED_RACE_IDS: carreras de las jornadas pedidas (jornadas, inscritos,
+# perfiles, mapas, órdenes de salida y resultados). RACE_PAGE_IDS: además, las
+# competiciones pedidas por slug (solo la familia races).
 SELECTED_RACE_IDS = set()
-if SELECTED_STAGE_SLUGS and (not OG_FAMILIES or not OG_FAMILIES.issubset({"races", "stages", "extras"})):
-    parser.error("--stage-slugs requiere --family races, stages o extras")
+RACE_PAGE_IDS = set()
+if SELECTIVE and not OG_FAMILIES:
+    parser.error("las selecciones requieren --family")
+if (SELECTED_STAGE_SLUGS and not OG_FAMILIES & {"races", "stages", "results", "extras"}) or (
+        SELECTED_RACE_SLUGS and "races" not in OG_FAMILIES) or (
+        SELECTED_CX_SLUGS and "cx" not in OG_FAMILIES):
+    parser.error("--stage-slugs requiere races, stages, results o extras; --race-slugs, races; --cx-slugs, cx")
 
 
 def generation_enabled(family):
@@ -903,11 +920,14 @@ def in_filter(values):
 def emit_rows(rows, family):
     if not generation_enabled(family):
         return ()
-    if not SELECTED_STAGE_SLUGS:
+    if not SELECTIVE:
         return rows
+    # La competición se emite por jornada pedida o por slug; el resto de familias,
+    # solo por jornada.
+    race_ids = RACE_PAGE_IDS if family == "races" else SELECTED_RACE_IDS
     return (row for row in rows if
             (row.get("raceId") is not None and row.get("slug") in SELECTED_STAGE_SLUGS)
-            or (row.get("raceId") is None and row.get("id") in SELECTED_RACE_IDS))
+            or (row.get("raceId") is None and row.get("id") in race_ids))
 
 
 def family_get(family, path):
@@ -928,19 +948,48 @@ def output_open(path, *args, **kwargs):
 
 
 # En modo incremental las consultas de carretera se limitan a las carreras de
-# las jornadas pedidas. Las salidas de estas familias dependen solo de su
-# carrera: el grupo canónico de una jornada incluye su raceId.
+# las jornadas y competiciones pedidas. Las salidas de estas familias dependen
+# solo de su carrera: el grupo canónico de una jornada incluye su raceId.
 RACE_FILTER = DAY_FILTER = ""
-if SELECTED_STAGE_SLUGS:
-    _selected_refs = supabase_get(
-        "race_days?select=slug,raceId&editorialStatus=eq.published"
-        f"&slug={in_filter(SELECTED_STAGE_SLUGS)}")
-    SELECTED_RACE_IDS = {row.get("raceId") for row in _selected_refs
-                         if row.get("slug") in SELECTED_STAGE_SLUGS and row.get("raceId")}
-    if not SELECTED_RACE_IDS:
-        raise ValueError(f"Jornadas no publicadas: {sorted(SELECTED_STAGE_SLUGS)}")
-    RACE_FILTER = f"&id={in_filter(SELECTED_RACE_IDS)}"
-    DAY_FILTER = f"&raceId={in_filter(SELECTED_RACE_IDS)}"
+if SELECTED_STAGE_SLUGS or SELECTED_RACE_SLUGS:
+    if SELECTED_STAGE_SLUGS:
+        _selected_refs = supabase_get(
+            "race_days?select=slug,raceId&editorialStatus=eq.published"
+            f"&slug={in_filter(SELECTED_STAGE_SLUGS)}")
+        SELECTED_RACE_IDS = {row.get("raceId") for row in _selected_refs
+                             if row.get("slug") in SELECTED_STAGE_SLUGS and row.get("raceId")}
+        _missing = SELECTED_STAGE_SLUGS - {row.get("slug") for row in _selected_refs}
+        if _missing or not SELECTED_RACE_IDS:
+            raise ValueError(f"Jornadas no publicadas: {sorted(_missing or SELECTED_STAGE_SLUGS)}")
+    RACE_PAGE_IDS = set(SELECTED_RACE_IDS)
+    if SELECTED_RACE_SLUGS:
+        _race_refs = supabase_get(
+            f"races?select=id,slug&slug={in_filter(SELECTED_RACE_SLUGS)}")
+        _race_refs = [row for row in _race_refs if row.get("slug") in SELECTED_RACE_SLUGS and row.get("id")]
+        _missing = SELECTED_RACE_SLUGS - {row["slug"] for row in _race_refs}
+        if _missing:
+            raise ValueError(f"Competiciones no publicadas: {sorted(_missing)}")
+        RACE_PAGE_IDS |= {row["id"] for row in _race_refs}
+    RACE_FILTER = f"&id={in_filter(RACE_PAGE_IDS)}"
+    DAY_FILTER = f"&raceId={in_filter(RACE_PAGE_IDS)}"
+
+# Carreras CX pedidas: se consultan y validan aquí, antes de generar nada. La
+# lectura es la misma que usa la generación completa, con todo el catálogo: las
+# insignias de ronda y las páginas de torneo dependen de él.
+CX_RACES_QUERY = (
+    "cx_races?select=id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,"
+    "countryCode,venue,venueEn,websiteUrl,logoUrl,isCancelled,createdAt,updatedAt,cx_tournaments(id,name,nameEn,slug,seasonKey,logoUrl,updatedAt),"
+    "cx_race_categories(category,dateKey,startTimeUtc,isCancelled,resultsStatus),cx_videos(id,url)"
+    "&editorialStatus=eq.published&order=dateKey,id"
+)
+_cx_prefetched = None
+if SELECTED_CX_SLUGS:
+    from cx_calendar import cx_race_in_season as _cx_in_season
+    _cx_prefetched = supabase_get(CX_RACES_QUERY)
+    _missing = SELECTED_CX_SLUGS - {row["slug"] for row in _cx_prefetched
+                                    if row.get("slug") and _cx_in_season(row)}
+    if _missing:
+        raise ValueError(f"Carreras CX no publicadas o fuera de temporada: {sorted(_missing)}")
 
 # ── COMPETICIONES ──
 print("Generando páginas OG para competiciones...")
@@ -1295,18 +1344,18 @@ for rd in emit_rows(racedays, "stages"):
 
     # Título: route + km en clásicas (nuevas keywords); solo route en etapas (ya existía)
     if is_one_day:
-        tail = " · ".join([x for x in [route if route else "", km_txt] if x])
+        tail = ", ".join([x for x in [route if route else "", km_txt] if x])
         title = f"{race_name}{(' ' + str(race_year)) if race_year else ''}" + (f": {tail}" if tail else "") + " - Calendario Ciclismo App"
         display_title = f"{race_name}{(' ' + str(race_year)) if race_year else ''}"
     elif is_rest:
         title = f"{race_name} {race_year}, {sl or 'Descanso'}: Jornada de descanso - Calendario Ciclismo App"
-        display_title = f"{race_name} {race_year} · {sl or 'Descanso'}"
+        display_title = f"{race_name} {race_year} - {sl or 'Descanso'}"
     else:
-        # «Etapa 20 del Tour de Francia 2026: A › B · 172,1 km»: orden y año de la consulta.
+        # «Etapa 20 del Tour de Francia 2026: A › B, 172,1 km»: orden y año de la consulta.
         _t_name = race_search_name(race)
         _t_head = f"{sl} {de_articulo(_t_name)} {_t_name} {race_year}".strip() if sl else f"{_t_name} {race_year}".strip()
-        title = (f"{_t_head}: {route}" if route else _t_head) + (f" · {km_txt}" if km_txt else "") + " - Calendario Ciclismo App"
-        display_title = f"{race_name} {race_year} · {sl}" if sl else f"{race_name} {race_year}"
+        title = (f"{_t_head}: {route}" if route else _t_head) + (f", {km_txt}" if km_txt else "") + " - Calendario Ciclismo App"
+        display_title = f"{race_name} {race_year} - {sl}" if sl else f"{race_name} {race_year}"
         if route:
             display_title = f"{display_title} - {route}" if sl else display_title
 
@@ -1694,6 +1743,7 @@ if generation_enabled("results"):
     os.makedirs("en/results", exist_ok=True)
 res_stages_raw = family_get("results",
     "race_uci_stages?select=raceId,raceDayId,stageNumber&keepForWeb=eq.true&order=id"
+    + (f"&raceId={in_filter(SELECTED_RACE_IDS)}" if SELECTIVE else "")
 )
 res_suffix_by_day = sector_suffixes(racedays_all) if generation_enabled("results") else {}
 # Agrupar entradas sectorizadas por carrera ((None, '') = final / un día).
@@ -1773,7 +1823,19 @@ def _res_route_km(_rd):
 
 res_count = 0
 res_en_count = 0
-for race_id, stage_set in emit_rows(res_by_race.items(), "results"):
+# Con jornadas pedidas, cada carrera emite solo las páginas de esas jornadas
+# (res_days_by_race solo recoge las pedidas) y las de resultado de carrera
+# completa (sin etapa), que no pertenecen a ninguna jornada concreta.
+if SELECTIVE:
+    _res_selected = {}
+    for _rid, _entries in res_by_race.items():
+        if _rid in SELECTED_RACE_IDS:
+            _res_selected[_rid] = ({entry for entry in _entries if entry in res_days_by_race.get(_rid, ())}
+                                   | {entry for entry in _entries if entry[0] is None})
+    _res_rows = _res_selected.items() if generation_enabled("results") else ()
+else:
+    _res_rows = emit_rows(res_by_race.items(), "results")
+for race_id, stage_set in _res_rows:
     race = race_map.get(race_id, {})
     slug_es = race.get("slug")
     slug_en = race.get("slugEn")
@@ -1818,7 +1880,7 @@ for race_id, stage_set in emit_rows(res_by_race.items(), "results"):
             # y no lleva sufijo de marca.
             # Misma cadena con y sin datos: la página adelantada no avisa de que
             # falta la clasificación. Espejo en js/resultados.js.
-            display_title = f"Resultados - {hero_es} · {res_stage_label}"
+            display_title = f"Resultados - {hero_es} - {res_stage_label}"
             hero_search_es = f"{race_search_name(race)} {year}".strip()
             if is_one_day_res:
                 title = f"Clasificación y resultados {hero_search_es}"
@@ -1892,7 +1954,7 @@ for race_id, stage_set in emit_rows(res_by_race.items(), "results"):
         if slug_en:
             seg_en = _res_seg_en(stage_num, stage_suffix)
             stage_label_en = _res_stage_label_en(stage_num, stage_suffix)
-            display_title_en = f"Results - {hero_en} · {stage_label_en}"
+            display_title_en = f"Results - {hero_en} - {stage_label_en}"
             # Título y descripción: espejo de la versión ES, sin aviso de datos
             # pendientes ni sufijo de marca. Espejo en js/resultados.js.
             if is_one_day_res:
@@ -2012,7 +2074,7 @@ for rd in emit_rows(perfil_rds, "extras"):
     if is_one_day:
         display_title = f"{race_name}{(' ' + str(race_year)) if race_year else ''}"
     elif sl:
-        display_title = f"{race_name} {race_year} · {sl}"
+        display_title = f"{race_name} {race_year} - {sl}"
     else:
         display_title = f"{race_name} {race_year}" if race_year else race_name
 
@@ -2125,7 +2187,7 @@ for rd in emit_rows(mapa_rds, "extras"):
     if is_one_day:
         display_title = f"{race_name}{(' ' + str(race_year)) if race_year else ''}"
     elif sl:
-        display_title = f"{race_name} {race_year} · {sl}"
+        display_title = f"{race_name} {race_year} - {sl}"
     else:
         display_title = f"{race_name} {race_year}" if race_year else race_name
 
@@ -2203,7 +2265,7 @@ for rd in emit_rows(mapa_rds, "extras"):
         sn = stage_num
         stage_label_en = "Prologue" if sn == 0 else (f"Stage {sn}" if sn is not None else "")
         title_en_base = f"{name_en} {year}".strip() if year else name_en
-        display_title_en = (f"{title_en_base} · {stage_label_en}"
+        display_title_en = (f"{title_en_base} - {stage_label_en}"
                             if stage_label_en and not is_one_day else title_en_base)
         start_loc_en  = rd.get("startLocationEn") or start_loc
         finish_loc_en = rd.get("finishLocationEn") or finish_loc
@@ -2452,15 +2514,15 @@ for rd in emit_rows(racedays, "stages"):
     if is_rest_en:
         title_en = f"{base_title_en}, {stage_label_en or 'Rest day'}: Rest day"
     elif is_one_day_en:
-        tail_en = " · ".join([x for x in [route_en if route_en else "", km_txt_en] if x])
+        tail_en = ", ".join([x for x in [route_en if route_en else "", km_txt_en] if x])
         title_en = f"{base_title_en}" + (f": {tail_en}" if tail_en else "")
     else:
         title_en = f"{name_en} - {stage_label_en}".rstrip("- ").strip() if stage_label_en else name_en
         if start_en and finish_en and start_en != finish_en:
-            title_en += f" · {start_en} › {finish_en}"
+            title_en += f": {start_en} › {finish_en}"
         elif finish_en or start_en:
             # Meta NULL = salida y llegada en la misma localidad.
-            title_en += f" · {finish_en or start_en}"
+            title_en += f": {finish_en or start_en}"
 
     # Build description
     if is_rest_en:
@@ -2616,7 +2678,7 @@ for rd in emit_rows(perfil_rds, "extras"):
     stage_label_en = "Prologue" if sn == 0 else (f"Stage {sn}" if sn is not None else "")
     title_en = f"{name_en} {year}".strip() if year else name_en
     if stage_label_en and not is_one_day:
-        display_title_en = f"{title_en} · {stage_label_en}"
+        display_title_en = f"{title_en} - {stage_label_en}"
     else:
         display_title_en = title_en
 
@@ -2691,12 +2753,8 @@ print(f"Total: {race_count + day_count + inscritos_count + so_count + perfil_cou
 
 # CC-CX: páginas independientes, incluidas aunque la pestaña del menú esté oculta.
 print("Generando páginas de ciclocross...")
-cx_races = family_get("cx",
-    "cx_races?select=id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,"
-    "countryCode,venue,websiteUrl,logoUrl,isCancelled,createdAt,updatedAt,cx_tournaments(id,name,nameEn,slug,seasonKey,logoUrl,updatedAt),"
-    "cx_race_categories(category,dateKey,startTimeUtc,isCancelled,resultsStatus),cx_videos(id,url)"
-    "&editorialStatus=eq.published&order=dateKey,id"
-)
+cx_races = (_cx_prefetched if _cx_prefetched is not None
+            else family_get("cx", CX_RACES_QUERY))
 def cx_round_map(races):
     """Mapa raceId -> (n, total) por torneo con el orden del contrato de generales CX.
 
@@ -2777,10 +2835,12 @@ def cx_spanish_audience_body(es_url):
             f'<p><a href="{esc(es_url)}">{esc(CX_SPANISH_AUDIENCE_LINK)}</a></p></header>')
 
 
-def generate_cx_tournament_pages(races):
+def generate_cx_tournament_pages(races, only_ids=None):
     from cx_calendar import cx_date_in_season, cx_race_has_english, cx_tournament_has_english
     rounds = cx_round_map(races)
     tournaments = {race["cx_tournaments"]["id"]:race["cx_tournaments"] for race in races if race.get("cx_tournaments")}
+    if only_ids is not None:
+        tournaments = {key: value for key, value in tournaments.items() if key in only_ids}
     for tournament in tournaments.values():
         slug, season = tournament["slug"], tournament["seasonKey"]
         es_url = f"{BASE_URL}/ciclocross/torneos/{quote(slug)}/"
@@ -2810,7 +2870,7 @@ def generate_cx_tournament_pages(races):
                          + ''.join(f'<li><a href="{esc(agenda + quote((race.get("slugEn") if lang == "en" else None) or race["slug"]) + "/")}">{esc((race.get("nameEn") if lang == "en" else None) or race["name"])}</a> {cx_round_badge(rounds.get(race["id"]),lang)}</li>' for race in entries)
                          + '</ul></section>')
             body += '</div>'
-            kwargs = dict(title=f"{name} · {season} - Calendario Ciclismo",
+            kwargs = dict(title=f"{name} {season} - Calendario Ciclismo",
                 description=cx_tournament_description(tournament,races,lang),
                 canonical_url=canonical,og_image=DEFAULT_OG_IMAGE,body_html=body,
                 json_ld_objs=[breadcrumb_list(crumbs)],container_id="cxAgendaContent",
@@ -2847,14 +2907,16 @@ def cx_race_seo(race, page="race", lang="es"):
         # COUNTRY_EN directo: `country_en` se reasigna como variable global en
         # los bucles de carretera.
         country = COUNTRY_EN.get(code.lower(), "") or code
-        location = (f" in {race['venue']}" + (f" ({country})" if country else "")
-                    if race.get("venue") else f" in {country}" if country else "")
+        # Sede en inglés ("venueEn": Amberes → Antwerpen); sin ella, venue.
+        venue = race.get("venueEn") or race.get("venue")
+        location = (f" in {venue}" + (f" ({country})" if country else "")
+                    if venue else f" in {country}" if country else "")
         membership = (f" It is part of the {tournament.get('nameEn') or tournament['name']}{season}."
                       if tournament else "")
         description = (f"{name} ({date_text}) is a {category + ' ' if category else ''}cyclocross race"
                        + f"{location}.{membership} "
                        + "See the programme, startlist and results, how to watch the race on TV and online streaming, and race videos.")
-        prefix = "Startlist · " if page == "startlist" else "Results · " if page == "results" else ""
+        prefix = "Startlist - " if page == "startlist" else "Results - " if page == "results" else ""
         return f"{prefix}{name} - Calendario Ciclismo App", description
     date_text = " – ".join(format_weekday_full_date(value).replace(", ", " ", 1) for value in dates)
     category = ("de categoría nacional" if race.get("class") == "NAC" else
@@ -2867,7 +2929,7 @@ def cx_race_seo(race, page="race", lang="es"):
     description = (f"{race['name']} ({date_text}) es una prueba de ciclocross"
                    + (f" {category}" if category else "") + f"{location}.{membership} "
                    + "Consulta el programa, los dorsales y resultados, cómo ver la carrera por TV y online streaming y vídeos de las carreras.")
-    prefix = "Dorsales · " if page == "startlist" else "Resultados · " if page == "results" else ""
+    prefix = "Dorsales - " if page == "startlist" else "Resultados - " if page == "results" else ""
     title = f"{prefix}{race['name']} - Calendario Ciclismo App"
     return title, description
 
@@ -2877,9 +2939,21 @@ def generate_cx_pages(cx_races):
     cx_races = [race for race in cx_races if cx_race_in_season(race)]
     rounds = cx_round_map(cx_races)
     cx_extra = '<link rel="stylesheet" href="/css/ciclocross.css">'
+    emit_ids = tournament_ids = None
+    if SELECTIVE:
+        # Las pedidas, su torneo y las demás pruebas del torneo cuya insignia
+        # de ronda (n/total) cambia al incluir las pedidas.
+        requested = [race for race in cx_races if race.get("slug") in SELECTED_CX_SLUGS]
+        requested_ids = {race["id"] for race in requested}
+        rounds_without = cx_round_map([race for race in cx_races if race["id"] not in requested_ids])
+        tournament_ids = {race["cx_tournaments"]["id"] for race in requested if race.get("cx_tournaments")}
+        emit_ids = requested_ids | {
+            race["id"] for race in cx_races
+            if (race.get("cx_tournaments") or {}).get("id") in tournament_ids
+            and rounds.get(race["id"]) != rounds_without.get(race["id"])}
     for race in cx_races:
         slug_es = race.get("slug")
-        if not slug_es:
+        if not slug_es or (emit_ids is not None and race["id"] not in emit_ids):
             continue
         slug_en = race.get("slugEn") or slug_es
         canonical_es = f"{BASE_URL}/ciclocross/{quote(slug_es)}/"
@@ -2889,11 +2963,12 @@ def generate_cx_pages(cx_races):
             name = (race.get("nameEn") if lang == "en" else None) or race["name"]
             season = race["seasonKey"]
             title, description = cx_race_seo(race, lang=lang)
+            venue = (race.get("venueEn") if lang == "en" else None) or race.get("venue")
             dates = [race["dateKey"]]
             if race.get("endDateKey") and race["endDateKey"] != race["dateKey"]:
                 dates.append(race["endDateKey"])
             event = sports_event(name,race["dateKey"],race.get("endDateKey") or race["dateKey"],canonical,description,
-                                 image=DEFAULT_OG_IMAGE,location_name=race.get("venue"),
+                                 image=DEFAULT_OG_IMAGE,location_name=venue,
                                  location_country=race.get("countryCode"),cancelled=race.get("isCancelled",False),
                                  organizer_url=race.get("websiteUrl"),organizer_name=name,same_as=race.get("websiteUrl"),
                                  date_published=(race.get("createdAt") or "")[:10] or None,
@@ -2927,7 +3002,7 @@ def generate_cx_pages(cx_races):
                 race.get("class"),
                 tournament.get("nameEn" if lang == "en" else "name") or tournament.get("name"),
                 round_text,
-                race.get("venue"),
+                venue,
             ] if value)
             header_date_text = " – ".join((format_weekday_full_date_en if lang == "en" else format_weekday_full_date)(value) for value in dates)
             if lang != "en":
@@ -2996,8 +3071,8 @@ def generate_cx_pages(cx_races):
                 os.makedirs(f"{path}/{suffix}",exist_ok=True)
                 with output_open(f"{path}/{suffix}/index.html","w",encoding="utf-8") as f:
                     f.write(page_source)
-    generate_cx_tournament_pages(cx_races)
-    return len(cx_races)
+    generate_cx_tournament_pages(cx_races, tournament_ids)
+    return len(cx_races) if emit_ids is None else len(emit_ids)
 
 if generation_enabled("cx"):
     print(f"  → {generate_cx_pages(cx_races)} carreras CX, ES + EN")

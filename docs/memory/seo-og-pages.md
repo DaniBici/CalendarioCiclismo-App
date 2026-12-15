@@ -21,7 +21,7 @@ Los `index.html` pre-generados son SPAs standalone (sin redirect). Cargan los mi
 
 Esto es clave para contenido recién creado: la página estática la genera `build-site.yml`, así que puede existir una ventana breve tras la primera publicación en la que el `index.html` aún no existe. El fallback hace que la URL limpia funcione al instante (el SPA carga en vivo desde Supabase) en lugar de quedarse en el 404.
 
-**Regeneración solo en la creación inicial:** el panel comprueba la URL canónica al publicar y solo marca `admin_mark_web_pages_dirty()` si recibe un 404. La migración `20260814162106_stop_regenerating_published_race_days.sql` retira los triggers históricos de `start_order_entries` y `startOrderImportedAt`. Una jornada cuya página ya existe no se regenera por cambios de orden de salida, resultados, TV, assets o contenido editorial: la SPA los lee en vivo desde Supabase.
+**Regeneración solo en la creación inicial:** el publicador del VPS crea la página de una jornada nueva (desde el 2026-11-06; antes lo pedía el panel con `admin_mark_web_pages_dirty()`). La migración `20260814162106_stop_regenerating_published_race_days.sql` retira los triggers históricos de `start_order_entries` y `startOrderImportedAt`. Una jornada cuya página ya existe no se regenera por cambios de orden de salida, resultados, TV, assets o contenido editorial: la SPA los lee en vivo desde Supabase.
 
 **Defensa en og-pages.yml:** `git add competicion/ jornada/ inscritos/ perfil/` aborta con `bash -eo pipefail` si alguna ruta no existe. Por eso `os.makedirs("perfil", exist_ok=True)` se ejecuta antes del bucle.
 
@@ -37,8 +37,14 @@ resto de páginas: `docs/plans/contenido-generado-build.md`.
   Con el interruptor activo, `tools/site/prerender-jornadas.mjs` sustituye en
   `_site` el interior de `<main id="jornadaContent">` por `jornadaHtml()` y la
   cabecera vacía por `headerHtml()`, con el mismo código que el navegador
-  importado en Node. Sin `.static-prerender`, `page-loading.js` no muestra la
-  pantalla de carga.
+  importado en Node. Desde el 2026-12-11 `page-loading.js` ya no exige el
+  marcador: sin él, muestra la pantalla de carga si la navegación supera 400 ms
+  y el navegador aún no ha pintado contenido. En el VPS, ninguna página que
+  publica el publicador lleva marcador; el módulo entra por su isla
+  (`tools/publicacion/cliente/comun.js`, más `isla-resultados` e
+  `isla-calendario`), así que la capa no tapa una página publicada ya pintada
+  y, si se monta, se retira al terminar el HTML y sus fuentes, sin esperar a
+  las imágenes (ver `docs/plans/publicacion-por-pagina.md`).
 - El navegador conserva el DOM generado si su propio HTML tiene la misma
   huella (`data-prerendered`, FNV-1a de `js/html-fingerprint.js`); si no, lo
   repinta como antes. La cabecera escrita se conserva siempre (`js/header.js`).
@@ -170,8 +176,9 @@ fichajes» en `docs/runbooks/pages-build-selectivo.md`.
 - `js/fichajes-html.js` prepara el mercado (`buildMarket()`, fichas con
   `attachRiders()`) y produce sin DOM la portada: `marketHomeHtml()` con el
   titular, el feed de Fichajes y Renovaciones y los equipos de la división
-  inicial (WT). `js/fichajes.js` conserva las lecturas (`fetchMarket()`), la
-  vista de equipo y el historial; pinta con `applyPrerenderedHtml()` y delega
+  inicial (WT). `js/fichajes.js` conserva la vista de equipo y el historial y
+  usa la lectura compartida `fetchMarket()` de `js/services/page-snapshots.js`;
+  pinta con `applyPrerenderedHtml()` y delega
   los clics de botones y tarjetas en sus contenedores.
   `tools/site/prerender-fichajes.mjs` escribe ese HTML en ES y EN.
 - La regla de marcado de las jornadas se aplica a `js/fichajes-html.js` y sus
@@ -223,6 +230,13 @@ de carreras CX» en `docs/runbooks/pages-build-selectivo.md`.
   insignias, marca de hoy) queda fuera de la huella de la lista y lo pone
   `refreshTiming()`. Días con `formatDateLabel()` y fecha del aviso con
   `seoShortMonth()`, tablas fijas.
+- Página nueva: la crea el bloque `og-cx`. Un push puede reutilizar la caché
+  del día y no crearla. Desde el 2026-12-13 `gh workflow run build-site.yml
+  --ref main -f cx_slugs=<slug>` la crea sin regenerar el resto: ficha,
+  inscritos y resultados ES/EN, su torneo y las fichas del torneo cuya
+  insignia de ronda cambia, más el sitemap (`docs/runbooks/pages-build-selectivo.md`,
+  «Páginas nuevas»). Un slug inexistente o fuera de temporada falla antes de
+  publicar. El dispatch sin inputs sigue siendo el completo.
 
 ## Competiciones con contenido generado en el build (2026-10-29)
 
@@ -243,10 +257,10 @@ de competiciones» en `docs/runbooks/pages-build-selectivo.md`.
 
 ## Imagen OG única
 
-Todas las páginas (HTML estáticos, `js/competicion.js`, `js/jornada.js`, `js/inscritos.js`, `tools/site/gen_og_pages.py`) declaran `og:image` y `twitter:image` con una sola imagen: `https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg` (1200 × 630, JPG de unos 80 KB, bajo el límite de ~300 KB de WhatsApp y Telegram). La constante vive en `DEFAULT_OG_IMAGE` de `gen_og_pages.py` y `gen_sitemap.py`; los tres scripts del navegador la repiten literal.
+Todas las páginas (HTML estáticos, `js/competicion.js`, `js/jornada.js`, `js/inscritos.js`, `tools/site/gen_og_pages.py`) declaran `og:image` y `twitter:image` con una sola imagen: `https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg` (1200 × 630, JPG de unos 80 KB, bajo el límite de ~300 KB de WhatsApp y Telegram). La constante vive en `DEFAULT_OG_IMAGE` de `gen_og_pages.py` y `gen_sitemap.py`; los tres scripts del navegador la repiten literal.
 
 - **Sustituye** a `og-default.png` y al Worker `og.calendariociclismo.app`, que componía el logo de cada carrera con satori. La composición caía siempre al redirect a `og-default.png` (los logos de carrera son `.webp`, formato que satori no decodifica; causa probable, no verificada). El Worker, `workers/og/` y `deploy-og-worker.yml` se retiraron del repositorio y el dominio `og.calendariociclismo.app` se eliminó de Cloudflare junto con el Worker `calendario-og` (2026-10-11).
-- **Composición:** perfil de altimetría de etapa a todo el ancho con un punto con resplandor y sombra, fondo plano `#10141c`, logotipo horizontal oficial (`logo-combinado.png`) y `calendariociclismo.app` en Google Sans. El gráfico sin texto lo genera ImageGen; el logotipo y la URL se componen con la fuente real mediante `tools/og/componer.py`.
+- **Composición:** perfil de altimetría de etapa a todo el ancho con un punto con resplandor y sombra, fondo plano `#10141c`, logotipo en placa de la cabecera de la web (`logo-placa.png` de la skill `cc-graficos-sociales`) y `calendariociclismo.app` en Cronometro Sans (desde el 2026-12-08; hasta entonces, logotipo horizontal y Google Sans en `og/calendario-ciclismo.jpg`). El gráfico sin texto lo genera ImageGen; el logotipo y la URL se componen con la fuente real mediante `tools/og/componer.py`.
 - **Binarios:** el arte de ImageGen y el JPG final viven en Drive, `Archivos de trabajo/Imagen OG/`, registrados en el manifiesto de binarios de diseño. Regenerar: `python3 tools/og/componer.py arte-oscuro.png calendario-ciclismo.jpg`.
 - **Zona segura:** X cubre con el titular la franja inferior de la tarjeta. El gráfico se sube 90 px y deja los 136 px finales vacíos; no colocar contenido por debajo de y = 494.
 - **Caché de las redes:** el nombre nuevo del fichero obliga a recachear. Un cambio posterior de la imagen exige otro nombre.
@@ -402,9 +416,9 @@ Datos de Search Console del 7-07 al 6-10-2026: las páginas `/resultados/` y `/e
 
 ### Creación de las páginas de resultados (verificado 2026-10-09)
 
-- **Cuándo:** al publicar una jornada cuya URL canónica responde 404, el panel marca `admin_mark_web_pages_dirty()`; `web_pages_regen_tick()` despacha `build-site.yml` tras 45 s de reposo, sin `stage_slugs`, y ese `workflow_dispatch` regenera todos los bloques, incluido `og-results`. La página de resultados existe desde ese build, con o sin clasificación. El cron de las 05:00 UTC reconcilia el resto.
+- **Cuándo (hasta el 2026-11-06):** al publicar una jornada cuya URL canónica respondía 404, el panel marcaba `admin_mark_web_pages_dirty()`; `web_pages_regen_tick()` despachaba `build-site.yml` tras 45 s de reposo, sin `stage_slugs`, y ese `workflow_dispatch` regeneraba todos los bloques, incluido `og-results`. Hoy las crea el publicador del VPS. La página de resultados existe desde ese build, con o sin clasificación. El cron de las 05:00 UTC reconcilia el resto.
 - **Comprobación en producción:** las 154 URL `/resultados/…` que corresponden a las jornadas publicadas no de descanso con fecha desde el 2026-09-20 (incluidas las futuras) responden 200.
-- **Excepción, incremental:** `gh workflow run build-site.yml -f stage_slugs=…` (vía de `cc-nucleo`) no crea la página de resultados: `og-results` no figura en `STAGE_BLOCKS` de `tools/site/build_generated.py` y se reutiliza de la caché del día, mientras que el sitemap incremental ya incluye las URL de resultados. La página aparece en el siguiente build completo (cron de 05:00 UTC, o `gh workflow run build-site.yml --ref main` sin slugs); hasta entonces la URL del sitemap responde 404.
+- **Incremental:** desde el 2026-12-13 `gh workflow run build-site.yml -f stage_slugs=…` (vía de `cc-nucleo`) también crea la página de resultados de esas jornadas (`og-results` forma parte de `STAGE_BLOCKS` en `tools/site/build_generated.py`; `gen_og_pages.py --family results --stage-slugs` limita sus lecturas a las carreras pedidas y emite las páginas de esas jornadas, más la de resultado de carrera completa si existe). Antes quedaba sin página hasta el siguiente build completo y la URL del sitemap respondía 404. Una jornada de descanso no tiene página de resultados.
 
 ## Sitemap + Atom
 
@@ -471,3 +485,13 @@ Los PDF de `assets.calendariociclismo.app` aparecían en Google y captaban clics
 - `curl -sI https://assets.calendariociclismo.app/races/volta-a-portugal-do-futuro/2026/stage-2/map.pdf | grep -i '^link'` debe mostrar `link: <https://calendariociclismo.app/jornada/volta-a-portugal-do-futuro-2026-etapa-2/>; rel="canonical"`. Con `-H 'Range: bytes=0-99'` el estado sigue siendo 206 y `Link` se mantiene.
 - `curl -s https://calendariociclismo.app/asset-canonicals.json | head -c 300` confirma que el mapa está publicado.
 - Search Console, Inspección de URL sobre el PDF: «Página canónica declarada por el usuario» debe ser la página web y, tras el rastreo, «Canónica seleccionada por Google» coincidir con ella. En el informe de rendimiento, filtrar por páginas que contengan `assets.calendariociclismo.app` y comprobar que las impresiones descienden.
+
+## Texto para buscadores y asistentes de IA (2026-12-06)
+
+Un asistente de IA lee el HTML sin JavaScript ni CSS: título, descripción y texto. No ve `data-tooltip` y varios extractores descartan los elementos con `style="display:none"` en línea. Plan: `docs/plans/cerrados/geo-llm.md`.
+
+- El dato que responde a una pregunta (quién ganó, a qué hora, en qué cadena) va como texto en el HTML. Si la pantalla lo muestra solo en una sugerencia, se repite en un `<span class="sr-only">`.
+- La página sirve el mismo HTML a personas y a rastreadores. `sr-only` rotula lo que la pantalla ya muestra; no añade contenido que el usuario no tenga.
+- Lo que el usuario despliega con un botón (emisiones de otra región) se oculta por clase en `css/app.css`, no con un estilo en línea.
+- Resultados: `resultsSeoDescription()` nombra al ganador solo con el podio de una clasificación no provisional. Lo aplica `tools/publicacion/familia-carrera.mjs` en las páginas publicadas; `gen_og_pages.py` y `js/resultados.js` generan la descripción genérica.
+- Medición: `scripts/trafico-ia.mjs` sobre el registro de acceso de nginx del VPS.

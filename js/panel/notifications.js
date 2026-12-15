@@ -2,22 +2,33 @@
 //  PANEL DE ADMINISTRACIÓN — Notificaciones push
 // ─────────────────────────────────────────────────────────────────
 
-import { panelArea, fillCxRaceSelect } from './cx.js';
 import { supabase, countryFlag, stageLabel, esc } from '../shared.js';
 import {
   resolveCxPushTarget, cxPushSubscriberQuery, cxPushAudienceLabel,
 } from '../cx/push.js';
 import { confirmDialog } from '../components/dialog.js';
+import { cxAllRows } from '../services/cx-data.js';
+import { cxDateInSeason } from '../cx/season.js';
 import { panelState } from './state.js';
 import { MARKET_SEASON } from './constants.js';
 import { formatCount, showToast, toSlug, uciRankSimple } from './helpers.js';
 import { getAuthHeaders, R2_PUBLIC_BASE, r2PutObject } from './uploads.js';
 import { ensureRaceYearLoaded } from './agenda.js';
-import { panelScopeReduced } from './scope.js';
 
 // ═════════════════════════════════════════════════════════════════
 //  VISTA DE NOTIFICACIONES PUSH
 // ═════════════════════════════════════════════════════════════════
+
+// Carreras de ciclocross de su temporada para el destino «Carrera de
+// ciclocross», de la más reciente a la más antigua.
+async function fillCxRaceSelect(client, node, { isCurrent = () => true } = {}) {
+  const rows = (await cxAllRows(client, 'cx_races', 'id,name,dateKey,seasonKey'))
+    .filter(r => cxDateInSeason(r.seasonKey, r.dateKey))
+    .sort((a, b) => b.dateKey.localeCompare(a.dateKey) || a.name.localeCompare(b.name));
+  if (!isCurrent()) return;
+  node.innerHTML = '<option value="">Seleccionar carrera CX</option>'
+    + rows.map(r => `<option value="${esc(r.id)}">${esc(`${r.dateKey} · ${r.name} · ${r.seasonKey}`)}</option>`).join('');
+}
 
 const SEND_PUSH_FN = `${SUPABASE_URL}/functions/v1/send-push`;
 const PUSH_IMAGE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
@@ -102,72 +113,48 @@ function deepLinkDisplayLabel(dl) {
   if (dl.startsWith('startOrder/')) return `Orden de salida`;
   if (dl.startsWith('perfil/'))     return `Perfil de etapa`;
   if (dl.startsWith('team/'))       return `Equipo (Mercado de Fichajes)`;
-  const tabLabels = { today: 'Hoy', month: 'Mes', season: 'Temporada', search: 'Buscar', subscribe: 'Suscripción', notifications: 'Avisos', transfers: 'Mercado de Fichajes' };
+  const tabLabels = { upcoming: 'Próximas', today: 'Hoy', month: 'Mes', season: 'Temporada', search: 'Buscar', subscribe: 'Suscripción', notifications: 'Avisos', transfers: 'Mercado de Fichajes' };
   return tabLabels[dl] || dl;
 }
 
-// ── Separación por área (carretera / ciclocross) ──────────────────
-// La vista de Notificaciones es común a las dos áreas del panel. El formulario
-// y los listados se acotan al área activa, pero el envío reutiliza la misma vía
-// (`send-push`) y las mismas funciones de envío y recuento.
-const PUSH_DEEPLINK_OPTIONS = {
-  common: [['', 'Sin destino específico'], ['tab', 'Pestaña de la app']],
-  road: [
-    ['race', 'Competición'], ['stage', 'Jornada / Etapa'], ['startlist', 'Dorsales'],
-    ['perfil', 'Perfil de etapa'], ['startOrder', 'Orden de salida'],
-    ['transfers', 'Mercado de Fichajes'], ['team', 'Equipo (Mercado de Fichajes)'],
-  ],
-  cx: [['cxRace', 'Carrera de ciclocross']],
-};
-const PUSH_TAB_OPTIONS = {
-  road: [
-    ['today', 'Hoy (agenda del día)'], ['month', 'Mes (calendario mensual)'],
-    ['season', 'Temporada (listado completo)'], ['search', 'Buscar'],
-    ['subscribe', 'Suscripción (calendarios iCal)'], ['notifications', 'Avisos (notificaciones)'],
-  ],
-  cx: [['cyclocross', 'Ciclocross']],
-};
-
-// Alcance reducido: sin áreas, el formulario y las listas reúnen carretera y
-// ciclocross; el destino elegido decide la categoría (resolveCxPushTarget).
-const activePushArea = () => (panelScopeReduced ? 'all' : panelArea());
-const PUSH_AREA_LISTS = { all: ['general', 'cyclocross'], cx: ['cyclocross'], road: ['general'] };
-const pushAreaOptions = (options, area) => (area === 'all' ? [...options.road, ...options.cx] : options[area === 'cx' ? 'cx' : 'road']);
-const pushListCategories = () => PUSH_AREA_LISTS[activePushArea()] || PUSH_AREA_LISTS.road;
+// ── Destinos de carretera y de ciclocross ─────────────────────────
+// Un solo formulario reúne los destinos de las dos disciplinas: el destino
+// elegido decide la categoría del envío (resolveCxPushTarget), que reutiliza la
+// misma vía (`send-push`) y las mismas funciones de envío y recuento.
+const PUSH_DEEPLINK_OPTIONS = [
+  ['', 'Sin destino específico'], ['tab', 'Pestaña de la app'],
+  ['race', 'Competición'], ['stage', 'Jornada / Etapa'], ['startlist', 'Dorsales'],
+  ['perfil', 'Perfil de etapa'], ['startOrder', 'Orden de salida'],
+  ['transfers', 'Mercado de Fichajes'], ['team', 'Equipo (Mercado de Fichajes)'],
+  ['cxRace', 'Carrera de ciclocross'],
+];
+const PUSH_TAB_OPTIONS = [
+  ['today', 'Hoy (agenda del día)'], ['month', 'Mes (calendario mensual)'],
+  ['season', 'Temporada (listado completo)'], ['search', 'Buscar'],
+  ['subscribe', 'Suscripción (calendarios iCal)'], ['notifications', 'Avisos (notificaciones)'],
+  ['cyclocross', 'Ciclocross'],
+];
+const PUSH_LIST_CATEGORIES = ['general', 'cyclocross'];
 
 /**
- * Sin áreas, las listas reúnen solo los avisos creados en el panel: los
- * automáticos de manga comparten la categoría `cyclocross` y, por el límite de
- * filas, desplazarían a los manuales. El autor es `createdBy` en la cola y
- * `sentBy` en el historial.
+ * Las listas reúnen solo los avisos creados en el panel: los automáticos de
+ * manga comparten la categoría `cyclocross` y, por el límite de filas,
+ * desplazarían a los manuales. El autor es `createdBy` en la cola y `sentBy`
+ * en el historial.
  */
-const withoutCxAutoPushes = (query, authorColumn) => (activePushArea() === 'all'
-  ? query.or(`${authorColumn}.is.null,${authorColumn}.neq.cx_auto_dispatch`)
-  : query);
+const withoutCxAutoPushes = (query, authorColumn) =>
+  query.or(`${authorColumn}.is.null,${authorColumn}.neq.cx_auto_dispatch`);
 
-/** Categoría de la vía `send-push` según el área activa del panel. */
-function _pushAreaCategory(area = activePushArea()) {
-  return area === 'cx' ? 'cyclocross' : 'general';
-}
-
-/** Ajusta formulario y etiquetas de la vista de Notificaciones al área activa. */
-function applyPushArea(area = activePushArea()) {
-  const isCx = area === 'cx';
-  const areaLabel = document.getElementById('pushAreaLabel');
-  if (areaLabel) areaLabel.textContent = area === 'all' ? '' : isCx ? 'Ciclocross' : 'Carretera';
-  const formLabel = document.getElementById('pushFormLabel');
-  if (formLabel) formLabel.textContent = area === 'all' ? 'Enviar notificación' : isCx ? 'Enviar aviso de ciclocross' : 'Enviar anuncio de carretera';
-
+/** Prepara el formulario de la vista de Notificaciones. */
+function resetPushForm() {
   const typeSelect = document.getElementById('push-deepLinkType');
   if (typeSelect) {
-    const options = [...PUSH_DEEPLINK_OPTIONS.common, ...pushAreaOptions(PUSH_DEEPLINK_OPTIONS, area)];
-    typeSelect.innerHTML = options.map(([value, text]) => `<option value="${value}">${text}</option>`).join('');
+    typeSelect.innerHTML = PUSH_DEEPLINK_OPTIONS.map(([value, text]) => `<option value="${value}">${text}</option>`).join('');
     typeSelect.value = '';
   }
   const tabSelect = document.getElementById('push-deepLinkTab');
   if (tabSelect) {
-    const options = pushAreaOptions(PUSH_TAB_OPTIONS, area);
-    tabSelect.innerHTML = options.map(([value, text]) => `<option value="${value}">${text}</option>`).join('');
+    tabSelect.innerHTML = PUSH_TAB_OPTIONS.map(([value, text]) => `<option value="${value}">${text}</option>`).join('');
   }
 
   ++_pushCxRaceRequest;
@@ -189,7 +176,7 @@ function _setPushAudience(text) {
 }
 
 export async function setupNotificationsView() {
-  applyPushArea();
+  resetPushForm();
   if (_notificationsInitialized) {
     loadPushHistory();
     loadScheduledNotifications();
@@ -271,7 +258,7 @@ export async function setupNotificationsView() {
     cxRaceRetry.style.display = 'none';
     updatePreview();
     try {
-      await fillCxRaceSelect(supabase, cxRaceSelect, '', { isCurrent });
+      await fillCxRaceSelect(supabase, cxRaceSelect, { isCurrent });
     } catch (error) {
       if (isCurrent()) {
         cxRaceSelect.innerHTML = '<option value="">No se han podido cargar las carreras CX</option>';
@@ -564,7 +551,7 @@ function _clearPushForm() {
   document.getElementById('push-imageUrl').value = '';
   document.getElementById('push-deepLinkType').value = '';
   document.getElementById('push-cxRaceSelector').style.display = 'none';
-  _setPushAudience(activePushArea() === 'cx' ? cxPushAudienceLabel() : '');
+  _setPushAudience('');
   document.getElementById('push-tabSelector').style.display = 'none';
   document.getElementById('push-raceSelector').style.display = 'none';
   document.getElementById('push-stageSelector').style.display = 'none';
@@ -623,7 +610,7 @@ function getPushAudienceTarget() {
       document.getElementById('push-deepLinkCxRace').disabled) throw new Error('Espera a que se carguen las carreras de ciclocross.');
   if (type === 'cxRace' &&
       !document.getElementById('push-deepLinkCxRace').value) throw new Error('Selecciona una carrera de ciclocross antes de enviar.');
-  return resolveCxPushTarget({ category: _pushAreaCategory(), deepLink: getComposedDeepLink() });
+  return resolveCxPushTarget({ category: 'general', deepLink: getComposedDeepLink() });
 }
 
 async function sendPushNotification() {
@@ -851,7 +838,7 @@ async function loadScheduledNotifications() {
       .from('scheduled_push_notifications')
       .select('*')
       .in('status', ['pending', 'processing', 'failed', 'cancelled'])
-      .in('category', pushListCategories()), 'createdBy')
+      .in('category', PUSH_LIST_CATEGORIES), 'createdBy')
       .order('scheduledAt', { ascending: true })
       .limit(30);
     if (error) throw error;
@@ -1010,7 +997,7 @@ async function loadPushHistory() {
     const { data, error } = await withoutCxAutoPushes(supabase
       .from('push_notifications')
       .select('*')
-      .in('category', pushListCategories()), 'sentBy')
+      .in('category', PUSH_LIST_CATEGORIES), 'sentBy')
       .order('sentAt', { ascending: false })
       .limit(20);
     if (error) throw error;

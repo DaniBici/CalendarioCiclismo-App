@@ -24,17 +24,13 @@ private struct UciRankingExplanationItem: Identifiable {
 /// Pestañas según `ResultsFeedTabs`: durante la temporada de ciclocross se
 /// añade la de resultados CX (`CxResultsFeedModel`), con filas que abren la
 /// ficha CX en sus resultados.
-/// Destino de una fila del feed en la columna de detalle de
-/// `ResultsSplitView`.
-enum ResultsFeedSelection: Hashable {
-    case road(ResultsRoute)
-    case cx(CxDestination)
-}
+///
+/// En ancho regular (iPad, pantalla interior del iPhone Duo) la pestaña usa
+/// la misma pila que el iPhone, con el feed en dos columnas
+/// (`AdaptiveLayoutPolicy.feedColumns`), como la web en tableta.
 
 /// Estado de la pestaña Resultados: secciones, feed de carretera, ciclocross
-/// y ránking UCI. `ResultsSplitView` lo conserva al pasar de la lista y
-/// detalle al ránking a todo el ancho, que recrea `ResultsFeedView`: los
-/// datos no se vuelven a pedir con pantalla de carga ni se pierde la sección.
+/// y ránking UCI.
 @MainActor @Observable
 final class ResultsFeedStore {
     var tabLayout: ResultsFeedTabLayout
@@ -56,17 +52,6 @@ final class ResultsFeedStore {
     var rankingRows: [UciTeamRankingRow] = []
     var isRankingLoading = false
     var rankingError: String?
-    /// Marco del selector de sección en la columna lateral, en coordenadas
-    /// globales: el ránking a todo el ancho lo dibuja en el mismo sitio y con
-    /// el mismo ancho.
-    var sidebarSelectorFrame: CGRect?
-    /// Esquina superior izquierda del contenido a todo el ancho (bajo la barra
-    /// de navegación), en coordenadas globales; se mide al entrar en el
-    /// ránking.
-    var fullWidthContentOrigin: CGPoint?
-    /// El cambio de contenedor recrea la vista: su `onAppear` no es una
-    /// visita nueva a la pantalla.
-    var skipsNextAppearanceLog = false
 
     init() {
         let layout = ResultsFeedTabs.layout()
@@ -105,8 +90,22 @@ final class ResultsFeedStore {
             )
             try Task.checkCancellation()
             guard generation == feedGeneration else { return }
-            // Al menos `minDays` días que pasen los filtros, antes de pintar.
+            // Al menos `minDays` días que pasen los filtros, antes de pintar:
+            // primero en un solo tramo hasta el inicio que da la consulta de
+            // fechas; el bucle completa lo que falte de 14 en 14 días.
             var from = fromKey
+            let missing = ResultsFeedLogic.minDays - Self.filteredDayCount(loadedEntries)
+            if missing > 0, from > ResultsFeedLogic.seasonStart,
+               let start = await filteredFillStart(before: from, missingDays: missing), start < from {
+                try Task.checkCancellation()
+                guard generation == feedGeneration else { return }
+                let chunk = try await SupabaseService.shared.loadResultsFeed(from: start, to: ResultsFeedLogic.addDays(from, -1))
+                try Task.checkCancellation()
+                guard generation == feedGeneration else { return }
+                let loadedKeys = Set(loadedEntries.map(\.key))
+                loadedEntries += chunk.filter { !loadedKeys.contains($0.key) }
+                from = start
+            }
             while Self.filteredDayCount(loadedEntries) < ResultsFeedLogic.minDays {
                 let older = ResultsFeedLogic.extendedFromKey(from)
                 guard older < from else { break }
@@ -138,6 +137,27 @@ final class ResultsFeedStore {
         return Set(entries.filter { filter.matches($0.race) }.map(\.date)).count
     }
 
+    /// Filas de la consulta de fechas: una página basta casi siempre.
+    private static let probeRows = 1000
+
+    /// Inicio del tramo que reúne los `missingDays` días que faltan antes de
+    /// `fromKey`, o nil si la consulta falla. Con un filtro estrecho esos días
+    /// pueden quedar meses atrás: así se piden en un solo tramo y no de 14 en
+    /// 14 días. Espejo de `filteredFillStart` en `js/resultados-feed.js`.
+    private func filteredFillStart(before fromKey: String, missingDays: Int) async -> String? {
+        guard let rows = try? await SupabaseService.shared.resultsFeedDates(before: fromKey, limit: Self.probeRows) else { return nil }
+        let filter = RaceFilterStore.shared.road
+        var seen = Set<String>()
+        for row in rows {
+            guard let date = row.stageDate, let race = row.race,
+                  filter.matches(category: race.uciCategory, name: race.name ?? "", gender: race.gender),
+                  seen.insert(date).inserted else { continue }
+            if seen.count == missingDays { return date }
+        }
+        // Página completa sin bastantes días: hasta donde llega; el bucle sigue después.
+        return rows.count < Self.probeRows ? ResultsFeedLogic.seasonStart : rows.last?.stageDate
+    }
+
     /// Ampliando la ventana tras un cambio de filtro: la lista espera.
     var isFilling = false
 
@@ -147,6 +167,11 @@ final class ResultsFeedStore {
         guard !isLoading, Self.filteredDayCount(entries) < ResultsFeedLogic.minDays else { return }
         isFilling = true
         defer { isFilling = false }
+        let missing = ResultsFeedLogic.minDays - Self.filteredDayCount(entries)
+        if fromKey > ResultsFeedLogic.seasonStart,
+           let start = await filteredFillStart(before: fromKey, missingDays: missing), start < fromKey {
+            await loadMore(from: start)
+        }
         while Self.filteredDayCount(entries) < ResultsFeedLogic.minDays {
             let before = fromKey
             await loadMore()
@@ -154,15 +179,16 @@ final class ResultsFeedStore {
         }
     }
 
-    /// Amplía la ventana 14 días más (tope: arranque de temporada). Solo se
-    /// descarga el tramo nuevo: las entradas se ordenan primero por fecha y
-    /// el tramo es anterior a todo lo cargado, así que se añade al final.
-    func loadMore() async {
+    /// Amplía la ventana 14 días más, o hasta `target` (tope: arranque de
+    /// temporada). Solo se descarga el tramo nuevo: las entradas se ordenan
+    /// primero por fecha y el tramo es anterior a todo lo cargado, así que se
+    /// añade al final.
+    func loadMore(from target: String? = nil) async {
         guard !isLoadingMore else { return }
         isLoadingMore = true
         defer { isLoadingMore = false }
         let previousFrom = fromKey
-        let newFrom = ResultsFeedLogic.extendedFromKey(previousFrom)
+        let newFrom = target.map { max($0, ResultsFeedLogic.seasonStart) } ?? ResultsFeedLogic.extendedFromKey(previousFrom)
         guard newFrom < previousFrom else { return }
         feedGeneration &+= 1
         let generation = feedGeneration
@@ -203,94 +229,8 @@ final class ResultsFeedStore {
     }
 }
 
-/// Resultados en iPad (ancho regular): el feed en la columna lateral y la
-/// clasificación o la ficha CX en el detalle. El ránking UCI no abre ningún
-/// detalle: ocupa todo el ancho, fuera de la lista y detalle, con el
-/// selector de sección en el mismo sitio que en la columna lateral. En
-/// ancho compacto la pestaña usa `ResultsFeedView` en una pila, como en el
-/// iPhone.
-struct ResultsSplitView: View {
-    @State private var store = ResultsFeedStore()
-    @State private var selection: ResultsFeedSelection?
-    @State private var columnVisibility = NavigationSplitViewVisibility.all
-    @State private var windowWidth: CGFloat = 0
-
-    var body: some View {
-        Group {
-            if store.activeSection == .ranking {
-                NavigationStack {
-                    ResultsFeedView(store: store, placement: .fullWidth)
-                }
-            } else {
-                splitView
-            }
-        }
-        // Al cambiar de sección (también pasando por el ránking) el detalle no
-        // conserva la carrera de la otra: vuelve al aviso «Elige un resultado».
-        .onChange(of: store.activeSection) { _, _ in selection = nil }
-    }
-
-    private var splitView: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            ResultsFeedView(store: store, placement: .sidebar, onSelect: { selection = $0 })
-                .navigationSplitViewColumnWidth(min: 320, ideal: 360, max: 420)
-        } detail: {
-            NavigationStack {
-                Group {
-                    switch selection {
-                    case .road(let route):
-                        ResultsView(raceId: route.raceId, initialStageNumber: route.stageNumber, initialStageSuffix: route.stageSuffix)
-                    case .cx(let destination):
-                        CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
-                    case nil:
-                        ContentUnavailableView(
-                            LocaleService.t("Elige un resultado", "Choose a result"),
-                            systemImage: "trophy",
-                            description: Text(LocaleService.t(
-                                "La clasificación se abre aquí.",
-                                "The classification opens here."
-                            ))
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(AppTheme.background.ignoresSafeArea())
-                    }
-                }
-                .navigationDestination(for: CxDestination.self) { destination in
-                    CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
-                }
-                .navigationDestination(for: CxTournamentDestination.self) { destination in
-                    CyclocrossView(tournament: destination.tournament, season: destination.season)
-                }
-            }
-            // Cada selección parte de una pila nueva.
-            .id(selection)
-        }
-        .navigationSplitViewStyle(.balanced)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
-        .onChange(of: selection) { _, newValue in
-            if newValue != nil, AdaptiveLayoutPolicy.collapsesSidebarOnSelection(windowWidth: windowWidth) {
-                withAnimation { columnVisibility = .detailOnly }
-            }
-        }
-    }
-}
-
 struct ResultsFeedView: View {
-    /// Contenedor de la vista.
-    enum Placement {
-        /// Pila del iPhone y de las ventanas compactas.
-        case stack
-        /// Columna lateral de `ResultsSplitView`.
-        case sidebar
-        /// Ránking UCI a todo el ancho en `ResultsSplitView`.
-        case fullWidth
-    }
-
-    let placement: Placement
-    /// En `ResultsSplitView`, la fila abre su destino en la columna de
-    /// detalle en lugar de empujarlo en la pila.
-    var onSelect: ((ResultsFeedSelection) -> Void)? = nil
-    @State private var store: ResultsFeedStore
+    @State private var store = ResultsFeedStore()
     /// Push por valor a la pantalla de resultados in-house.
     @State private var resultsRoute: ResultsRoute?
     /// Push por valor a la ficha CX, en su sección de resultados.
@@ -307,17 +247,6 @@ struct ResultsFeedView: View {
     private var filterStore: RaceFilterStore { RaceFilterStore.shared }
     /// Burbuja de «Filtros» de la primera visita a Resultados.
     private let filtersTip = ResultsFiltersTip()
-
-    /// Sin `store`, la vista tiene el suyo (pila del iPhone).
-    init(
-        store: ResultsFeedStore? = nil,
-        placement: Placement = .stack,
-        onSelect: ((ResultsFeedSelection) -> Void)? = nil
-    ) {
-        _store = State(initialValue: store ?? ResultsFeedStore())
-        self.placement = placement
-        self.onSelect = onSelect
-    }
 
     private var activeSection: ResultsFeedTab { store.activeSection }
     private var tabLayout: ResultsFeedTabLayout { store.tabLayout }
@@ -387,31 +316,29 @@ struct ResultsFeedView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // A todo el ancho, origen del contenido bajo la barra.
-        .onGeometryChange(for: CGPoint?.self) { proxy in
-            placement == .fullWidth ? proxy.frame(in: .global).origin : nil
-        } action: { origin in
-            if let origin { store.fullWidthContentOrigin = origin }
-        }
         .background(AppTheme.background.ignoresSafeArea())
         // «Ránking» con el ránking UCI, que no es un resultado.
         .navigationTitle(activeSection == .ranking
             ? localeService.t("Ránking", "Ranking")
             : localeService.t("Resultados", "Results"))
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .toolbar {
             if #available(iOS 26, *) {
-                ToolbarItem(placement: .topBarLeading) {
+                CCToolbarItem(placement: .topBarLeading) {
                     CCHeaderMarkView()
                 }
                 .sharedBackgroundVisibility(.hidden)
             } else {
-                ToolbarItem(placement: .topBarLeading) {
+                CCToolbarItem(placement: .topBarLeading) {
                     CCHeaderMarkView()
                 }
             }
+            CCToolbarItem(placement: .topBarTrailing) {
+                SearchButton()
+            }
             if activeSection != .ranking {
-                ToolbarItem(placement: .topBarTrailing) {
+                CCToolbarItem(placement: .topBarTrailing) {
                     filtersMenu
                 }
             }
@@ -478,10 +405,6 @@ struct ResultsFeedView: View {
         }
         .onAppear {
             isVisible = true
-            if store.skipsNextAppearanceLog {
-                store.skipsNextAppearanceLog = false
-                return
-            }
             AnalyticsService.shared.logScreenView("results_feed")
             // Pestaña inicial en Ciclocross (modo ciclocross): mismo nombre
             // que Android.
@@ -514,12 +437,9 @@ struct ResultsFeedView: View {
 
     /// Selector de vista: control segmentado nativo, como el de Fichajes. El
     /// título de la pantalla es el de navegación («Resultados», o «Ránking»
-    /// con el ránking UCI). En la
-    /// columna lateral del iPad se mide su marco, y el ránking a todo el
-    /// ancho lo dibuja con ese marco: el selector no se mueve al entrar en
-    /// el ránking ni al salir de él.
-    @ViewBuilder private var sectionSelector: some View {
-        let picker = Picker(
+    /// con el ránking UCI).
+    private var sectionSelector: some View {
+        Picker(
             localeService.t("Vista de resultados", "Results view"),
             selection: Binding(
                 get: { activeSection },
@@ -531,59 +451,14 @@ struct ResultsFeedView: View {
             }
         }
         .pickerStyle(.segmented)
-        switch placement {
-        case .stack:
-            picker
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
-        case .sidebar:
-            picker
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                    store.sidebarSelectorFrame = $0
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
-        case .fullWidth:
-            let inset = fullWidthSelectorInset
-            picker
-                .frame(width: store.sidebarSelectorFrame?.width ?? Self.sidebarSelectorFallbackWidth)
-                .padding(.leading, inset.leading)
-                .padding(.top, inset.top)
-                .padding(.bottom, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    /// Ancho del selector en la columna lateral de anchura ideal (360 pt),
-    /// si aún no se ha medido.
-    private static let sidebarSelectorFallbackWidth: CGFloat = 328
-
-    /// Margen del selector a todo el ancho que lo deja en el marco medido en
-    /// la columna lateral, a partir del origen del contenido a todo el ancho.
-    /// Antes de medirlo, el contenido empieza en el borde de la ventana y
-    /// bajo una barra de la misma altura que la de la columna lateral.
-    private var fullWidthSelectorInset: (leading: CGFloat, top: CGFloat) {
-        guard let frame = store.sidebarSelectorFrame else { return (16, 8) }
-        let origin = store.fullWidthContentOrigin ?? CGPoint(x: 0, y: frame.minY - 8)
-        return (max(0, frame.minX - origin.x), max(0, frame.minY - origin.y))
-    }
-
-    /// Margen lateral del ránking: a todo el ancho, el del selector, para que
-    /// el género, el panel y la tabla arranquen bajo él.
-    private var rankingHorizontalInset: CGFloat {
-        placement == .fullWidth ? fullWidthSelectorInset.leading : 16
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
     }
 
     private func selectSection(_ section: ResultsFeedTab) {
         guard section != activeSection else { return }
         Haptics.play(.selection)
-        // En el iPad, entrar en el ránking o salir de él cambia de
-        // contenedor y recrea la vista.
-        if placement != .stack, section == .ranking || activeSection == .ranking {
-            store.skipsNextAppearanceLog = true
-        }
         store.activeSection = section
         if section == .cyclocross {
             AnalyticsService.shared.logScreenView("results_feed_cx")
@@ -616,7 +491,7 @@ struct ResultsFeedView: View {
     }
 
     private func filtersSymbol(_ isActive: Bool) -> some View {
-        Image(systemName: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        Image(ccSymbol: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
     }
 
     // MARK: - Lista
@@ -664,7 +539,7 @@ struct ResultsFeedView: View {
                         // Cabecera de día: fecha larga en idioma de CONTENIDO.
                         Text(DateFormatting.formatDateLongContent(group.date))
                             .ccFont(.s13, weight: .semibold)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                             .padding(.top, group.id == groups.first?.id ? 0 : 10)
                             .accessibilityAddTraits(.isHeader)
                         // Ninguna fila ocupa las dos columnas, como la web
@@ -714,7 +589,7 @@ struct ResultsFeedView: View {
                 stageNumber: entry.stageNumber,
                 stageSuffix: entry.stageSuffix.isEmpty ? nil : entry.stageSuffix
             )
-            if let onSelect { onSelect(.road(route)) } else { resultsRoute = route }
+            resultsRoute = route
         }
     }
 
@@ -744,7 +619,7 @@ struct ResultsFeedView: View {
                     ForEach(days) { day in
                         Text(DateFormatting.formatDateLongContent(day.date))
                             .ccFont(.s13, weight: .semibold)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                             .padding(.top, day.id == days.first?.id ? 0 : 10)
                             .accessibilityAddTraits(.isHeader)
                         // Tarjetas de altura propia: en dos columnas, cada
@@ -789,7 +664,7 @@ struct ResultsFeedView: View {
         CxFeedRowView(entry: entry, round: cxModel.rounds[entry.race.id]) {
             Haptics.play(.navigation)
             let destination = CxDestination(raceId: entry.race.id, anchor: entry.resultsAnchor, title: CyclocrossPresentation.name(entry.race))
-            if let onSelect { onSelect(.cx(destination)) } else { cxRoute = destination }
+            cxRoute = destination
         }
     }
 
@@ -817,7 +692,7 @@ struct ResultsFeedView: View {
         if let updated {
             Text(updated)
                 .ccFont(.s12)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
                 .fixedSize()
         }
@@ -847,18 +722,8 @@ struct ResultsFeedView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, rankingHorizontalInset)
+            .padding(.horizontal, 16)
             .padding(.bottom, 12)
-
-            if let basis = UciTeamRankingLogic.basisText(ranking, isEnglish: isEnglish) {
-                Text(basis)
-                    .ccFont(.s12)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, rankingHorizontalInset)
-                    .padding(.bottom, 12)
-            }
 
             if ranking.isEmpty {
                 EmptyStateView(
@@ -896,7 +761,7 @@ struct ResultsFeedView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, rankingHorizontalInset)
+                    .padding(.horizontal, 16)
                     .padding(.bottom, 24)
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
@@ -942,6 +807,9 @@ struct ResultsFeedView: View {
                         .ccFont(.s14, weight: .semibold)
                 }
             }
+            .accessibilityLabel(store.isLoadingMore
+                ? localeService.t("Cargando más resultados", "Loading more results")
+                : localeService.t("Cargar más resultados", "Load more results"))
             .buttonStyle(.bordered)
             .buttonBorderShape(.roundedRectangle(radius: AppTheme.Radius.control))
             .disabled(store.isLoadingMore)
@@ -997,7 +865,7 @@ private struct UciRankingTag: View {
         Text(text)
             .ccFont(.s12, weight: .semibold)
             .monospacedDigit()
-            .foregroundStyle(style?.foreground ?? Color.secondary)
+            .foregroundStyle(style?.foreground ?? AppTheme.textMuted)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(
@@ -1022,7 +890,7 @@ private struct UciRankingKeyPanel: View {
                     UciRankingTag(text: item.label, style: item.style)
                     Text(item.text)
                         .ccFont(.s13)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
@@ -1095,7 +963,7 @@ private struct UciRankingRowView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(item.row.teamCategory ?? "")
                     .ccFont(.s12, weight: .semibold)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
                     .frame(width: UciRankingColumns.category)
                 Text(points)
                     .ccFont(.s14, weight: .semibold)
@@ -1174,19 +1042,15 @@ private struct CxFeedRowView: View {
         guard let round, round.total > 1 else { return nil }
         return "\(round.n)/\(round.total)"
     }
-    private var venueName: String? {
-        guard let venue = race.venue?.trimmingCharacters(in: .whitespaces), !venue.isEmpty,
-              venue != CyclocrossPresentation.name(race) else { return nil }
-        return venue
-    }
+    private var venueName: String? { CyclocrossPresentation.venueLabel(race) }
     /// Texto plano de la línea secundaria, para el audio de accesibilidad.
     private var subtitle: String {
-        [tournamentName, roundLabel, venueName].compactMap { $0 }.joined(separator: " · ")
+        [tournamentName, roundLabel, venueName].compactMap { $0 }.joined(separator: ", ")
     }
     /// Línea secundaria: torneo en negrita y color principal, manga en negrita y
     /// gris (el color heredado) y sede normal.
     private var subtitleText: Text? {
-        let separator = Text(" · ")
+        let separator = MetaSeparator.text
         var result: Text? = nil
         func append(_ part: Text) {
             result = result.map { $0 + separator + part } ?? part
@@ -1226,7 +1090,7 @@ private struct CxFeedRowView: View {
                                     .ccFont(.s13)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(AppTheme.textMuted)
                                     .monospacedDigit()
                                     .lineLimit(1)
                                     .truncationMode(.tail)
@@ -1237,12 +1101,12 @@ private struct CxFeedRowView: View {
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                                     Text(item.category)
                                         .ccFont(.s12, weight: .semibold)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(AppTheme.textMuted)
                                         .frame(minWidth: 24, alignment: .leading)
                                     // Ganador con el marcado del de carretera:
                                     // nombre en seminegrita y equipo entre
                                     // paréntesis (`.feed-row__winner` web).
-                                    FeedTeamText.line(item.winner, team: item.team)
+                                    (FeedTeamText.line(item.winner, team: item.team) + FeedTeamText.tie(item.tie))
                                         .ccFont(.s13)
                                         .lineLimit(1)
                                         .truncationMode(.tail)
@@ -1263,8 +1127,8 @@ private struct CxFeedRowView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityHint(LocaleService.t(
-            "Pulsa dos veces para ver los resultados",
-            "Double tap to view results"
+            "Muestra los resultados",
+            "Shows results"
         ))
     }
 
@@ -1273,7 +1137,8 @@ private struct CxFeedRowView: View {
         if !subtitle.isEmpty { parts.append(subtitle) }
         for item in entry.winners {
             let teamName = item.team.map { " (\($0))" } ?? ""
-            parts.append("\(CyclocrossPresentation.category(item.category)): \(item.winner)\(teamName)")
+            let tie = item.tie.map { " (\(UciResultsLogic.tieFeedLabel($0, isEn: LocaleService.isEnglish)))" } ?? ""
+            parts.append("\(CyclocrossPresentation.category(item.category)): \(item.winner)\(teamName)\(tie)")
         }
         return parts.joined(separator: ", ")
     }
@@ -1288,6 +1153,7 @@ private struct FeedRowView: View {
 
     private var race: Race { entry.race }
     private var rd: RaceDay? { entry.rd }
+    @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
 
     /// Etiqueta de etapa: prólogo/Etapa N; pruebas de un día SIN etiqueta.
     private var stageLabelText: String {
@@ -1299,16 +1165,24 @@ private struct FeedRowView: View {
         return ""
     }
 
-    /// Línea 2: número de etapa, kilometraje y desnivel acumulado.
-    /// (Las generales finales llevan solo su etiqueta; un día: sin etiqueta.)
+    /// Línea 2: número de etapa, tipo (solo contrarreloj, en texto de color),
+    /// kilometraje y desnivel acumulado. (Las generales finales llevan solo su
+    /// etiqueta; un día: sin etiqueta.)
     private var subtitleText: Text? {
-        let separator = Text(" · ")
+        let separator = MetaSeparator.text
         var result: Text? = nil
         func append(_ part: Text) {
             result = result.map { $0 + separator + part } ?? part
         }
         if !stageLabelText.isEmpty {
             append(Text(stageLabelText).fontWeight(.semibold))
+        }
+        if let rd, rd.primaryType == "itt" || rd.primaryType == "ttt",
+           let type = StageTypeText.text(
+               primaryType: rd.primaryType,
+               secondaryType: rd.primaryType == "itt" && ["chrono_climb", "summit_finish"].contains(rd.secondaryType ?? "") ? rd.secondaryType : nil,
+               countryCode: rd.countryCode ?? race.countryCode, highContrast: showButtonShapes) {
+            append(type)
         }
         if let dist = rd?.distanceFormatted, !dist.isEmpty {
             append(Text(dist).fontWeight(.semibold))
@@ -1352,51 +1226,33 @@ private struct FeedRowView: View {
                                 if RaceLogic.shouldShowFemaleIndicator(race) {
                                     Text("♀")
                                         .ccFont(.s12)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(AppTheme.textMuted)
                                 }
                             }
 
                             if entry.isGcFinal {
                                 Text(LocaleService.t("General final", "Final GC"))
                                     .ccFont(.s13, weight: .semibold)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(AppTheme.textMuted)
                             } else {
-                                // HStack (no FlowLayout): el flow mide el texto a su
-                                // ancho IDEAL y el lineLimit nunca truncaba — la línea
-                                // "Etapa N · km · desnivel" rebosaba la card. Así
-                                // el texto se comprime con puntos suspensivos y el
-                                // badge conserva su tamaño.
-                                HStack(spacing: 6) {
-                                    if let subtitle = subtitleText {
-                                        subtitle
-                                            .ccFont(.s13)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                            .truncationMode(.tail)
-                                    }
-                                    // Badge de tipo solo para contrarrelojes.
-                                    if let rd, rd.primaryType == "itt" || rd.primaryType == "ttt" {
-                                        StageTypeBadge(
-                                            primaryType: rd.primaryType,
-                                            secondaryType: rd.primaryType == "itt" && ["chrono_climb", "summit_finish"].contains(rd.secondaryType ?? "") ? rd.secondaryType : nil,
-                                            countryCode: rd.countryCode ?? race.countryCode,
-                                            compact: true
-                                        )
-                                        .fixedSize()
-                                        .layoutPriority(1)
-                                    }
+                                if let subtitle = subtitleText {
+                                    subtitle
+                                        .ccFont(.s13)
+                                        .foregroundStyle(AppTheme.textMuted)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
                                 }
                             }
 
                             if entry.kind == .inhouse, !entry.winner.isEmpty {
                                 HStack(spacing: 4) {
-                                    Image(systemName: "trophy")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                    Image(ccSymbol: "trophy")
+                                        .font(.cc(.caption2))
+                                        .foregroundStyle(AppTheme.textMuted)
                                         .accessibilityHidden(true)
                                     // Equipo entre paréntesis y en peso normal
                                     // tras el nombre (`.feed-row__team` web).
-                                    FeedTeamText.line(entry.winner, team: entry.winnerTeam)
+                                    (FeedTeamText.line(entry.winner, team: entry.winnerTeam) + FeedTeamText.tie(entry.winnerTie))
                                         .ccFont(.s13)
                                         .lineLimit(1)
                                         .truncationMode(.tail)
@@ -1416,7 +1272,7 @@ private struct FeedRowView: View {
                                         }
                                         Text(item.localizedLabel)
                                             .ccFont(.s12, weight: .semibold)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(AppTheme.textMuted)
                                         if !item.leaders.isEmpty {
                                             FeedTeamText.leaders(item.leaders)
                                                 .ccFont(.s12)
@@ -1445,8 +1301,8 @@ private struct FeedRowView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityHint(LocaleService.t(
-            "Pulsa dos veces para ver las clasificaciones",
-            "Double tap to view classifications"
+            "Muestra las clasificaciones",
+            "Shows classifications"
         ))
         .accessibilityIdentifier(AccessibilityID.feedCard(entry.id))
     }
@@ -1460,7 +1316,8 @@ private struct FeedRowView: View {
         }
         if !entry.winner.isEmpty {
             let team = entry.winnerTeam.map { " (\($0))" } ?? ""
-            parts.append("\(LocaleService.t("Ganador", "Winner")): \(entry.winner)\(team)")
+            let tie = entry.winnerTie.map { " (\(UciResultsLogic.tieFeedLabel($0, isEn: LocaleService.isEnglish)))" } ?? ""
+            parts.append("\(LocaleService.t("Ganador", "Winner")): \(entry.winner)\(team)\(tie)")
         }
         return parts.joined(separator: ", ")
     }
@@ -1473,7 +1330,14 @@ enum FeedTeamText {
     static func line(_ name: String, team: String?, bold: Bool = true) -> Text {
         let nameText = Text(name).fontWeight(bold ? .semibold : .regular)
         guard let team, !team.isEmpty else { return nameText }
-        return nameText + Text(" (\(team))").fontWeight(.regular).foregroundStyle(.secondary)
+        return nameText + Text(" (\(team))").fontWeight(.regular).foregroundStyle(AppTheme.textMuted)
+    }
+
+    /// Rótulo gris del empate en la primera plaza, tras el nombre; vacío sin empate.
+    static func tie(_ kind: String?) -> Text {
+        guard let kind else { return Text("") }
+        return Text(" " + UciResultsLogic.tieFeedLabel(kind, isEn: LocaleService.isEnglish))
+            .fontWeight(.regular).foregroundStyle(AppTheme.textMuted)
     }
 
     /// Líderes de una clasificación, separados por « / ».

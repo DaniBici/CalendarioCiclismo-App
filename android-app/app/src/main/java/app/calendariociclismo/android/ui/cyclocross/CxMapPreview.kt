@@ -1,5 +1,10 @@
 package app.calendariociclismo.android.ui.cyclocross
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -71,12 +76,35 @@ fun CxMapPreview(url: String, maxHeight: Dp = 480.dp) {
                     TextButton(onClick = { uri.openUri(url) }) { Text(LocaleHolder.t("Abrir mapa", "Open map")) }
                     TextButton(onClick = { expanded = false }) { Text(stringResource(R.string.action_close)) }
                 }
+                // Pellizco y, como alternativa de un dedo, doble toque para
+                // acercar o volver al tamaño inicial; TalkBack tiene además
+                // las acciones Acercar, Alejar y Restablecer.
+                val zoomIn = LocaleHolder.t("Acercar", "Zoom in")
+                val zoomOut = LocaleHolder.t("Alejar", "Zoom out")
+                val reset = LocaleHolder.t("Restablecer", "Reset")
                 Box(Modifier.weight(1f).fillMaxWidth().background(Color.White)
                     .pointerInput(url) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             scale = (scale * zoom).coerceIn(1f, 8f)
                             offset = if (scale == 1f) Offset.Zero else offset + pan
                         }
+                    }
+                    .pointerInput(url) {
+                        detectTapGestures(onDoubleTap = {
+                            if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f
+                        })
+                    }
+                    .semantics {
+                        contentDescription = label
+                        customActions = listOf(
+                            CustomAccessibilityAction(zoomIn) { scale = (scale * 1.5f).coerceAtMost(8f); true },
+                            CustomAccessibilityAction(zoomOut) {
+                                scale = (scale / 1.5f).coerceAtLeast(1f)
+                                if (scale == 1f) offset = Offset.Zero
+                                true
+                            },
+                            CustomAccessibilityAction(reset) { scale = 1f; offset = Offset.Zero; true },
+                        )
                     }, contentAlignment = Alignment.Center) {
                     MapImage(Modifier.fillMaxSize().graphicsLayer {
                         scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y

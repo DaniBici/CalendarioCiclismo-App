@@ -5,13 +5,14 @@ import { acnCategories, acnVersionMs, acnViewerUrl, buildAcnCxDocument, fetchAcn
 import { chronoraceBonusMap, chronoraceContext, chronoraceReportKeys, chronoraceTableUrl, parseChronoraceBonuses } from './chronorace-cx-bonuses.mjs';
 import { fetchWiclaxXml, parseWiclaxCx } from './wiclax-cx-fetch.mjs';
 import { buildKbwbCxDocument, fetchKbwbRaces } from './kbwb-cx-fetch.mjs';
-import { buildSmartwebCxDocument, fetchSmartwebRace, resolveSmartwebIdentities } from './smartweb-cx-fetch.mjs';
+import { buildSmartwebCxDocument, fetchSmartwebRace, resolveSmartwebIdentities, smartwebLabel } from './smartweb-cx-fetch.mjs';
 import { buildGolazoCxDocument, fetchGolazoPages, golazoFinality, golazoObserve } from './golazo-cx-fetch.mjs';
 import { fetchZone4Linked, fetchZone4Tree } from './zone4-cx-fetch.mjs';
 import { fetchChronoraceXcoCx } from './chronorace-xco-cx-fetch.mjs';
 import { buildFotofinissCxDocument, fetchFotofinissGroups } from './fotofiniss-cx-fetch.mjs';
 import { buildRaceresultCxDocument, fetchRaceresultContests } from './raceresult-cx-fetch.mjs';
 import { buildEqtimingCxDocument, fetchEqtimingClasses } from './eqtiming-cx-fetch.mjs';
+import { buildSportsoftCxDocument, fetchSportsoftCompetitions } from './sportsoft-cx-fetch.mjs';
 import { resolveCxResultIdentity } from '../../js/cx/result-identity.js';
 import { normalizeCxDocumentTeams } from './cx-team-names.mjs';
 import { processCxCategoryDocuments } from './cx-category-batches.mjs';
@@ -21,7 +22,7 @@ import { processStandingsQueue } from '../cx/cx-recompute-standings.mjs';
 import { finishAutomationRun, openAutomationClient, recordAutomationSourceRun, startAutomationRun } from '../automation-monitor.mjs';
 import { databaseUrl } from '../db/env.mjs';
 
-// Una sola lectura: enlaces DataRide y enlaces de cronometraje (`link.provider` acn, wiclax, kbwb, smartweb, zone4, chronorace_xco, fotofiniss, raceresult, eqtiming o golazo).
+// Una sola lectura: enlaces DataRide y enlaces de cronometraje (`link.provider` acn, wiclax, kbwb, smartweb, zone4, chronorace_xco, fotofiniss, raceresult, eqtiming, sportsoft o golazo).
 const CX_CANDIDATE_CATEGORIES=`(SELECT coalesce(jsonb_agg(to_jsonb(c)||jsonb_build_object('resultsLastFetchAt',s."lastFetchAt") ORDER BY c."sortOrder",c.category),'[]')
       FROM public.cx_race_categories c LEFT JOIN private.cx_results_fetch_state s ON s."raceId"=c."raceId" AND s.category=c.category
       WHERE c."raceId"=r.id AND coalesce(c."dateKey",r."dateKey") BETWEEN r."dateKey" AND coalesce(r."endDateKey",r."dateKey")
@@ -46,12 +47,12 @@ export async function loadCxSyncCandidates(client) {
 // cadencia de su enlace (no comparte la marca por categoría del cronometraje principal).
 const golazoEligible=(link,manga)=>Object.values(link.categoryKeys||{}).includes(manga.category)&&manga.resultsStatus!=='official'
   &&(manga.resultsStatus==='pending'||manga.resultsProvider==='golazo');
-const decisions=(context,options)=>{
-  const golazo=context.link?.provider==='golazo';
-  return context.categories.filter(c=>(!options.category||c.category===options.category)&&(!options.categories||options.categories.includes(c.category))
-    &&(!golazo||golazoEligible(context.link,c)))
-    .map(manga=>({category:manga.category,...cxSyncDecision(context.race,golazo?{...manga,resultsLastFetchAt:context.link.lastFetchAt}:manga,context.link,options)}));
-};
+// La cadencia es la de cada enlace (`lastFetchAt`): con una marca por categoría compartida entre
+// DataRide y el cronometraje, una fuente podía consumir siempre el turno de la otra.
+const decisions=(context,options)=>context.categories
+  .filter(c=>(!options.category||c.category===options.category)&&(!options.categories||options.categories.includes(c.category))
+    &&(context.link?.provider!=='golazo'||golazoEligible(context.link,c)))
+  .map(manga=>({category:manga.category,...cxSyncDecision(context.race,{...manga,resultsLastFetchAt:context.link?.lastFetchAt},context.link,options)}));
 const sameLink=(left,right)=>left&&right&&['raceId','disciplineId','competitionId','seasonId','uciRaceId'].every(key=>left[key]===right[key]);
 
 async function recordLink(client,link,status,error=null) {
@@ -62,8 +63,8 @@ async function recordLink(client,link,status,error=null) {
 }
 async function recordCategoryAttempts(client,link,categories) {
   if(!categories.length)return;
-  // La marca es por categoría y solo se conserva si el enlace sigue apuntando a
-  // la misma competición que originó la consulta.
+  // Registro del último intento por categoría (la cadencia es la del enlace). Solo se
+  // anota si el enlace sigue apuntando a la competición que originó la consulta.
   await client.query(`INSERT INTO private.cx_results_fetch_state("raceId",category,"lastFetchAt")
     SELECT c."raceId",c.category,now() FROM public.cx_race_categories c
     WHERE c."raceId"=$1 AND c.category=ANY($2::text[])
@@ -469,7 +470,7 @@ const sameSmartweb=(left,right)=>left&&right&&left.provider==='smartweb'&&right.
 // smartweb no marca la clasificación como terminada: se publica la tabla que se lee igual en dos pasadas seguidas.
 const SMARTWEB_STABLE_MS=4*60000;
 const SMARTWEB_MIN_DURATION_RATIO=0.8;
-// Enlaces identificados por proveedor y "sourceUrl" (smartweb, fotofiniss, raceresult).
+// Enlaces identificados por proveedor y "sourceUrl" (smartweb, fotofiniss, raceresult, eqtiming, sportsoft).
 async function recordUrlLink(client,link,status,error=null) {
   await client.query(`UPDATE public.cx_race_timing_links SET "syncStatus"=$1,"lastFetchAt"=now(),"lastFetchError"=$2,"updatedAt"=now()
     WHERE "raceId"=$3 AND provider=$5 AND "sourceUrl"=$4`,[status,error,link.raceId,link.sourceUrl,link.provider]);
@@ -527,7 +528,26 @@ export async function collectCxSmartwebRace(client,raceId,{now=new Date(),manual
     const fetched=await fetchRace(originalLink.sourceUrl,map);
     if(fetched.indexUrl!==originalLink.sourceUrl)throw new Error(`Índice smartweb ${fetched.indexUrl} distinto del enlace`);
     const document=buildSmartwebCxDocument({...fetched,map,raceId,seasonKey:context.race.seasonKey,dateKey:context.race.dateKey,source:'smartweb'});
-    const pending=document.skipped.map(item=>({category:item.category,reason:`${item.reason}; se reintenta en la siguiente pasada`}));
+    // Una etiqueta del índice puede reunir dos categorías («FEM ELITE-SUB23 / FEM JUNIOR»
+    // en Asturias): ninguna de las dos casa con categoryKeys y el aviso genérico de
+    // clasificación ausente oculta que la tabla está publicada y hay que repartirla.
+    const labelsByCategory=new Map();
+    for(const [label,value] of Object.entries(map)){
+      const key=smartwebLabel(label);
+      if(!labelsByCategory.has(key))labelsByCategory.set(key,[]);
+      if(!labelsByCategory.get(key).includes(value))labelsByCategory.get(key).push(value);
+    }
+    const combinedReasons=new Map();
+    for(const option of fetched.index?.options||[]){
+      const parts=option.label.split('/').map(part=>smartwebLabel(part)).filter(Boolean);
+      if(parts.length<2)continue;
+      const combined=[...new Set(parts.flatMap(part=>labelsByCategory.get(part)||[]))];
+      if(combined.length<2)continue;
+      for(const value of combined)if(!combinedReasons.has(value))combinedReasons.set(value,
+        `Etiqueta combinada «${option.label}»: reúne ${combined.join(' y ')}; se reparte a mano por la categoría de la inscripción`);
+    }
+    const pending=document.skipped.map(item=>({category:item.category,reason:combinedReasons.get(item.category)
+      ??`${item.reason}; se reintenta en la siguiente pasada`}));
     reviews.push(...document.invalid.map(item=>({category:item.category,reason:`Clasificación smartweb ${item.reason}`})));
     const candidates=document.categories.filter(manga=>{
       const winner=manga.rows.find(row=>row.rank===1&&!row.irm);const winnerSeconds=Number(winner?.timeSeconds);
@@ -688,8 +708,11 @@ const sameRaceresult=(left,right)=>left&&right&&left.provider==='raceresult'&&ri
 // RaceResult publica en directo y sin marca de definitiva. Con todos los inscritos con puesto o estado
 // basta que la lista no cambie durante RACERESULT_STABLE_MS; si quedan inscritos sin puesto ni estado
 // (no salieron y el cronometrador no los marcó), hace falta RACERESULT_OPEN_STABLE_MS y quedan fuera.
+// Con el número de vueltas en el rótulo (listas polacas), al menos RACERESULT_LAP_FACTOR vueltas medias
+// del ganador: quien aún rueda tras la llegada figura entretanto como «-1 LAP».
 const RACERESULT_STABLE_MS=4*60000;
 const RACERESULT_OPEN_STABLE_MS=20*60000;
+const RACERESULT_LAP_FACTOR=1.5;
 
 /**
  * Recogida desde las listas por concurso de RACE|RESULT (my.raceresult.com).
@@ -697,8 +720,9 @@ const RACERESULT_OPEN_STABLE_MS=20*60000;
  * a una categoría propia, y el nombre del concurso debe corresponder a ella.
  * Un concurso se publica cuando su lista deja de cambiar, siempre como
  * `provisional`: la promoción a oficial llega al día civil siguiente y DataRide
- * la sustituye. La lista no trae nacionalidad: las fichas verificadas que
- * coinciden por nombre aportan la suya. Nunca sustituye una categoría oficial
+ * la sustituye. Sin nacionalidad en la lista (pruebas norteamericanas), las
+ * fichas verificadas que coinciden por nombre aportan la suya; las listas
+ * polacas traen ID UCI, bandera y año. Nunca sustituye una categoría oficial
  * ni una protegida. `dryRun` lee, normaliza y prepara sin escribir nada ni
  * exigir la estabilidad, ventana ni recogida activa.
  */
@@ -720,7 +744,8 @@ export async function collectCxRaceresultRace(client,raceId,{now=new Date(),manu
     }
     const fetched=Object.keys(map).length?await fetchContests(originalLink.sourceUrl,Object.keys(map)):{eventUrl:originalLink.sourceUrl,contests:[]};
     if(fetched.eventUrl!==originalLink.sourceUrl)throw new Error(`Evento RaceResult ${fetched.eventUrl} distinto del enlace`);
-    const document=buildRaceresultCxDocument({...fetched,map,raceId,seasonKey:context.race.seasonKey,dateKey:context.race.dateKey,source:'raceresult'});
+    const document=buildRaceresultCxDocument({...fetched,map,raceId,seasonKey:context.race.seasonKey,seasonStartYear:context.race.seasonStartYear,dateKey:context.race.dateKey,
+      categoryDates:Object.fromEntries(context.categories.map(c=>[c.category,c.dateKey||context.race.dateKey])),source:'raceresult'});
     const pending=document.skipped.map(item=>({category:item.category,reason:`${item.reason}; se reintenta en la siguiente pasada`}));
     reviews.push(...document.invalid.map(item=>({category:item.category,reason:`RaceResult: ${item.reason}`})));
     await normalizeCxDocumentTeams(client,document);
@@ -733,14 +758,14 @@ export async function collectCxRaceresultRace(client,raceId,{now=new Date(),manu
     if(!unchangedLink)reviews.push({category:null,reason:'El enlace RaceResult cambió durante la consulta; se descarta la respuesta anterior'});
     for(const manga of document.categories.filter(c=>!stillDue.includes(c.category)))reviews.push({category:manga.category,reason:'La manga dejó de estar disponible para la recogida durante la consulta'});
     const due=document.categories.filter(c=>stillDue.includes(c.category));
-    const sources=document.categories.map(c=>({category:c.category,contest:c.sourceContest,contestName:c.sourceContestName,rows:c.rows.length,unfinished:c.unfinished,digest:c.sourceDigest,sourceUrl:c.evidence.sourceUrl}));
+    const sources=document.categories.map(c=>({category:c.category,contest:c.sourceContest,contestName:c.sourceContestName,rows:c.rows.length,unfinished:c.unfinished,excludedByAge:c.excludedByAge,laps:c.laps,digest:c.sourceDigest,sourceUrl:c.evidence.sourceUrl}));
     if(dryRun){
       const prepared=[];
       for(const manga of due){
         try{
           const value=prepareCxResults({...document,categories:[manga]},fresh,{status:'provisional'});
           const rows=value.imports[0]?.rows||[];
-          prepared.push({category:manga.category,rows:rows.length,linked:rows.filter(row=>row.globalRiderId).length,skipped:value.skipped,
+          prepared.push({category:manga.category,rows:rows.length,linked:rows.filter(row=>row.globalRiderId).length,toCreate:rows.filter(row=>!row.globalRiderId&&row.uciLicenseId).length,skipped:value.skipped,
             unresolved:value.warnings.map(item=>({riderDisplay:item.riderDisplay,reason:item.reason,candidates:item.candidates}))});
         }catch(error){reviews.push({category:manga.category,reason:error.message});}
       }
@@ -749,7 +774,8 @@ export async function collectCxRaceresultRace(client,raceId,{now=new Date(),manu
     const stableSince=await recordUrlDigests(client,originalLink,due.map(c=>({category:c.category,digest:c.sourceDigest})),now);
     const publishable=due.filter(manga=>{
       const since=stableSince.get(manga.category);
-      const required=manga.unfinished?RACERESULT_OPEN_STABLE_MS:RACERESULT_STABLE_MS;
+      const lapMs=manga.laps&&manga.winnerSeconds?RACERESULT_LAP_FACTOR*manga.winnerSeconds/manga.laps*1000:0;
+      const required=Math.max(manga.unfinished?RACERESULT_OPEN_STABLE_MS:RACERESULT_STABLE_MS,lapMs);
       if(Number.isFinite(since)&&new Date(now).getTime()-since>=required){
         if(manga.unfinished)reviews.push({category:manga.category,reason:`${manga.unfinished} inscritos sin puesto ni estado en RaceResult quedan fuera de la clasificación`});
         return true;
@@ -881,6 +907,102 @@ export async function collectCxEqtimingRace(client,raceId,{now=new Date(),manual
   }
 }
 
+const sameSportsoft=(left,right)=>left&&right&&left.provider==='sportsoft'&&right.provider==='sportsoft'
+  &&left.raceId===right.raceId&&left.sourceUrl===right.sourceUrl&&JSON.stringify(left.categoryKeys)===JSON.stringify(right.categoryKeys);
+// SportSoft publica en directo. Con el PDF «Official Results» de la competición basta que la tabla no cambie
+// durante SPORTSOFT_MIN_STABLE_MS; sin él, durante SPORTSOFT_LAP_FACTOR veces la vuelta más lenta leída
+// (nadie sigue en carrera: un doblado retirado conserva su último paso), y nunca menos del mínimo.
+const SPORTSOFT_MIN_STABLE_MS=4*60000;
+const SPORTSOFT_LAP_FACTOR=1.5;
+
+/**
+ * Recogida desde SportSoft Timing (vysledky.sportsoft.cz), cronometrador de la
+ * Janev Cup y otras pruebas checas. `categoryKeys` asigna el rótulo de cada
+ * competición de la portada a una categoría propia; las filas de otra edad se
+ * descartan por el año de nacimiento y la temporada, salvo las júniors de una
+ * competición Elite en una carrera sin manga júnior de ese sexo. Una competición se publica cuando el ganador ha
+ * cruzado la meta y la tabla deja de cambiar, siempre como `provisional`: la
+ * promoción a oficial llega al día civil siguiente y DataRide la sustituye. La
+ * fila lleva nacionalidad, año de nacimiento y UCI ID. Nunca sustituye una
+ * categoría oficial ni una protegida. `dryRun` lee, normaliza y prepara sin
+ * escribir nada ni exigir la estabilidad, ventana ni recogida activa.
+ */
+export async function collectCxSportsoftRace(client,raceId,{now=new Date(),manual=false,dryRun=false,category=null,categories=null,fetchCompetitions=fetchSportsoftCompetitions,context:preloaded=null}={}) {
+  let originalLink;let attemptedCategories=[];let attemptsRecorded=false;
+  try {
+    const context=preloaded||await loadCxResultsContext(client,raceId);originalLink=context.timingLink;
+    if(originalLink?.provider!=='sportsoft')return {raceId,provider:'sportsoft',status:'skipped',decisions:[],rowsFound:0,rowsMatched:0,rowsChanged:0};
+    if(category&&!context.categories.some(c=>c.category===category))throw new Error('Categoría solicitada ausente en el calendario propio');
+    const evaluated=decisions({...context,link:{...originalLink,disciplineId:3}},{now,manual:manual||dryRun,category,categories});
+    attemptedCategories=evaluated.filter(item=>item.due).map(item=>item.category);
+    if(!attemptedCategories.length)return {raceId,provider:'sportsoft',status:'skipped',decisions:evaluated,rowsFound:0,rowsMatched:0,rowsChanged:0};
+    const map=Object.fromEntries(Object.entries(originalLink.categoryKeys||{}).filter(([,value])=>attemptedCategories.includes(value)));
+    const reviews=attemptedCategories.filter(value=>!Object.values(map).includes(value)).map(value=>({category:value,reason:'Categoría sin competición SportSoft asignada en categoryKeys'}));
+    const providerOfficial=[];
+    for(const [key,value] of Object.entries(map)){
+      if(context.categories.find(c=>c.category===value)?.resultsStatus!=='official')continue;
+      providerOfficial.push({category:value,reason:'Resultados ya oficiales; SportSoft no los sustituye'});delete map[key];
+    }
+    const fetched=Object.keys(map).length?await fetchCompetitions(originalLink.sourceUrl,Object.keys(map)):{raceUrl:originalLink.sourceUrl,competitions:[]};
+    if(fetched.raceUrl!==originalLink.sourceUrl)throw new Error(`Carrera SportSoft ${fetched.raceUrl} distinta del enlace`);
+    const document=buildSportsoftCxDocument({...fetched,map,raceId,seasonKey:context.race.seasonKey,seasonStartYear:context.race.seasonStartYear,raceCategories:context.categories.map(c=>c.category),dateKey:context.race.dateKey,source:'sportsoft'});
+    const pending=document.skipped.map(item=>({category:item.category,reason:`${item.reason}; se reintenta en la siguiente pasada`}));
+    reviews.push(...document.invalid.map(item=>({category:item.category,reason:`SportSoft: ${item.reason}`})));
+    await normalizeCxDocumentTeams(client,document);
+    const fresh=await loadCxResultsContext(client,raceId);
+    const unchangedLink=sameSportsoft(originalLink,fresh.timingLink);
+    const stillDue=unchangedLink
+      ?decisions({...fresh,link:{...fresh.timingLink,disciplineId:3}},{now,manual:manual||dryRun,category,categories}).filter(item=>item.due).map(item=>item.category):[];
+    if(!unchangedLink)reviews.push({category:null,reason:'El enlace SportSoft cambió durante la consulta; se descarta la respuesta anterior'});
+    for(const manga of document.categories.filter(c=>!stillDue.includes(c.category)))reviews.push({category:manga.category,reason:'La manga dejó de estar disponible para la recogida durante la consulta'});
+    const due=document.categories.filter(c=>stillDue.includes(c.category));
+    const sources=document.categories.map(c=>({category:c.category,competition:c.sourceCompetition,competitionId:c.sourceCompetitionId,rows:c.rows.length,laps:c.laps,
+      unfinished:c.unfinished,excludedByAge:c.excludedByAge,maxLapSeconds:c.maxLapSeconds,officialPdfUrl:c.officialPdfUrl,digest:c.sourceDigest,sourceUrl:c.evidence.sourceUrl}));
+    if(dryRun){
+      const prepared=[];
+      for(const manga of due){
+        try{
+          const value=prepareCxResults({...document,categories:[manga]},fresh,{status:'provisional'});
+          const rows=value.imports[0]?.rows||[];
+          prepared.push({category:manga.category,rows:rows.length,linked:rows.filter(row=>row.globalRiderId).length,toCreate:rows.filter(row=>!row.globalRiderId&&row.uciLicenseId).length,skipped:value.skipped,
+            unresolved:value.warnings.map(item=>({riderDisplay:item.riderDisplay,reason:item.reason,candidates:item.candidates}))});
+        }catch(error){reviews.push({category:manga.category,reason:error.message});}
+      }
+      return {raceId,provider:'sportsoft',status:'dry_run',dryRun:true,sources,prepared,document,reviews,pending,sourceWarnings:document.warnings,skipped:providerOfficial};
+    }
+    const stableSince=await recordUrlDigests(client,originalLink,due.map(c=>({category:c.category,digest:c.sourceDigest})),now);
+    const publishable=due.filter(manga=>{
+      const since=stableSince.get(manga.category);
+      const required=manga.officialPdfUrl?SPORTSOFT_MIN_STABLE_MS:Math.max(SPORTSOFT_MIN_STABLE_MS,SPORTSOFT_LAP_FACTOR*(manga.maxLapSeconds||0)*1000);
+      if(Number.isFinite(since)&&new Date(now).getTime()-since>=required){
+        if(manga.unfinished)reviews.push({category:manga.category,reason:`${manga.unfinished} inscritos sin puesto ni estado en SportSoft quedan fuera de la clasificación`});
+        return true;
+      }
+      pending.push({category:manga.category,reason:`Competición SportSoft en curso o modificada${manga.officialPdfUrl?'':' (sin PDF oficial)'}; se publica tras ${Math.ceil(required/60000)} min sin cambios`});return false;
+    });
+    await recordUrlAttempts(client,originalLink,attemptedCategories);attemptsRecorded=true;
+    const processed=await processCxCategoryDocuments({
+      document,
+      categories:publishable.map(value=>value.category),
+      prepareCategory:source=>prepareCxResults({...document,categories:[source]},fresh,{status:'provisional'}),
+      applyCategory:prepared=>applyCxResults(client,prepared),
+    });
+    reviews.push(...processed.reviews);
+    const rowsFound=document.categories.reduce((sum,c)=>sum+c.rows.length,0);
+    const rowsChanged=processed.applied.filter(value=>!value.unchanged).reduce((sum,value)=>sum+value.rows,0);
+    const status=reviews.length||processed.skipped.length||processed.warnings.length?'partial':'ok';
+    await recordUrlLink(client,originalLink,status,status==='partial'?JSON.stringify({reviews,skipped:processed.skipped,warnings:processed.warnings.slice(0,10)}).slice(0,4000):null);
+    return {raceId,provider:'sportsoft',status,rowsFound,rowsMatched:processed.rowsMatched,rowsChanged,sources,
+      imported:processed.applied.map(value=>({category:value.category,rows:value.rows,status:value.status,unchanged:!!value.unchanged,ridersLinked:value.ridersLinked,ridersCreated:value.ridersCreated})),
+      reviews,pending,skipped:[...processed.skipped,...providerOfficial],warnings:processed.warnings.slice(0,10),warningCount:processed.warnings.length};
+  }catch(error){
+    if(dryRun)return {raceId,provider:'sportsoft',status:'error',dryRun:true,error:error.message,rowsFound:0,rowsMatched:0,rowsChanged:0};
+    if(originalLink?.provider==='sportsoft'&&attemptedCategories.length&&!attemptsRecorded)await recordUrlAttempts(client,originalLink,attemptedCategories).catch(()=>{});
+    if(originalLink?.provider==='sportsoft')await recordUrlLink(client,originalLink,'error',error.message.slice(0,4000)).catch(()=>{});
+    return {raceId,provider:'sportsoft',status:'error',error:error.message,errorCode:error.code||null,rowsFound:0,rowsMatched:0,rowsChanged:0};
+  }
+}
+
 const sameGolazo=(left,right)=>left&&right&&left.provider==='golazo'&&right.provider==='golazo'
   &&left.raceId===right.raceId&&left.sourceUrl===right.sourceUrl&&JSON.stringify(left.categoryKeys)===JSON.stringify(right.categoryKeys);
 // La marca del enlace (lastFetchAt) es la cadencia de Golazo; sourceState, su estado por categoría.
@@ -965,12 +1087,13 @@ export async function collectCxGolazoRace(client,raceId,{now=new Date(),manual=f
   }
 }
 
-export async function collectCxRace(client,raceId,{now=new Date(),manual=false,category=null,categories=null,dataRideClient=createCxDataRideClient(),fetchCompetition=fetchCxCompetition,fetchTables=fetchAcnTables,fetchClax=fetchWiclaxXml,fetchRaces=fetchKbwbRaces,fetchRace=fetchSmartwebRace,fetchPages=fetchGolazoPages,fetchTree=fetchZone4Tree,fetchJson=undefined,fetchGroups=fetchFotofinissGroups,fetchContests=fetchRaceresultContests,fetchClasses=fetchEqtimingClasses}={}) {
+export async function collectCxRace(client,raceId,{now=new Date(),manual=false,category=null,categories=null,dataRideClient=createCxDataRideClient(),fetchCompetition=fetchCxCompetition,fetchTables=fetchAcnTables,fetchClax=fetchWiclaxXml,fetchRaces=fetchKbwbRaces,fetchRace=fetchSmartwebRace,fetchPages=fetchGolazoPages,fetchTree=fetchZone4Tree,fetchJson=undefined,fetchGroups=fetchFotofinissGroups,fetchContests=fetchRaceresultContests,fetchClasses=fetchEqtimingClasses,fetchCompetitions=fetchSportsoftCompetitions}={}) {
   let originalLink;let attemptedCategories=[];let attemptsRecorded=false;
   try {
     const context=await loadCxResultsContext(client,raceId);originalLink=context.link;
     if(!originalLink&&!context.timingLink&&context.golazoLink)return await collectCxGolazoRace(client,raceId,{now,manual,category,categories,fetchPages,context});
-    // Carrera solo con enlace de cronometraje: la recogida pertenece a ese proveedor (ACN, Wiclax, KBWB, smartweb, Zone4, Chronorace xco, fotofiniss, RaceResult o EQ Timing).
+    // Carrera solo con enlace de cronometraje: la recogida pertenece a ese proveedor (ACN, Wiclax, KBWB, smartweb, Zone4, Chronorace xco, fotofiniss, RaceResult, EQ Timing o SportSoft).
+    if(!originalLink&&context.timingLink?.provider==='sportsoft')return await collectCxSportsoftRace(client,raceId,{now,manual,category,categories,fetchCompetitions,context});
     if(!originalLink&&context.timingLink?.provider==='eqtiming')return await collectCxEqtimingRace(client,raceId,{now,manual,category,categories,fetchClasses,context});
     if(!originalLink&&context.timingLink?.provider==='raceresult')return await collectCxRaceresultRace(client,raceId,{now,manual,category,categories,fetchContests,context});
     if(!originalLink&&context.timingLink?.provider==='fotofiniss')return await collectCxFotofinissRace(client,raceId,{now,manual,category,categories,fetchGroups,context});
@@ -1104,7 +1227,7 @@ export async function promoteCxProvisionalResults(client,{now=new Date()}={}) {
 }
 
 export async function runCxPipeline(client,{now=new Date(),dryRun=false,limit=2,standingsLimit=20,
-  collect=collectCxRace,collectAcn=collectCxAcnRace,collectWiclax=collectCxWiclaxRace,collectKbwb=collectCxKbwbRace,collectSmartweb=collectCxSmartwebRace,collectZone4=collectCxZone4Race,collectChronoraceXco=collectCxChronoraceXcoRace,collectFotofiniss=collectCxFotofinissRace,collectRaceresult=collectCxRaceresultRace,collectEqtiming=collectCxEqtimingRace,collectGolazo=collectCxGolazoRace,collectBonuses=collectCxRoundBonuses,dataRideClient=createCxDataRideClient(),promote=promoteCxProvisionalResults,processQueue=processStandingsQueue,enqueuePushes=enqueueCxAutomaticPushes}={}) {
+  collect=collectCxRace,collectAcn=collectCxAcnRace,collectWiclax=collectCxWiclaxRace,collectKbwb=collectCxKbwbRace,collectSmartweb=collectCxSmartwebRace,collectZone4=collectCxZone4Race,collectChronoraceXco=collectCxChronoraceXcoRace,collectFotofiniss=collectCxFotofinissRace,collectRaceresult=collectCxRaceresultRace,collectEqtiming=collectCxEqtimingRace,collectSportsoft=collectCxSportsoftRace,collectGolazo=collectCxGolazoRace,collectBonuses=collectCxRoundBonuses,dataRideClient=createCxDataRideClient(),promote=promoteCxProvisionalResults,processQueue=processStandingsQueue,enqueuePushes=enqueueCxAutomaticPushes}={}) {
   if(!Number.isInteger(limit)||limit<1||limit>20||!Number.isInteger(standingsLimit)||standingsLimit<1||standingsLimit>100)throw new Error('Límites CX inválidos');
   const candidates=await loadCxSyncCandidates(client);
   if(dryRun)return {disciplineId:3,dryRun:true,candidates:candidates.map(context=>({raceId:context.race.id,decisions:decisions(context,{now})}))};
@@ -1143,6 +1266,7 @@ export async function runCxPipeline(client,{now=new Date(),dryRun=false,limit=2,
         :provider==='fotofiniss'?await collectFotofiniss(client,context.race.id,{now})
         :provider==='raceresult'?await collectRaceresult(client,context.race.id,{now})
         :provider==='eqtiming'?await collectEqtiming(client,context.race.id,{now})
+        :provider==='sportsoft'?await collectSportsoft(client,context.race.id,{now})
         :provider==='golazo'?await collectGolazo(client,context.race.id,{now})
         :await collect(client,context.race.id,{now,dataRideClient}));seen.add(key);
       if(++scheduled>=limit)break;
@@ -1159,7 +1283,7 @@ export async function runCxPipeline(client,{now=new Date(),dryRun=false,limit=2,
     const decisionReviews=candidates.filter(c=>!seen.has(c.race.id)&&!seen.has(keyOf(c))).flatMap(context=>decisions(context,{now}).filter(d=>d.review).map(d=>({raceId:context.race.id,...d})));
     const sourceErrors=results.filter(value=>value.status==='error').length,generalErrors=general.filter(value=>value.error).length;
     const sourceReviews=results.filter(value=>value.status==='partial').length+decisionReviews.length,generalReviews=general.filter(value=>value.review||value.calculation?.status==='needs_review').length;
-    const dataRideResults=results.filter(value=>!['acn','wiclax','kbwb','smartweb','zone4','chronorace_xco','fotofiniss','raceresult','eqtiming','golazo'].includes(value.provider)),fotofinissResults=results.filter(value=>value.provider==='fotofiniss'),raceresultResults=results.filter(value=>value.provider==='raceresult'),eqtimingResults=results.filter(value=>value.provider==='eqtiming'),zone4Results=results.filter(value=>value.provider==='zone4'),chronoraceXcoResults=results.filter(value=>value.provider==='chronorace_xco'),acnResults=results.filter(value=>value.provider==='acn'),wiclaxResults=results.filter(value=>value.provider==='wiclax'),kbwbResults=results.filter(value=>value.provider==='kbwb'),smartwebResults=results.filter(value=>value.provider==='smartweb'),golazoResults=results.filter(value=>value.provider==='golazo');
+    const dataRideResults=results.filter(value=>!['acn','wiclax','kbwb','smartweb','zone4','chronorace_xco','fotofiniss','raceresult','eqtiming','sportsoft','golazo'].includes(value.provider)),fotofinissResults=results.filter(value=>value.provider==='fotofiniss'),raceresultResults=results.filter(value=>value.provider==='raceresult'),eqtimingResults=results.filter(value=>value.provider==='eqtiming'),sportsoftResults=results.filter(value=>value.provider==='sportsoft'),zone4Results=results.filter(value=>value.provider==='zone4'),chronoraceXcoResults=results.filter(value=>value.provider==='chronorace_xco'),acnResults=results.filter(value=>value.provider==='acn'),wiclaxResults=results.filter(value=>value.provider==='wiclax'),kbwbResults=results.filter(value=>value.provider==='kbwb'),smartwebResults=results.filter(value=>value.provider==='smartweb'),golazoResults=results.filter(value=>value.provider==='golazo');
     const acnErrors=acnResults.filter(value=>value.status==='error').length,acnReviews=acnResults.filter(value=>value.status==='partial').length;
     const wiclaxErrors=wiclaxResults.filter(value=>value.status==='error').length,wiclaxReviews=wiclaxResults.filter(value=>value.status==='partial').length;
     const kbwbErrors=kbwbResults.filter(value=>value.status==='error').length,kbwbReviews=kbwbResults.filter(value=>value.status==='partial').length;
@@ -1170,7 +1294,8 @@ export async function runCxPipeline(client,{now=new Date(),dryRun=false,limit=2,
     const fotofinissErrors=fotofinissResults.filter(value=>value.status==='error').length,fotofinissReviews=fotofinissResults.filter(value=>value.status==='partial').length;
     const raceresultErrors=raceresultResults.filter(value=>value.status==='error').length,raceresultReviews=raceresultResults.filter(value=>value.status==='partial').length;
     const eqtimingErrors=eqtimingResults.filter(value=>value.status==='error').length,eqtimingReviews=eqtimingResults.filter(value=>value.status==='partial').length;
-    const dataRideErrors=sourceErrors-acnErrors-wiclaxErrors-kbwbErrors-smartwebErrors-golazoErrors-zone4Errors-chronoraceXcoErrors-fotofinissErrors-raceresultErrors-eqtimingErrors,dataRideReviews=sourceReviews-acnReviews-wiclaxReviews-kbwbReviews-smartwebReviews-golazoReviews-zone4Reviews-chronoraceXcoReviews-fotofinissReviews-raceresultReviews-eqtimingReviews;
+    const sportsoftErrors=sportsoftResults.filter(value=>value.status==='error').length,sportsoftReviews=sportsoftResults.filter(value=>value.status==='partial').length;
+    const dataRideErrors=sourceErrors-acnErrors-wiclaxErrors-kbwbErrors-smartwebErrors-golazoErrors-zone4Errors-chronoraceXcoErrors-fotofinissErrors-raceresultErrors-eqtimingErrors-sportsoftErrors,dataRideReviews=sourceReviews-acnReviews-wiclaxReviews-kbwbReviews-smartwebReviews-golazoReviews-zone4Reviews-chronoraceXcoReviews-fotofinissReviews-raceresultReviews-eqtimingReviews-sportsoftReviews;
     await recordAutomationSourceRun(client,{runId,source:'dataride_cx',status:dataRideErrors?'error':dataRideReviews?'warning':dataRideResults.some(r=>r.status==='ok')?'success':'noop',
       itemsFound:dataRideResults.reduce((sum,value)=>sum+value.rowsFound,0),itemsMatched:dataRideResults.reduce((sum,value)=>sum+value.rowsMatched,0),itemsChanged:dataRideResults.reduce((sum,value)=>sum+value.rowsChanged,0),errors:dataRideErrors,summary:{results:dataRideResults,decisions:decisionReviews.slice(0,50)}});
     if(acnResults.length)await recordAutomationSourceRun(client,{runId,source:'acn_cx',status:acnErrors?'error':acnReviews?'warning':acnResults.some(r=>r.status==='ok')?'success':'noop',
@@ -1191,6 +1316,8 @@ export async function runCxPipeline(client,{now=new Date(),dryRun=false,limit=2,
       itemsFound:raceresultResults.reduce((sum,value)=>sum+value.rowsFound,0),itemsMatched:raceresultResults.reduce((sum,value)=>sum+value.rowsMatched,0),itemsChanged:raceresultResults.reduce((sum,value)=>sum+value.rowsChanged,0),errors:raceresultErrors,summary:{results:raceresultResults}});
     if(eqtimingResults.length)await recordAutomationSourceRun(client,{runId,source:'eqtiming_cx',status:eqtimingErrors?'error':eqtimingReviews?'warning':eqtimingResults.some(r=>r.status==='ok')?'success':'noop',
       itemsFound:eqtimingResults.reduce((sum,value)=>sum+value.rowsFound,0),itemsMatched:eqtimingResults.reduce((sum,value)=>sum+value.rowsMatched,0),itemsChanged:eqtimingResults.reduce((sum,value)=>sum+value.rowsChanged,0),errors:eqtimingErrors,summary:{results:eqtimingResults}});
+    if(sportsoftResults.length)await recordAutomationSourceRun(client,{runId,source:'sportsoft_cx',status:sportsoftErrors?'error':sportsoftReviews?'warning':sportsoftResults.some(r=>r.status==='ok')?'success':'noop',
+      itemsFound:sportsoftResults.reduce((sum,value)=>sum+value.rowsFound,0),itemsMatched:sportsoftResults.reduce((sum,value)=>sum+value.rowsMatched,0),itemsChanged:sportsoftResults.reduce((sum,value)=>sum+value.rowsChanged,0),errors:sportsoftErrors,summary:{results:sportsoftResults}});
     if(golazoResults.length)await recordAutomationSourceRun(client,{runId,source:'golazo_cx',status:golazoErrors?'error':golazoReviews?'warning':golazoResults.some(r=>r.status==='ok')?'success':'noop',
       itemsFound:golazoResults.reduce((sum,value)=>sum+value.rowsFound,0),itemsMatched:golazoResults.reduce((sum,value)=>sum+value.rowsMatched,0),itemsChanged:golazoResults.reduce((sum,value)=>sum+value.rowsChanged,0),errors:golazoErrors,summary:{results:golazoResults}});
     if(bonuses.candidates||bonuses.reviews.length)await recordAutomationSourceRun(client,{runId,source:'chronorace_cx',status:bonuses.reviews.length?'warning':bonuses.applied.length?'success':'noop',

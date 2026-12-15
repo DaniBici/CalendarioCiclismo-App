@@ -17,13 +17,25 @@ struct StageRowView: View {
     var onShowVideos: (() -> Void)? = nil
 
     @State private var premium = PremiumService.shared
+    @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
 
     private var rd: RaceDay { item.raceDay }
 
     /// Modo terminado: hay resultados o revive disponibles. Igual que en "Hoy"
     /// (y que la web), cambia el accesorio derecho (chevron → iconos de
-    /// resultados/revive) y completa el mini-perfil.
-    private var isFinishedMode: Bool { onShowResults != nil || onRevive != nil || onShowVideos != nil }
+    /// resultados/revive) y completa el mini-perfil. Nunca en una jornada de
+    /// descanso: no tiene clasificación, Revive ni vídeos.
+    private var isFinishedMode: Bool {
+        !rd.isRestDay && (onShowResults != nil || onRevive != nil || onShowVideos != nil)
+    }
+
+    /// Ciudad de la jornada de descanso, si la hay.
+    private var restDayCity: String? {
+        let city = LocaleService.isEnglish
+            ? (rd.startLocationEn?.isEmpty == false ? rd.startLocationEn : rd.startLocation)
+            : rd.startLocation
+        return city?.isEmpty == false ? city : nil
+    }
 
     private var showsMiniProfile: Bool {
         guard premium.featuresUnlocked else { return false }
@@ -40,6 +52,20 @@ struct StageRowView: View {
         case "cotas", "uphill_finish", "rolling", "cobbles", "sterrato": return 40
         default: return 34
         }
+    }
+
+    /// Tipo (texto de color; sin miniperfil, cualquier tipo; con él, solo
+    /// CRI/CRE), distancia y desnivel, unidos por el filete.
+    private var dataLine: Text? {
+        var parts: [Text] = []
+        if !showsMiniProfile || rd.primaryType == "itt" || rd.primaryType == "ttt",
+           let type = StageTypeText.text(primaryType: rd.primaryType, secondaryType: rd.secondaryType,
+                                         countryCode: rd.countryCode ?? race.countryCode, highContrast: showButtonShapes) {
+            parts.append(type)
+        }
+        if let dist = rd.distanceFormatted { parts.append(Text(dist)) }
+        if let elev = rd.elevationGainFormatted { parts.append(Text(elev)) }
+        return MetaSeparator.joined(parts)
     }
 
     private var miniProfileTint: Color {
@@ -70,7 +96,19 @@ struct StageRowView: View {
         // con Hoy, la web y Android.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AccessibilityRaceDescription.stageRowLabel(item: item))
-        .accessibilityHint(rd.isRestDay ? "" : "Pulsa dos veces para ver el detalle")
+        .accessibilityHint(rd.isRestDay ? "" : LocaleService.t("Muestra el detalle", "Shows the detail"))
+        // La fila se lee entera: copa y vídeo quedan como acciones.
+        .accessibilityActions {
+            if let onShowResults {
+                Button(LocaleService.t("Resultados", "Results"), action: onShowResults)
+            }
+            if let onShowVideos {
+                Button(LocaleService.t("Vídeos", "Videos"), action: onShowVideos)
+            }
+            if let onRevive {
+                Button(LocaleService.t("Revive la carrera", "Relive the race"), action: onRevive)
+            }
+        }
         .accessibilityIdentifier(AccessibilityID.stageRow(item.id))
     }
 
@@ -81,19 +119,19 @@ struct StageRowView: View {
             // Número de etapa / icono descanso / cancelada
             VStack {
                 if rd.isRestDay {
-                    Image(systemName: "moon.zzz")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Image(ccSymbol: "moon.zzz")
+                        .font(.cc(.footnote))
+                        .foregroundStyle(AppTheme.textMuted)
                         .accessibilityHidden(true)
                 } else if rd.isCancelledDay {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.footnote)
+                    Image(ccSymbol: "xmark.circle.fill")
+                        .font(.cc(.footnote))
                         .foregroundStyle(AppTheme.red)
                         .accessibilityHidden(true)
                 } else {
                     Text(rd.stageLabelShort.isEmpty ? "-" : rd.stageLabelShort)
                         .ccFont(.s13, weight: .semibold)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
             }
             .frame(width: 36)
@@ -101,13 +139,20 @@ struct StageRowView: View {
             // Info
             VStack(alignment: .leading, spacing: 3) {
                 if rd.isRestDay {
-                    Text(LocaleService.t("Jornada de descanso", "Rest day"))
-                        .ccFont(.s14)
-                        .foregroundStyle(.secondary)
+                    // Como la web: fecha y, debajo, «Descanso | ciudad».
+                    Text(DateFormatting.formatDateShort(rd.dateKey))
+                        .ccFont(.s12)
+                        .foregroundStyle(AppTheme.textMuted)
+                    if let restLine = MetaSeparator.joined([Text(LocaleService.t("Descanso", "Rest day"))] + (restDayCity.map { [Text($0)] } ?? [])) {
+                        restLine
+                            .ccFont(.s14)
+                            .foregroundStyle(AppTheme.textMuted)
+                            .lineLimit(1)
+                    }
                 } else {
                     Text(DateFormatting.formatDateShort(rd.dateKey))
                         .ccFont(.s12)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
 
                     if let route = rd.routeDescription {
                         Text(route)
@@ -115,30 +160,15 @@ struct StageRowView: View {
                             .lineLimit(1)
                     }
 
-                    HStack(spacing: 4) {
-                        if rd.isCancelledDay {
-                            Text(LocaleService.t("Etapa cancelada", "Stage cancelled"))
-                                .ccFont(.s12)
-                                .foregroundStyle(AppTheme.red)
-                        } else if !showsMiniProfile || rd.primaryType == "itt" || rd.primaryType == "ttt" {
-                            StageTypeBadge(primaryType: rd.primaryType, secondaryType: rd.secondaryType, countryCode: rd.countryCode ?? race.countryCode)
-                        }
-
-                        if let dist = rd.distanceFormatted {
-                            Text(dist)
-                                .ccFont(.s12)
-                                .foregroundStyle(.secondary)
-                        }
-                        if rd.distanceFormatted != nil && rd.elevationGainFormatted != nil {
-                            Text("·")
-                                .ccFont(.s12)
-                                .foregroundStyle(.secondary)
-                        }
-                        if let elev = rd.elevationGainFormatted {
-                            Text(elev)
-                                .ccFont(.s12)
-                                .foregroundStyle(.secondary)
-                        }
+                    if rd.isCancelledDay {
+                        Text(LocaleService.t("Etapa cancelada", "Stage cancelled"))
+                            .ccFont(.s12)
+                            .foregroundStyle(AppTheme.red)
+                    } else if let data = dataLine {
+                        data
+                            .ccFont(.s12)
+                            .foregroundStyle(AppTheme.textMuted)
+                            .lineLimit(1)
                     }
                 }
             }
@@ -148,8 +178,8 @@ struct StageRowView: View {
             if isFinishedMode {
                 finishedIconsColumn
             } else if !rd.isRestDay && !rd.isCancelledDay {
-                Image(systemName: "chevron.right")
-                    .font(.caption)
+                Image(ccSymbol: "chevron.right")
+                    .font(.cc(.caption))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
@@ -164,11 +194,11 @@ struct StageRowView: View {
                 Button {
                     onShowResults()
                 } label: {
-                    Image(systemName: "trophy")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
+                    Image(ccSymbol: "trophy")
+                        .font(.cc(.body))
+                        .foregroundStyle(AppTheme.textMuted)
                         .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
+                        .minimumHitArea(CGSize(width: 40, height: 40))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(LocaleService.t("Resultados", "Results"))

@@ -201,7 +201,7 @@ extension WidgetItem {
 
     /// Descripción para VoiceOver.
     func accessibilityText(at now: Date, text: WidgetText) -> String {
-        var parts = [name, detailLine(at: now, text: text)]
+        var parts = [name, detailLine(at: now, text: text).replacingOccurrences(of: " · ", with: ", ")]
         if let badge = badge(at: now, text: text) {
             if raceState(at: now) == .scheduled, tv?.status == "time", badge.symbol == "tv", badge.text.contains(":") {
                 parts.append(text.t("TV a las ", "TV at ") + badge.text)

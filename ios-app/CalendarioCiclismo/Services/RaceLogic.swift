@@ -162,8 +162,8 @@ enum RaceLogic {
     }
 
     /// Dominios cuyos enlaces universales deben intentar abrir primero la app
-    /// nativa. Si no hay una app instalada, la vista llamante conserva el enlace
-    /// dentro de Calendario Ciclismo mediante `SFSafariViewController`.
+    /// nativa. Sin ella, las emisiones y el live texto van al navegador del
+    /// sistema (`BroadcastLinkOpener`) y el resto a `SFSafariViewController`.
     static func prefersNativeApp(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
         let domains = [
@@ -291,7 +291,7 @@ enum RaceLogic {
         let pLabel = typeLabel(primary)
         if primary == "itt" || primary == "ttt" { return pLabel }
         if let sec = secondary, !sec.isEmpty {
-            return "\(pLabel) · \(typeLabel(sec))"
+            return "\(pLabel), \(typeLabel(sec))"
         }
         return pLabel
     }
@@ -334,8 +334,10 @@ enum RaceLogic {
         guard let uci, !uci.isEmpty else { return "" }
         let names: [String: String] = english
             ? ["CC": "Continental Championships", "WC": "World Championships", "NC": "National Championships",
+               "JO": "Olympic Games", "JC": "Continental Games", "JR": "Regional Games",
                "UWT": "UCI WorldTour", "WWT": "UCI Women\u{2019}s WorldTour", "Pro": "UCI ProSeries"]
             : ["CC": "Campeonato continental", "WC": "Campeonato del mundo", "NC": "Campeonato nacional",
+               "JO": "Juegos Olímpicos", "JC": "Juegos continentales", "JR": "Juegos regionales",
                "UWT": "UCI WorldTour", "WWT": "UCI Women\u{2019}s WorldTour", "Pro": "UCI ProSeries"]
         if let name = names[uci] { return name }
         let parts = uci.split(separator: ".", omittingEmptySubsequences: false)
@@ -387,22 +389,38 @@ enum RaceLogic {
         return (rA?.name ?? "") < (rB?.name ?? "")
     }
 
+    /// Comparador por nivel: `levelSortIndex` de mayor a menor (nulo, al
+    /// final) y desempate con el orden por categoría. La clave la calcula la
+    /// base para cada carrera de carretera; la app no la deduce.
+    static func sortByLevel(_ a: EnrichedRaceDay, _ b: EnrichedRaceDay) -> Bool {
+        let phA = isAgendaTail(a) ? 1 : 0
+        let phB = isAgendaTail(b) ? 1 : 0
+        if phA != phB { return phA < phB }
+
+        let lA = a.race?.levelSortIndex, lB = b.race?.levelSortIndex
+        if (lA == nil) != (lB == nil) { return lA != nil }
+        if let lA, let lB, lA != lB { return lA > lB }
+        return sortByCategory(a, b)
+    }
+
     /// Orden de la agenda de Hoy. Espejo de `sortAgenda`
     /// (`js/services/today-agenda-order.js`): las destacadas encabezan solo en
-    /// el orden por categoría y nunca adelantan a las carreras de la cola.
+    /// los órdenes por nivel y por categoría y nunca adelantan a las carreras
+    /// de la cola.
     static func sortTodayAgenda(
         _ items: [EnrichedRaceDay],
         sortMode: TodayViewModel.SortMode,
         featuredRaceIds: Set<String>
     ) -> [EnrichedRaceDay] {
         func featured(_ item: EnrichedRaceDay) -> Bool {
-            guard sortMode == .category, !isAgendaTail(item), let id = item.race?.id else { return false }
+            guard sortMode == .level || sortMode == .category, !isAgendaTail(item), let id = item.race?.id else { return false }
             return featuredRaceIds.contains(id)
         }
         return items.sorted { a, b in
             let af = featured(a), bf = featured(b)
             if af != bf { return af }
             switch sortMode {
+            case .level: return sortByLevel(a, b)
             case .category: return sortByCategory(a, b)
             case .tvTime: return sortByTvTime(a, b)
             case .finishTime: return sortByFinishTime(a, b)

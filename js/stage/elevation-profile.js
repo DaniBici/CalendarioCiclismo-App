@@ -2,14 +2,25 @@
 // Returns an SVG string; inline injection inherits CSS vars from the document.
 
 import { effectiveSummitAlt } from './climb-detection.js';
+import { buildProfileProSVG } from './elevation-profile-pro.js';
+import { profileTheme } from './profile-theme.js';
 
-// All summit categories use red — the category goes inside the colored circle.
-const SUMMIT_COLOR = '#c53030';
-
+// Colores de cima, sprint y bonificación: tabla única en profile-theme.js
+// (tema `tour` por defecto). La categoría va dentro del círculo de color.
 const SPRINT_META = {
-  bonus_sprint:        { fill: '#f9ab00', label: 'Bonificación', letter: 'B', textColor: '#000' },
-  intermediate_sprint: { fill: '#0f9d58', label: 'Sprint Int.',  letter: 'S', textColor: 'white' },
+  bonus_sprint:        { label: 'Bonificación', letter: 'B' },
+  intermediate_sprint: { label: 'Sprint Int.',  letter: 'S' },
 };
+
+function sprintFill(kind, themeName) {
+  const T = profileTheme(themeName);
+  return kind === 'bonus_sprint' ? T.bonus : T.sprint;
+}
+
+function sprintTextColor(kind, themeName) {
+  const T = profileTheme(themeName);
+  return kind === 'bonus_sprint' ? T.bonusText : (T.sprintText || 'white');
+}
 
 const WP_FILL = {
   town:               '#8e9099',
@@ -38,11 +49,11 @@ const STOPWATCH_ICON =
   '<line x1="0" y1="0" x2="2.6" y2="0" stroke="white" stroke-width="1.6" stroke-linecap="round"/>' +
   '<line x1="-2" y1="-7" x2="2" y2="-7" stroke="white" stroke-width="1.5" stroke-linecap="round"/>';
 
-// Pavé icon (cobblestone) — same heptagon as the asset button.
+// Pavé icon (cobblestone) — the same 3 × 3 grid (Lucide `grid-3x3`) as the asset button and the map.
 // Source viewBox 24×24 → scale 0.55, center at (12,12) → translate(-6.6,-6.6).
 const PAVE_ICON =
   '<g transform="translate(-6.6,-6.6) scale(0.55)" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
-  '<path d="M5 20L2 13L6 7L13 4L20 7L22 13L19 20Z"/>' +
+  '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>' +
   '</g>';
 
 // Sterrato icon — same 3-pebble shape as the asset button.
@@ -95,7 +106,7 @@ function fmtM(v) {
 
 // Build the inner content of an indicator circle. Returns SVG fragment
 // centered at (0, 0); caller wraps it in `<g transform="translate(cx,cy)">`.
-function indicatorInner(kind, data) {
+function indicatorInner(kind, data, themeName = 'tour') {
   if (kind === 'finish') return FINISH_ICON;
   if (kind === 'summit') {
     const cat = data?.category;
@@ -106,7 +117,8 @@ function indicatorInner(kind, data) {
       + `font-size="${fs}" font-weight="700" fill="white">${sv(txt)}</text>`;
   }
   if (kind === 'intermediate_sprint' || kind === 'bonus_sprint') {
-    const { letter, textColor } = SPRINT_META[kind];
+    const { letter } = SPRINT_META[kind];
+    const textColor = sprintTextColor(kind, themeName);
     return `<text text-anchor="middle" dominant-baseline="middle" x="0" y="0.5" `
       + `font-size="11" font-weight="700" fill="${textColor}">${letter}</text>`;
   }
@@ -117,10 +129,10 @@ function indicatorInner(kind, data) {
 }
 
 // Color of the indicator circle for a given annotation kind.
-function indicatorColor(kind) {
+function indicatorColor(kind, themeName = 'tour') {
   if (kind === 'finish')              return GUIDE_COLOR.finish;
-  if (kind === 'summit')              return SUMMIT_COLOR;
-  if (SPRINT_META[kind])              return SPRINT_META[kind].fill;
+  if (kind === 'summit')              return profileTheme(themeName).cima;
+  if (SPRINT_META[kind])              return sprintFill(kind, themeName);
   return WP_FILL[kind] ?? '#8e9099';
 }
 
@@ -129,11 +141,11 @@ function indicatorColor(kind) {
 // `data` is the source object (summit or waypoint); `kind` is 'summit' for
 // summits, or the waypoint type ('intermediate_sprint', 'bonus_sprint',
 // 'intermediate_split', 'cobblestone', 'sterrato').
-export function indicatorBadgeSVG(kind, data, { size = 16 } = {}) {
+export function indicatorBadgeSVG(kind, data, { size = 16, theme = 'tour' } = {}) {
   const r     = size / 2 - 1;
   const c     = size / 2;
-  const col   = indicatorColor(kind);
-  const inner = indicatorInner(kind, data);
+  const col   = indicatorColor(kind, theme);
+  const inner = indicatorInner(kind, data, theme);
   // Inner content is sized for r=9 (the profile reference); scale to fit.
   const scale = r / 9;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" `
@@ -161,7 +173,17 @@ const GUIDE_COLOR = {
   town:                '#8c8c8c',
 };
 
-function guideInner(kind, category) {
+// Colores de cima, sprint y bonificación según el tema de la carrera
+// (profile-theme.js); el resto de tipos conserva GUIDE_COLOR.
+function guideColor(kind, themeName) {
+  const T = profileTheme(themeName);
+  if (kind === 'summit' || kind === 'climb_foot') return T.cima;
+  if (kind === 'intermediate_sprint') return T.sprint;
+  if (kind === 'bonus_sprint') return T.bonus;
+  return GUIDE_COLOR[kind] ?? '#8c8c8c';
+}
+
+function guideInner(kind, category, themeName = 'tour') {
   switch (kind) {
     case 'start':               return START_ICON;
     case 'finish':              return FINISH_ICON;
@@ -170,8 +192,8 @@ function guideInner(kind, category) {
     case 'intermediate_split':  return STOPWATCH_ICON;
     case 'cobblestone':         return PAVE_ICON;
     case 'sterrato':            return STERRATO_ICON;
-    case 'intermediate_sprint': return `<text text-anchor="middle" dominant-baseline="middle" x="0" y="0.5" font-size="11" font-weight="700" fill="white">S</text>`;
-    case 'bonus_sprint':        return `<text text-anchor="middle" dominant-baseline="middle" x="0" y="0.5" font-size="11" font-weight="700" fill="#000">B</text>`;
+    case 'intermediate_sprint': return `<text text-anchor="middle" dominant-baseline="middle" x="0" y="0.5" font-size="11" font-weight="700" fill="${sprintTextColor(kind, themeName)}">S</text>`;
+    case 'bonus_sprint':        return `<text text-anchor="middle" dominant-baseline="middle" x="0" y="0.5" font-size="11" font-weight="700" fill="${profileTheme(themeName).bonusText}">B</text>`;
     case 'summit': {
       if (!category || category === 'M') return CAT_M_ICON;
       const txt = CAT_DISP[category] ?? String(category);
@@ -186,7 +208,7 @@ function guideInner(kind, category) {
 // ('start', 'finish', 'climb_foot', 'summit', 'intermediate_sprint',
 // 'bonus_sprint', 'intermediate_split', 'cobblestone', 'sterrato', 'town').
 // `category` (optional) is the summit category ('HC','1'..'4','M').
-export function guideMarkerSVG(kind, { size = 20, category = null, secondaryKind = null } = {}) {
+export function guideMarkerSVG(kind, { size = 20, category = null, secondaryKind = null, theme = 'tour' } = {}) {
   const r     = size / 2 - 1;
   const c     = size / 2;
   const scale = r / 9; // inner glyphs are drawn for the r=9 reference
@@ -195,8 +217,8 @@ export function guideMarkerSVG(kind, { size = 20, category = null, secondaryKind
   const width = size + (kinds.length - 1) * step;
   const circles = kinds.map((currentKind, index) => {
     const cx = c + index * step;
-    const col = GUIDE_COLOR[currentKind] ?? '#8c8c8c';
-    const inner = guideInner(currentKind, index === 0 ? category : null);
+    const col = guideColor(currentKind, theme);
+    const inner = guideInner(currentKind, index === 0 ? category : null, theme);
     return `<circle cx="${cx}" cy="${c}" r="${r}" fill="${col}"/>`
       + `<g transform="translate(${cx},${c}) scale(${scale.toFixed(3)})">${inner}</g>`;
   }).join('');
@@ -403,12 +425,22 @@ export function buildElevationProfileSVG({
   progressFraction = null,
   // CRI/CRE: el avance (tiempo de la sesión) con rayas diagonales finas.
   timeHatch = false,
+  // Tema de color de cima, sprint y bonificación (profile-theme.js) y estilo:
+  // 'pro' (estética de gran vuelta, por defecto) o 'legacy' (el dibujo anterior).
+  theme = 'tour',
+  style = 'pro',
 } = {}) {
   if (!profile?.points?.length || profile.points.length < 2) {
     const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">`
       + `<text x="${width / 2}" y="${height / 2}" text-anchor="middle" dominant-baseline="middle" `
       + `font-family="var(--font-body)" font-size="14" fill="var(--text-muted)">Sin datos de perfil</text></svg>`;
     return { svg: svgStr, hoverData: null };
+  }
+
+  // El perfil general usa el dibujo nuevo. El miniperfil «solo iconos» (mapa y
+  // exportación a PNG) conserva el anterior.
+  if (!iconsOnly && style !== 'legacy') {
+    return buildProfileProSVG({ profile, summits, waypoints, startLocation, finishLocation, width, height, color, lang, theme, hidePointNames, progressFraction });
   }
 
   const uid = Math.random().toString(36).slice(2, 8);
@@ -501,7 +533,7 @@ export function buildElevationProfileSVG({
       `${i === 0 ? 'M' : 'L'}${X(p.km).toFixed(2)},${Y(p.alt).toFixed(2)}`
     ).join(' ');
     const closed = `${upper} L${X(endKm).toFixed(2)},${BL} L${X(startKm).toFixed(2)},${BL} Z`;
-    climbZonesSvg += `<path class="ep-climb-zone" d="${closed}" fill="${SUMMIT_COLOR}" fill-opacity="0.22"/>`;
+    climbZonesSvg += `<path class="ep-climb-zone" d="${closed}" fill="${profileTheme(theme).cima}" fill-opacity="0.22"/>`;
     climbsMeta.push({
       startKm, endKm,
       lengthKm:    Math.round(lengthKm * 10) / 10,
@@ -637,8 +669,8 @@ export function buildElevationProfileSVG({
       const badgeStartX = cx - badgeStep * (badges.length - 1) / 2;
       const badgeSvg = badges.map((badge, index) => {
         const badgeCx = badgeStartX + index * badgeStep;
-        return `<circle cx="${badgeCx.toFixed(2)}" cy="${cyF}" r="${R}" fill="${indicatorColor(badge.kind)}" stroke="var(--bg-card)" stroke-width="1.4"/>`
-          + `<g transform="translate(${badgeCx.toFixed(2)},${cyF})">${indicatorInner(badge.kind, badge.item)}</g>`;
+        return `<circle cx="${badgeCx.toFixed(2)}" cy="${cyF}" r="${R}" fill="${indicatorColor(badge.kind, theme)}" stroke="var(--bg-card)" stroke-width="1.4"/>`
+          + `<g transform="translate(${badgeCx.toFixed(2)},${cyF})">${indicatorInner(badge.kind, badge.item, theme)}</g>`;
       }).join('');
       const isSummit = a.kind === 'summit';
       const guide = (isSummit && !iconsOnly)
@@ -838,7 +870,7 @@ export function buildElevationProfileSVG({
         </g>`;
         continue;
       }
-      const col = indicatorColor(kind);
+      const col = indicatorColor(kind, theme);
       const isSummit = kind === 'summit';
 
       const circleCy = ly + R;
@@ -903,8 +935,8 @@ export function buildElevationProfileSVG({
       const badgeSvg = badges.map((badge, index) => {
         const badgeCx = badgeStartX + index * badgeStep;
         return `<circle cx="${badgeCx.toFixed(2)}" cy="${circleCy.toFixed(2)}" r="${R}"
-                fill="${indicatorColor(badge.kind)}" stroke="var(--bg-card)" stroke-width="1.4"/>`
-          + `<g transform="translate(${badgeCx.toFixed(2)},${circleCy.toFixed(2)})">${indicatorInner(badge.kind, badge.item)}</g>`;
+                fill="${indicatorColor(badge.kind, theme)}" stroke="var(--bg-card)" stroke-width="1.4"/>`
+          + `<g transform="translate(${badgeCx.toFixed(2)},${circleCy.toFixed(2)})">${indicatorInner(badge.kind, badge.item, theme)}</g>`;
       }).join('');
       const cls = isSummit ? 'ep-summit' : 'ep-sprint';
       const fragment = `<g class="${cls}"${secondaryKind ? ' data-combined-marker="true"' : ''}>
@@ -987,7 +1019,7 @@ export function buildElevationProfileSVG({
 `;
   const svgStr = `<svg xmlns="http://www.w3.org/2000/svg"
     width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"
-    style="font-family:var(--font-body,'Google Sans',Roboto,sans-serif);display:block;overflow:hidden;"
+    style="font-family:var(--font-body,'Cronometro Sans','Google Sans',Roboto,sans-serif);display:block;overflow:hidden;"
     class="ep-detailed">${inner}</svg>`;
 
   // Export hover data for interactive tooltip
@@ -1004,124 +1036,4 @@ export function buildElevationProfileSVG({
   };
 
   return { svg: svgStr, hoverData };
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Export del miniperfil "solo iconos" a PNG (100% en cliente, canvas).
-// ─────────────────────────────────────────────────────────────────────────────
-
-// Sustituye cada `var(--x)` / `var(--x, fallback)` del string SVG por su valor
-// resuelto en el tema activo. Al rasterizar en canvas el SVG se renderiza
-// AISLADO y no hereda las custom properties de la página, así que hay que
-// hornearlas en el string antes de dibujar. Resuelve contra el elemento dado
-// (por defecto :root, donde theme.js aplica las clases light/dark), de modo que
-// respeta el tema vigente en vez de fijar uno. Soporta fallback con comas
-// (p. ej. font-family) y resolución encadenada (un token que apunta a otro var).
-function _resolveCssVars(svg, rootEl) {
-  const el    = rootEl || document.documentElement;
-  const style = getComputedStyle(el);
-  const cache = new Map();
-
-  const lookup = (name) => {
-    if (cache.has(name)) return cache.get(name);
-    // WebKit (Safari) normaliza listas font-family en custom properties a comillas
-    // DOBLES (p. ej. --font-body → "Google Sans", "Roboto", sans-serif). Al hornear
-    // ese valor en un atributo `style="…"` (también con comillas dobles) se rompe el
-    // XML y el <img> del SVG falla al cargar SOLO en Safari (Chrome usa comillas
-    // simples y no colisiona). Normalizar a comillas SIMPLES es válido tanto en CSS
-    // (delimitador de nombre de fuente) como dentro del atributo de doble comilla.
-    const v = style.getPropertyValue(name).trim().replace(/"/g, "'");
-    cache.set(name, v);
-    return v;
-  };
-
-  // Reemplaza la primera `var(...)` (con paréntesis balanceado) que encuentre,
-  // repitiendo hasta que no quede ninguna. Itera para resolver anidamientos.
-  const replaceOnce = (str) => {
-    const idx = str.indexOf('var(');
-    if (idx === -1) return null;
-    // Localiza el paréntesis de cierre correspondiente.
-    let depth = 0, end = -1;
-    for (let i = idx + 3; i < str.length; i++) {
-      const ch = str[i];
-      if (ch === '(') depth++;
-      else if (ch === ')') { depth--; if (depth === 0) { end = i; break; } }
-    }
-    if (end === -1) return null; // var( sin cierre: dejar tal cual
-    const body = str.slice(idx + 4, end); // contenido entre paréntesis
-    const comma = body.indexOf(',');
-    const name     = (comma === -1 ? body : body.slice(0, comma)).trim();
-    const fallback = comma === -1 ? '' : body.slice(comma + 1).trim();
-    const resolved = lookup(name) || fallback;
-    return str.slice(0, idx) + resolved + str.slice(end + 1);
-  };
-
-  let out = svg;
-  // Tope de seguridad por si una cadena de fallbacks se realimentara.
-  for (let i = 0; i < 5000; i++) {
-    const next = replaceOnce(out);
-    if (next === null) break;
-    out = next;
-  }
-  return out;
-}
-
-// Genera el miniperfil en versión "solo iconos" y lo descarga como PNG de alta
-// resolución, fondo transparente. Usa el MISMO generador que la web (flag
-// iconsOnly) — single source of truth. `opts` se reenvía a
-// buildElevationProfileSVG (profile, summits, waypoints, color, lang…).
-// `filename` define el nombre del archivo; `scale` el factor sobre el viewBox
-// natural (1200×400 → 2x ≈ 2400 px de ancho). `themeEl` permite forzar el
-// elemento del que se leen las variables CSS (por defecto el tema activo).
-export async function exportElevationProfilePNG(opts = {}, {
-  filename = 'perfil.png',
-  scale    = 2,
-  themeEl  = null,
-} = {}) {
-  const width  = opts.width  ?? 1200;
-  const height = opts.height ?? 400;
-
-  const { svg } = buildElevationProfileSVG({ ...opts, width, height, iconsOnly: true });
-  // Hornear las variables CSS con los valores del tema vigente.
-  const baked = _resolveCssVars(svg, themeEl);
-
-  // Esperar a las fuentes para que el número/letra del badge no caiga al
-  // fallback al rasterizar. Los iconos son paths inline (no dependen de fuente).
-  if (document.fonts?.ready) {
-    try { await document.fonts.ready; } catch { /* noop */ }
-  }
-
-  // Data-URL (UTF-8 percent-encoded) en vez de blob: URL: cargar un blob: como
-  // src de <Image> para SVG es inconsistente entre navegadores (Safari/WebKit y
-  // algunas versiones de Chrome fallan con onerror sin más detalle). El data-URL
-  // codificado es robusto y soporta el unicode de los nombres (Côte, l'Arzelier…).
-  const dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(baked);
-
-  const img = await new Promise((resolve, reject) => {
-    const im = new Image();
-    im.onload  = () => resolve(im);
-    im.onerror = () => reject(new Error('No se pudo cargar el SVG para rasterizar'));
-    im.src = dataUrl;
-  });
-
-  const canvas = document.createElement('canvas');
-  canvas.width  = Math.round(width  * scale);
-  canvas.height = Math.round(height * scale);
-  const ctx = canvas.getContext('2d');
-  // Sin rect de fondo: el canvas arranca transparente → PNG con alfa.
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-  const pngBlob = await new Promise((resolve, reject) => {
-    canvas.toBlob(b => b ? resolve(b) : reject(new Error('No se pudo generar el PNG')), 'image/png');
-  });
-
-  const pngUrl = URL.createObjectURL(pngBlob);
-  const a = document.createElement('a');
-  a.href = pngUrl;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // Liberar el object URL del PNG en el siguiente tick (tras disparar la descarga).
-  setTimeout(() => URL.revokeObjectURL(pngUrl), 0);
 }

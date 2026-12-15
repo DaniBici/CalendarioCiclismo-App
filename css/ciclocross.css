@@ -2,7 +2,6 @@
 .cx-race-sections,#cxAgendaError {width:var(--page-width);max-width:var(--content-max);margin:0 auto;padding:1rem 0;box-sizing:border-box}
 /* La ficha va dentro de .race-layout (js/cx-race-html.js): sus bloques ocupan el
    ancho de la columna en la que están (la página entera por debajo de 1360 px). */
-@media(max-width:1359px){#cxRaceContent .race-layout {padding-top:0}}
 #cxRaceContent .cx-race-sections {width:100%;max-width:none;margin:0;padding-top:0}
 #cxRaceContent .cx-race-docs {width:100%;max-width:none;margin-inline:0;padding:0;box-sizing:border-box}
 #cxRaceContent .cx-sticky-nav .res-tabs {padding-top:.25rem}
@@ -11,7 +10,9 @@
    la barra reserva el hueco. Los selectores ocultos no cuentan. */
 #cxRaceContent .cx-sticky-nav:not(:has(.res-tabs-bar,.cx-category-nav:not([hidden]))) {padding-top:16px}
 .cx-tournament-list {width:var(--page-width);max-width:var(--content-max);margin:0 auto;padding:.5rem 0;box-sizing:border-box}
-.cx-tournament-list,.cx-agenda-day {scroll-margin-top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--giro-h,0px) + var(--cx-agenda-nav-h,3rem) + .5rem)}
+.cx-tournament-list,.cx-agenda-day {scroll-margin-top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--cx-agenda-nav-h,3rem) + .5rem)}
+/* Anclas de Próximas al programa: horarios, mapa y TV bajo las barras fijas. */
+#cx-schedule,#cx-map,#cx-tv {scroll-margin-top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + 1rem)}
 /* Fecha del día en gris, como en Resultados, Fichajes y Calendario. */
 .cx-day-label {margin:0;font: 600 var(--fs-2)/1.35 var(--font-body);color:var(--text-muted)}.cx-agenda-day {margin:0}.cx-day-races {padding-bottom:.25rem}
 .cx-tournament-list {display:flex;flex-direction:column;gap:16px}
@@ -35,17 +36,34 @@
    tarjetas CX (Hoy y torneo) tienen una columna hasta 760 px y dos desde
    761 px: las categorías van bajo el nombre para que quepan hasta seis celdas
    sin estrechar el nombre. */
-.race-card--cx {padding:10px 30px 10px 12px;gap:8px 10px;min-height:0}.race-card--cx .race-card__main {min-width:0}
-/* Altura única: nombre, torneo y sede en una línea, con puntos suspensivos
-   si no caben; el botón de torneo, la ronda y los separadores no se recortan. */
+/* Relleno de las tarjetas de carretera de Hoy: 1rem 1.25rem y, hasta 760 px,
+   0.875rem 1rem. */
+.race-card--cx {padding:1rem 1.25rem;gap:8px 10px;min-height:0}
+@media(max-width:760px){.race-card--cx {padding:.875rem 1rem}}.race-card--cx .race-card__main {min-width:0}
+/* Altura única: nombre en una línea y, debajo, torneo, manga y sede con TV,
+   Resumen y Dorsales a la derecha, sin fila propia de badges. El nombre se
+   recorta con puntos suspensivos (el botón de torneo no) y cada línea tiene
+   un alto fijo para igualar con y sin enlaces, botón de torneo o badges. */
+.race-card--cx .race-card__main {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center}
+.race-card--cx .race-card__name {grid-column:1/-1;min-height:1.5rem}
 .race-card--cx .race-card__name>:first-child:not(.race-card__overview-btn) {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .race-card--cx .race-card__name>.race-card__overview-btn {flex-shrink:0}
-.race-card--cx .race-card__sub {font-size: var(--fs-1);line-height:1.2;margin-top:2px}
+/* Línea de datos de alto fijo: lo que no cabe pasa a una segunda línea
+   oculta, con su separador. Sale primero la sede (si no le quedan 4.5rem;
+   con menos espacio que su texto se recorta), después la manga, y el primer
+   dato (torneo o sede) se recorta con puntos suspensivos. */
+.race-card--cx .race-card__sub {grid-column:1;grid-row:2;height:1.2em;flex-wrap:wrap;align-content:flex-start;row-gap:0;font-size: var(--fs-1);line-height:1.2;margin-top:2px}
 .race-card--cx .race-card__sub>* {flex-shrink:0}
-.race-card--cx .race-card__sub>.cx-card-meta-text {flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-/* La sede se recorta antes que el torneo. */
-.race-card--cx .race-card__sub>.cx-card-meta-text--venue {flex:1 1 0}
-.race-card--cx .race-card__sub>.cx-card-meta-text--tournament {font-weight:700;color:var(--text)}
+.race-card--cx .race-card__sub>.cx-card-meta-text {flex-shrink:1;min-width:0}
+.race-card--cx .cx-card-meta-text {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.race-card--cx .cx-card-meta-text--tournament {font-weight:700;color:var(--text)}
+.race-card--cx .cx-card-meta-part {display:flex;align-items:center;gap:.35rem;min-width:0}
+.race-card--cx .race-card__sub>.cx-card-meta-part--venue {flex:1 1 4.5rem;max-width:max-content}
+/* Los badges se centran en la línea de datos sin agrandarla: la tarjeta
+   conserva el interlineado de nombre, datos y categorías con o sin ellos. */
+.race-card--cx .race-card__badges {grid-column:2;grid-row:2;flex-wrap:nowrap;height:0;margin-top:2px;align-self:center}
+/* Badges de 20 px, como en el iPad: con los de 24 px rozaban las categorías. */
+.race-card--cx .race-card__badges .badge {min-height:20px;height:20px;padding-block:0}
 .race-card--cx {grid-template-columns:32px minmax(0,1fr)}
 .race-card--cx .race-card__logo {grid-column:1;grid-row:1/span 2;align-self:start}
 .race-card--cx .race-card__main {grid-column:2;grid-row:1;padding-right:0}
@@ -129,12 +147,19 @@
   .race-card--cx .badge--summary .badge__text,.race-card--cx .badge--startlist .badge__text {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
   .race-card--cx .badge--summary .badge__rewind {display:inline-block}
 }
-.cx-card-chevron {position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none}
 .cx-programme-row {padding:.5rem 12px;border-bottom:1px solid var(--border)}
 .cx-programme-row:last-child {border-bottom:0}
 .cx-programme-heading {display:flex;align-items:baseline;gap:.75rem}
 .cx-programme-heading h3 {font:inherit;font-weight:600;margin:0}
 .cx-programme-heading time {font-variant-numeric:tabular-nums}
+/* Tiempo en la cabecera de Horarios (js/stage/weather.js, weatherInlineHtml): icono,
+   temperatura y viento a la derecha del título; entra con fundido tras el pintado. */
+.weather-inline {display:flex;align-items:center;gap:8px;white-space:nowrap;cursor:help;animation:weather-fade .25s ease both}
+.weather-inline__icon {width:1.4rem;height:1.4rem;flex:none}
+.weather-inline__temp {font:600 var(--fs-4)/1.1 var(--font-body);font-variant-numeric:tabular-nums}
+.weather-inline__wind {font:400 1rem/1.3 var(--font-body);color:var(--text-muted)}
+.weather-inline .sep {margin-inline:0}
+@media (prefers-reduced-motion:reduce){.weather-inline {animation:none}}
 /* Programa en dos columnas cuando la pantalla es suficientemente ancha. */
 .cx-programme-grid {display:grid;grid-template-columns:minmax(0,1fr);column-gap:2rem}
 @media(min-width:761px){.cx-programme-grid {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.cx-programme-grid .cx-programme-row:last-child {border-bottom:1px solid var(--border)}}
@@ -159,9 +184,6 @@
 /* Tira de documentos de la jornada CX, igual que en carretera. */
 .cx-race-docs {margin-bottom:0}
 .cx-race-docs .asset-links-wrap {margin:0}
-/* Desde 1360 px los documentos van en la columna lateral (race-side-links) y la
-   tira de la columna principal sobra. */
-@media(min-width:1360px){.race-layout .cx-race-docs {display:none}}
 
 /* Sin logo (Campeonatos Nacionales): la bandera arriba, junto a la primera
    línea del nombre, como en las apps. */
@@ -210,10 +232,6 @@
 .cx-results-context .res-stage-data dl>div {padding:2px 0}
 .cx-schedule__row {align-items:center}
 .cx-schedule__row dd {display:flex;align-items:center;gap:.5rem}
-.cx-schedule__icons {display:inline-flex;align-items:center;gap:.25rem}
-.cx-schedule__icons .badge {text-decoration:none}
-.cx-schedule__icons .badge--icon {width:1.75rem;height:1.75rem}
-.cx-schedule__icons .badge--icon svg {width:1.15rem;height:1.15rem}
 .cx-schedule__row--active dt,.cx-schedule__row--active dd {color:var(--text);font-weight:700}
 /* «vuelta perdida» / «-2 vueltas» van en una línea, con la altura de las
    demás filas, dentro de la tabla. La columna de tiempo de ancho fijo (5,75rem
@@ -268,13 +286,17 @@ html.light .cx-standings-table--rounds .res-th--rank,html.light .cx-standings-ta
 /* Sin pruebas ni general, la tarjeta de la lista lateral no se muestra; sin general, la última prueba no lleva filete. */
 #cxAgendaContent .cx-tournament-nav:not(:has(li,[data-cx-tournament-general]:not([hidden]))) {display:none}
 #cxAgendaContent .cx-tournament-nav:not(:has([data-cx-tournament-general]:not([hidden]))) li:last-child {border-bottom:0}
-/* Por debajo de 1360 px la cabecera sigue fija sobre las secciones, como antes de la columna lateral:
-   js/ciclocross.js mide su alto en --cx-tournament-header-h y baja las secciones bajo ella. */
-@media(max-width:1359px){
-  #cxAgendaContent .race-layout {padding-top:0}
-  #cxAgendaContent .race-layout .race-header {position:sticky;top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--giro-h,0px));z-index:90;background:var(--bg)}
-  #cxAgendaContent .race-layout .cx-agenda-sticky {top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--giro-h,0px) + var(--cx-tournament-header-h,0px))}
-}
+/* La tarjeta de cabecera del torneo queda fija sobre las secciones en todos
+   los anchos: js/ciclocross.js mide su alto en --cx-tournament-header-h y baja
+   las secciones (y, desde 1360 px, la columna lateral) bajo ella. Se fija la
+   tarjeta y no el .race-header de dentro, que no puede salir de ella. En un
+   móvil en horizontal no se fija: con la cabecera del sitio y las secciones
+   dejaría menos de la mitad del alto para la lista. */
+#cxAgendaContent .race-layout > :is(.race-headcard,.race-header) {position:sticky;top:calc(var(--site-header-h,56px) + var(--primary-nav-h));z-index:var(--z-sticky-top)}
+#cxAgendaContent .race-layout > .race-header {background:var(--bg)}
+@media (orientation:landscape) and (max-height:520px){#cxAgendaContent .race-layout > :is(.race-headcard,.race-header) {position:static}}
+#cxAgendaContent .race-layout .cx-agenda-sticky {top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--cx-tournament-header-h,0px))}
+@media(max-width:1359px){#cxAgendaContent .race-layout {padding-top:0}}
 /* Con las tres columnas solo se desplaza el contenido, como en las
    clasificaciones de carretera (resultados.css): todo lo fijo conserva el
    respiro de .race-layout (0,75rem), que cuenta como navegación en los cálculos
@@ -282,9 +304,18 @@ html.light .cx-standings-table--rounds .res-th--rank,html.light .cx-standings-ta
 @media(min-width:1360px){
   :is(#cxRaceContent,#cxAgendaContent) .race-layout {--primary-nav-h:.75rem}
   :is(#cxRaceContent,#cxAgendaContent) .race-layout__side {top:calc(var(--site-header-h,56px) + .75rem);max-height:calc(100svh - var(--site-header-h,56px) - 1.25rem)}
+  /* En el torneo, la lista lateral se fija bajo la cabecera, como las secciones.
+     La fija la lista y no la columna, que llega hasta el alto de la cabecera por
+     debajo de la principal: al final de una página corta, la lista no sube bajo
+     la cabecera. */
+  #cxAgendaContent .race-layout__side {position:static;align-self:stretch;max-height:none;overflow:visible;margin-bottom:calc(-1rem - var(--cx-tournament-header-h,0px))}
+  #cxAgendaContent .race-layout__side nav.stage-list {position:sticky;top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--cx-tournament-header-h,0px));max-height:calc(100svh - var(--site-header-h,56px) - var(--primary-nav-h) - var(--cx-tournament-header-h,0px) - .5rem);overflow:hidden auto;scrollbar-width:thin}
+  /* Columna derecha del programa de ancho fijo, como Puntos clave en carretera
+     (330 px): sin columna lateral, el espacio sobrante va a la central. */
+  #cxRaceContent .cx-programme-layout {grid-template-columns:minmax(0,1fr) 330px}
   /* Fondo opaco del respiro: el contenido pasa por debajo. Solapa 1px con la barra
      para que no asomen las filas por la junta; el del estado hace lo mismo arriba. */
-  :is(#cxRaceContent,#cxAgendaContent) .race-layout__main::before {content:'';display:block;position:sticky;top:var(--site-header-h,56px);z-index:90;height:calc(.75rem + 1px);margin:-.75rem 0 -1px;background:var(--bg)}
+  :is(#cxRaceContent,#cxAgendaContent) .race-layout__main::before {content:'';display:block;position:sticky;top:var(--site-header-h,56px);z-index:var(--z-sticky-top);height:calc(.75rem + 1px);margin:-.75rem 0 -1px;background:var(--bg)}
   /* En el torneo, el selector de categorías no lleva margen inferior. */
   #cxAgendaContent .cx-classification-page.res-layout--context>.res-context {--res-context-top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + var(--res-tabs-h,0px) + 8px)}
   /* Estado («Oficial»): queda fijo 16px bajo la barra, con 20px de alto y otros 16

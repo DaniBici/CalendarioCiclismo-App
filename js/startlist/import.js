@@ -1,6 +1,5 @@
 import { normalizeStartlistSource } from './source.mjs';
 export { normalizeStartlistSource, normalizePersonName } from './source.mjs';
-const clean = value => value == null ? '' : String(value).replace(/\s+/g, ' ').trim();
 
 // PostgREST limita cada respuesta a 1.000 filas. La primera página obtiene el
 // total; las restantes se solicitan en paralelo y se exige cobertura completa.
@@ -43,44 +42,3 @@ export async function saveEnrichedStartlist(rpc, source, provisional, previous =
   return { prepared, report: data };
 }
 
-export function hasAssignedStartlistDorsals(teams) {
-  return (Array.isArray(teams) ? teams : []).some(team =>
-    (Array.isArray(team?.riders) ? team.riders : []).some(rider => Number(rider?.dorsal) > 0));
-}
-
-export function orderStartlistTeamsForSave(teams) {
-  const rows = Array.isArray(teams) ? teams : [];
-  if (!hasAssignedStartlistDorsals(rows)) return [...rows];
-  const firstDorsal = team => {
-    const dorsals = (Array.isArray(team?.riders) ? team.riders : [])
-      .map(rider => Number(rider?.dorsal))
-      .filter(dorsal => dorsal > 0);
-    return dorsals.length ? Math.min(...dorsals) : Infinity;
-  };
-  return rows.map((team, index) => ({ team, index }))
-    .sort((a, b) => firstDorsal(a.team) - firstDorsal(b.team) || a.index - b.index)
-    .map(({ team }) => team);
-}
-
-/**
- * Carreras disponibles para crear una lista desde el panel. El día se recibe
- * ya resuelto en la zona horaria de producto para que el filtro sea estable.
- */
-export function selectUpcomingStartlistRaces(races, today, query = '', limit = 250) {
-  const dateKey = clean(today);
-  const normalizedQuery = clean(query).toLocaleLowerCase('es');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return [];
-
-  return [...(Array.isArray(races) ? races : [])]
-    .filter(race => {
-      const startDate = clean(race?.startDate);
-      if (!startDate || startDate < dateKey) return false;
-      if (!normalizedQuery) return true;
-      return `${race?.name || ''} ${race?.id || ''} ${startDate}`
-        .toLocaleLowerCase('es')
-        .includes(normalizedQuery);
-    })
-    .sort((a, b) => clean(a.startDate).localeCompare(clean(b.startDate))
-      || clean(a.name).localeCompare(clean(b.name), 'es'))
-    .slice(0, limit);
-}

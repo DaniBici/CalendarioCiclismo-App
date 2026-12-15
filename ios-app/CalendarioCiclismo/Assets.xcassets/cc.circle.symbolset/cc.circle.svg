@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes">
+  <rect height="2200" id="artboard" style="fill:white;opacity:1" width="3300" x="0" y="0"/>
+  <text id="template-version" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1933)">Template v.3.0</text>
+  <text id="descriptive-name" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1917)">Generated from circle</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="696" y2="696"/>
+  <line id="Capline-S" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="625.5409999999999" y2="625.5409999999999"/>
+  <line id="Baseline-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1126" y2="1126"/>
+  <line id="Capline-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.541" y2="1055.541"/>
+  <line id="Baseline-L" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
+  <line id="Capline-L" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.541" y2="1485.541"/>
+  <line id="left-margin-Ultralight-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="511.0" x2="511.0" y1="586.0" y2="726.0"/>
+  <line id="right-margin-Ultralight-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="610.2" x2="610.2" y1="586.0" y2="726.0"/>
+  <line id="left-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="1387.0" x2="1387.0" y1="586.0" y2="726.0"/>
+  <line id="right-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="1486.2" x2="1486.2" y1="586.0" y2="726.0"/>
+  <line id="left-margin-Black-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="2263.0" x2="2263.0" y1="586.0" y2="726.0"/>
+  <line id="right-margin-Black-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="2362.2" x2="2362.2" y1="586.0" y2="726.0"/>
+ </g>
+ <g id="Symbols">
+  <g id="Ultralight-S" transform="matrix(1 0 0 1 515.0 696.0)">
+   <path d="M 86.64 -35.23 Q 86.64 -18.228 74.621 -6.209 Q 62.601 5.811 45.6 5.811 Q 28.599 5.811 16.579 -6.209 Q 4.56 -18.228 4.56 -35.23 Q 4.56 -52.231 16.579 -64.25 Q 28.599 -76.269 45.6 -76.269 Q 62.601 -76.269 74.621 -64.25 Q 86.64 -52.231 86.64 -35.23 Z M 80.56 -35.23 Q 80.56 -49.711 70.319 -59.948 Q 60.082 -70.189 45.6 -70.189 Q 31.118 -70.189 20.881 -59.948 Q 10.64 -49.711 10.64 -35.23 Q 10.64 -20.748 20.881 -10.511 Q 31.118 -0.27 45.6 -0.27 Q 60.082 -0.27 70.319 -10.511 Q 80.56 -20.748 80.56 -35.23 Z"/>
+  </g>
+  <g id="Regular-S" transform="matrix(1 0 0 1 1391.0 696.0)">
+   <path d="M 86.64 -35.23 Q 86.64 -18.228 74.621 -6.209 Q 62.601 5.811 45.6 5.811 Q 28.599 5.811 16.579 -6.209 Q 4.56 -18.228 4.56 -35.23 Q 4.56 -52.231 16.579 -64.25 Q 28.599 -76.269 45.6 -76.269 Q 62.601 -76.269 74.621 -64.25 Q 86.64 -52.231 86.64 -35.23 Z M 80.56 -35.23 Q 80.56 -49.711 70.319 -59.948 Q 60.082 -70.189 45.6 -70.189 Q 31.118 -70.189 20.881 -59.948 Q 10.64 -49.711 10.64 -35.23 Q 10.64 -20.748 20.881 -10.511 Q 31.118 -0.27 45.6 -0.27 Q 60.082 -0.27 70.319 -10.511 Q 80.56 -20.748 80.56 -35.23 Z"/>
+  </g>
+  <g id="Black-S" transform="matrix(1 0 0 1 2267.0 696.0)">
+   <path d="M 86.64 -35.23 Q 86.64 -18.228 74.621 -6.209 Q 62.601 5.811 45.6 5.811 Q 28.599 5.811 16.579 -6.209 Q 4.56 -18.228 4.56 -35.23 Q 4.56 -52.231 16.579 -64.25 Q 28.599 -76.269 45.6 -76.269 Q 62.601 -76.269 74.621 -64.25 Q 86.64 -52.231 86.64 -35.23 Z M 80.56 -35.23 Q 80.56 -49.711 70.319 -59.948 Q 60.082 -70.189 45.6 -70.189 Q 31.118 -70.189 20.881 -59.948 Q 10.64 -49.711 10.64 -35.23 Q 10.64 -20.748 20.881 -10.511 Q 31.118 -0.27 45.6 -0.27 Q 60.082 -0.27 70.319 -10.511 Q 80.56 -20.748 80.56 -35.23 Z"/>
+  </g>
+ </g>
+</svg>

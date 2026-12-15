@@ -3,6 +3,9 @@
 import { COMPACT_VIEWPORT_QUERY } from './viewport-query.js';
 
 const esc = texto => String(texto ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+// Los « · » del subtítulo se dibujan como filetes: mismo marcado que `SEP` de
+// js/shared.js (que reexporta este módulo y por eso no se importa aquí).
+const SEP = ' <span class="sep" aria-hidden="true">·</span> ';
 
 let _phTooltipWired = false; // guard: en /calendario/ pueden inicializar las dos subvistas
 
@@ -33,12 +36,14 @@ export function initPhTooltip({ skipMobileMes = false } = {}) {
     if (!e.target.closest('[data-ph-tooltip]')) return;
     const tip = document.getElementById('ph-tooltip');
     if (tip) {
-      tip.style.left = (e.clientX + 14) + 'px';
+      tip.style.left = _fitLeft(tip, e.clientX + 14) + 'px';
       tip.style.top  = (e.clientY + 14) + 'px';
     }
   });
 
-  // Móvil: modal centrado al pulsar
+  // Móvil: modal centrado al pulsar; con data-ph-anchor (nota de la lista de
+  // inscritos), aviso junto al elemento, que se cierra al tocar fuera o al
+  // desplazar la página.
   document.addEventListener('click', e => {
     if (!isMobile()) return;
     const banner = document.getElementById('ph-banner');
@@ -52,8 +57,16 @@ export function initPhTooltip({ skipMobileMes = false } = {}) {
     }
     const el = e.target.closest('[data-ph-tooltip]');
     if (el && el.classList.contains('tcat-btn')) return;
+    if (!el || !el.hasAttribute('data-ph-anchor')) _hideAnchoredTip();
     if (!el) {
       if (banner) banner.style.display = 'none';
+      return;
+    }
+    if (el.hasAttribute('data-ph-anchor')) {
+      e.preventDefault();
+      const tip = document.getElementById('ph-tooltip');
+      if (tip?.classList.contains('ph-tooltip--anchored') && tip.style.display === 'block') _hideAnchoredTip();
+      else _showPhTooltipFor(el, { anchored: true });
       return;
     }
     if (skipMobileMes && (el.closest('.month-grid') || el.closest('.temporada-filters'))) return;
@@ -78,6 +91,7 @@ export function initPhTooltip({ skipMobileMes = false } = {}) {
     const tip = document.getElementById('ph-tooltip');
     if (tip) tip.style.display = 'none';
   });
+  window.addEventListener('scroll', _hideAnchoredTip, { passive: true });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     const tip = document.getElementById('ph-tooltip');
@@ -103,7 +117,7 @@ export function openPhBanner(el) {
   ].filter(Boolean).join(' · ');
 
   const barContent = name
-    ? `<div class="ph-banner__header-text"><span class="ph-banner__name">${flagHtml ? flagHtml + '\u00a0' : ''}${esc(name)}</span>${sub ? `<div class="ph-banner__sub">${esc(sub)}</div>` : ''}</div>`
+    ? `<div class="ph-banner__header-text"><span class="ph-banner__name">${flagHtml ? flagHtml + '\u00a0' : ''}${esc(name)}</span>${sub ? `<div class="ph-banner__sub">${esc(sub).split(' · ').join(SEP)}</div>` : ''}</div>`
     : `<span class="ph-banner__name">${esc(msg)}</span>`;
   const bodyHTML = name ? `<div class="ph-banner__body"><p>${esc(msg)}</p></div>` : '';
 
@@ -139,7 +153,7 @@ export function wirePhDescriptions(root = document) {
 let _phDescSeq = 0;
 
 // Muestra el tooltip anclado bajo el elemento (no bajo el puntero).
-function _showPhTooltipFor(el) {
+function _showPhTooltipFor(el, { anchored = false } = {}) {
   let tip = document.getElementById('ph-tooltip');
   if (!tip) {
     tip = document.createElement('div');
@@ -147,9 +161,25 @@ function _showPhTooltipFor(el) {
     document.body.appendChild(tip);
   }
   tip.textContent = el.dataset.phTooltip || '';
+  tip.classList.toggle('ph-tooltip--anchored', anchored);
   tip.style.display = 'block';
   const r = el.getBoundingClientRect();
-  tip.style.left = r.left + 'px';
+  // Anclado: bajo el elemento y alineado a su borde derecho.
+  tip.style.left = _fitLeft(tip, anchored ? r.right - tip.offsetWidth : r.left) + 'px';
   tip.style.top  = (r.bottom + 8) + 'px';
+}
+
+function _hideAnchoredTip() {
+  const tip = document.getElementById('ph-tooltip');
+  if (tip?.classList.contains('ph-tooltip--anchored')) {
+    tip.style.display = 'none';
+    tip.classList.remove('ph-tooltip--anchored');
+  }
+}
+
+// Sin salirse por la derecha: junto al borde (nota de la lista de inscritos),
+// el aviso se desplaza a la izquierda.
+function _fitLeft(tip, left) {
+  return Math.max(8, Math.min(left, window.innerWidth - tip.offsetWidth - 8));
 }
 

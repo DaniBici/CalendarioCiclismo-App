@@ -52,11 +52,23 @@ OG_FAMILIES = {
 OG_DIRS = tuple(directory for directories in OG_FAMILIES.values() for directory in directories)
 SOURCE_INDEXES = ("resultados/index.html", "en/results/index.html",
                   "ciclocross/index.html", "en/cyclocross/index.html")
-# Bloques que un dispatch incremental amplía o regenera.
-STAGE_BLOCKS = ("og-races", "og-stages", "og-extras", "sitemap", "feeds")
-STAGE_OG_BLOCKS = ("og-races", "og-stages", "og-extras")
+# Bloques que un dispatch incremental amplía o regenera, por tipo de entrada:
+# jornadas (stage_slugs), competiciones (race_slugs) y carreras CX (cx_slugs).
+# Orden de los pasos del workflow: la primera familia ampliable genera también
+# las siguientes.
+STAGE_OG_BLOCKS = ("og-races", "og-stages", "og-results", "og-extras")
+SELECTIVE_OG_BLOCKS = (*STAGE_OG_BLOCKS, "og-cx")
+STAGE_BLOCKS = (*STAGE_OG_BLOCKS, "sitemap", "feeds")
+REQUEST_BLOCKS = {"stage": STAGE_BLOCKS, "race": ("og-races", "sitemap"), "cx": ("og-cx", "sitemap")}
 STAGE_DELTA_ROOT = CACHE_ROOT / "_stage-delta"
+# Títulos de ejecución (run-name de build-site.yml): solo con jornadas, solo con
+# carreras CX, o con competiciones o varias entradas a la vez; en este último
+# caso lleva detrás las entradas usadas («page-incremental stage race cx»).
 STAGE_RUN_NAME = "stage-incremental"
+CX_RUN_NAME = "cx-incremental"
+PAGE_RUN_NAME = "page-incremental"
+SLUG_INPUTS = (("stage_slugs", "STAGE_SLUGS"), ("race_slugs", "RACE_SLUGS"), ("cx_slugs", "CX_SLUGS"))
+MAX_SLUGS = 30
 # Dispatch de refresco (input `refresh` de build-site.yml): se planifica como un
 # push y no cuenta como solicitud completa ni incremental.
 REFRESH_RUN_NAME = "prerender-refresh"
@@ -137,30 +149,47 @@ def parse_time(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def latest_requests(repository, token, run_number=None):
-    """Devuelve la última solicitud completa y el último incremental anterior.
+def title_blocks(title):
+    """Bloques que amplía un incremental según su título, o None si no es un incremental.
 
-    Incluye solicitudes canceladas: la cancelación no satisface el refresco, y
-    un incremental cancelado o fallido obliga a regenerar sus bloques. Los
-    dispatch de refresco no son solicitudes: no invalidan bloques."""
-    latest = {"full": None, "stage": None}
+    Un título «page-incremental» sin entradas (ejecuciones anteriores a ellas)
+    se asume que las usó todas."""
+    name, *inputs = title.split()
+    if name == CX_RUN_NAME:
+        return set(REQUEST_BLOCKS["cx"])
+    if name == STAGE_RUN_NAME:
+        return set(REQUEST_BLOCKS["stage"])
+    if name == PAGE_RUN_NAME:
+        return set().union(*(REQUEST_BLOCKS[key] for key in (set(inputs) & set(REQUEST_BLOCKS) or REQUEST_BLOCKS)))
+    return None
+
+
+def latest_requests(repository, token, run_number=None):
+    """Devuelve la última solicitud completa y, por bloque, el último incremental anterior que lo amplía.
+
+    Tupla (completa, {bloque: creación}). Incluye solicitudes canceladas: la
+    cancelación no satisface el refresco, y un incremental cancelado o fallido
+    obliga a regenerar sus bloques. Los dispatch de refresco no son solicitudes:
+    no invalidan bloques."""
+    latest_full, by_block = None, {}
     for event in ("schedule", "workflow_dispatch"):
         query = urlencode({"branch": "main", "event": event, "per_page": 100})
         runs = github_json(f"{repository}/actions/workflows/build-site.yml/runs?{query}", token)["workflow_runs"]
         for run in runs:
             if run["event"] != event or run["head_branch"] != "main":
                 raise ValueError("Solicitud de refresco incompatible")
-            if run.get("display_title", "") == REFRESH_RUN_NAME:
+            title = run.get("display_title", "")
+            if title == REFRESH_RUN_NAME:
                 continue
-            if run.get("display_title", "") == STAGE_RUN_NAME:
-                if run_number is None or run["run_number"] >= run_number:
-                    continue
-                kind = "stage"
-            else:
-                kind = "full"
             requested = parse_time(run["created_at"])
-            latest[kind] = max(latest[kind], requested) if latest[kind] else requested
-    return tuple(latest[kind].isoformat() if latest[kind] else None for kind in ("full", "stage"))
+            blocks = title_blocks(title) if title else None
+            if blocks is None:
+                latest_full = max(latest_full, requested) if latest_full else requested
+            elif run_number is not None and run["run_number"] < run_number:
+                for block in blocks:
+                    by_block[block] = max(by_block[block], requested) if block in by_block else requested
+    return (latest_full.isoformat() if latest_full else None,
+            {block: requested.isoformat() for block, requested in by_block.items()})
 
 
 def earlier_active_runs(runs, own):
@@ -204,47 +233,74 @@ def wait_for_turn(sleep=time.sleep, clock=time.monotonic):
         sleep(TURN_POLL_SECONDS)
 
 
+def parse_slugs(variable):
+    """Slugs de una entrada del dispatch: únicos, en minúsculas y sin separadores raros."""
+    raw = os.environ.get(variable, "").strip()
+    slugs = [slug.strip() for slug in raw.split(",")] if raw else []
+    if raw and (len(set(slugs)) != len(slugs)
+                or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug) for slug in slugs)):
+        raise ValueError(f"{variable} admite hasta {MAX_SLUGS} slugs únicos en minúsculas "
+                         "([a-z0-9][a-z0-9-]*) separados por comas")
+    return slugs
+
+
+def selected_blocks(state):
+    """Bloques que amplía la petición de esta ejecución (vacío fuera de un incremental)."""
+    blocks = set()
+    if state.get("stage_slugs"):
+        blocks |= set(REQUEST_BLOCKS["stage"])
+    if state.get("race_slugs"):
+        blocks |= set(REQUEST_BLOCKS["race"])
+    if state.get("cx_slugs"):
+        blocks |= set(REQUEST_BLOCKS["cx"])
+    return blocks
+
+
 def prepare():
     now = utc_now()
-    raw_slugs = os.environ.get("STAGE_SLUGS", "").strip()
-    stage_slugs = [slug.strip() for slug in raw_slugs.split(",")] if raw_slugs else []
-    if raw_slugs and (len(stage_slugs) > 30 or len(set(stage_slugs)) != len(stage_slugs)
-                      or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug) for slug in stage_slugs)):
-        raise ValueError("STAGE_SLUGS admite hasta 30 slugs únicos en minúsculas separados por comas")
-    refresh = not stage_slugs and os.environ.get("PAGES_REFRESH") == "true"
-    if (stage_slugs or refresh) and os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
+    slugs = {key: parse_slugs(variable) for key, variable in SLUG_INPUTS}
+    incremental = any(slugs.values())
+    if sum(len(values) for values in slugs.values()) > MAX_SLUGS:
+        raise ValueError(f"STAGE_SLUGS, RACE_SLUGS y CX_SLUGS admiten hasta {MAX_SLUGS} slugs en total")
+    refresh = os.environ.get("PAGES_REFRESH") == "true"
+    if incremental and refresh:
+        raise ValueError("El refresco no se combina con slugs (STAGE_SLUGS, RACE_SLUGS, CX_SLUGS)")
+    if (incremental or refresh) and os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
         raise ValueError("La generación incremental y el refresco requieren workflow_dispatch")
     # El refresco reutiliza los bloques como un push: solo cambian los prerender.
     selective = refresh or os.environ.get("GITHUB_EVENT_NAME") == "push"
-    force = not stage_slugs and (not selective or os.environ.get("GITHUB_REF") != "refs/heads/main")
-    requested = stage_requested = None
+    force = not incremental and (not selective or os.environ.get("GITHUB_REF") != "refs/heads/main")
+    requested = None
+    previous = {}
+    regenerate = []
     if not force:
         try:
             run_number = int(os.environ.get("GITHUB_RUN_NUMBER") or 0) or None
-            requested, stage_requested = latest_requests(
+            requested, previous = latest_requests(
                 os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"], run_number)
         except Exception as error:
             # No se registra el request ni sus headers.
-            if stage_slugs:
-                print(f"Refresco GitHub no comprobable ({type(error).__name__}); se regeneran los bloques de jornadas")
-                stage_requested = now.isoformat()
+            if incremental:
+                print(f"Refresco GitHub no comprobable ({type(error).__name__}); se regeneran los bloques de la petición")
+                regenerate = sorted(selected_blocks(slugs))
             else:
                 print(f"Refresco GitHub no comprobable ({type(error).__name__}); generación completa")
                 force = True
-        if stage_slugs:
+        if incremental:
             requested = None
-    state = {"force": force, "requested": requested, "stage_requested": stage_requested,
-             "day": now.strftime("%Y-%m-%d"), "stage_slugs": stage_slugs, "blocks": {}}
+    state = {"force": force, "requested": requested, "block_requested": previous,
+             "day": now.strftime("%Y-%m-%d"), **slugs, "regenerate": regenerate, "blocks": {}}
     for block in BLOCKS:
         prefix = cache_prefix(block, now)
         state["blocks"][block] = {"prefix": prefix}
         output(f"{block}_prefix", prefix)
     STATE_PATH.write_text(json.dumps(state), encoding="utf-8")
     output("force", force)
-    mode = (f"jornadas {','.join(stage_slugs)}" if stage_slugs else "completo" if force
-            else "refresco" if refresh else "selectivo")
+    labels = (("stage_slugs", "jornadas"), ("race_slugs", "competiciones"), ("cx_slugs", "CX"))
+    mode = (" · ".join(f"{label} {','.join(slugs[key])}" for key, label in labels if slugs[key]) if incremental
+            else "completo" if force else "refresco" if refresh else "selectivo")
     print(f"Plan Pages: {mode}, día UTC {state['day']}, solicitud completa {requested}, "
-          f"incremental anterior {stage_requested}")
+          f"incrementales anteriores {sorted(previous.items())}")
 
 
 def file_names(directory):
@@ -319,11 +375,14 @@ def reusable(block, archive, metadata, state):
             return False
         if state["requested"] and started < datetime.fromisoformat(state["requested"]):
             return False
-        # Un bloque anterior al último incremental no contiene sus jornadas si
+        # Un bloque anterior al último incremental no contiene sus páginas si
         # aquel no llegó a guardar su caché (cancelado, fallido o sin guardado).
+        # Solo cuenta para los bloques que ese tipo de incremental amplía.
         extended = datetime.fromisoformat(metadata.get("extended") or metadata["started"])
-        if (block in STAGE_BLOCKS and state.get("stage_requested")
-                and max(started, extended) < datetime.fromisoformat(state["stage_requested"])):
+        requested = (state.get("block_requested") or {}).get(block)
+        if requested and max(started, extended) < datetime.fromisoformat(requested):
+            return False
+        if block in state.get("regenerate", ()):
             return False
         files = metadata["files"]
         if not files or not metadata.get("verified") or not all(allowed_file(block, name) for name in files):
@@ -534,10 +593,25 @@ def generate_all_og(state):
     STATE_PATH.write_text(json.dumps(state), encoding="utf-8")
 
 
-def generate_stage_deltas(state, blocks):
-    """Genera las jornadas nuevas de varias familias en una sola ejecución.
+def selection_arguments(state, blocks):
+    """Argumentos de selección de gen_og_pages.py que corresponden a las familias de `blocks`."""
+    families = {block[3:] for block in blocks}
+    arguments = []
+    if state.get("stage_slugs") and families & {"races", "stages", "results", "extras"}:
+        arguments += ["--stage-slugs", ",".join(state["stage_slugs"])]
+    if state.get("race_slugs") and "races" in families:
+        arguments += ["--race-slugs", ",".join(state["race_slugs"])]
+    if state.get("cx_slugs") and "cx" in families:
+        arguments += ["--cx-slugs", ",".join(state["cx_slugs"])]
+    return arguments
 
-    El generador limita sus lecturas a las carreras de las jornadas pedidas."""
+
+def generate_stage_deltas(state, blocks):
+    """Genera las páginas pedidas (jornadas, competiciones, carreras CX) de varias familias en una ejecución.
+
+    El generador valida los slugs antes de escribir nada y limita sus lecturas a
+    las carreras pedidas; de CX lee el catálogo de la temporada, que fija las
+    insignias de ronda y las páginas de torneo."""
     staging = CACHE_ROOT / "_stage-staging"
     for path in (staging, *(STAGE_DELTA_ROOT / block for block in blocks)):
         if path.is_symlink():
@@ -549,7 +623,7 @@ def generate_stage_deltas(state, blocks):
     try:
         subprocess.run([sys.executable, str(ROOT / "tools/site/gen_og_pages.py"),
                         "--family", ",".join(block[3:] for block in blocks),
-                        "--stage-slugs", ",".join(state["stage_slugs"])],
+                        *selection_arguments(state, blocks)],
                        cwd=staging, check=True)
         for block in blocks:
             delta = STAGE_DELTA_ROOT / block
@@ -570,8 +644,28 @@ def generate_stage_deltas(state, blocks):
     print(f"  Generación incremental {', '.join(blocks)}: {time.monotonic() - started:.2f} s")
 
 
+def requested_pages(block, state):
+    """Páginas ES que debe contener el bloque tras atender la petición de esta ejecución."""
+    if block == "og-stages":
+        return [f"jornada/{slug}/index.html" for slug in state.get("stage_slugs") or ()]
+    if block == "og-races":
+        return [f"competicion/{slug}/index.html" for slug in state.get("race_slugs") or ()]
+    if block == "og-cx":
+        return [f"ciclocross/{slug}/{page}index.html" for slug in state.get("cx_slugs") or ()
+                for page in ("", "inscritos/", "resultados/")]
+    return []
+
+
+def check_requested_pages(block, files, state):
+    """Falla, antes de publicar, si falta alguna página pedida (también tras una regeneración completa)."""
+    missing = [name for name in requested_pages(block, state) if name not in files]
+    if missing:
+        raise ValueError(f"Páginas pedidas sin generar en {block} (slug inexistente, "
+                         f"sin publicar o fuera de temporada): {missing}")
+
+
 def extend_og_family(block, archive, metadata, state):
-    """Añade jornadas nuevas a una familia verificada sin renderizar las antiguas."""
+    """Añade las páginas pedidas a una familia verificada sin renderizar las antiguas."""
     directory = CACHE_ROOT / block
     payload = directory / "output"
     delta = STAGE_DELTA_ROOT / block
@@ -582,11 +676,11 @@ def extend_og_family(block, archive, metadata, state):
         generate_stage_deltas(state, [block])
     try:
         names = file_names(delta)
-        if not names or not all(allowed_file(block, name) for name in names):
+        # Una jornada de descanso no tiene página de resultados: sin páginas que
+        # añadir, el bloque solo registra la petición.
+        if not all(allowed_file(block, name) for name in names) or not (names or block == "og-results"):
             raise ValueError(f"Salida incremental vacía o no permitida: {block}")
-        if block == "og-stages" and any(
-                f"jornada/{slug}/index.html" not in names for slug in state["stage_slugs"]):
-            raise ValueError("Falta una jornada solicitada en el resultado incremental")
+        check_requested_pages(block, names, state)
         additions = inventory(delta)
         payload.mkdir(parents=True)
         extract_archive(archive, metadata["files"], payload)
@@ -601,7 +695,9 @@ def extend_og_family(block, archive, metadata, state):
     if not complete_files(block, files, state["day"]):
         raise ValueError(f"Familia incremental incompleta: {block}")
     # Sin sustituciones basta con añadir miembros al tar.
-    if replaced:
+    if not additions:
+        archive_sha256 = metadata["archive_sha256"]
+    elif replaced:
         files, archive_sha256 = archive_output(payload, sorted(files), archive)
     else:
         archive_sha256 = archive_append(payload, sorted(additions), archive)
@@ -620,15 +716,25 @@ def extend_og_family(block, archive, metadata, state):
 
 
 def extend_generated_block(block, archive, metadata, state):
-    """Actualiza sitemap/Atom o feeds cacheados solo con las carreras de las jornadas."""
+    """Actualiza sitemap/Atom o feeds cacheados solo con las carreras pedidas.
+
+    El sitemap incorpora jornadas, competiciones y carreras CX; los feeds iCal,
+    solo las carreras de las jornadas. El sitemap no se regenera entero: sustituye
+    las URL de las carreras pedidas y todas las de CX, que salen de una sola lectura."""
     directory = CACHE_ROOT / block
     payload = directory / "output"
     if payload.exists():
         raise ValueError("Destino incremental ocupado")
     payload.mkdir(parents=True)
     extract_archive(archive, metadata["files"], payload)
-    subprocess.run([sys.executable, str(ROOT / "tools/site" / BLOCKS[block][0]),
-                    "--stage-slugs", ",".join(state["stage_slugs"])], cwd=payload, check=True)
+    arguments = [] if not state.get("stage_slugs") else ["--stage-slugs", ",".join(state["stage_slugs"])]
+    if block == "sitemap":
+        if state.get("race_slugs"):
+            arguments += ["--race-slugs", ",".join(state["race_slugs"])]
+        if state.get("cx_slugs"):
+            arguments += ["--cx-slugs", ",".join(state["cx_slugs"])]
+    subprocess.run([sys.executable, str(ROOT / "tools/site" / BLOCKS[block][0]), *arguments],
+                   cwd=payload, check=True)
     for extra in EXTRA_GENERATORS.get(block, ()):
         subprocess.run([sys.executable, str(ROOT / "tools/site" / extra)], cwd=payload, check=True)
     names = file_names(payload)
@@ -652,7 +758,12 @@ def run_block(block):
     manifest = directory / "manifest.json"
     metadata = read_manifest(block)
     reused = reusable(block, archive, metadata, state)
-    stage_update = bool(state.get("stage_slugs")) and block in STAGE_BLOCKS
+    stage_update = block in selected_blocks(state)
+    if stage_update:
+        # Los prerender y el sitemap leen del volcado compartido, con reintentos y
+        # en paralelo; sin él, cada paso consulta la API por separado (más lento y
+        # sin reintentos ante un 5xx). Un fallo de lectura no detiene el build.
+        ensure_shared_data()
     if block == "og-races" and not reused and not state["blocks"][block].get("prefilled"):
         missing_all = all(not reusable(other, CACHE_ROOT / other / "output.tar",
                                        read_manifest(other), state)
@@ -662,10 +773,12 @@ def run_block(block):
             metadata = json.loads(manifest.read_text(encoding="utf-8"))
     if stage_update and reused and block in OG_FAMILIES:
         if not state["blocks"][block].get("stage_delta"):
-            # La primera familia ampliable genera también las siguientes.
-            pending = [other for other in STAGE_OG_BLOCKS[STAGE_OG_BLOCKS.index(block):]
-                       if other == block or reusable(other, CACHE_ROOT / other / "output.tar",
-                                                     read_manifest(other), state)]
+            # La primera familia ampliable genera también las siguientes que
+            # la petición amplía y cuya caché sigue vigente.
+            affected = selected_blocks(state)
+            pending = [other for other in SELECTIVE_OG_BLOCKS[SELECTIVE_OG_BLOCKS.index(block):]
+                       if other == block or (other in affected and reusable(
+                           other, CACHE_ROOT / other / "output.tar", read_manifest(other), state))]
             generate_stage_deltas(state, pending)
         metadata = extend_og_family(block, archive, metadata, state)
     elif stage_update and reused:
@@ -694,6 +807,9 @@ def run_block(block):
         metadata = {"prefix": state["blocks"][block]["prefix"], "started": generation_started,
                     "files": files, "verified": False, "archive_sha256": archive_sha256}
         manifest.write_text(json.dumps(metadata, sort_keys=True), encoding="utf-8")
+    if stage_update:
+        # También tras una regeneración completa: un slug inexistente no se publica.
+        check_requested_pages(block, metadata["files"], state)
     state["blocks"][block]["regenerated"] = not reused or stage_update
     STATE_PATH.write_text(json.dumps(state), encoding="utf-8")
     # En frío se renombran los directorios ya generados; en caliente se extrae

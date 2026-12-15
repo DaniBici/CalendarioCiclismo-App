@@ -1,0 +1,186 @@
+/* ═══════════════════════════════════════════════════════════════
+   PRÓXIMAS — página de próximas carreras (js/proximas-html.js)
+   Franjas Esta semana, Más adelante y Recientes. Usa las tarjetas de Hoy en
+   ciclocross (css/ciclocross.css) y los botones de ver más de Resultados.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Un color por tipo de material, solo en el icono (el texto del botón va en
+   --text). Azul, verde, naranja y lila salen de tokens.css; turquesa y dorado
+   son propios de esta página, con ≥ 4,5:1 del icono sobre el botón en claro y
+   oscuro. */
+.prox {
+  --mat-schedule: #45d9e0;
+  --mat-results: #f0dc3c;
+  width: var(--page-width);
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 0.75rem 0 2.5rem;
+}
+html.light .prox { --mat-schedule: #006f80; --mat-results: #6e6000; }
+@media (prefers-color-scheme: light) {
+  html:not(.dark) .prox { --mat-schedule: #006f80; --mat-results: #6e6000; }
+}
+
+/* Franjas, separadas por un filete */
+/* Bajo el filete de la barra, la primera franja deja el mismo hueco que las demás bajo su separador. */
+#proxBody > .prox-band:first-child { padding-top: 1rem; }
+.prox-band + .prox-band { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.prox-band__title { margin: 0 0 0.375rem; font: 600 var(--fs-5)/1.3 var(--font-display); color: var(--text); }
+
+/* Día: cabecera a ancho completo, como la de los días de Resultados */
+.prox-day__hdr { margin: 1.1rem 0 0.4rem; font: 600 var(--fs-2) var(--font-display); color: var(--text-muted); }
+.prox-day__hdr strong { color: var(--text); font-weight: 600; }
+.prox-day--today .prox-day__hdr strong { color: var(--accent-text); }
+.prox-day:first-of-type .prox-day__hdr, .prox-feature .prox-day__hdr { margin-top: 0.25rem; }
+.prox-day__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-block); align-items: start; }
+/* Una sola prueba: ancho completo */
+.prox-day__cards--single { grid-template-columns: minmax(0, 1fr); }
+.prox-card-gap { margin-bottom: var(--gap-block); }
+
+/* Tarjeta de prueba: logo, nombre y clase, una línea de datos y materiales.
+   Logo y bandera, centrados en vertical respecto a la tarjeta. */
+.race-card--next { cursor: default; row-gap: 0; --prox-mat-gap: 6px; }
+.race-card--next .race-card__logo { grid-column: 1; grid-row: 1 / span 2; align-self: center; justify-content: center; }
+.race-card--next .race-card__main { grid-column: 2; grid-row: 1; }
+/* El nombre de la prueba va siempre en una línea: si no cabe, se acorta con «…» y la categoría se mantiene. */
+.race-card--next .race-card__name > :is(a, .prox-name-static) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* La bandera que hace de logo, algo menor que él: un rectángulo de color pesa más que un logo */
+.prox-flag-logo { display: block; width: 28px; height: 21px; object-fit: cover; border-radius: 2px; }
+/* Línea de datos: una sola línea con puntos suspensivos, sin separadores colgando */
+.race-card--next .race-card__sub { display: block; height: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.race-card--next .race-card__sub > :not(.sep) { display: inline; }
+.prox-strong { color: var(--text); font-weight: 700; }
+/* Manga de la prueba en su torneo: peso normal, junto al nombre del torneo */
+.prox-round { font-weight: 400; color: var(--text-muted); }
+/* La cuenta atrás va siempre en seminegrita */
+.prox-when { font-weight: 600; }
+
+/* Materiales: botones neutros con el icono de su color */
+.race-card--next .prox-materials { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--prox-mat-gap); }
+/* Mismo tamaño que los badges de enlace de Hoy: 12 px y 20 px de alto */
+.badge.prox-mat { gap: 0.4rem; height: 1.25rem; min-height: 1.25rem; padding-block: 0; font-size: var(--fs-1); line-height: 1; color: var(--text); text-decoration: none; }
+.prox-mat svg { flex: none; width: 1em; height: 1em; }
+.prox-mat:hover { color: var(--text); }
+:is(.prox-mat, .prox-rowmat)[data-k="schedule"] svg { color: var(--mat-schedule); }
+:is(.prox-mat, .prox-rowmat)[data-k="list"] svg { color: var(--accent-text); }
+:is(.prox-mat, .prox-rowmat):is([data-k="map"], [data-k="route"]) svg { color: var(--green); }
+:is(.prox-mat, .prox-rowmat):is([data-k="guide"], [data-k="profile"]) svg { color: var(--orange); }
+:is(.prox-mat, .prox-rowmat):is([data-k="tv"], [data-k="videos"]) svg { color: var(--badge-wc-color); }
+:is(.prox-mat, .prox-rowmat)[data-k="results"] svg { color: var(--mat-results); }
+
+/* Línea de nacionales agrupadas */
+.prox-more { grid-column: 1 / -1; display: block; min-width: 0; padding: 0.25rem 0; box-sizing: content-box; max-height: 2.8em; overflow: hidden; font: 600 var(--fs-2)/1.4 var(--font-body); color: var(--text-muted); }
+.prox-more a { color: inherit; text-decoration: none; }
+.prox-more a:hover { color: var(--text); text-decoration: underline; }
+.prox-more a.prox-more__count { color: var(--text); font-weight: 700; }
+/* Cada prueba es una pieza que no se parte. Las que no caben en dos líneas las oculta js/prox-more-fit.js y deja el «…». */
+.prox-more__item { white-space: nowrap; }
+.prox-more__item:not(:last-of-type)::after { content: ","; }
+.prox-more__more[hidden] { display: none; }
+
+/* Filas compactas: Más adelante y Recientes */
+.prox-list { background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--card-shadow); overflow: hidden; }
+.prox-row { display: grid; grid-template-columns: 5.25rem 28px minmax(0, 1fr) 7.5rem 5.5rem; align-items: center; column-gap: 0.75rem; padding: 0.6rem 1rem; border-top: 1px solid var(--border); font: 500 var(--fs-3) var(--font-body); }
+.prox-row:first-child { border-top: 0; }
+/* Recientes: sin columna de cuenta atrás; el trofeo de Resultados queda en el extremo derecho. */
+.prox-row--recent { grid-template-columns: 5.25rem 28px minmax(0, 1fr) auto; }
+.prox-row--recent .prox-row__mat { justify-content: flex-end; }
+.prox-row:not(.prox-row--static):hover { background: var(--bg-card-hover); }
+/* Los espacios de la fecha no se parten (NBSP): solo un rango que cruza de mes salta de línea, tras el guion. */
+.prox-row__date { color: var(--text-muted); font-weight: 600; }
+.prox-row__date-short, .prox-row__tour-short { display: none; }
+.prox-row__logo { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; }
+.prox-row__logo .race-logo-img { width: 28px; height: 28px; object-fit: contain; }
+.prox-row__main { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); line-height: 1.25rem; }
+.prox-row__main :is(a, .prox-name-static) { color: var(--text); font-weight: 600; text-decoration: none; }
+.prox-row__main a:hover { text-decoration: underline; }
+/* Badge de clase a la altura del texto; cuando le sigue el de género van agrupados. */
+.prox-row__main .badge { height: 1.25rem; margin-left: 0.4rem; padding-block: 0; line-height: 1.25rem; vertical-align: top; }
+.prox-row__main .badge + .badge { margin-left: 0.25rem; }
+/* El símbolo femenino va pegado a la categoría, como en las apps. */
+.race-card--next .race-card__name-cat:has(.badge--female) { gap: 0; }
+.prox-row__main .badge + .badge--female { margin-left: 0; }
+/* Sede (ciclocross) tras el badge, y bandera junto al badge (carretera) o al final de la línea. */
+.prox-row__place { margin-left: 0.5rem; }
+.prox-row__flag { display: inline-flex; flex: none; align-items: center; height: 1.25rem; margin-left: 0.45rem; vertical-align: top; }
+.prox-row__main .flag-img--outlined { margin-left: 0.45em; }
+.prox-row__flag .flag-img--outlined { margin-left: 0; }
+.prox-row__mat { display: flex; gap: 0.6rem; font-size: 1.1rem; white-space: nowrap; }
+.prox-rowmat { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-sm); color: var(--text-muted); }
+.prox-rowmat:not(.prox-rowmat--static):hover { background: var(--hover-bg); }
+.prox-rowmat svg { width: 1em; height: 1em; }
+.prox-row__when { text-align: right; color: var(--text-muted); font-size: var(--fs-2); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Campeonatos agrupados: el nombre es un botón que despliega las pruebas bajo la fila, como en Temporada. */
+.prox-toggle { display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.prox-toggle__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.prox-chevron { flex: none; color: var(--text-dim); transition: transform var(--transition); }
+.prox-toggle[aria-expanded="true"] .prox-chevron { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .prox-chevron { transition: none; } }
+.prox-group__races[hidden] { display: none; }
+.prox-group__races { border-top: 1px solid var(--border); }
+.prox-group + .prox-row, .prox-row + .prox-group, .prox-group + .prox-group { border-top: 1px solid var(--border); }
+.prox-group__races .prox-row { padding-left: calc(1rem + 1rem); }
+.race-card--group .prox-group__races { grid-column: 1 / -1; margin-top: 0.6rem; }
+.race-card--group .prox-group__races .prox-row { padding-inline: 0.25rem; }
+
+/* Acceso al listado completo: el botón de ver más de Resultados y Vídeos */
+.prox-band .feed-more-wrap { width: auto; padding: 0.75rem 0 0; }
+a.feed-more { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* Barra: conmutador a la izquierda y «Filtros» a la derecha (sin la fecha de Hoy). */
+#proxContent .agenda-filters__inner .agenda-filter-slot { margin-left: auto; }
+
+@media (max-width: 760px) {
+  .prox-day__cards { grid-template-columns: minmax(0, 1fr); }
+  /* Fila de dos líneas con logo: la fecha y «En X días» a la izquierda, el logo, el nombre con su categoría y debajo el
+     torneo y la sede, y a la derecha los iconos de materiales, centrados entre las dos líneas. */
+  .prox-row { grid-template-columns: 4.2rem 28px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 0.5rem; row-gap: 0; padding-inline: 0.75rem; }
+  .prox-group__races .prox-row { padding-left: calc(0.75rem + 0.75rem); }
+  .prox-row__date { grid-column: 1; grid-row: 1; align-self: end; }
+  .prox-row__date-full, .prox-row__tour-full { display: none; }
+  .prox-row__tour-short { display: inline; }
+  .prox-row__date-short { display: inline; }
+  /* «en 11 días», en minúscula y sin negrita. */
+  .prox-row__when { grid-column: 1; grid-row: 2; align-self: start; text-align: left; font-weight: 400; }
+  .prox-row__when::first-letter { text-transform: lowercase; }
+  /* Recientes no lleva cuenta atrás: la fecha se centra entre las dos líneas. */
+  .prox-row--recent .prox-row__date { grid-row: 1 / 3; align-self: center; }
+  .prox-row__logo { grid-column: 2; grid-row: 1 / 3; }
+  .prox-row__main { grid-column: 3; grid-row: 1 / 3; }
+  .prox-row__mat { grid-column: 4; grid-row: 1 / 3; gap: 0.1rem; }
+  .prox-row__name, .prox-row__place { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prox-row__place { margin-left: 0; font-size: var(--fs-2); }
+  /* El nombre se acorta, la categoría y la bandera no. */
+  .prox-row__name { display: flex; align-items: center; min-width: 0; }
+  .prox-row__name :is(a, .prox-name-static) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prox-row__name .badge { flex: none; }
+}
+
+/* Toda la card es pulsable mediante un enlace sin texto que la cubre; el subrayado solo sigue al nombre.
+   El nombre y los materiales quedan por encima, pero solo capturan el clic donde hay un enlace o un
+   botón: el resto de su caja deja pasar el clic a la cubierta. */
+.race-card--next.race-card--link { position: relative; cursor: pointer; }
+.race-card--next .race-card__cover { position: absolute; inset: 0; z-index: 0; }
+.race-card--next .race-card__name,
+.race-card--next .prox-materials { position: relative; z-index: 1; pointer-events: none; }
+.race-card--next .race-card__name :is(a, button),
+.race-card--next .prox-materials :is(a, button) { pointer-events: auto; }
+
+/* Pantalla estrecha: en Más adelante, sin iconos de materiales en cada fila; Recientes conserva Resultados. */
+@media (max-width: 640px) { .prox-row:not(.prox-row--recent) .prox-row__mat--icons { display: none; } }
+
+/* Próximas no subraya el nombre al pasar el ratón (como Hoy): ciclocross.css lo añade a race-card--cx. */
+.race-card--next.race-card--cx .race-card__name a:hover { text-decoration: none; }
+
+/* Filas pequeñas de Próximas: toda la fila es pulsable mediante un enlace o un botón sin texto que la
+   cubre; nombre, materiales y sede quedan encima, pero solo capturan el clic donde hay un enlace o un
+   botón. En los campeonatos agrupados la cubierta es un botón que despliega la fila. */
+.prox-row { position: relative; }
+.prox-row:not(.prox-row--static) { cursor: pointer; }
+.prox-row .prox-row__cover { position: absolute; inset: 0; z-index: 0; }
+button.prox-row__cover { padding: 0; border: 0; background: none; appearance: none; cursor: inherit; }
+.prox-row > :not(.prox-row__cover) { position: relative; z-index: 1; pointer-events: none; }
+.prox-row > :not(.prox-row__cover) :is(a, button) { pointer-events: auto; }
+/* Sin subrayado al pasar el ratón por el nombre de una fila de Próximas (como Hoy). */
+.prox-row .prox-row__name a:hover { text-decoration: none; }

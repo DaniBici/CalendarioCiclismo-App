@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────
-//  HOME — index.html y en/index.html
+//  HOY — hoy/index.html y hoy/carretera/index.html (y en/today/)
 //  Hoy de carretera (js/app.js) o, tras el cierre de la temporada de carretera
 //  (services/today-season.js), la agenda de Ciclocross (js/ciclocross.js) en
 //  la misma URL, salvo con Carretera fijada en el conmutador. Título,
@@ -44,7 +44,9 @@ async function mountCyclocross() {
 // La agenda sustituye a #raceList, el contenedor que vigila la pantalla de
 // carga (js/page-loading.js): se le pasa el montaje, que termina con el primer
 // día pintado (ciclocross.js resuelve tras su apertura).
-if (cyclocrossLanding(todayKey) && !new URLSearchParams(location.search).has('date')) {
+// /hoy/carretera/ lleva `data-disciplina="road"` y es siempre Hoy de carretera.
+const forcedRoad = document.getElementById('raceList')?.dataset.disciplina === 'road';
+if (!forcedRoad && cyclocrossLanding(todayKey) && !new URLSearchParams(location.search).has('date')) {
   const mounted = mountCyclocross();
   window.ccPageLoading?.waitFor(mounted);
   await mounted;

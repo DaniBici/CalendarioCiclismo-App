@@ -14,7 +14,9 @@
  * bonificaciones de meta (Biobío 2026, etapa 1: general sin los 10 s del
  * ganador): general, puntos y jóvenes esperan a que el bloque «(meta)» de los
  * puntos del día tenga filas.
- * Una etapa solo se emite cuando hay ganador en la llegada.
+ * Una etapa solo se emite cuando la cabecera publica el «Tiempo ganador» y
+ * coincide con el primero de la llegada: en los circuitos la llegada recoge
+ * antes los pasos por meta de cada vuelta.
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -43,6 +45,12 @@ export function eventDate(html) {
   const match = clean(html.slice(0, html.indexOf('id="resultados"'))).match(/Fecha \S+ (\d{1,2}) (\p{L}+) (20\d{2})/u);
   const month = match ? MONTHS.indexOf(match[2].toLowerCase()) + 1 : 0;
   return month ? `${match[3]}-${String(month).padStart(2, '0')}-${match[1].padStart(2, '0')}` : null;
+}
+
+/** «Tiempo ganador 2:17:34 - 46.93 km/h» de la cabecera; null mientras no se publica. */
+export function winnerTime(html) {
+  const match = clean(html.slice(0, html.indexOf('id="resultados"'))).match(/Tiempo ganador (\d{1,3}(?::\d{2}){1,2})\b/);
+  return match ? timeText(match[1]) : null;
 }
 
 /** Contenido de un bloque desplegable hasta el siguiente `id` de bloque. */
@@ -164,7 +172,20 @@ export function parseStage(html, { competitionId, stageNumber, dateKey, totalSta
 
   // La llegada respeta el orden del jurado: con la regla de los 3 km un corredor
   // puede figurar detrás de otro con peor tiempo.
-  add('stage', 'stage', 'Stage Classification', timedRows(block(html, 'todas')), { timed: false });
+  // En los circuitos la llegada recoge cada paso por meta: hasta que la cabecera
+  // publica el tiempo del ganador y la llegada lo confirma, lo que hay es una
+  // vuelta intermedia (Biobío 2026, etapa 5: 2:02:26 con la meta en 2:17:34).
+  const official = winnerTime(html);
+  const finish = timedRows(block(html, 'todas'));
+  const leader = finish.find((row) => row.rank === 1);
+  if (!official || !leader) return null;
+  if (leader.timeText !== official) {
+    log(`∅ etapa ${stageNumber}: la llegada da ${leader.timeText} y la cabecera ${official}`);
+    return null;
+  }
+  const faster = finish.find((row) => row.rank != null && seconds(row.timeText) < seconds(official));
+  if (faster) throw new Error(`llegada: dorsal ${faster.bib} con ${faster.timeText}, menos que el ganador (${official})`);
+  add('stage', 'stage', 'Stage Classification', finish, { timed: false });
   if (!classifications.length) return null;
   const dayPoints = target(html, 'clasificacion-', 'puntos');
   const finishPending = dayPoints != null && /\(meta\)\s+Sin resultados/i.test(clean(block(html, dayPoints)));

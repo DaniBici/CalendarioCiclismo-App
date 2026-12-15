@@ -25,6 +25,7 @@ data class VideoFeedDay(
     val stageSuffix: String? = null,
     val isCancelledDay: Boolean? = null,
     val distanceKm: Double? = null,
+    val primaryType: String? = null,
     val countryCode: String? = null,
     val neutralStartTimeUtc: String? = null,
     val race: RaceInfo? = null,
@@ -86,6 +87,16 @@ data class VideoFeedEntry(
     /** Carrera de origen, para los filtros de Hoy. */
     val roadRace: VideoFeedDay.RaceInfo? = null,
     val cxRace: CxRace? = null,
+    /** Encabezado del detalle en pantalla ancha (`RaceDayHeading`): etapa,
+     *  categoría escrita completa, tipo y distancia en carretera; sede (si no
+     *  repite el nombre), torneo y manga en ciclocross, como la ficha CX. */
+    val stageLabel: String = "",
+    val categoryName: String? = null,
+    val primaryType: String? = null,
+    val distanceLabel: String? = null,
+    val venue: String? = null,
+    val tournamentName: String? = null,
+    val roundLabel: String? = null,
 )
 
 data class VideoFeedDayGroup(val date: String, val entries: List<VideoFeedEntry>)
@@ -103,7 +114,7 @@ object VideosFeedLogic {
     /** «Emisión» o «Emisión · <canal>». */
     fun broadcastLabel(channel: String?): String {
         val base = LocaleHolder.t("Emisión", "Broadcast")
-        return if (channel.isNullOrEmpty()) base else "$base · $channel"
+        return if (channel.isNullOrEmpty()) base else "$base, $channel"
     }
 
     /** Fila de Revive en el acordeón: rótulo de la emisión completa (`title`
@@ -149,22 +160,28 @@ object VideosFeedLogic {
                 rows = media.entries + revive.map { reviveRow(it.id, it.url.orEmpty(), it.channel, it.embeddable) },
                 expandable = expandable, fullUrl = full?.url, fullLabel = full?.let { broadcastLabel(it.channel) },
                 stageId = day.id, raceId = day.raceId, cxRaceId = null, roadRace = race,
+                stageLabel = roadStageLabel(day).orEmpty(), categoryName = RaceLogic.uciCategoryName(race.uciCategory),
+                primaryType = if (day.isCancelledDay == true) null else day.primaryType, distanceLabel = roadDistance(day),
             )
         }.sortedWith { a, b -> compareRoad(a.first, b.first, featured) }.map { it.second }
 
     /** Etapa y distancia: «Etapa 5 · 182 km»; un día, solo la distancia. */
-    private fun roadSubtitle(day: VideoFeedDay): String {
-        val parts = mutableListOf<String>()
-        val n = day.stageNumber
-        if (n != null && day.race?.raceFormat != "one_day") {
-            parts += if (n == 0) LocaleHolder.t("Prólogo", "Prologue") else "${LocaleHolder.t("Etapa", "Stage")} $n${day.stageSuffix.orEmpty()}"
-        }
-        day.distanceKm?.takeIf { it > 0 }?.let { km ->
-            val format = NumberFormat.getNumberInstance(if (english()) Locale.UK else Locale.forLanguageTag("es-ES"))
-                .apply { maximumFractionDigits = 1 }
-            parts += "${format.format(km)} km"
-        }
-        return parts.joinToString(" · ")
+    private fun roadSubtitle(day: VideoFeedDay): String =
+        listOfNotNull(roadStageLabel(day), roadDistance(day)).joinToString(" · ")
+
+    /** «Etapa 5», «Prólogo»; null en las carreras de un día. */
+    private fun roadStageLabel(day: VideoFeedDay): String? {
+        val n = day.stageNumber ?: return null
+        if (day.race?.raceFormat == "one_day") return null
+        return if (n == 0) LocaleHolder.t("Prólogo", "Prologue") else "${LocaleHolder.t("Etapa", "Stage")} $n${day.stageSuffix.orEmpty()}"
+    }
+
+    /** «182 km», con la coma decimal del idioma. */
+    private fun roadDistance(day: VideoFeedDay): String? {
+        val km = day.distanceKm?.takeIf { it > 0 } ?: return null
+        val format = NumberFormat.getNumberInstance(if (english()) Locale.UK else Locale.forLanguageTag("es-ES"))
+            .apply { maximumFractionDigits = 1 }
+        return "${format.format(km)} km"
     }
 
     /** Clave de una carrera destacada de carretera en un día (`featured_races_for_dates`). */
@@ -282,6 +299,9 @@ object VideosFeedLogic {
                     fullUrl = if (expandable) null else urls.firstOrNull(),
                     fullLabel = if (expandable) null else reviveRows.firstOrNull()?.channel.let(::broadcastLabel),
                     stageId = null, raceId = null, cxRaceId = race.id, cxRace = race,
+                    categoryName = CxPresentation.headerClassName(race, english()), venue = cxVenue(race),
+                    tournamentName = race.tournament?.let { LocaleHolder.t(it.name, it.nameEn?.takeIf { name -> name.isNotBlank() } ?: it.name) },
+                    roundLabel = CxPresentation.roundLabel(rounds[race.id]),
                 )
             }
         }
@@ -293,9 +313,12 @@ object VideosFeedLogic {
         val parts = mutableListOf<String>()
         race.tournament?.let { parts += LocaleHolder.t(it.name, it.nameEn?.takeIf { name -> name.isNotBlank() } ?: it.name) }
         CxPresentation.roundLabel(round)?.let { parts += it }
-        race.venue?.trim()?.takeIf { it.isNotEmpty() && it != race.name }?.let { parts += it }
+        cxVenue(race)?.let { parts += it }
         return parts.joinToString(" · ")
     }
+
+    /** Sede de la prueba, salvo que esté vacía o repita el nombre. */
+    private fun cxVenue(race: CxRace): String? = CxPresentation.venueLabel(race, english())
 
     /** Días de [fromKey, toKey] en orden cronológico inverso; ciclocross en el
      *  orden de la agenda. */

@@ -1,11 +1,12 @@
 // Páginas de resultados por carrera, pintadas en el servidor con las funciones que usa
-// js/resultados.js. El <head> y la estructura salen del sitio base. La página lleva la
-// clasificación inicial entera; las demás, un archivo aparte por página.
+// js/resultados.js. El <head> y la estructura salen del sitio base; con la clasificación
+// ya oficial, la descripción nombra al ganador. La página lleva la clasificación inicial
+// entera; las demás, un archivo aparte por página.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { piezasBase } from './base-html.mjs';
-import { RESERVA_ANDROID } from './familia-portada.mjs';
+import { RESERVA_ANDROID } from './reserva-android.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const load = file => import(pathToFileURL(join(ROOT, file)).href);
@@ -15,6 +16,10 @@ const IDIOMAS = {
   en: { dir: 'en/results', canonBase: '/en/results/', timeZone: 'Etc/GMT', etiqueta: 'GMT', slug: race => race.slugEn || race.slug },
 };
 const archivada = year => Number.isInteger(Number(year)) && Number(year) === 2025;
+/** `head` con `texto` en las tres metas de descripción (description, og y twitter). */
+const conDescripcion = (head, texto) => head.replace(
+  /(<meta (?:name="description"|property="og:description"|name="twitter:description") content=")[^"]*(")/g,
+  (_, abre, cierra) => `${abre}${attr(texto).replace(/>/g, '&gt;')}${cierra}`);
 
 export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
   const H = await load('js/resultados-html.js');
@@ -26,8 +31,8 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
   const { timeZone, etiqueta, canonBase, slug: slugDe, dir } = IDIOMAS[lang];
   const isEn = lang === 'en';
 
-  /** Huecos de una clasificación: estado, filtro, aviso y tabla. */
-  async function huecos(fila, { race, raceDay, resolver, datos, configByKind, isOneDay, conPestanas, ahora }) {
+  /** Huecos de una clasificación: estado, filtro, aviso y tabla. Anota su podio en `podios` si ya es oficial. */
+  async function huecos(fila, { race, raceDay, resolver, datos, configByKind, isOneDay, conPestanas, ahora, podios }) {
     const barra = conPestanas || !(fila.classKind === 'teams' || fila.isTeamEvent);
     const publicacion = H.publicationHtml(fila, { configByKind, isOneDay, inBar: barra, isEn, timeZone, now: ahora.getTime() });
     let tabla;
@@ -40,9 +45,13 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
         const cliente = localClient(datos.catalog);
         await H.enrichRiders(cliente, resolver, filas.map(row => row.globalRiderId).filter(Boolean), ahora);
         await H.enrichOverrideTeams(cliente, resolver, filas.map(row => row.teamId).filter(Boolean));
-        const clasificacion = H.classificationHtml(filas, fila, { race, raceDay, isOneDay, resolver, lang });
+        const clasificacion = H.classificationHtml(filas, fila, { race, raceDay, isOneDay, resolver, lang, relegations: datos.relegations });
         tabla = clasificacion.ttt ? clasificacion.head : H.classificationTableHtml(clasificacion);
         filtro = H.teamFilterHtml(clasificacion, '', isEn);
+        // Una clasificación provisional puede cambiar de ganador: sin podio.
+        if (clasificacion.podium?.length && fila.publicationStatus !== 'provisional') {
+          podios.set(fila.classKind, clasificacion.podium);
+        }
       }
     }
     return { status: barra ? publicacion.status : '', filter: barra ? filtro : '', publication: publicacion.publication, table: tabla };
@@ -63,12 +72,15 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
   };
 
   return async function componerCarrera(item, activos) {
-    const { race, stagesAll, allRaceDays, classificationConfig, dias, assets, guide, datos, broadcasts = {}, videos = {} } = item.input;
+    const { race, stagesAll, allRaceDays, classificationConfig, dias, assets, guide, datos, broadcasts = {}, videos = {}, soloClave = null } = item.input;
     const ahora = new Date();
     const salida = [];
+    // La puerta (puerta.mjs) pide una sola página: las demás, de este idioma o del otro, no se pintan.
+    if (soloClave && !soloClave.startsWith(`carrera-${lang}/`)) return salida;
     const carpeta = join(activos.base, dir, slugDe(race));
     if (!existsSync(carpeta)) return salida;
-    const paginas = ['', ...readdirSync(carpeta, { withFileTypes: true }).filter(entrada => entrada.isDirectory()).map(entrada => entrada.name)];
+    // Sin carpetas ocultas: un rsync cortado de vps/base.sh deja .~tmp~ con páginas a medias.
+    const paginas = ['', ...readdirSync(carpeta, { withFileTypes: true }).filter(entrada => entrada.isDirectory() && !entrada.name.startsWith('.')).map(entrada => entrada.name)];
     for (const segmento of paginas) {
       const rutaPagina = `${dir}/${slugDe(race)}${segmento ? `/${segmento}` : ''}`;
       const archivoBase = join(activos.base, rutaPagina, 'index.html');
@@ -79,12 +91,14 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
       const pedido = requestedFromPath(segmento || '');
       const stages = H.resultsStages({ stagesAll, allRaceDays, ...pedido });
       const clave = `carrera-${lang}/${slugDe(race)}${segmento ? `-${segmento}` : ''}`;
+      if (soloClave && clave !== soloClave) continue;
       const opciones = headerOptions(source, lang);
       const cabecera = `<header class="site-header" id="siteHeader"${partes.atributosCabecera}>${headerHtml(opciones)}</header>`;
       let contenido;
       let extra = null;
       let sondeo = isNearToday(race.startDate, race.endDate, { now: ahora });
       let dia = null;
+      let descripcion = null;
       if (stages.missing) {
         const { requestedStage, stageSuffixParam } = pedido;
         if (requestedStage !== undefined) {
@@ -103,7 +117,8 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
         const isOneDay = race.raceFormat === 'one_day';
         const resolver = H.createResultsResolver({ race, slRiders: datos.riders, slTeamsRows: datos.teams, isEn });
         const conPestanas = activeStages.length > 1;
-        const comunes = { race, raceDay, resolver, datos, configByKind, isOneDay, conPestanas, ahora };
+        const podios = new Map();
+        const comunes = { race, raceDay, resolver, datos, configByKind, isOneDay, conPestanas, ahora, podios };
         // Vídeos de la jornada de contexto (y la emisión convertida), como la web
         // y el prerender del sitio base; el pre-pintado oculta las filas de otra región.
         const esqueleto = H.resultsPageHtml({ race, stages, active, raceDay, contextDay, contextAssets, actionAssets, canonBase, canonSlug: slugDe(race), isEn,
@@ -118,6 +133,14 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
           otras.push(`<template data-clase="${attr(fila.classKind)}">${Object.entries(partesFila).map(([nombre, valor]) => `<template data-hueco="${nombre}">${valor}</template>`).join('')}</template>`);
         }
         if (otras.length) extra = otras.join('');
+        // Ganador en la descripción: el de la carrera de un día, el de la etapa (con el líder de la
+        // general) o el de la general final. La jornada cancelada conserva la del sitio base.
+        const { activeStageNumber, activeSuffix } = active;
+        const podium = isOneDay ? podios.get(activeClass.classKind) : podios.get(activeStageNumber == null ? 'gc' : 'stage');
+        if (podium && !raceDay?.isCancelledDay) {
+          const leader = !isOneDay && activeStageNumber != null ? podios.get('gc')?.[0] ?? null : null;
+          descripcion = H.resultsSeoDescription(race, (isEn && race.nameEn) || race.name || '', raceDay, activeStageNumber, activeSuffix, isEn, { podium, leader });
+        }
         sondeo ||= activeStages.some(fila => fila.publicationStatus === 'provisional' || fila.updating);
         dia = contextDay;
       }
@@ -126,7 +149,7 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
       const atributos = `id="resultsContent" data-publicada="${version}" data-lang="${lang}" data-sondeo="${sondeo ? 1 : 0}"`
         + ` data-clases="${extra ? `/${archivoClases}` : ''}" data-perfil="${dia?.slug ? `/d/${lang}/${attr(lang === 'en' ? dia.slugEn || dia.slug : dia.slug)}.json` : ''}"`
         + (dia?.dateKey ? ` data-date-key="${attr(dia.dateKey)}"` : '');
-      const head = partes.head.replace('</head>', `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"></head>`);
+      const head = (descripcion ? conDescripcion(partes.head, descripcion) : partes.head).replace('</head>', `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"></head>`);
       const pagina = `${head}<body>\n${RESERVA_ANDROID}\n${partes.antes}${cabecera}\n${partes.entre}\n<main ${atributos}>${contenido}</main>\n`
         + `<script>${activos.carrera.prePintado}</script>\n${pie()}\n<script defer src="${activos.clasicos}"></script>\n<script type="module" src="${activos.carrera.isla}"></script>\n</body>\n</html>\n`;
       salida.push({ slug: segmento || '_', clave, version, pagina, raceId: race.id, dayId: segmento || '_', fragmento: null, datos: null, ruta: rutaPagina, archivos: extra ? { [archivoClases]: extra } : {} });

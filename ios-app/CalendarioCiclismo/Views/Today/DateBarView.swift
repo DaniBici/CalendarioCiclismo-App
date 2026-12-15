@@ -365,15 +365,20 @@ private struct DateBarItem: View {
 
     var body: some View {
         VStack(spacing: 2) {
+            // Con la letra más grande, «Dom» y «Mié» encogen antes que recortarse.
             Text(weekday)
                 .ccFont(.s12, weight: isSelected ? .bold : .semibold)
-                .foregroundStyle(isSelected ? AppTheme.onSelected : Color.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(isSelected ? AppTheme.onSelected : AppTheme.textMuted)
             Text(dayNumber)
                 .ccFont(.s16, weight: isSelected ? .bold : .semibold)
                 .foregroundStyle(isSelected ? AppTheme.onSelected : Color.primary)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 48)
+        .frame(minHeight: 48)
+        // La barra mantiene sus siete días: la letra crece hasta XXXL.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .contentShape(Rectangle())
         .accessibilityHidden(true)
     }

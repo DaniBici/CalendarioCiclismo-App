@@ -84,6 +84,7 @@ struct ChampionshipsView: View {
                         if embedded {
                             Text(navTitle)
                                 .ccFont(.s20, weight: .bold)
+                                .accessibilityAddTraits(.isHeader)
                                 .padding(.horizontal)
                                 .padding(.top, 8)
                         }
@@ -175,16 +176,19 @@ private struct ChampionshipCountryCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     CountryFlag(countryCode: country.countryCode)
+                        .accessibilityHidden(true)
                     Text(AccessibilityCountryNames.name(for: country.countryCode) ?? country.countryCode)
                         .ccFont(.s14, weight: .semibold)
                     if let sede = country.hostCity, !sede.isEmpty {
-                        Text("· \(sede)")
+                        (MetaSeparator.text + Text(verbatim: sede))
                             .ccFont(.s12)
                             .foregroundStyle(AppTheme.textMuted)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
 
                 Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                     ForEach(rows.indices, id: \.self) { r in
@@ -274,12 +278,12 @@ private struct ChampionshipEventCell: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(slot.label), \(dayShort)")
-        .accessibilityHint(LocaleService.t("Pulsa dos veces para ver el detalle de la prueba", "Double tap to see the event detail"))
+        .accessibilityHint(LocaleService.t("Muestra el detalle de la prueba", "Shows the event detail"))
     }
 
     private var header: some View {
         VStack(spacing: 4) {
-            Text(slot.shortLabel)
+            Text(slot.label)
                 .ccFont(.s12, weight: .semibold)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -304,13 +308,14 @@ private struct ChampionshipEventCell: View {
         if hasInhouse, let raceId = item.race?.id {
             NavigationLink(value: ChampionshipResultsRoute(raceId: raceId, stageNumber: rd.stageNumber)) {
                 // Enlace neutro: texto principal sobre el gris de las etiquetas.
-                Image(systemName: "trophy.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                Image(ccSymbol: "trophy.fill")
+                    .font(.cc(11, weight: .semibold))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .background(AppTheme.neutralFillPressed)
                     .foregroundStyle(AppTheme.textPrimary)
                     .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+                    .minimumHitArea(CGSize(width: 24, height: 18))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(LocaleService.t("Resultados", "Results"))
@@ -319,16 +324,16 @@ private struct ChampionshipEventCell: View {
 
     @ViewBuilder private var statusRow: some View {
         if concluded {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 11))
+            Image(ccSymbol: "checkmark.seal.fill")
+                .font(.cc(11))
                 .foregroundStyle(AppTheme.textMuted)
+                .accessibilityLabel(LocaleService.t("Concluida", "Concluded"))
         } else if hasTvInfo {
             tvBadge
         } else if let finish = rd.estimatedFinishTimeUtc, let time = DateFormatting.formatTimeLocal(finish) {
             // Hora de meta con bandera a cuadros (paridad con la web).
             HStack(spacing: 2) {
-                Image(systemName: "flag.checkered")
-                    .font(.system(size: 10))
+                CheckeredFlagIcon(size: 11)
                 Text(time)
                     .ccFont(.s12)
                     .monospacedDigit()
@@ -343,11 +348,12 @@ private struct ChampionshipEventCell: View {
     @ViewBuilder private var tvBadge: some View {
         let state = RaceLogic.championshipTvState(broadcasts: regionBroadcasts)
         HStack(spacing: 2) {
-            Image(systemName: "tv")
-                .font(.system(size: 10))
+            Image(ccSymbol: "tv")
+                .font(.cc(10))
+                .accessibilityHidden(true)
             switch state {
             case .live:
-                Text("Live").ccFont(.s12, weight: .semibold)
+                Text(LocaleService.t("En directo", "Live")).ccFont(.s12, weight: .semibold)
             case .time(let t):
                 Text(t).ccFont(.s12).monospacedDigit()
             case .label:

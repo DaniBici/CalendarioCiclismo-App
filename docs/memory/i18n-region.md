@@ -155,7 +155,7 @@ datos. La app envía `suggestedRegion(TZ).name` como `region` y
 |---|---|---|---|---|
 | iOS | `ThemePreference` en `Services/ThemeService.swift` (`@MainActor @Observable`) | `UserDefaults` `theme_preference` | `CalendarioCiclismoApp.swift` → `.preferredColorScheme(...)` | `SettingsView.swift` → `appearanceSection` |
 | Android | `data/prefs/ThemePreference.kt` (enum `SYSTEM`/`LIGHT`/`DARK`) | DataStore `theme_preference` | `MainActivity.kt` → `runBlocking { preferences.snapshotThemePreference() }` ANTES de `setContent` | `SettingsScreen.kt` → `SingleChoiceSegmentedButtonRow` |
-| Web y panel | Tema del dispositivo (`prefers-color-scheme`), sin elección | Ninguna; `js/theme.js` borra las claves retiradas `cc-theme` y `cc-theme-auto` | Script inline del `<head>` y `js/theme.js` → `html.light` / `html.dark`; `js/theme.js` sigue los cambios del sistema con la página abierta | Sin selector |
+| Web y panel | Elección guardada (`light`/`dark`) o, sin ella, tema del dispositivo (`prefers-color-scheme`) | `localStorage` `cc-theme`; `js/theme.js` borra la clave retirada `cc-theme-auto` | Script inline del `<head>` y `js/theme.js` → `html.light` / `html.dark`; sin elección, `js/theme.js` sigue los cambios del sistema con la página abierta | Web: botón `.theme-toggle` de la cabecera, junto al idioma, que alterna claro y oscuro (sin vuelta a automático); el favicon SVG pasa a `favicon-claro.svg` o `favicon-oscuro.svg` con la elección. Panel: sin selector |
 
 - Etiquetas: "Automático" / "Claro" / "Oscuro".
 - **Anti-flicker Android:** `runBlocking` antes de `setContent` evita flash del tema opuesto.

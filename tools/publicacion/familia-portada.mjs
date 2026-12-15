@@ -1,50 +1,18 @@
-// Portada y agenda de ciclocross pintadas en el servidor, con las funciones que usa
+// Hoy de ciclocross (`/hoy/`, `/hoy/ciclocross/`) y Próximas (`/`, `/proximas/`, `/ciclocross/`, `/carretera/`) pintadas en el servidor, con las funciones que usa
 // js/ciclocross.js. Dependen de la hora: el HTML corresponde al día de la zona del
 // proceso y se vuelve a pintar cada minuto. Solo se publica si cambia.
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { clienteEstatico } from './cliente/cliente-estatico.js';
+import { crearFamiliaProximas, DESTINOS_PROXIMAS } from './familia-proximas.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const load = file => import(pathToFileURL(join(ROOT, file)).href);
 const hoyLocal = (ahora = new Date()) => `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
-export const RESERVA_ANDROID = '<script>!function(){try{if(/Android/i.test(navigator.userAgent)&&!localStorage.getItem(\'cc_android_banner_dismissed\'))document.documentElement.classList.add(\'cc-android-banner-pending\')}catch(e){}}()</script>';
+import { RESERVA_ANDROID } from './reserva-android.mjs';
+export { RESERVA_ANDROID };
 
-/**
- * Cintillo de `ambitos` con el código de hoy sobre un elemento mínimo y los datos publicados: el
- * HTML es su primera entrada; el navegador lo monta después para rotar.
- */
-export async function crearCintillo() {
-  const { supabase } = await load('js/shared.js');
-  const { initCintillo } = await load('js/cintillo.js');
-  return async function cintillo(datos, ambitos) {
-    const area = { innerHTML: '', addEventListener() {} };
-    const flecha = { disabled: false, addEventListener() {} };
-    const elemento = {
-      hidden: true, html: '',
-      set innerHTML(valor) { this.html = valor; },
-      get innerHTML() { return this.html; },
-      querySelector: selector => (selector === '.giro-text-area' ? area : flecha),
-      addEventListener() {}, contains: () => false,
-    };
-    const documento = globalThis.document;
-    const original = { getElementById: documento.getElementById, hidden: documento.hidden, from: supabase.from };
-    documento.getElementById = id => (id === 'giroCountdown' ? elemento : null);
-    documento.hidden = true;
-    supabase.from = clienteEstatico(async () => datos).from;
-    try {
-      await initCintillo(ambitos);
-    } finally {
-      documento.getElementById = original.getElementById;
-      documento.hidden = original.hidden;
-      supabase.from = original.from;
-    }
-    if (elemento.hidden) return '';
-    return elemento.html
-      .replace('<div class="giro-text-area"></div>', `<div class="giro-text-area">${area.innerHTML}</div>`)
-      .replace(/data-direction="prev"/, 'data-direction="prev" disabled');
-  };
-}
+import { crearCintillo } from './cintillo.mjs';
+export { crearCintillo };
 
 export async function crearFamiliaPortada({ lang, t, headerHtml, pie, huella }) {
   const { agendaDateHtml, filterBroadcastsByRegion } = await load('js/shared.js');
@@ -56,6 +24,7 @@ export async function crearFamiliaPortada({ lang, t, headerHtml, pie, huella }) 
   const { disciplineSwitchHtml } = await load('js/components/discipline-switch.js');
   const { cyclocrossHome } = await load('js/services/today-season.js');
   const cintillo = await crearCintillo();
+  const componerProximas = await crearFamiliaProximas({ lang, t, headerHtml, pie, huella, reservaAndroid: RESERVA_ANDROID, cintillo });
 
   const { filterMenuHtml, newFilters } = await load('js/components/filter-menu.js');
   const { sortMenuHtml } = await load('js/components/sort-menu.js');
@@ -93,6 +62,8 @@ export async function crearFamiliaPortada({ lang, t, headerHtml, pie, huella }) 
 
   return async function componerPortada(item, activos) {
     const { destino, input } = item;
+    // Próximas (`/`, `/proximas/`, `/ciclocross/`, `/carretera/`): su propia pintura.
+    if (DESTINOS_PROXIMAS.includes(destino)) return componerProximas(item, activos);
     const home = destino === 'home';
     const hoy = hoyLocal();
     // Fuera de la temporada de ciclocross, / lo publica la familia de Hoy de carretera.
@@ -125,7 +96,8 @@ export async function crearFamiliaPortada({ lang, t, headerHtml, pie, huella }) 
       + `<script defer src="${activos.clasicos}"></script>\n<script type="module" src="${activos.portada.isla}"></script>\n</body>\n</html>\n`;
     return {
       slug: destino, clave, version, pagina, raceId: null, dayId: destino, fragmento: null, datos: null,
-      ruta: home ? (lang === 'en' ? 'en' : '') : (lang === 'en' ? 'en/cyclocross' : 'ciclocross'),
+      // Hoy de ciclocross: `/hoy/` (la portada de Hoy en temporada de ciclocross) y `/hoy/ciclocross/`.
+      ruta: home ? (lang === 'en' ? 'en/today' : 'hoy') : (lang === 'en' ? 'en/today/cyclocross' : 'hoy/ciclocross'),
       dia, tarjetas: carreras.length,
     };
   };

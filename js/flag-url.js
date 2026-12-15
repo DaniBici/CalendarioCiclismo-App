@@ -1,17 +1,19 @@
-// URL de la bandera para un código ISO. Las comunidades autónomas de España
-// que no existen en flag-icons se sirven autoalojadas desde /flags/; el resto
-// sale del CDN de flag-icons. Módulo sin dependencias para poder probarlo.
+// URL de la bandera para un código ISO, autoalojada en /flags/: flag-icons 7.2.3
+// (4x3) y las comunidades autónomas de España que flag-icons no incluye
+// (scripts/flags/README.md). Las de escudo complejo, que en SVG pesan de 8 a
+// 750 KB, se sirven en WebP de 128×96 px, más que el mayor tamaño al que se
+// muestran (2em, Campeonatos Nacionales) en una pantalla de densidad 3.
+// Módulo sin dependencias para poder probarlo.
 
-const LOCAL_FLAG_CODES = new Set([
-  'es-an', 'es-ar', 'es-as', 'es-cb', 'es-ce', 'es-cl', 'es-cm', 'es-cn',
-  'es-ex', 'es-ib', 'es-mc', 'es-md', 'es-ml', 'es-nc', 'es-ri', 'es-vc',
+const RASTER_FLAG_CODES = new Set([
+  'ad', 'af', 'arab', 'as', 'bo', 'bt', 'bz', 'do', 'es', 'es-an', 'es-ar', 'es-cb', 'es-cn',
+  'es-ex', 'es-ml', 'es-nc', 'es-ri', 'fj', 'fk', 'gs', 'gt', 'hr', 'je', 'ky', 'me', 'mx', 'rs',
+  'sh-ac', 'sh-hl', 'sh-ta', 'sv', 'tm', 'va'
 ]);
 
 export function flagIconUrl(code) {
   const c = String(code || '').toLowerCase();
   if (!c) return '';
   const base = (typeof CONFIG !== 'undefined' && CONFIG.basePath) || '';
-  return LOCAL_FLAG_CODES.has(c)
-    ? `${base}/flags/${c}.svg`
-    : `https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/flags/4x3/${c}.svg`;
+  return `${base}/flags/${c}.${RASTER_FLAG_CODES.has(c) ? 'webp' : 'svg'}`;
 }

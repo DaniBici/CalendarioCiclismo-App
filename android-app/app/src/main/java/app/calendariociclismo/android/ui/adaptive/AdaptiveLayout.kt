@@ -68,14 +68,6 @@ object AdaptiveLayoutPolicy {
      *  unos 280 dp, márgenes de 16 dp y dos separaciones de 12 dp (iOS:
      *  `videoThreeColumnThreshold`, medido sobre el contenido). */
     const val VIDEO_THREE_COLUMN_MIN_DP = 900
-    /** Ancho mínimo del contenedor para lista y detalle en Fichajes: columna
-     *  lateral de 280 dp y detalle de al menos 360 dp (iOS: size class regular). */
-    const val LIST_DETAIL_MIN_DP = 640
-    /** Ancho del contenedor desde el que la columna lateral de Fichajes pasa de
-     *  280 a 320 dp (iOS: ancho ideal 320 pt, mínimo 280 pt). */
-    const val LIST_DETAIL_WIDE_SIDEBAR_MIN_DP = 760
-    const val LIST_DETAIL_SIDEBAR_DP = 280
-    const val LIST_DETAIL_WIDE_SIDEBAR_DP = 320
     /** Columna lateral de contexto junto a una clasificación (perfil y datos
      *  de la jornada; mapa y horarios de ciclocross): 280 dp y 320 dp desde
      *  1100 dp de contenedor, como `.res-layout--context` de la web (iOS:
@@ -87,17 +79,38 @@ object AdaptiveLayoutPolicy {
     fun contextColumnDp(containerWidthDp: Float): Int =
         if (containerWidthDp >= CONTEXT_COLUMN_WIDE_MIN_DP) CONTEXT_COLUMN_WIDE_DP else CONTEXT_COLUMN_DP
 
+    /** Columna Equipo de las clasificaciones: con 600 dp de tabla, el equipo va
+     *  a la derecha del corredor con el 36 % del ancho, como en la web; por
+     *  debajo, null y va en una segunda línea (iOS: `teamColumnWidth`). */
+    const val TEAM_COLUMN_MIN_DP = 600
+
+    fun teamColumnDp(tableWidthDp: Float): Float? =
+        if (tableWidthDp >= TEAM_COLUMN_MIN_DP) tableWidthDp * 0.36f else null
+
     data class Row<T>(val items: List<T>, val spansAllColumns: Boolean)
 
     fun feedColumns(containerWidthDp: Float, info: AdaptiveLayoutInfo): Int =
         if (info.supportsTwoPanes && containerWidthDp >= TWO_COLUMN_MIN_DP) 2 else 1
 
-    /** Fichajes con columna lateral y detalle en lugar de una sola columna. */
-    fun usesListDetail(containerWidthDp: Float, info: AdaptiveLayoutInfo): Boolean =
-        info.supportsTwoPanes && containerWidthDp >= LIST_DETAIL_MIN_DP
+    /** Ancho mínimo del contenedor para Vídeos en lista y detalle: columna
+     *  lateral de 320 dp y detalle de al menos 480 dp, como `VideosSplitView`
+     *  en el iPad (ancho regular). Por debajo, una sola pantalla con la rejilla
+     *  del feed. Resultados y Fichajes usan siempre la rejilla, como la web en
+     *  tableta. */
+    const val FEED_LIST_DETAIL_MIN_DP = 800
+    /** Columna lateral de Vídeos: 320 dp y 360 dp desde 1100 dp
+     *  de contenedor (iOS: mínimo 320 pt, ideal 360 pt). */
+    const val FEED_SIDEBAR_DP = 320
+    const val FEED_SIDEBAR_WIDE_DP = 360
+    const val FEED_SIDEBAR_WIDE_MIN_DP = 1100
+    /** Ancho máximo del detalle de Vídeos (iOS: `videoDetailWidth`). */
+    const val VIDEO_DETAIL_MAX_DP = 760
 
-    fun listDetailSidebarDp(containerWidthDp: Float): Int =
-        if (containerWidthDp >= LIST_DETAIL_WIDE_SIDEBAR_MIN_DP) LIST_DETAIL_WIDE_SIDEBAR_DP else LIST_DETAIL_SIDEBAR_DP
+    fun usesFeedListDetail(containerWidthDp: Float, info: AdaptiveLayoutInfo): Boolean =
+        info.supportsTwoPanes && containerWidthDp >= FEED_LIST_DETAIL_MIN_DP
+
+    fun feedSidebarDp(containerWidthDp: Float): Int =
+        if (containerWidthDp >= FEED_SIDEBAR_WIDE_MIN_DP) FEED_SIDEBAR_WIDE_DP else FEED_SIDEBAR_DP
 
     /** Columnas de los vídeos de ciclocross: dos con el ancho de dos columnas de
      *  Hoy y tres en un contenedor apaisado con ancho para tres tarjetas

@@ -1,16 +1,6 @@
-import {cxRegulationMinutes} from './timing.js';
 export const CX_CATEGORIES=['ME','WE','MU','WU','MJ','WJ'];
-export const CX_CLASSES=['CM','CDM','CC','C1','C2','CN','NAC'];
-export const CX_COUNTRY_GROUPS=['ALL','ES','EUROPA','PT','FR','BE','NL','IT','DE_AT_CH','UK_IE','SCANDI','EE','LATAM','NORTEAM','ASIAPAC','AFRICA','MENA'];
 // Sub-23 que corren dentro de la manga Elite del mismo sexo (formato WITH_ELITE).
 const CX_ELITE_PARENT={MU:'ME',WU:'WE'};
-// Cada opción nombra qué ocurre en la carrera y la duración reglamentaria que fija (UCI 5.1.048).
-export function cxDurationFormatOptions(category) {
-  const minutes=format=>{const value=cxRegulationMinutes(category,format);return value===null?'':` · ${value} min`;};
-  return [['','Sin verificar · sin hora de fin'],['individual',`Sale sola, manga exclusiva${minutes('individual')}`],
-    ...(['WE','WJ'].includes(category)?[['WE_WJ',`WE y WJ salen juntas${minutes('WE_WJ')}`]]:[]),
-    ...(CX_ELITE_PARENT[category]?[['WITH_ELITE',`Dentro de la manga ${CX_ELITE_PARENT[category]}${minutes('WITH_ELITE')}`]]:[])];
-}
 // Una categoría WITH_ELITE exige la manga Elite como manga propia, con su misma fecha y salida; la duración es la de esa manga.
 export function cxEliteGroupError(categories) {
   for(const c of categories.filter(item=>item.durationFormat==='WITH_ELITE')) {
@@ -22,58 +12,13 @@ export function cxEliteGroupError(categories) {
   }
   return null;
 }
-export const cxGender=category=>category.startsWith('M')?'men':'women';
-export const cxSlug=value=>String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-// La URL ya empieza por /ciclocross/ (/en/cyclocross/): el slug no repite la disciplina.
-export const cxSlugWithoutDiscipline=slug=>{
-  const clean=`-${slug}-`.replace(/-(?:(?:de|del|of)-)?(?:ciclo-?cros(?:s|se)?|cyclo-?cross|cx)(?=-)/g,'').replace(/^-(?:de|del)(?=-)/,'').replace(/^-|-$/g,'');
-  return /[a-z]/.test(clean)?clean:slug;
-};
-const cxVenueCity=venue=>{
-  const text=String(venue??'').replace(/ł/g,'l').replace(/Ł/g,'L').replace(/\([^)]*\)/g,'').trim();
-  if(!text) return '';
-  const head=text.split(',')[0].trim();
-  const part=head.includes(' - ')?head.split(' - ').pop().trim():head;
-  return cxSlug(part);
-};
-export function cxRaceSlugSuggestion({name,nameEn,tournamentName,venue,dateKey,lang='es'}) {
-  const year=dateKey?String(dateKey).slice(0,4):'';
-  const city=cxVenueCity(venue);
-  const base=tournamentName
-    ? [cxSlug(tournamentName),city].filter(Boolean).join('-')
-    : cxSlug(String(lang==='en'?(nameEn||name):(name)||'').replace(/ł/g,'l').replace(/Ł/g,'L'));
-  return [cxSlugWithoutDiscipline(base),year].filter(Boolean).join('-').slice(0,80);
-}
-export function cxUniqueRaceSlug(suggestion,{races=[],raceId,dateKey,lang='es'}={}) {
-  const key=lang==='en'?'slugEn':'slug';
-  const used=new Set(races.filter(r=>r.id!==raceId).map(r=>r[key]).filter(Boolean));
-  if(!suggestion||!used.has(suggestion))return suggestion;
-  const suffix=dateKey?`-${dateKey.slice(5)}`:'';
-  const dated=suggestion.slice(0,80-suffix.length)+suffix;
-  let candidate=dated,index=2;
-  while(used.has(candidate)){
-    const serial=`-${index++}`;
-    candidate=dated.slice(0,80-serial.length)+serial;
-  }
-  return candidate;
-}
-export function cxSaveErrorMessage(error) {
-  const message=error.message||String(error);
-  if(message.includes('cx_races_slugEn_key'))return 'El slug en inglés ya está en uso por otra carrera. Modificar «Slug (EN)».';
-  if(message.includes('cx_races_slug_key'))return 'El slug ya está en uso por otra carrera. Modificar «Slug».';
-  return message;
-}
+const cxSlug=value=>String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 export const cxEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function cxUrl(value,{optional=true}={}) {
   if(!value && optional) return null;
   let url;try{url=new URL(value);}catch{throw new Error('Dirección web inválida. Usar una URL completa http o https.');}
   if(!['https:','http:'].includes(url.protocol)) throw new Error('Usar una dirección http o https.');
   return url.href;
-}
-// El mapa de Docs se publica como imagen: la ruta de su URL termina en JPG o PNG.
-export function cxAssertMapImageUrl(url) {
-  if(url&&!/\.(jpe?g|png)$/i.test(new URL(url).pathname))throw new Error('El mapa debe ser JPG o PNG.');
-  return url;
 }
 export function cxYouTubeVideoId(value) {
   let url;
@@ -87,11 +32,6 @@ export function cxYouTubeVideoId(value) {
     else if(parts.length===2&&['live','shorts','embed'].includes(parts[0]))id=parts[1];
   }
   return /^[A-Za-z0-9_-]{11}$/.test(id||'')?id:null;
-}
-export function cxYouTubeWatchUrl(value) {
-  const id=cxYouTubeVideoId(value);
-  if(!id)throw new Error('El vídeo debe ser un enlace HTTPS de YouTube con ID válido.');
-  return `https://www.youtube.com/watch?v=${id}`;
 }
 export function cxSeconds(value) {
   if(value===null || value===undefined || String(value).trim()==='') return null;
@@ -171,7 +111,7 @@ export function cxChipText(hex) {
   const luminance=channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
   return (luminance+.05)/.05 >= 1.05/(luminance+.05)?'#000000':'#ffffff';
 }
-export function cxLocalParts(timestamp,timeZone) {
+function cxLocalParts(timestamp,timeZone) {
   if(!timestamp || !timeZone) return null;
   const p=new Intl.DateTimeFormat('en-GB',{timeZone,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(timestamp));
   const v=type=>p.find(x=>x.type===type)?.value;
@@ -195,8 +135,8 @@ export function cxLocalToUtc(dateKey,time,timeZone) {
   return new Date([...candidates][0]).toISOString();
 }
 
-const aliases={puesto:'rank',pos:'rank',position:'rank',dorsal:'bib',nombre:'firstName',apellido:'lastName',apellidos:'lastName',corredor:'riderDisplay',pais:'countryCode',nacionalidad:'countryCode',equipo:'teamName',fichacx:'globalRiderId',equipocx:'teamId',tiempo:'timeText',diferencia:'gapText',segundos:'timeSeconds',bonosegundos:'bonusSeconds',bonopuntos:'bonusPoints',puntos:'points',estado:'irm'};
-const fields=['rank','rankText','bib','firstName','lastName','riderDisplay','countryCode','isoCode2','teamName','teamId','globalRiderId','timeText','gapText','timeSeconds','bonusSeconds','bonusPoints','points','irm'];
+const aliases={empate:'rankTie',puesto:'rank',pos:'rank',position:'rank',dorsal:'bib',nombre:'firstName',apellido:'lastName',apellidos:'lastName',corredor:'riderDisplay',pais:'countryCode',nacionalidad:'countryCode',equipo:'teamName',fichacx:'globalRiderId',equipocx:'teamId',tiempo:'timeText',diferencia:'gapText',segundos:'timeSeconds',bonosegundos:'bonusSeconds',bonopuntos:'bonusPoints',puntos:'points',estado:'irm'};
+const fields=['rank','rankText','bib','firstName','lastName','riderDisplay','countryCode','isoCode2','teamName','teamId','globalRiderId','timeText','gapText','timeSeconds','bonusSeconds','bonusPoints','points','irm','rankTie'];
 const headerKey=v=>{const k=cxSlug(v).replace(/-/g,'');return fields.find(f=>f.toLowerCase()===k)||aliases[k];};
 export function parseCxRows(text,kind='results') {
   const value=text.replace(/^\uFEFF/,'');
@@ -223,6 +163,10 @@ export function parseCxRows(text,kind='results') {
       row.riderDisplay ||= [row.lastName,row.firstName].filter(Boolean).join(' ');
       if(!row.riderDisplay) throw new Error(`Fila ${i+1}: falta corredor.`);
       for(const key of ['timeSeconds','bonusSeconds']) row[key]=cxSeconds(row[key]);
+      // Empate de puesto: ex_aequo o photo_finish; vacío = sin marca (se lee como ex aequo).
+      row.rankTie=String(row.rankTie??'').trim().toLowerCase().replace(/[\s-]+/g,'_')||null;
+      if(row.rankTie==='ff'||row.rankTie==='pf'||row.rankTie==='foto_finish')row.rankTie='photo_finish';
+      if(row.rankTie&&!['ex_aequo','photo_finish'].includes(row.rankTie))throw new Error(`Fila ${i+1}: empate debe ser ex_aequo o photo_finish.`);
       for(const key of ['rank','points','bonusPoints']) {
         if(row[key]===undefined || row[key]===null || row[key]==='') row[key]=key==='bonusPoints'?0:null;
         else if(key==='rank'){row[key]=Number(row[key]);if(!Number.isSafeInteger(row[key])||row[key]<1)throw new Error(`Fila ${i+1}: puesto inválido.`);}

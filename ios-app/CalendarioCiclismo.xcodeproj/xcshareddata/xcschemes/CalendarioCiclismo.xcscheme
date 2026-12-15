@@ -43,6 +43,20 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "87368721197D3ED5CDFC3795"
+               BuildableName = "NotificationContentExtension.appex"
+               BlueprintName = "NotificationContentExtension"
+               ReferencedContainer = "container:CalendarioCiclismo.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "438DBC0C62A154C87F7586FC"
                BuildableName = "NotificationServiceExtension.appex"
                BlueprintName = "NotificationServiceExtension"

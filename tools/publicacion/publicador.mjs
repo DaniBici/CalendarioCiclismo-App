@@ -14,6 +14,7 @@ const DIRS = { es: 'jornada', en: 'en/stage', 'inscritos-es': 'inscritos', 'insc
 const IDIOMAS = ['es', 'en'];
 const ZONAS = { es: 'Europe/Madrid', en: 'Etc/GMT' };
 const CALIDAD_BROTLI = 5;
+const LOTE_PINTADO = 25;
 // El nginx del VPS trae gzip_static, no Brotli.
 const CON_GZIP = process.env.CC_GZ === '1';
 
@@ -23,7 +24,15 @@ const enDirectorio = clave => clave.split('/')[0] in DIRS;
 // Fundido entre páginas: en el propio HTML. En la hoja de estilos no basta: si la de la página de
 // destino aún no está en caché, el navegador no sabe a tiempo que debe hacer el fundido.
 const REGLA_FUNDIDO = '@view-transition{navigation:auto}';
-const conFundido = html => (html.includes(REGLA_FUNDIDO) ? html : html.replace('<head>', `<head><style>@media(prefers-reduced-motion:no-preference){${REGLA_FUNDIDO}}</style>`));
+// Precarga del documento de destino al apuntar a un enlace o empezar a tocarlo (reglas de especulación,
+// Chromium): solo descarga el HTML, sin ejecutar nada, porque varias páginas leen al cargarse el estado que
+// la anterior guarda en el clic (`cc_nav`). Misma regla en tools/site/version_assets.py.
+export const REGLAS_PRECARGA = '<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/panel/*","/rest/*","/functions/*","/a/*","/d/*","/v/*","/flags/*","/*.ics","/*.xml","/*.json","/*.pdf","/*.txt"]}},{"not":{"selector_matches":"[download],[target=_blank]"}}]},"eagerness":"moderate"}]}</script>';
+const conFundido = html => {
+  let resultado = html.includes(REGLA_FUNDIDO) ? html : html.replace('<head>', `<head><style>@media(prefers-reduced-motion:no-preference){${REGLA_FUNDIDO}}</style>`);
+  if (!resultado.includes('type="speculationrules"')) resultado = resultado.replace('</head>', `${REGLAS_PRECARGA}</head>`);
+  return resultado;
+};
 
 let secuencia = 0;
 function escribirAtomico(file, contenido) {
@@ -71,7 +80,21 @@ export class Publicador {
     // clave retirada → clave de destino.
     this.redirecciones = new Map();
     this.trabajadores = {};
+    // Procesos de pintado que el publicador ha cerrado (reinicio): su salida no es un fallo.
+    this.cerrados = new WeakSet();
+    // Llamada si un proceso de pintado termina sin que el publicador lo haya cerrado.
+    this.alPerderTrabajador = null;
     this.pendientes = new Map();
+    // Puerta de frescura (puerta.mjs): claves pintadas con el código vigente. Un proceso nuevo empieza sin
+    // ninguna y una recarga de código caduca las de las familias que cambian; la puerta pinta al pedirla la
+    // que falte.
+    this.frescas = new Set();
+    // Sello de los datos con que se escribió cada clave por última vez (performance.now(), reloj monótono del
+    // proceso): una pintura con datos más antiguos que lo ya escrito no lo pisa. Las pinturas de la puerta y las
+    // del bucle pueden solaparse.
+    this.sellos = new Map();
+    // Ruta publicada (sin barras, como `ruta`) → clave: la puerta resuelve con ella las páginas con ruta propia.
+    this.rutas = new Map();
   }
 
   async iniciar() {
@@ -80,25 +103,42 @@ export class Publicador {
       const hijo = fork(join(HERE, 'trabajador.mjs'), [lang], { env: { ...process.env, TZ: ZONAS[lang] }, serialization: 'advanced' });
       hijo.on('message', mensaje => {
         if (mensaje.listo) return hijo.emit('listo');
-        const resolver = this.pendientes.get(mensaje.id);
+        const pendiente = this.pendientes.get(mensaje.id);
+        if (!pendiente) return;
         this.pendientes.delete(mensaje.id);
-        resolver(mensaje);
+        pendiente.resolver(mensaje);
       });
       await new Promise((done, fail) => { hijo.once('listo', done); hijo.once('exit', code => fail(new Error(`Trabajador ${lang}: código ${code}`))); });
       hijo.removeAllListeners('exit');
       hijo.removeAllListeners('listo');
+      // Un proceso que termina con pintados pendientes no respondería nunca: se dan por fallidos. Si no lo ha
+      // cerrado el propio publicador, sin él no se puede pintar nada: el servicio sale y systemd lo arranca.
+      hijo.on('exit', code => {
+        for (const [id, pendiente] of [...this.pendientes]) {
+          if (pendiente.hijo !== hijo) continue;
+          this.pendientes.delete(id);
+          pendiente.resolver({ salida: [], errores: [`Trabajador ${lang}: terminado (${code})`], ms: 0 });
+        }
+        if (!this.cerrados.has(hijo)) this.alPerderTrabajador?.(lang, code);
+      });
       this.trabajadores[lang] = hijo;
     }
   }
 
   cerrar() {
-    for (const hijo of Object.values(this.trabajadores)) hijo.kill();
+    for (const hijo of Object.values(this.trabajadores)) {
+      this.cerrados.add(hijo);
+      hijo.kill();
+    }
   }
 
   leerEstado() {
     if (!this.estado || !existsSync(this.estado)) return;
     const { familias = {}, grupos = {} } = JSON.parse(readFileSync(this.estado, 'utf8'));
-    for (const [clave, dueño] of Object.entries(familias)) this.publicadas.set(clave, dueño);
+    for (const [clave, dueño] of Object.entries(familias)) {
+      this.publicadas.set(clave, dueño);
+      if (dueño.ruta != null) this.rutas.set(dueño.ruta, clave);
+    }
     this.grupos = grupos;
   }
 
@@ -110,6 +150,8 @@ export class Publicador {
 
   /** Procesos nuevos: la fecha que los módulos fijan al cargarse (temporada de Hoy y del calendario) se vuelve a calcular. */
   async reiniciar() {
+    // Un pintado en curso en los procesos antiguos no respondería nunca.
+    while (this.pendientes.size) await new Promise(hecho => setTimeout(hecho, 100));
     this.cerrar();
     await this.iniciar();
   }
@@ -117,8 +159,15 @@ export class Publicador {
   pintar(lang, items) {
     const id = ++secuencia;
     return new Promise(resolver => {
-      this.pendientes.set(id, resolver);
-      this.trabajadores[lang].send({ id, items, activos: this.activos });
+      const hijo = this.trabajadores[lang];
+      this.pendientes.set(id, { resolver, hijo });
+      try {
+        hijo.send({ id, items, activos: this.activos });
+      } catch (error) {
+        // Proceso cerrado (reinicio en curso): el pintado falla sin quedar pendiente.
+        this.pendientes.delete(id);
+        resolver({ salida: [], errores: [`Trabajador ${lang}: ${error.message}`], ms: 0 });
+      }
     });
   }
 
@@ -175,16 +224,19 @@ export class Publicador {
    * Pinta las jornadas `entradas` (Datos.entradas) y publica las que cambian.
    * Devuelve tiempos, recuentos y claves. `transformar(input)`, para simular un cambio.
    */
-  async publicar(entradas, { transformar = null, forzar = false } = {}) {
+  async publicar(entradas, { transformar = null, forzar = false, sello = performance.now() } = {}) {
     const trabajos = this.trabajos(entradas, transformar);
     const inicio = performance.now();
+    // Procesos de pintado con que se pinta: si cambian a mitad (código nuevo), lo pintado no es fresco.
+    const procesos = this.trabajadores.es;
     const resultados = await Promise.all(Object.entries(trabajos).filter(([, items]) => items.length).map(async ([lang, items]) => {
-      // Lotes: IPC con muchos documentos pesa más que el pintado.
+      // Lotes: IPC con muchos documentos pesa más que el pintado. Pequeños, para que una pintura de la puerta
+      // (puerta.mjs), que espera detrás del lote en curso, no tarde más que unos pocos documentos.
       const salida = [];
       const errores = [];
       let ms = 0;
-      for (let at = 0; at < items.length; at += 200) {
-        const parte = await this.pintar(lang, items.slice(at, at + 200));
+      for (let at = 0; at < items.length; at += LOTE_PINTADO) {
+        const parte = await this.pintar(lang, items.slice(at, at + LOTE_PINTADO));
         salida.push(...parte.salida);
         errores.push(...parte.errores);
         ms += parte.ms;
@@ -198,7 +250,13 @@ export class Publicador {
     let bytes = 0;
     let bytesBr = 0;
     for (const pagina of paginas) {
+      // Ya escrita con datos más recientes (otra pintura que terminó antes): esta no la pisa.
+      if ((this.sellos.get(pagina.clave) ?? -Infinity) > sello) continue;
+      this.sellos.set(pagina.clave, sello);
+      if (procesos === this.trabajadores.es) this.frescas.add(pagina.clave);
       this.publicadas.set(pagina.clave, { raceId: pagina.raceId, dayId: pagina.dayId, ruta: pagina.ruta ?? null });
+      if (pagina.ruta != null) this.rutas.set(pagina.ruta, pagina.clave);
+      for (const ruta of Object.keys(pagina.archivos || {})) this.rutas.set(ruta, pagina.clave);
       this.pasada?.claves.add(pagina.clave);
       this.quitarRedireccion(pagina.clave);
       // Archivos que acompañan a la página, antes que ella.
@@ -248,6 +306,13 @@ export class Publicador {
     // Solo jornadas e inscritos: el resto de familias se publica aparte (retirarFamilia, cerrarPasada).
     const { retiradas, redirigidas } = this.retirarAusentes(fase.claves, (dueño, clave) => enDirectorio(clave) && dueño.raceId != null);
     return { ...fase, retiradas: [...retiradas, ...this.reconciliar()], redirigidas };
+  }
+
+  /** Con todas las jornadas e inscritos pintados en la pasada abierta: retira los que ya no salen. */
+  retirarTrasTandas() {
+    const vigentes = [...this.pasada.claves].filter(clave => enDirectorio(clave) && this.publicadas.has(clave));
+    const { retiradas, redirigidas } = this.retirarAusentes(vigentes, (dueño, clave) => enDirectorio(clave) && dueño.raceId != null);
+    return { retiradas: [...retiradas, ...this.reconciliar()], redirigidas };
   }
 
   retirarAusentes(claves, afecta) {
@@ -318,6 +383,46 @@ export class Publicador {
     return publicarArchivo(join(this.salida, ruta), contenido);
   }
 
+  /**
+   * Activos nuevos sin repintar: sustituye en lo publicado cada nombre antiguo de `pares` (Map, `/a/…` → `/a/…`)
+   * por el nuevo. Recorre HTML y JSON fuera de `a/` y reescribe solo los que cambian, comprimidos antes que el
+   * original, como al publicar. `v/` no cambia: los datos de la página son los mismos. Cede cada `trozo` archivos
+   * leídos con el recuento { leidos, reescritos }, que también devuelve al final: quien lo recorre atiende entre
+   * uno y otro lo que tenga pendiente. Cada archivo se lee y se escribe sin ceder el turno.
+   */
+  async* reescribirPorTrozos(pares, trozo = 1000) {
+    const antiguos = [...pares.keys()];
+    const cuenta = { leidos: 0, reescritos: 0 };
+    if (!antiguos.length) return cuenta;
+    const patron = new RegExp(antiguos.map(nombre => nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+    const carpetas = [this.salida];
+    while (carpetas.length) {
+      const dir = carpetas.pop();
+      let entradas;
+      // Una carpeta retirada entre dos trozos ya no está.
+      try { entradas = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+      for (const entrada of entradas) {
+        const ruta = join(dir, entrada.name);
+        if (entrada.isDirectory()) {
+          if (!(dir === this.salida && entrada.name === 'a')) carpetas.push(ruta);
+          continue;
+        }
+        if (!/\.(html|json)$/.test(entrada.name) || entrada.name.includes('.tmp')) continue;
+        if (++cuenta.leidos % trozo === 0) yield { ...cuenta };
+        let texto;
+        try { texto = readFileSync(ruta, 'utf8'); } catch { continue; }
+        if (!texto.includes('/a/')) continue;
+        const nuevo = texto.replace(patron, nombre => pares.get(nombre));
+        if (nuevo === texto) continue;
+        // Lo que se publicó sin comprimir sigue así (index-ruta.html, copiado del sitio base).
+        if (existsSync(`${ruta}.br`) || existsSync(`${ruta}.gz`)) publicarArchivo(ruta, nuevo);
+        else escribirAtomico(ruta, nuevo);
+        cuenta.reescritos++;
+      }
+    }
+    return cuenta;
+  }
+
   /** Retira una página. Con `destino` (clave), su URL pasa a redirigir allí. */
   retirar(clave, destino = null) {
     const [lang, slug] = clave.split('/');
@@ -334,6 +439,9 @@ export class Publicador {
       }
     }
     this.firmas.delete(clave);
+    this.frescas.delete(clave);
+    this.sellos.delete(clave);
+    if (ruta != null && this.rutas.get(ruta) === clave) this.rutas.delete(ruta);
     this.publicadas.delete(clave);
     const version = join(this.salida, 'v', `${clave}.txt`);
     if (destino) {

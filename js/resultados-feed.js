@@ -25,7 +25,7 @@ import { fetchResultEntries as fetchEntries } from './services/result-feed-entri
 import { cxDaysHtml, cxEmptyHtml, feedDaysHtml, feedEmptyHtml, feedHeroHtml, feedMoreHtml, feedTabsHtml, feedViews, rankingBodyHtml } from './resultados-feed-html.js';
 import { bindRankingRows, packCxDays, packFeaturedEntries } from './resultados-feed-layout.js';
 import { resolveCxWinnerTeams } from './services/result-feed-context.js';
-import { supabase, esc, setMeta, setMetaProperty } from './shared.js';
+import { supabase, esc, setMeta, setMetaProperty, SEP } from './shared.js';
 import { feedPageFromPath, feedPageMeta, feedPagePath, pageGender, pageView, viewPage } from './results/feed-pages.js';
 import { uciRankingSeasonYear } from './results/uci-team-ranking.js';
 import { getLang, t } from './i18n.js';
@@ -33,9 +33,11 @@ import { filterMenuHtml, filtersActive, bindFilterMenu } from './components/filt
 import { bindMenuButtons } from './components/menu-button.js';
 import { scheduleResultsTip } from './components/today-tip.js';
 import { patchHtml } from './dom-patch.js';
+import { fadeView } from './view-fade.js';
 import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, CX_FILTERS_KEY, cxFilterGroups, loadRoadFilters, loadCxFilters, roadRaceMatches, cxRaceMatches, filterLabels } from './race-filters.js';
-import { cyclocrossHome, roadPinned, setRoadPinned, seasonCalendarYear } from './services/today-season.js';
+import { cyclocrossAvailable, cyclocrossHome, roadPinned, setRoadPinned, seasonCalendarYear } from './services/today-season.js';
 import { cxSeasonRows, cxSeasonRounds, cxListedInAgenda } from './services/cx-data.js';
+import { fetchSnapshot } from './services/page-snapshots.js';
 import { cxSeason } from './cx/presentation.js';
 import { cxResultEntries, cxFeedNeedsReload, CX_FULL_REFRESH_MS } from './cx/results-feed.js';
 import {
@@ -46,6 +48,7 @@ import {
   resultDayCount,
   resultsStartKey,
   fillResultsWindow,
+  shownStartKey,
 } from './services/result-feed-pagination.js';
 
 function toDateKey(d) {
@@ -73,7 +76,7 @@ async function latestCxImport() {
 
 // Indicador de carga con iconos y puntos, el mismo de Hoy, Calendario y
 // Ciclocross: el cambio de pestaña descarga la temporada y tarda.
-const LOADING_ICONS = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>';
+const LOADING_ICONS = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>';
 const loadingHtml = text => `<div class="loading" role="status" aria-live="polite"><div class="loading__icons">${LOADING_ICONS}</div><p class="loading__text">${esc(text)}</p><div class="loading__dots"><span></span><span></span><span></span></div></div>`;
 
 // ── Índice /resultados/ · /en/results/ ─────────────────────────────
@@ -81,17 +84,23 @@ export function renderResultsFeed(content) {
   const _isEn = getLang() === 'en';
   const locale = _isEn ? 'en-GB' : 'es-ES';
   const todayKey = toDateKey(new Date());
+  // `fromKey`: inicio de lo cargado en vivo, completo hasta hoy; `windowKey`:
+  // la ventana anclada, sin ampliar por los filtros.
   let fromKey = initialResultsFromKey(todayKey);
-  // Pestaña Ciclocross, primera, mientras la home es Ciclocross (del cierre de
-  // la temporada de carretera al 31 de diciembre; services/today-season.js).
-  // En ese periodo las tres vistas forman el conmutador de Hoy y Carretera
+  let windowKey = fromKey;
+  // Ciclocross es la primera vista mientras la home es Ciclocross (del día
+  // siguiente a la Chrono des Nations al domingo anterior al primer lunes del
+  // año; services/today-season.js) y la segunda, tras Carretera, hasta el
+  // primer lunes de marzo y desde el tercer lunes de agosto; entre esas fechas
+  // solo figura en su propia página. Mientras la home es Ciclocross, Carretera
   // abre por defecto si está fijada con su chincheta.
   const cxTab = cyclocrossHome(todayKey);
   const lang = _isEn ? 'en' : 'es';
   // Página de la URL. La portada (/resultados/) abre en la primera vista:
-  // Ciclocross mientras la home es Ciclocross, salvo con Carretera fijada.
+  // Ciclocross mientras la home es Ciclocross, salvo con Carretera fijada, y
+  // Carretera el resto del año.
   let page = feedPageFromPath(location.pathname) || 'latest';
-  const views = feedViews(cxTab || page === 'cx');
+  const views = feedViews(cxTab, cyclocrossAvailable(todayKey) || page === 'cx');
   let activeView = page === 'latest' ? (cxTab && roadPinned() ? 'latest' : views[0]) : pageView(page);
   let rankingGender = pageGender(page);
   let feedEntries = null;
@@ -198,8 +207,12 @@ export function renderResultsFeed(content) {
       button.addEventListener('click', (event) => {
         if (opensElsewhere(event)) return;
         event.preventDefault();
-        showView(button.dataset.resultsView);
-        goToPage(viewPage(activeView, rankingGender));
+        if (button.dataset.resultsView === activeView) { goToPage(viewPage(activeView, rankingGender)); return; }
+        // La vista nueva entra con el fundido de las páginas (js/view-fade.js).
+        fadeView(() => {
+          showView(button.dataset.resultsView);
+          goToPage(viewPage(activeView, rankingGender));
+        });
       });
     });
   }
@@ -214,7 +227,7 @@ export function renderResultsFeed(content) {
       // pestaña: no se espera al siguiente ciclo de 60 s.
       if (cxEntries) { renderCx(cxEntries); refreshCx(); } else loadCx();
     } else if (feedEntries) {
-      renderFeed(feedEntries);
+      renderFeed(feedEntries, { pending: feedLoading });
       refreshFeed();
     } else {
       loadFeed();
@@ -232,17 +245,37 @@ export function renderResultsFeed(content) {
       if (rankingRows) renderRanking(rankingRows);
     } else {
       rankingGender = gender;
-      showView(view);
+      if (view === activeView) showView(view);
+      else fadeView(() => showView(view));
     }
     applyPageMeta();
   });
 
-  function renderFeed(entries) {
-    const visible = roadVisible(entries);
+  // `pending`: la carga en vivo sigue en marcha. Si a lo pintado le faltan
+  // días que pasen los filtros, se espera a ella en vez de avisar de que no
+  // hay resultados.
+  function feedBodyHtml(entries, shownFrom, loaded) {
+    const { start, visible } = feedView(entries, shownFrom, loaded);
     let html = visible.length ? feedDaysHtml(visible, _isEn, locale)
       : entries.length && filtersActive(ROAD_FILTER_GROUPS, roadFilters) ? filteredEmptyHtml() : feedEmptyHtml(_isEn);
-    if (fromKey > RESULTS_SEASON_START) html += feedMoreHtml('feedMoreBtn', _isEn);
+    if (start > RESULTS_SEASON_START) html += feedMoreHtml('feedMoreBtn', _isEn);
+    return html;
+  }
+  // Lista pintada (null con el indicador de carga): la carga en vivo solo
+  // repinta si la suya es otra.
+  let paintedFeedHtml = null;
+  function paintFeedLoading() {
+    paintedFeedHtml = null;
+    paint(loadingHtml(_isEn ? 'Loading results' : 'Cargando resultados'));
+  }
+  function renderFeed(entries, { pending = false } = {}) {
+    if (pending && roadDays(entries) < RESULTS_MIN_DAYS && fillResultsWindow(loadedFrom())) {
+      paintFeedLoading();
+      return;
+    }
+    const html = feedBodyHtml(entries, shownWindow(), loadedFrom());
     paint(html);
+    paintedFeedHtml = html;
     packFeaturedEntries(content);
 
     const moreBtn = content.querySelector('#feedMoreBtn');
@@ -252,6 +285,22 @@ export function renderResultsFeed(content) {
   }
 
   let feedRequest=0, feedLoading=false, moreLoading=false, feedWatermark=null, pendingWatermark=null, feedProbing=false;
+  // Mientras se ve la instantánea: su ventana y el inicio de sus entradas. Trae
+  // todo lo que se pinta con cualquier filtro, pero no lo cargado entero
+  // (tools/site/snapshot-paginas.mjs): no se amplía ni se usa para «Cargar más».
+  let snapshotFeed = null;
+  // Inicio fijado por «Cargar más»: se muestra al menos desde él.
+  let shownMin = null;
+  const loadedFrom = () => snapshotFeed ? snapshotFeed.fromKey : fromKey;
+  const shownWindow = () => snapshotFeed ? snapshotFeed.windowKey : windowKey;
+  // Lo que se pinta: las entradas que pasan los filtros desde el inicio mostrado
+  // (shownStartKey). La instantánea y la carga en vivo se comparan por esto.
+  function feedView(entries, shownFrom, loaded) {
+    const matching = roadVisible(entries);
+    let start = shownStartKey(matching.map(e => e.date).filter(Boolean), shownFrom, loaded);
+    if (shownMin && shownMin < start) start = shownMin;
+    return { start, visible: matching.filter(e => !e.date || e.date >= start) };
+  }
   // La ventana inicial cuenta 14 días desde el último día con resultados (como
   // mucho, hoy), no desde hoy: un periodo sin carreras no deja la lista vacía.
   let windowAnchored=false;
@@ -263,20 +312,60 @@ export function renderResultsFeed(content) {
       .lte('stageDate', today).order('stageDate', { ascending: false }).limit(1);
     // Si la consulta falla, la ventana cuenta desde hoy y la siguiente carga lo reintenta.
     if (error) return;
+    anchorWindowAt(data?.[0]?.stageDate, today);
+  }
+  function anchorWindowAt(last, today) {
     windowAnchored = true;
-    const last = data?.[0]?.stageDate;
     if (!last) return;
     // Nunca acorta la ventana (el ancla es como mucho hoy).
     const anchored = initialResultsFromKey(last < today ? last : today);
     if (anchored < fromKey) fromKey = anchored;
+    if (anchored < windowKey) windowKey = anchored;
   }
 
   // Con menos de RESULTS_MIN_DAYS días que pasen los filtros, lo cargado se
   // amplía hacia atrás por tramos (fillResultsWindow). Devuelve las entradas
   // ampliadas, o null si otra carga más reciente la sustituye.
   const roadDays = entries => resultDayCount(roadVisible(entries).map(e => e.date));
+  // Con un filtro estrecho los días que faltan pueden quedar meses atrás: una
+  // consulta ligera de fechas sitúa el inicio y las entradas se piden en un
+  // solo tramo, en vez de ir hacia atrás de 14 en 14 días.
+  const PROBE_ROWS = 1000;
+  // Fecha y carrera de las clasificaciones hasta `toKey` (incluido con
+  // `inclusive`), de la más reciente a la más antigua. Null si falla.
+  async function probeFeedDates(toKey, inclusive) {
+    const query = supabase.from('race_uci_stages')
+      .select('stageDate, race:races!inner(uciCategory, gender, name)')
+      .eq('keepForWeb', true).gt('rowCount', 0).in('classKind', ['stage', 'gc']);
+    const { data, error } = await (inclusive ? query.lte('stageDate', toKey) : query.lt('stageDate', toKey))
+      .gte('stageDate', RESULTS_SEASON_START)
+      .order('stageDate', { ascending: false }).limit(PROBE_ROWS);
+    return error || !data ? null : data;
+  }
+  // Día en que se reúnen `days` días que pasan los filtros en `rows`. Con una
+  // página completa sin bastantes, hasta donde llega: el bucle sigue después.
+  function probeStart(rows, days) {
+    const matching = [...new Set(rows.filter(row => roadRaceMatches(row.race, roadFilters)).map(row => row.stageDate))];
+    if (matching.length >= days) return matching[days - 1];
+    return rows.length < PROBE_ROWS ? RESULTS_SEASON_START : (rows.at(-1)?.stageDate || null);
+  }
+  async function filteredFillStart(beforeKey, missingDays) {
+    const rows = await probeFeedDates(beforeKey, false);
+    return rows ? probeStart(rows, missingDays) : null;
+  }
   async function fillMinDays(entries, request) {
     let loaded = entries;
+    const missing = RESULTS_MIN_DAYS - roadDays(loaded);
+    if (missing > 0 && fillResultsWindow(fromKey)) {
+      const start = await filteredFillStart(fromKey, missing);
+      if (request !== feedRequest) return null;
+      if (start && start < fromKey) {
+        const { entries: older } = await fetchEntries(start, previousResultsWindow(fromKey).toKey, _isEn);
+        if (request !== feedRequest) return null;
+        loaded = [...loaded, ...older];
+        fromKey = start;
+      }
+    }
     for (let range = fillResultsWindow(fromKey); range && roadDays(loaded) < RESULTS_MIN_DAYS; range = fillResultsWindow(fromKey)) {
       const { entries: older } = await fetchEntries(range.fromKey, range.toKey, _isEn);
       if (request !== feedRequest) return null;
@@ -288,10 +377,12 @@ export function renderResultsFeed(content) {
 
   // Cambio de filtro: si faltan días, se cargan antes de pintar.
   async function refilterFeed() {
+    // La instantánea ya trae lo de cualquier filtro; si no, espera a la carga en vivo.
+    if (snapshotFeed) { renderFeed(feedEntries, { pending: feedLoading }); return; }
     if (roadDays(feedEntries) >= RESULTS_MIN_DAYS || !fillResultsWindow(fromKey)) { renderFeed(feedEntries); return; }
     const request = ++feedRequest;
     feedLoading = true;
-    paint(loadingHtml(_isEn ? 'Loading results' : 'Cargando resultados'));
+    paintFeedLoading();
     try {
       const loaded = await fillMinDays(feedEntries, request);
       if (!loaded) return;
@@ -316,21 +407,28 @@ export function renderResultsFeed(content) {
       : (_isEn ? 'Load more results' : 'Cargar más resultados');
   }
 
+  // Tres días más antes de lo mostrado; solo se piden los que no están cargados.
   async function loadMoreFeed() {
-    if (moreLoading) return;
-    const range = previousResultsWindow(fromKey);
+    if (moreLoading || snapshotFeed) return;
+    const range = previousResultsWindow(feedView(feedEntries || [], windowKey, fromKey).start);
     if (!range) return;
+    const y = window.scrollY;
+    if (range.fromKey >= fromKey) {
+      shownMin = range.fromKey;
+      if (activeView === 'latest') { renderFeed(feedEntries); window.scrollTo(0, y); }
+      return;
+    }
 
     const request = ++feedRequest;
-    const y = window.scrollY;
     moreLoading = true;
     feedLoading = true;
     setMoreButtonLoading(true);
 
     try {
-      const { entries: olderEntries } = await fetchEntries(range.fromKey, range.toKey, _isEn);
+      const { entries: olderEntries } = await fetchEntries(range.fromKey, previousResultsWindow(fromKey).toKey, _isEn);
       if (request !== feedRequest) return;
       fromKey = range.fromKey;
+      shownMin = range.fromKey;
       feedEntries = [...(feedEntries || []), ...olderEntries];
       moreLoading = false;
       if (activeView === 'latest') {
@@ -359,16 +457,39 @@ export function renderResultsFeed(content) {
     }
   }
 
+  // Instantánea del VPS o del build (fetchSnapshot): pinta mientras llegan
+  // los datos vivos, que la sustituyen si cambian. Solo vale la del día: la
+  // ventana depende de la fecha. `windowKey` y `fromKey`: su ventana y el
+  // inicio de sus entradas, que cubren cualquier filtro; sin `windowKey`
+  // (formato anterior), las entradas son la ventana completa desde `fromKey`.
+  function paintFeedSnapshot(request) {
+    fetchSnapshot(`resultados-carretera-${_isEn ? 'en' : 'es'}.json`).then(snapshot => {
+      if (!snapshot || snapshot.today !== toDateKey(new Date())) return;
+      if (request !== feedRequest || feedEntries || !content.isConnected) return;
+      snapshotFeed = { fromKey: snapshot.fromKey, windowKey: snapshot.windowKey || snapshot.fromKey };
+      feedEntries = snapshot.entries;
+      if (activeView === 'latest') renderFeed(feedEntries, { pending: true });
+    }).catch(() => {});
+  }
+
   async function loadFeed({refresh=false}={}) {
     const request=++feedRequest;
     feedLoading=true;
     if (!refresh && !feedEntries) {
-      paint(loadingHtml(_isEn ? 'Loading results' : 'Cargando resultados'));
+      paintFeedLoading();
+      paintFeedSnapshot(request);
     }
     try {
       const today = toDateKey(new Date());
-      await anchorFeedWindow(today);
+      // Una sola consulta de fechas da el ancla de la ventana y, con filtros,
+      // el inicio que reúne los días mínimos: las entradas se piden de una vez.
+      const rows = await probeFeedDates(today, true);
       if (request!==feedRequest) return;
+      if (rows) anchorWindowAt(rows[0]?.stageDate, today);
+      else await anchorFeedWindow(today);
+      if (request!==feedRequest) return;
+      const start = rows && probeStart(rows, RESULTS_MIN_DAYS);
+      if (start && start < fromKey) fromKey = start;
       const { entries: fetched, watermark } = await fetchEntries(fromKey,today,_isEn);
       if (request!==feedRequest) return;
       const next = await fillMinDays(fetched, request);
@@ -378,8 +499,12 @@ export function renderResultsFeed(content) {
       feedWatermark = [watermark, pendingWatermark, feedWatermark].filter(Boolean).sort().at(-1)
         || new Date(Date.now() - 5 * 60_000).toISOString();
       pendingWatermark = null;
-      const changed = !feedEntries || JSON.stringify(next) !== JSON.stringify(feedEntries);
+      // Se repinta si cambia lo que se ve, no lo cargado: la instantánea solo
+      // trae lo que se pinta con algún filtro, y los equipos de líderes que no
+      // se pintan dependen del tramo pedido.
+      const changed = feedBodyHtml(next, windowKey, fromKey) !== paintedFeedHtml;
       feedEntries=next;
+      snapshotFeed=null;
       if (activeView==='latest' && changed) {
         const focused=document.activeElement?.closest('a')?.getAttribute('href');
         renderFeed(feedEntries);
@@ -390,8 +515,10 @@ export function renderResultsFeed(content) {
       console.error('[resultados-feed] latest',error);
       if(feedEntries) renderFeed(feedEntries);
       else paint('');
+      // Con el aviso pintado, la siguiente lectura correcta repinta y lo quita.
+      paintedFeedHtml=null;
       const note=document.createElement('div'); note.className='res-update-note'; note.setAttribute('role','status');
-      note.innerHTML=`${feedEntries ? (_isEn?'Unable to update · Saved results':'No se pudo actualizar · Datos conservados') : (_isEn?'Unable to load results':'No se pudieron cargar los resultados')} <button type="button">${_isEn?'Retry':'Reintentar'}</button>`;
+      note.innerHTML=`${feedEntries ? (_isEn?`Unable to update${SEP}Saved results`:`No se pudo actualizar${SEP}Datos conservados`) : (_isEn?'Unable to load results':'No se pudieron cargar los resultados')} <button type="button">${_isEn?'Retry':'Reintentar'}</button>`;
       content.append(note);
       note.querySelector('button').onclick=()=>loadFeed({refresh:true});
     } finally { if(request===feedRequest) feedLoading=false; }
@@ -512,15 +639,42 @@ export function renderResultsFeed(content) {
     const start = cxStartKey(cxEntries);
     const pending = (cxEntries || []).filter(e => e.date >= start && e.categories.some(c => !cxTeamsAsked.has(askKey(e, c))));
     if (!pending.length) return false;
+    // Lo pintado antes (también desde la instantánea): solo hay cambio si el
+    // equipo final de alguna categoría difiere de él.
+    const before = new Map();
     pending.forEach(e => e.categories.forEach(c => {
       if (cxTeamsAsked.has(askKey(e, c))) return;
       cxTeamsAsked.add(askKey(e, c));
-      cxTeams.delete(`${e.race.id}:${c.category}`);   // el equipo del ganador anterior ya no vale
+      const key = `${e.race.id}:${c.category}`;
+      before.set(key, cxTeams.get(key));
+      cxTeams.delete(key);   // el equipo del ganador anterior ya no vale
     }));
     const found = await resolveCxWinnerTeams(supabase, pending);
-    let added = false;
-    found.forEach((team, key) => { if (cxTeams.get(key) !== team) { cxTeams.set(key, team); added = true; } });
-    return added;
+    found.forEach((team, key) => cxTeams.set(key, team));
+    return [...before].some(([key, team]) => cxTeams.get(key) !== team);
+  }
+
+  // Ventana inicial: los CX_WINDOW_DAYS días que acaban en el último con
+  // resultados hasta hoy.
+  function anchorCx(entries) {
+    if (cxAnchored) return;
+    cxAnchored = true;
+    const last = entries.reduce((max, entry) => (entry.date <= todayKey && entry.date > max ? entry.date : max), '');
+    if (last) cxFromKey = addDays(last, -(CX_WINDOW_DAYS - 1));
+  }
+
+  // Instantánea del VPS o del build (fetchSnapshot): pinta mientras llegan
+  // los datos vivos, que la sustituyen si cambian.
+  function paintCxSnapshot(request, season) {
+    fetchSnapshot('temporada-cx.json').then(snapshot => {
+      if (!snapshot || snapshot.season !== season) return;
+      if (request !== cxRequest || cxEntries || !content.isConnected) return;
+      cxRounds = new Map(snapshot.rounds);
+      cxEntries = cxResultEntries(snapshot.rows.filter(race => cxListedInAgenda(race, _isEn ? 'en' : 'es')));
+      anchorCx(cxEntries);
+      for (const [key, team] of snapshot.teams) cxTeams.set(key, team);
+      if (activeView === 'cx') renderCx(cxEntries);
+    }).catch(() => {});
   }
 
   async function loadCx({ refresh = false } = {}) {
@@ -528,24 +682,25 @@ export function renderResultsFeed(content) {
     cxLoading = true;
     if (!refresh && !cxEntries) {
       paint(loadingHtml(_isEn ? 'Loading results' : 'Cargando resultados'));
+      paintCxSnapshot(request, cxSeason());
     }
     try {
       const season = cxSeason();
-      // Antes que las filas: una importación posterior queda por encima de la
-      // marca de agua y la recoge el siguiente sondeo.
-      const imported = await latestCxImport().catch(() => null);
-      const [allRows, rounds] = await Promise.all([cxSeasonRows(supabase, season), cxSeasonRounds(supabase, season).catch(() => null)]);
+      // La marca de agua se pide a la vez que las filas y sale antes que ellas:
+      // una importación posterior queda por encima y la recoge el siguiente
+      // sondeo. Esperarla antes costaba un viaje más al cargar.
+      const [imported, allRows, rounds] = await Promise.all([
+        latestCxImport().catch(() => null),
+        cxSeasonRows(supabase, season),
+        cxSeasonRounds(supabase, season).catch(() => null),
+      ]);
       const rows = allRows.filter(race => cxListedInAgenda(race, _isEn ? 'en' : 'es'));
       if (request !== cxRequest) return;
       cxWatermark = imported;
       cxLoadedAt = Date.now();
       cxRounds = rounds;
       const next = cxResultEntries(rows);
-      if (!cxAnchored) {
-        cxAnchored = true;
-        const last = next.reduce((max, entry) => (entry.date <= todayKey && entry.date > max ? entry.date : max), '');
-        if (last) cxFromKey = addDays(last, -(CX_WINDOW_DAYS - 1));
-      }
+      anchorCx(next);
       const changed = !cxEntries || JSON.stringify(next) !== JSON.stringify(cxEntries);
       cxEntries = next;
       // Equipos de la ventana antes de pintar: llegan con los ganadores.
@@ -558,7 +713,7 @@ export function renderResultsFeed(content) {
       if (cxEntries) renderCx(cxEntries);
       else paint('');
       const note = document.createElement('div'); note.className = 'res-update-note'; note.setAttribute('role', 'status');
-      note.innerHTML = `${cxEntries ? (_isEn ? 'Unable to update · Saved results' : 'No se pudo actualizar · Datos conservados') : (_isEn ? 'Unable to load results' : 'No se pudieron cargar los resultados')} <button type="button">${_isEn ? 'Retry' : 'Reintentar'}</button>`;
+      note.innerHTML = `${cxEntries ? (_isEn ? `Unable to update${SEP}Saved results` : `No se pudo actualizar${SEP}Datos conservados`) : (_isEn ? 'Unable to load results' : 'No se pudieron cargar los resultados')} <button type="button">${_isEn ? 'Retry' : 'Reintentar'}</button>`;
       content.append(note);
       note.querySelector('button').onclick = () => loadCx({ refresh: true });
     } finally { if (request === cxRequest) cxLoading = false; }

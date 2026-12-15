@@ -15,39 +15,38 @@ Secciones: [Carreras y jornadas](#carreras-y-jornadas) · [Corredores](#corredor
 
 ## Carreras y jornadas
 
-### Alta de carrera o etapa en el panel
+### Alta de carrera o etapa
 
-**Cuándo:** Añadir una carrera nueva a la temporada, añadir etapas a una carrera existente o actualizar datos de jornadas publicadas.
-**Tiempo estimado:** 5-20 min según la cantidad de etapas.
-**Riesgo:** bajo.
-**Requisitos previos:** Acceso al panel editorial (`/panel/app.html`), credenciales de Supabase.
+Las carreras y jornadas se crean y actualizan por SQL con las skills: carrera
+completa con `cc-alta-carrera`; jornadas, perfiles y Campeonatos Nacionales con
+`cc-jornadas-perfiles`; emisiones con `cc-broadcasts`; documentos y logos con
+`cc-assets`. El panel no edita fichas de carrera ni de jornada desde el
+2026-12-12 (`docs/memory/panel-alcance.md`). Los cambios llegan a todas las
+plataformas sin caché agresiva en datos de carreras.
 
-#### Pasos — Carrera nueva
+#### Juegos Olímpicos, continentales y regionales (`races.eventClass`)
 
-1. Panel → pestaña **Carreras** → botón **Nueva carrera**.
-2. Rellenar campos obligatorios: nombre, categoría UCI, país, género, formato (`stage_race` / `one_day`), fechas de inicio/fin.
-3. Si la carrera tiene logo, subirlo desde el campo **Logo** (se sube a R2 automáticamente).
-4. Guardar. La carrera aparece en la lista con `editorialStatus = draft`.
-5. Añadir las jornadas: botón **+ Etapa** por cada día de competición (o descanso).
-6. Por cada jornada rellenar: número de etapa, salida, meta, km, tipo principal/secundario, hora de salida neutralizada, hora estimada de llegada.
-7. Añadir emisiones TV si se conocen: canal, hora de inicio UTC, URL.
-8. Cuando el contenido está listo: cambiar `editorialStatus` a `published`.
-9. Verificar en la web pública que aparece en la vista del día correspondiente.
+`eventClass` vale `JO`, `JC` o `JR` cuando la UCI clasifica el evento como
+Juegos Olímpicos, juegos continentales o juegos regionales. `uciCategory`
+guarda el valor que leen las apps anteriores a la 5.6.1: `WC` en JO (mismo
+nivel y baremo élite que los Mundiales) y la clase de la prueba, 1.2, en JC y
+JR. Desde la 5.6.1, la web (`applyEventClass` en `js/supabase-client.js`), iOS
+(`Race.init(from:)`) y Android (`Race.withEventClass`) leen `eventClass` como
+categoría: rótulo «JO», «JC» o «JR», nombre completo, filtro Campeonatos,
+agrupación como los CC y orden de JO junto a WC y de JC y JR tras todas las .2.
 
-#### Pasos — Etapas nuevas en carrera existente
+Orden Nivel de Hoy (`levelSortIndex`, lo calcula la base y vale en todas las
+versiones): con nota, F de 2 a 3 hasta S desde 8; sin nota, Grandes Vueltas, WC
+y JO 9, WorldTour 7,7, Europeo 6,5, ProSeries 5,4, .1 3,7, otros continentales
+3, CN 2,5, .2 y clases sueltas 2, JC 1 y JR 0.
 
-1. Panel → buscar la carrera → **Editar**.
-2. Botón **+ Etapa** → rellenar campos.
-3. Guardar cada etapa individualmente.
-4. Si la carrera ya estaba publicada, las etapas nuevas son visibles de inmediato.
-
-#### Pasos — Actualización de datos en tiempo real (durante la carrera)
-
-1. Panel → **Etapas del día** → seleccionar jornada.
-2. Actualizar `estimatedFinishTimeUtc` si la organización cambia el horario.
-3. Añadir emisiones TV de última hora.
-4. Añadir assets (perfil, mapa, orden de salida) desde la sección **Assets**.
-5. Guardar. Los cambios son inmediatos en todas las plataformas (sin caché agresiva en datos de carreras).
+Puntos UCI (`private.refresh_uci_points_for_stage`): JC con el baremo de los
+campeonatos continentales (los Juegos Asiáticos 2026 dan 250 y 70, como en el
+directorio UCI), JO con el de los Mundiales y JR con el de la prueba (clase 2,
+igual que el de JR); las pruebas sub23 de JR no puntúan. El reglamento solo da
+puntos a los juegos continentales que el Comité Directivo de la UCI designa
+cada año: antes de cargar unos JC nuevos, comprobar en el directorio UCI que su
+clasificación lleva puntos. Reglas: `docs/plans/juegos-regionales-continentales.md`.
 
 #### Verificación
 
@@ -60,7 +59,7 @@ Secciones: [Carreras y jornadas](#carreras-y-jornadas) · [Corredores](#corredor
 
 - **Jornada no aparece en la web** → Verificar `editorialStatus = 'published'` y que `dateKey` tiene el formato `YYYY-MM-DD`.
 - **Logo no se muestra** → Verificar que la URL en `races.logoUrl` apunta a `assets.calendariociclismo.app`.
-- **Error al guardar emisiones** → Revisar consola del navegador; los errores de RLS de Supabase aparecen ahí.
+- **Error al guardar emisiones** → Revisar el error de la consulta SQL; los rechazos de RLS o de permisos de `cc_agent` aparecen ahí.
 - **Doble sector sin sufijo A/B** → `RaceLogic.annotateDoubleSectors` asigna sufijos solo cuando hay ≥ 2 etapas con el mismo `stageNumber` y mismo `dateKey` en la misma carrera. Verificar esos campos.
 
 ### Logos de carrera — 3 capas de almacenamiento
@@ -106,11 +105,11 @@ Orden en jornada: Inscritos → `startOrder` → `roadbook` → `profile` → `p
 
 `profile` + `ports` coexistiendo en web (`js/jornada.js`, `js/race-data-modal.js`) → dos botones separados "Perfil" y "Puertos" (o "Sterrato"/"Ribinou" si `primaryType === 'sterrato'`).
 
-Añadir tipo nuevo → tocar constantes en las 3 plataformas + `assetDocTypes` en `js/panel/jornada-save.js`.
+Añadir tipo nuevo → tocar constantes en las 3 plataformas y el contrato de `cc-assets`.
 
 ### Botón Web oficial en jornadas
 
-`races.websiteUrl` (TEXT, migración `010_races_website_url.sql`) — primer botón de "Documentación", antes de Inscritos. Enlace externo siempre. Replicado en panel (`er-website`), web (`js/jornada.js`, `js/race-data-modal.js`), iOS (`Race.swift` + `StageDetailView.swift`, icono `globe`), Android (`Race.kt` + `RaceEntity.kt` + `StageScreen.kt`, icono `Icons.Outlined.Language`).
+`races.websiteUrl` (TEXT, migración `010_races_website_url.sql`) — primer botón de "Documentación", antes de Inscritos. Enlace externo siempre. Replicado en web (`js/jornada.js`, `js/race-data-modal.js`), iOS (`Race.swift` + `StageDetailView.swift`, icono `globe`), Android (`Race.kt` + `RaceEntity.kt` + `StageScreen.kt`, icono `Icons.Outlined.Language`).
 
 - El campo vive en `races`, no en `race_days`.
 - La condición de visibilidad de "Documentación" debe incluir `race?.websiteUrl != nil/null`.
@@ -126,7 +125,6 @@ Sobrescribe **solo la bandera visual**. Nunca afecta filtros de país. Migració
 - **Dónde NO aplica:** vista de competición, Temporada, Buscar, PlaceholderModal.
 - **iOS/Android:** patrón `rd.countryCode ?? race?.countryCode`.
 - `race-data-modal.js` pinta la cabecera dos veces para evitar parpadeo — no simplificar.
-- **Dropdown de país en el panel: `position: fixed` anclado al `body`.** `.editor-section` tiene `overflow: hidden`, lo que clipa dropdowns en `absolute`.
 
 ### Botones de resultados
 
@@ -171,22 +169,25 @@ Vista pública (migración 061) que sirve a la web y las apps. Hace `COALESCE` e
 - **Si hay `globalRiderId`** → `firstName`/`lastName` vienen de `riders_men/women`.
 - **Si no** → caen al snapshot del propio `startlist_riders`.
 - **`countryCode`** se invierte: el override de la startlist (selecciones nacionales, Mundial, JJOO) GANA sobre la nacionalidad de BD.
-- Expone también `verified`, `source`, `birthDate`, `currentTeamId`, `race_gender`.
+- Expone también `verified`, `source`, `birthDate` (siempre NULL para anon), `currentTeamId`, `race_gender`.
+- `youthEligible` (migración `startlist_distintivos`, 2026-12-03): `birthYear` de la ficha ≥ `races.youthBirthYearFrom`; `false` sin ficha, sin año o sin dato en la carrera. Distintivo J/Y.
+- `teamRole`: `worldteam` o `proteam` si el corredor tiene afiliación `regular` a la matriz (WT/WWT o PT/PRW por la categoría de la temporada) y está inscrito con su filial; `development` si es de una filial de esa matriz y está inscrito con ella; NULL en el resto. Cuenta la afiliación vigente el primer día de la carrera; las de `startlist_club` no cuentan como propias y un stagiaire sigue siendo de su equipo. Lo calcula `private.startlist_team_role` (`SECURITY DEFINER`, porque anon no lee `team_development_links`). Distintivos W, P y D (migraciones `startlist_distintivos` y `startlist_distintivos_proteam_stagiaire`).
+- `isTrainee`: afiliación `trainee` con el equipo inscrito vigente el primer día de la carrera (`private.startlist_is_trainee`). Distintivo S. Un stagiaire que viene de la filial lleva D y S.
+- Coste: unos 25 ms por lista de 150 corredores; el `select *` de todas las inscripciones de 2026 pasa de 0,3 a 7 s, también en la lectura diaria por lotes del publicador. Las lecturas con columnas explícitas que no piden `teamRole` ni `isTrainee` no las calculan.
 
 Shape compatible con `startlist_riders` para que las apps puedan migrar sin tocar DTOs.
 
 **Quién lee qué:**
-- Web `js/inscritos.js` + panel "Orden de salida" → vista resuelta.
+- Web `js/inscritos.js` y orden de salida → vista resuelta.
 - iOS `StartlistViewModel.swift` + Android `SupabaseService.kt` → vista resuelta.
-- Editor de inscritos en panel → vista `startlist_riders_resolved`.
 - Apps en versiones anteriores → tabla `startlist_riders` directa. Funcionan indefinidamente porque los snapshots se mantienen sincronizados (ver siguiente sección).
 
 ### Sincronización snapshot ↔ BD canónica
 
 Para que apps antiguas (que leen la tabla, no la vista) sigan viendo nombres correctos:
 
-1. **`saveStartlistEdits` (`js/panel/startlists.js`)**: usa preparación persistente y aplicación atómica. Reutiliza identidad exacta/alias/identificador UCI únicos; las variantes se revisan. Solo crea fichas tras completar nacionalidad y nacimiento (`source='startlist_import'`, `verified=false`). Sincroniza snapshots y enlaces por dorsal una vez.
-2. **`saveRider` (`js/panel/riders.js`)**: al editar un rider de BD, se hace `UPDATE startlist_riders SET firstName=…, lastName=… WHERE globalRiderId=…`. El `countryCode` NO se propaga (preserva overrides de selecciones nacionales).
+1. **Importación de inscritos (`prepare_startlist_import` y `apply_startlist_import`, skill `cc-startlists-corredores`)**: usa preparación persistente y aplicación atómica. Reutiliza identidad exacta/alias/identificador UCI únicos; las variantes se revisan. Solo crea fichas tras completar nacionalidad y nacimiento (`source='startlist_import'`, `verified=false`). Sincroniza snapshots y enlaces por dorsal una vez.
+2. **`saveRider` (`js/panel/riders.js`, editor de corredor que abre Fichajes)**: al editar un rider de BD, se hace `UPDATE startlist_riders SET firstName=…, lastName=… WHERE globalRiderId=…`. El `countryCode` NO se propaga (preserva overrides de selecciones nacionales).
 3. **`deleteRider` (`js/panel/riders.js`)**: avisa cuántas startlists tienen el rider linkado, hace `UPDATE startlist_riders SET globalRiderId=NULL WHERE globalRiderId=…` antes de `DELETE`, evita huérfanos. El snapshot del nombre se preserva como fallback.
 
 ### Campo `otherNames`
@@ -206,7 +207,7 @@ Separados por coma. Cada alias es un nombre completo («Nombre Apellidos»); no 
 identidad, alias curado e identificador de perfil UCI. Un único candidato exacto
 se enlaza; una fecha o referencia UCI discrepante exige revisión. Para ausentes,
 busca nombres por tokens o apellido e inicial antes de permitir un alta. No aplica
-un umbral difuso automáticamente. El panel muestra candidatos con país y fecha.
+un umbral difuso automáticamente.
 
 Las altas requieren nombre, apellidos, nacionalidad y nacimiento verificado. Si
 existen candidatos razonables, hay que enlazar el correcto o descartarlos de forma
@@ -217,9 +218,7 @@ deriva preservando la prioridad de afiliaciones curadas. Las selecciones y los
 equipos UCI no generan afiliación por una convocatoria. Los slugs proceden de
 `resolve_riders`/`fold_name`, no de una segunda implementación de normalización.
 
-Al introducir apellidos manualmente con Tab, el panel puede consultar la plantilla
-del equipo para proponer una coincidencia única. La caché es por equipo, temporada
-y género; no se descarga el catálogo completo. Los documentos importados pasan
+Los documentos importados pasan
 por el matching del servidor al guardar.
 
 ### Categorías de equipo (`teams.category`)
@@ -237,7 +236,7 @@ por el matching del servidor al guardar.
 | `CLUBM` | Club masculino |
 | `CLUBW` | Club femenino |
 
-`teams.gender` (`'male'` / `'female'`) se auto-rellena en el panel al elegir `category`.
+`teams.gender` (`'male'` / `'female'`) se deriva de `category`; el editor de equipo del panel lo rellena al elegirla.
 
 ### Carga del editor
 
@@ -259,20 +258,20 @@ consultas nominales individuales durante la importación del archivo.
   prioridad como equipo actual. No se duplica ni se hace un backfill global.
 
 - **Cambio de equipo**: actualizar solo `currentTeamId`. NO crear nueva fila — el `id` es el identificador canónico del corredor.
-- **Corrección de nombre** (erratas): editar `firstName`/`lastName` directamente en el panel ("Corredores"). Se propaga al instante a las startlists linkadas y cambia el nombre en todo lo publicado, también en carreras anteriores.
+- **Corrección de nombre** (erratas): editar `firstName`/`lastName` (SQL, o editor de corredor del panel desde Fichajes). Se propaga al instante a las startlists linkadas y cambia el nombre en todo lo publicado, también en carreras anteriores.
 - **Cambio de nombre con vigencia** (matrimonio, cambio de apellido): no editar `firstName`/`lastName`. Usar «Cambio de nombre con vigencia» del editor de corredores o `admin_change_rider_name(p_gender, p_rider_id, p_first_name, p_last_name, p_valid_to, p_reason, p_source_url)`. La ficha pasa al nombre nuevo; el anterior queda en `rider_name_history` hasta `validTo` (último día vigente), en `otherNames` y, como clave de identidad, en `rider_identity_aliases`. Una carrera muestra el nombre de la fila con la menor `validTo` mayor o igual que `races."startDate"`; sin fila, el de la ficha. `startlist_riders_resolved` lo aplica a las inscripciones y los clientes lo aplican a las lecturas directas de fichas (`js/rider-name-history.js`, `RiderNameHistory` en Android, `historicalName` en iOS). Los nombres guardados en `startlist_riders` no se tocan. La fusión de fichas no mueve el historial. Plan y razones: `docs/plans/historial-nombres-corredores.md`.
-- **Cambio de slug**: el `id` también es editable desde el panel (carretera y CX). Las RPC `admin_rename_rider` (carretera) y `cx_rename_rider` (CX, migración `admin_rename_rider_rpc`) reasignan el `id` y re-vinculan en una transacción las referencias blandas. Carretera (migraciones `admin_rename_rider_full_relink` y `admin_rename_rider_affiliations_first`): afiliaciones con su `id` determinista regenerado, antes que inscritos para que la sincronización de plantillas de club no cree una afiliación duplicada; inscritos, resultados, transferencias, alias de identidad, `private.rider_uci_profile_aliases` y `private.uci_catalog_changes`. Filtra por género, ya que `riders_men` y `riders_women` comparten ids; si el id existe en ambas tablas y una referencia sin género no permite decidir, se detiene. `start_order_entries."riderId"` referencia `startlist_riders` y no se modifica. En CX (`cx_rename_rider`), además, las generales de torneo; inscritos, resultados y generales se filtran por la inicial de la categoría (M/W), como defensa adicional: desde la migración `cx_rider_id_unique_across_genders` un trigger impide ids compartidos entre `cx_riders_men` y `cx_riders_women`, y la ingesta elige un id libre en ambas tablas. Ante choque de `identityKey`, si es la misma persona se fusiona; si son homónimos reales, se declara con la clave `base-añoNacimiento` (requiere fecha de nacimiento). Lógica compartida en `js/rider-rename-logic.js`.
-- **IDs únicos entre géneros**: un id no puede existir a la vez en `riders_men` y `riders_women` (trigger `a01_rider_id_unique_across_genders`); los generadores de la base de datos y el panel eligen un id libre en ambas tablas. Mismo contrato en CX.
-- **Añadir variante**: editar `otherNames` en el panel (campo de texto, comas como separador).
-- **Añadir equipo nuevo**: dar de alta el equipo y su plantilla desde el panel (vista Equipos).
-- **Revisar auto-creados**: en panel → Corredores → filtro "Sin verificar". Cada fila tiene badge "?" naranja y botón "✓" inline para marcar verificado en un click. El editor muestra el `source` para contexto.
+- **Cambio de slug**: el `id` es editable (editor de corredor del panel en carretera; SQL en CX). Las RPC `admin_rename_rider` (carretera) y `cx_rename_rider` (CX, migración `admin_rename_rider_rpc`) reasignan el `id` y re-vinculan en una transacción las referencias blandas. Carretera (migraciones `admin_rename_rider_full_relink` y `admin_rename_rider_affiliations_first`): afiliaciones con su `id` determinista regenerado, antes que inscritos para que la sincronización de plantillas de club no cree una afiliación duplicada; inscritos, resultados, transferencias, alias de identidad, `private.rider_uci_profile_aliases` y `private.uci_catalog_changes`. Filtra por género, ya que `riders_men` y `riders_women` comparten ids; si el id existe en ambas tablas y una referencia sin género no permite decidir, se detiene. `start_order_entries."riderId"` referencia `startlist_riders` y no se modifica. En CX (`cx_rename_rider`), además, las generales de torneo; inscritos, resultados y generales se filtran por la inicial de la categoría (M/W), como defensa adicional: desde la migración `cx_rider_id_unique_across_genders` un trigger impide ids compartidos entre `cx_riders_men` y `cx_riders_women`, y la ingesta elige un id libre en ambas tablas. Ante choque de `identityKey`, si es la misma persona se fusiona; si son homónimos reales, se declara con la clave `base-añoNacimiento` (requiere fecha de nacimiento). Lógica compartida en `js/rider-rename-logic.js`.
+- **IDs únicos entre géneros**: un id no puede existir a la vez en `riders_men` y `riders_women` (trigger `a01_rider_id_unique_across_genders`); los generadores de la base de datos y el editor de corredor eligen un id libre en ambas tablas. Mismo contrato en CX.
+- **Añadir variante**: editar `otherNames` (SQL, o editor de corredor del panel; comas como separador).
+- **Añadir equipo nuevo**: dar de alta el equipo y su plantilla con `cc-startlists-corredores` o, para el mercado, con `cc-fichajes`.
+- **Revisar auto-creados**: consultar las fichas con `verified=false` (`source` da el contexto) y marcarlas por SQL; `cc-saneo-resultados` audita las pendientes.
 - **Fusionar duplicados**: si un rider auto-creado coincide con uno ya existente, abrir el unverified, ir al canónico y reasignar manualmente la startlist (o eliminar el unverified — al borrar, `deleteRider` desenlaza primero y conserva el snapshot, sin huérfanos).
 
 ## Equipos e inscritos
 
 Documentación técnica de equipos y startlists enriquecidas.
 
-Asignar un equipo global (tabla `teams`) a cada `startlist_teams.teamId` para pintar la cabecera con colores propios y mostrar el cuadrado de colores del equipo junto al nombre. Todas las listas se enriquecen: web, panel y apps actuales deciden el render por equipo, según exista `teamId` con ficha en `teams`, y no consultan `races.enrichedStartlist`.
+Asignar un equipo global (tabla `teams`) a cada `startlist_teams.teamId` para pintar la cabecera con colores propios y mostrar el cuadrado de colores del equipo junto al nombre. Todas las listas se enriquecen: web y apps actuales deciden el render por equipo, según exista `teamId` con ficha en `teams`, y no consultan `races.enrichedStartlist`.
 
 ### Base de datos (`019_teams.sql`, `058_riders.sql`)
 
@@ -280,7 +279,7 @@ Asignar un equipo global (tabla `teams`) a cada `startlist_teams.teamId` para pi
 |---|---|
 | `teams` | Equipos globales. `headerBg` guarda el fondo público y `headerText` se deriva automáticamente por contraste. Los tres colores del cuadrado se guardan en columnas con nombre heredado (equivalencias en `AGENTS.md`; detalle en «Colores de equipo», más abajo). `nameAliases` = alias separados por `\n` para matching. |
 | `teams.category` | Categoría UCI: `WT`, `WWT`, `PT`, `PRW`, `CT`, `CTW`, `CLUBM`, `CLUBW`, `NTM`, `NTW`. |
-| `teams.gender` | `'male'` / `'female'`. Se auto-rellena en el panel al seleccionar `category`. |
+| `teams.gender` | `'male'` / `'female'`. Se deriva de `category`. |
 | `startlist_teams.teamId` | FK nullable a `teams` (`ON DELETE SET NULL`). |
 | `startlist_teams.isDev` | ⛔ **RETIRADO — columna eliminada en producción el 2026-08-29.** Marcaba el equipo como filial añadiendo " (Devo)" al nombre. Redundante desde que cada filial tiene su **ficha propia** en `teams` (nombre y colores propios): la condición vive en el `teamId` canónico. La 063 limpió los datos, la 128 ejecutó el `DROP COLUMN` tras publicar y adoptar la 4.0, y el checkbox del panel y la lectura en web/iOS/Android ya no existen. |
 | `races.enrichedStartlist` | Columna generada `GENERATED ALWAYS AS (true) STORED` desde la migración `20260904062430_startlist_enrichment_default.sql`. Solo mantiene la lectura de apps anteriores; no representa un estado por carrera ni admite escritura. |
@@ -305,24 +304,21 @@ Modelo y equivalencias de columnas heredadas: `AGENTS.md`, sección «Colores de
 - Apps: `Team.hasVisibleBadge`, `Team.hasResultBadge` (iOS y Android) y `TransfersLogic.badgeSeason` conservan el nombre heredado; designan la visibilidad del cuadrado y la elección de la temporada de sus colores.
 - `badgeInnerCircle`: vaciada el 2026-11-10 en `teams`, `team_seasons` y `cx_teams` (436 filas; valores previos en la carpeta de notas de la sesión). Los editores de equipos, de temporada y de CX guardan `null`. Las apps publicadas y `Team.kt`/`Team.swift` conservan la lectura, que con `null` no tiene efecto. El trigger `sync_team_to_season` y la RPC `admin_save_team_season` siguen copiando la columna: al actualizar `teams` por SQL, `set_config('app.historical_catalog','on',true)` evita que el trigger reescriba la temporada en curso.
 
-### Panel — sección "Equipos"
+### Panel — editor de equipo
 
-`#teamsView` en `panel/app.html`. CRUD con cuatro pares color-picker+hex sincronizados: tres cuadrados cromáticos y el fondo de pestaña/barra de título. La vista previa reproduce esas dos salidas; el texto de cabecera se calcula automáticamente. Funciones en `js/panel/teams.js`: `setupTeamsView`, `openTeamEditor`, `saveTeam`, `deleteTeam`, `refreshTeamPreview`.
+Lo abre el mercado de Fichajes (la vista Equipos se retiró el 2026-12-12). Cuatro pares color-picker+hex sincronizados: tres cuadrados cromáticos y el fondo de pestaña/barra de título. La vista previa reproduce esas dos salidas; el texto de cabecera se calcula automáticamente. Funciones en `js/panel/teams.js`: `openTeamEditor`, `saveTeam`, `deleteTeam`, `refreshTeamPreview`.
 
 ### Editor e importación (2026-09-04)
 
-Todas las listas guardadas mediante el panel o la skill se enriquecen. El selector
-`Enriquecida` y la importación de JSON mínimo se han retirado. El panel tampoco
-permite cargar archivos JSON completos: la creación abre directamente el editor
-y las listas existentes se editan mediante campos. No ofrece recuperación ni
-persistencia de borradores en el navegador. El contrato interno conserva
+Todas las listas se cargan con la skill `cc-startlists-corredores` y se
+enriquecen; el editor de inscritos del panel se retiró el 2026-12-12. El contrato interno conserva
 nombres separados, países, nacimiento, identificadores y fuentes.
 
 `prepare_startlist_import` conserva el borrador y resuelve identidades en servidor.
 `apply_startlist_import` guarda la lista y sus altas en una transacción. Las fichas
 nuevas requieren nacionalidad y fecha de nacimiento; los equipos ausentes se crean
 como club o selección mediante `ensure_startlist_team`. Las coincidencias ambiguas
-se revisan antes de aplicar. El panel permite preparar esas altas en el selector.
+se revisan antes de aplicar.
 
 No se borran todas las filas para reconstruirlas: se conservan los ids por dorsal y
 solo se actualizan diferencias. Cada `importId` se aplica una sola vez. Las listas
@@ -337,16 +333,16 @@ existentes. Procedimiento: [importación de inscritos](#importación-de-inscrito
 
 ### Orden de equipos — por dorsal del primer corredor (cliente, 2026-06-11)
 
-`startlist_teams.sortOrder` es el **orden de inserción del panel** ("al tuntún") y NO se usa como
+`startlist_teams.sortOrder` es el **orden de inserción** ("al tuntún") y NO se usa como
 orden principal: las tres plataformas ordenan en cliente por el **mínimo dorsal > 0** de cada
 equipo (= dorsal del primer corredor mostrado). Equipos sin ningún dorsal (0/null) van al final
-conservando `sortOrder` entre ellos → una startlist entera sin dorsales queda en el orden del panel.
+conservando `sortOrder` entre ellos → una startlist entera sin dorsales queda en el orden de inserción.
 - Web: `js/inscritos.js` (sort in-place del array `teams` tras agrupar corredores; el PDF
   `js/inscritos-pdf.js` comparte ese array → hereda el orden).
 - Android: `util/StartlistLogic.teamsByFirstDorsal`, cableado en
   `CalendarRepository.loadStartlistData`.
 - iOS: sort al final de `StartlistViewModel.fetchTeams` (espejo del de Android — cambios en paralelo).
-No hay nada que tocar en el panel ni en BD; los corredores dentro del equipo ya se ordenaban por dorsal.
+No hay nada que tocar en BD; los corredores dentro del equipo ya se ordenaban por dorsal.
 
 ### CSS (`css/app.css`)
 
@@ -356,9 +352,9 @@ No hay nada que tocar en el panel ni en BD; los corredores dentro del equipo ya 
 
 #### `races.startlistImportedAt`
 
-Marca `TIMESTAMPTZ` (nullable). Los 2 puntos de escritura (`saveStartlistEdits`, `deleteStartlist` en `js/panel/startlists.js`) deben mantener la columna en sync. Al guardar → `new Date().toISOString()`. Al borrar → `null`.
+Marca `TIMESTAMPTZ` (nullable). Quien guarda o borra una lista de inscritos (`apply_startlist_import`, o el borrado por SQL) mantiene la columna en sync. Al guardar → `new Date().toISOString()`. Al borrar → `null`.
 
-**Importación con IA deshabilitada (2026-05-05):** solo edición manual. El Edge Function `parse-startlist` permanece en el repo pero no se invoca desde el panel.
+**Importación con IA deshabilitada (2026-05-05):** solo edición manual. El código de `parse-startlist` se eliminó del repositorio el 2026-05-21 (`f3824c0265a`) y nada la invoca. La función v47 sigue en el proyecto de Supabase hasta que se borre con el paso de `docs/informes/seguridad-grants-20261209.md`.
 
 **Consumo:** botón "Inscritos" se deriva de `race.startlistImportedAt != null`. Ubicaciones: `js/jornada.js` (`hasStartlist`), `StageDetailViewModel.swift`, `StageScreen.kt`.
 
@@ -386,11 +382,8 @@ mínima con nombre combinado ni una opción de lista sin enriquecer.
    únicamente diferencias; elimina únicamente filas retiradas de la lista.
 
 La ruta sin excepciones usa dos RPC de escritura/preparación, independientemente
-del número de equipos y corredores. El panel crea y edita inscritos mediante sus campos; no ofrece carga de archivos
-JSON en la creación ni en el editor. La recarga visual tiene sus lecturas
-habituales. Una respuesta perdida se reintenta con el mismo id y no duplica altas.
-El panel no ofrece borradores ni los persiste en el navegador. Conserva en memoria
-el identificador del guardado en curso para reintentar una respuesta perdida.
+del número de equipos y corredores. Una respuesta perdida se reintenta con el
+mismo id y no duplica altas.
 
 Los equipos ausentes se crean como club o selección mediante la lógica existente
 `ensure_startlist_team`. Los estados sin equipo siguen siendo placeholders. Los
@@ -403,7 +396,7 @@ fecha/identificador UCI se presentan para revisión antes del alta.
 Las RPC son de administración; el esquema privado no permite leer los documentos
 de preparación a usuarios ordinarios. El indicador editable está retirado: la
 columna `races.enrichedStartlist` es una constante generada `true` exclusivamente
-para los clientes móviles ya publicados. Web, panel y código móvil nuevo leen las
+para los clientes móviles ya publicados. Web y código móvil nuevo leen las
 fichas siempre y no consultan ese campo. No escribirlo en INSERT/UPDATE. La RPC
 antigua `ingest_startlist` está retirada y remite a preparación/aplicación completa.
 Las apps nuevas consultan solo los equipos y las temporadas de la lista abierta,
@@ -425,8 +418,10 @@ recuperación tras una respuesta perdida y bloqueo del SQL cuando falla la valid
 
 ### Autocompletado entre equipos matriz y de desarrollo
 
-Implementado el 4 de septiembre de 2026. El editor de inscritos consulta las
-plantillas mediante `public.startlist_team_roster(p_race_id, p_team_id)`.
+Implementado el 4 de septiembre de 2026 para el editor de inscritos del panel
+(retirado el 2026-12-12). `public.startlist_team_roster(p_race_id, p_team_id)`
+sigue disponible como consulta de solo lectura de la plantilla de un equipo en
+una carrera, con las reglas siguientes.
 
 #### Modelo y fuente
 
@@ -463,7 +458,7 @@ han añadido. Las nuevas temporadas requieren su propia comprobación y fila.
   transporta la plantilla actual a carreras históricas.
 - Cada corredor se devuelve una sola vez, aunque tenga varias afiliaciones.
   Nombre y apellido restringen conjuntamente la coincidencia. Ante varios
-  candidatos, el panel muestra sus equipos y requiere selección.
+  candidatos se revisan sus equipos antes de elegir.
 
 La RPC devuelve JSONB completo, evitando el límite de filas de las respuestas
 tabulares. Su lectura no altera fichas, afiliaciones ni listas. El guardado
@@ -476,6 +471,10 @@ La RPC es `SECURITY INVOKER`, con `search_path` vacío, y solo admite administra
 o `service_role`. La tabla tiene RLS de lectura para administradores; los
 usuarios anónimos no tienen acceso. Las escrituras se reservan a `service_role`
 y a la administración de base de datos mediante MCP.
+
+Desde el 2026-12-03 las relaciones también dan los distintivos W, P y D de la
+lista pública de inscritos (`teamRole` de `startlist_riders_resolved`). Sin
+las parejas de una temporada, sus listas no los muestran.
 
 Al registrar o modificar una relación, verificar temporada, género, identidades
 regulares y fuente oficial. No modificar plantillas ni `currentTeamId` como
@@ -573,6 +572,50 @@ de contrato.
 
 Carga de 2026, copia privada, artefactos locales y ensayo de reversión: [informe](../informes/stagiaires-2026-20260904.md).
 
+## Nota de la lista (nivel S–F)
+
+Desde el 2026-12-05 (versión 5.3). Plan, estudio y decisiones de Dani:
+`docs/plans/cerrados/nivel-listas-ranking-uci.md`. Operación del VPS:
+`docs/runbooks/results-vps.md` («Ránking UCI individual y nota de las listas»).
+
+- Alcance: `races."uciCategory"` en `1.UWT`, `2.UWT`, `1.WWT`, `2.WWT`,
+  `1.Pro`, `2.Pro`, `1.1` y `2.1`, con `gender`, sin cancelar y con lista.
+  Campeonatos y .2 quedan fuera.
+- Puntuación (`races."startlistScore"`): suma de todos los inscritos según su
+  puesto en el ránking UCI individual del último martes anterior a la salida
+  (`"startlistScoreRankingDate"`, `"rankingDate" < "startDate"`). Cruce por
+  `riders_*."uciProfileId"`, el ID de uci.org: cifras 3 a 9 del UCI ID de 11
+  cifras, sin ceros a la izquierda (10058736615 → 587366). No es el `ObjectId`
+  de DataRide, que solo coincide en corredores antiguos y queda en
+  `uci_rider_ranking."dataRideId"`. Sin ese ID, 0 puntos.
+- Tabla y cortes en un solo lugar: `private.startlist_score_points` y
+  `private.startlist_grade_cuts` (migraciones
+  `20261205141351_nivel_listas_ranking_uci`,
+  `20261205143214_nivel_listas_cruce_licencia` y `20261205143538_nivel_listas_refresh_desde`). Se revisan una vez al año con una
+  migración; las apps no necesitan publicarse.
+- Antes de la salida, la nota se recalcula con cada cambio de lista o de
+  ránking. El día de salida (hora de Madrid) queda fija
+  (`"startlistScoreFrozen"`). Abandonos, no salidos y correcciones posteriores
+  no la cambian.
+- Umbral (desde el 2026-12-07, `docs/plans/cerrados/nivel-listas-umbral.md`):
+  una lista definitiva (`"startlistProvisional" = false`) siempre tiene nota.
+  Una provisional solo la tiene con al menos `ceil(0,9 × pelotón esperado)`
+  inscritos (`private.startlist_score_visible`). Pelotón esperado
+  (`private.startlist_expected_riders`): inscritos de la edición anterior con
+  lista, por `"raceSeriesId"` y género; sin ella, el percentil 10 de 2026 de su
+  categoría y género. Por debajo, puntuación, nivel y fecha de ránking quedan en
+  `NULL` y no se muestra nada; si sigue así el día de salida, la nota llega en
+  cuanto se importa la lista definitiva o se alcanza el umbral.
+- Contrarrelojes individuales (todas las jornadas con `primaryType = 'itt'`,
+  `private.race_is_individual_tt`): sin nota, tampoco congelada. La
+  contrarreloj por equipos conserva la nota.
+- `races."levelSortIndex"`: clave del orden Nivel de Hoy. Con nota, índice
+  común a los dos géneros (F 0–1 … S desde 6). Sin nota, la referencia de su
+  categoría (`private.race_level_reference`).
+- Presentación: cuadrado con la letra sobre el color del nivel y la puntuación
+  debajo, a la derecha de la cabecera de inscritos (web `js/startlist/level.js`,
+  colores `--level-*` de `css/tokens.css`). Solo en la lista de inscritos.
+
 ## Orden de salida (CRI / CRE)
 
 Vista de horarios de salida en contrarreloj. Web tiene la página propia
@@ -627,7 +670,7 @@ lectura**, igual que `startlist_riders_resolved` hace para las startlists:
 - **`riderName`**: se resuelve por `(raceId, dorsal)` contra
   `startlist_riders_resolved` (que ya aplica la precedencia BD↔snapshot). Si no
   hay match por dorsal, cae al snapshot de `start_order_entries`.
-- **`teamName`**: sigue la cadena del panel
+- **`teamName`**: sigue la cadena
   `startlist_riders_resolved.teamId → startlist_teams.id → startlist_teams.teamId
   → teams.name`, cayendo a `startlist_teams.teamName` y, en último término, al
   snapshot.
@@ -640,16 +683,14 @@ la vista sin tocar DTOs.
 
 **Quién lee la vista** (público): web `js/orden-salida.js`, iOS
 `StartOrderViewModel`, Android `SupabaseService.startOrderEntries`.
-**Quién lee/escribe la tabla directa**: el panel (`js/panel/start-order.js`) al importar y
-re-sincronizar. Las apps antiguas que aún leen la tabla siguen funcionando gracias
+**Quién lee/escribe la tabla directa**: la importación del orden de salida
+(`cc-startlists-corredores`) al importar y re-sincronizar. Las apps antiguas que aún leen la tabla siguen funcionando gracias
 a los snapshots sincronizados (save, botón Re-sincronizar,
 `sync_startlist_riders_to_canonical`).
 
-**Panel — modo CRE:** `setupStartOrderSection` ramifica por `isTtt`. Parser
-`parseStartOrderTeamsInput` (`HH:MM nombre equipo`), `buildTeamMapForRace` +
-`resolveTeamName` (match por nombre normalizado contra `startlist_teams`, fallback
-`findMatchingTeam` del catálogo). Preview de 2 columnas; oculta inputs de dorsales TT/GC
-y el botón "Re-sincronizar nombres". Save con `dorsal=0`. La descripción SEO de la
+**Modo CRE:** una entrada por equipo (`HH:MM nombre equipo`) con el nombre resuelto
+por nombre normalizado contra `startlist_teams` y, en su defecto, contra el catálogo;
+sin dorsales TT/GC; se guarda con `dorsal=0`. La descripción SEO de la
 página estática (`.github/workflows/og-pages.yml`) usa "cada equipo"/"each team" en CRE.
 
 ### Lógica común a las 3 plataformas
@@ -670,7 +711,7 @@ entrada de equipo se guarda con `dorsal=0`, `riderId=null`, `riderName=null`,
 `countryCode=null` y `teamName` = **nombre canónico** del equipo (o el snapshot pegado si
 no hubo match). La vista `start_order_entries_resolved` matchea corredor por `(raceId, dorsal)`;
 con `dorsal=0` no hay match → `riderName` queda null y `teamName` se sirve desde el snapshot.
-Por eso el panel/skill guardan el nombre canónico al importar (no hace falta re-sync en CRE).
+Por eso la importación guarda el nombre canónico (no hace falta re-sync en CRE).
 
 ### Entradas a la vista
 
@@ -707,7 +748,7 @@ siendo la fuente canónica para SEO, deep links externos, e iCal).
 
 La vista nativa y todas sus funciones son gratuitas. Fundador y Amigo no intervienen en su disponibilidad.
 
-### Página web, panel y reglas
+### Página web y reglas
 
 Página `/orden-salida/{rdSlug}/` para CRI/CRE.
 
@@ -717,7 +758,7 @@ Página `/orden-salida/{rdSlug}/` para CRI/CRE.
 
 **Helpers `shared.js`:** `startOrderUrl(rd)` → URL relativa; `startOrderFullUrl(rd)` → URL canónica completa.
 
-**Panel:** sección "Orden de Salida" en la pestaña Documentación del editor de jornadas (solo CRI/CRE). Campos: textarea `HH:MM:SS dorsal`, dorsales TT/GC para filtros, y `Zona horaria de la jornada` (IANA, validada con `Intl.DateTimeFormat`). Al guardar el orden: (1) elimina entradas antiguas, (2) inserta nuevas cruzando por dorsal con `startlist_riders`, (3) actualiza `startOrderImportedAt` + grupos TT/GC + `timezone`, (4) crea/reemplaza el asset `startOrder` (URL por slug ES o, en su defecto, fallback a `/orden-salida.html?id=…`), (5) sincroniza input de URL en Documentación. El botón "Guardar zona y grupos" persiste timezone + dorsales sin tocar las entradas.
+**Importación** (`cc-startlists-corredores`; el editor del panel se retiró el 2026-12-12), solo CRI/CRE: (1) elimina entradas antiguas, (2) inserta nuevas cruzando por dorsal con `startlist_riders`, (3) actualiza `startOrderImportedAt`, grupos TT/GC y `timezone` (IANA), (4) crea o reemplaza el asset `startOrder` (URL por slug ES o, en su defecto, `/orden-salida.html?id=…`). Zona y grupos se pueden actualizar sin tocar las entradas.
 
 **Reglas:**
 - Solo aplica a jornadas `primaryType == "itt"` o `"ttt"` en apps. La web no tiene esta restricción.
@@ -753,6 +794,30 @@ Fuente de verdad de la altitud para el render. Con GPX, devuelve siempre la alti
 
 `stage/elevation-profile.js` capea summits cuyo km supere `xMax` del GPX en hasta 2 km (`SUMMIT_OVERSHOOT_TOL`). **Misma tolerancia que el detector — paridad obligatoria.**
 
+#### Perfil general (web, desde diciembre de 2026)
+
+`buildElevationProfileSVG` delega en `js/stage/elevation-profile-pro.js` (estética de gran vuelta: silueta del color de la carrera, regla de km, palos y rótulos verticales, textura de baja opacidad) salvo con `iconsOnly` (sin llamadas desde que el mapa y el panel dejaron de usarlo) o `style: 'legacy'`, que conservan el dibujo anterior. Mismo contrato de `hoverData`. Los tramos de puerto se pintan con la clase `ep-climb-tone` (la regla CSS que anula `ep-climb-zone` no les afecta).
+
+- Rótulos: la anchura del texto se calcula con una tabla de anchuras medidas de Cronometro Sans en negrita (`textWidth`, con un 3 % de holgura), no con un ancho fijo por letra, que sobreestimaba un 25 % y recortaba nombres que cabían (Col de la Croix de Fer). El nombre solo se recorta si de verdad no cabe; el nombre propio de la cima (`honor`) va después del nombre y solo si cabe el rótulo completo. Las apps miden con su motor de texto.
+- Densidad: cada elemento tiene una importancia (categoría, `honor`, `featured`, longitud × pendiente², cercanía a meta; en sectores, longitud y `stars`) y conserva texto por capas (completo, nombre, solo icono). Todos los iconos se dibujan siempre; los de un mismo punto se apilan. Los palos y marcadores no cruzan el texto de otro elemento.
+- Colores de cima, sprint y bonificación por tema (`tour`, `giro`, `vuelta`): `js/stage/profile-theme.js`, elegido por el slug de la carrera (`profileThemeName`). Doce temas para las 26 pruebas por etapas del World Tour, con el maillot de la montaña y el de los puntos como referencia y la bonificación en ámbar; criterio, fuentes y casos por verificar en `docs/plans/perfiles-colores-worldtour.md`. Una prueba nueva es una fila en `PROFILE_THEMES` y una línea en `THEME_BY_SLUG`. El mapa 3D aún pinta sus pines con el tema `tour`.
+- Campos opcionales de cima y waypoint (`honor`, `featured`, `stars`): contrato en `.agents/skills/cc-jornadas-perfiles/references/perfil-y-gpx.md`; se escriben por SQL.
+- Datos de cimas (2026-12-12): pie en 1.952 de 2.225 cimas, `detail` en 443 (GPX) y `honor` en Passo Giau y Col du Galibier. Scripts `scripts/perfiles/puertos-pie.mjs` y `puertos-detail.mjs`; reglas y límites en `perfil-y-gpx.md`.
+- iOS y Android conservan el dibujo anterior hasta las fases siguientes (docs/plans/perfiles-estetica-puertos.md).
+
+#### Ficha de puerto (web, desde diciembre de 2026)
+
+`js/stage/climb-sheet.js` (`openClimbSheet`) abre un `<dialog>` modal con el perfil de un puerto: sin página ni URL nuevas. Se carga bajo demanda (`import()` desde `js/stage/profile.js`).
+
+- Se abre pulsando un puerto con `startKm` en el perfil interactivo (marcador y nombre llevan `data-climb-km`; el tramo es la zona bajo la curva entre el pie y la cima; sobre cualquiera de los tres el ratón muestra el cursor de clic, `style.cursor` del gráfico según `climbAtPointer` en `profile.js`; Enter con el punto seleccionado dentro de un puerto) o su fila, o la del pie, en Puntos clave. Los demás puntos de Puntos clave siguen seleccionando. El doble clic sobre la zona sombreada ya no mide el puerto: lo sustituye la ficha. Un puerto sin `startKm` o con perfil no dibujable conserva el comportamiento anterior.
+- Datos: el perfil de la jornada (`elevationProfile.points` y `profileSummits`); con `detail` (altitudes cada 100 m desde `startKm`, jornadas con GPX) la serie sustituye al perfil de la jornada: puntos anteriores a la cima, cerrados con `altitude` en el km de la cima; así en web, iOS y Android (acuerdo entre las tres sesiones). Sin `detail` o con una serie no válida, el perfil de la jornada. Altitudes de la curva, no la manual (como `effectiveSummitAlt`). Cabecera: el nombre del puerto como título y, en una línea justo debajo y fuera de las tarjetas, `honor` (p. ej. «Cima Coppi», en acento y seminegrita) o, sin él, «Categoría especial» (HC) o «Categoría N» (en gris); sin categoría no se escribe nada. La regla de km marca los límites de los tramos y termina con la longitud exacta, que se omite si el último tramo mide menos de medio tramo (salvo en un puerto de un solo tramo); los números de la regla van 2 unidades más abajo. Misma disposición en iOS y Android (acuerdo entre las tres sesiones); la segunda tarjeta se llama «Datos del puerto». En el perfil general el nombre propio nunca sustituye al del puerto: va tras el nombre y solo si el rótulo completo cabe. `featured` y `stars` no se muestran.
+- Tramos: de 1 km, de 2 km en puertos de más de 12 km. El resto final es un tramo propio más estrecho, con el porcentaje en letra menor, o se une al último tramo completo si mide menos de 0,3 km. Siempre de kilómetro en kilómetro, aunque el perfil tenga menos puntos: la pendiente del tramo se lee de la curva (decisión de Dani del 2026-12-12). La clase de color sale de la pendiente exacta del tramo (menos del 3, 3 a 6, 6 a 9, 9 a 12, más del 12 %); el texto es la pendiente redondeada, dentro del tramo a 8 unidades de la base si la curva bajo su texto (unas 14 unidades) deja la altura del texto más 14 de aire; si no, sobre el perfil, a 6 unidades de la curva y en tinta (igual que iOS).
+- Cifras: longitud, pendiente media, desnivel, cima, máxima en 1 km (mayor ventana de 1 km deslizada cada 100 m; en puertos de menos de 1 km, la del puerto entero) y km de carrera. La hora de paso (`timeUtc`) no se muestra, igual que en iOS y Android. La ficha lleva dos tarjetas como las del perfil de la jornada (`.stage-profile-panel`): Perfil (dibujo con la lectura del cursor en la cabecera y la leyenda de pendientes) y Datos (las seis cifras), sobre el fondo de la página. Leyenda y cifras se centran respecto al dibujo (variables `--cs-ml` y `--cs-mr`): una fila desde 560 unidades de ancho del dibujo; por debajo, dos bloques de tres columnas y la leyenda en dos líneas.
+- Colores: `--slope-0` a `--slope-4` y `--slope-ink-0` a `--slope-ink-4` en `css/app.css` (claro y oscuro, texto a 4,5:1 o más). La cima usa `summitMarkerSVG` de `elevation-profile-pro.js` con el color del tema de la carrera.
+- Accesibilidad: el dibujo es `role="slider"` (flechas de 100 m, Re Pág y Av Pág de 1 km, Inicio y Fin; `aria-valuetext` «km 3, 9,0 %, 1.538 m»; la pendiente de la lectura es la real en el punto, de una ventana de 100 m centrada en el cursor y desplazada para no salirse del puerto, no la del tramo, igual que iOS); foco inicial en el botón de cierre; Escape cierra y devuelve el foco; sin animación con `prefers-reduced-motion`. En móvil en horizontal (alto de pantalla de 520 px o menos) las dos tarjetas pasan a dos columnas, el perfil a la izquierda y las cifras en dos columnas a la derecha, y el alto del dibujo se acorta con la altura de pantalla. Un clic en el velo no cierra en los 300 ms siguientes a abrir.
+- Mapa 3D (página del mapa, `js/stage/map.js`): al abrir, `selectRoute(startKm, km)`; el cursor de la ficha llama a `showRouteKm(km)` (al salir el ratón, vuelve a la cima); al cerrar se restaura la selección anterior de Puntos clave o el encuadre completo. `mountStageKeyPoints` recibe `onCursor`; `js/route-map.js` no cambia.
+- iOS (`ClimbDetailView.swift`) y Android (850) llevan la misma ficha como pantalla propia; ver `docs/memory/apps.md`.
+
 #### Sombreado + tooltip (web)
 
 Para cada summit con `startKm`, dibuja `<path class="ep-climb-zone">` con fill `SUMMIT_COLOR` opacidad 0.22. `hoverData.climbs[]` expone `{startKm, endKm, lengthKm, avgGradient, gain, summitAlt, name, category}`. Cuando el cursor cae dentro del tramo, el tooltip muestra "Nombre · X km · ±Y % · desnivel Z m" (idioma según `lang`).
@@ -765,18 +830,14 @@ Para cada summit con `startKm`, dibuja `<path class="ep-climb-zone">` con fill `
 
 `ProfileSummit.climbStats(points)` con misma firma. Canvas pinta `ColorSummit.copy(alpha = 0.22f)`. `detectTapGestures` detecta tap; muestra `Surface` tooltip alineado a `TopStart`. Fila de la sección de puertos muestra `X km · ±Y%`.
 
-### Editor del panel (`js/panel/jornada-fields.js`, `js/panel/jornada-profile.js`)
+### Inicio del puerto (`startKm`)
 
-Cada fila de `summitRowHTML` incluye:
-- input `.ann-start` (km de inicio, opcional).
-- botón `.ann-detect-btn` (⌖) — invoca `detectClimb` con el km de la cima.
-- span `.ann-stats` que muestra "X km · Y %" calculado en vivo.
-
-Al introducir el km de la cima, si `.ann-start` está vacío se intenta autodetectar silenciosamente. `startKm` se persiste como propiedad opcional dentro de cada item de `profileSummits` (JSONB). iOS (Swift Codable) y Android (kotlinx con `ignoreUnknownKeys = true`) ignoran el campo sin romper.
-
-#### Disparo automático tras subir GPX
-
-`_gpxHandleUpload` en `js/panel/jornada-profile.js`, después de actualizar `_editorCache.rd.elevationProfile`, recorre las filas de `#summitsList`: si la fila tiene `km` y no tiene `startKm`, lanza `_autoDetectSummitClimb(row, /*silent*/true)`. Toast de aviso si detecta al menos un puerto.
+`startKm` se persiste como propiedad opcional de cada item de `profileSummits`
+(JSONB) y lo calcula `detectClimb` (`js/stage/climb-detection.js`) a partir del km
+de la cima y del perfil. iOS (Swift Codable) y Android (kotlinx con
+`ignoreUnknownKeys = true`) ignoran el campo sin romper. La carga va por SQL con
+`cc-jornadas-perfiles`; el editor del panel que lo detectaba al subir el GPX se
+retiró el 2026-12-12.
 
 ### Backfill masivo
 
@@ -785,6 +846,10 @@ Backfill ejecutado el 2026-05-06: 183 puertos rellenos de 215. 32 sin match (pre
 ### Tests
 
 `js/__tests__/climb-detection.test.js`. Añadir caso al cambiar la heurística. Constantes del detector en `js/stage/climb-detection.js` — el script de backfill importa el mismo módulo.
+
+### Campos del perfil que leen las apps
+
+`profileSummits[]` admite `honor` (nombre propio de la cima más alta, con `category` `HC`), `featured` (booleano) y `detail` (`{stepM: 100, alts: [...]}`, altitudes cada 100 m desde `startKm`); `profileWaypoints[]` admite `stars` (1 a 5 en pavé y sterrato). Todos son opcionales y las apps los leen con tolerancia. Contrato en `.agents/skills/cc-jornadas-perfiles/references/perfil-y-gpx.md`; presentación en `docs/memory/apps.md` (iOS) y `docs/plans/perfiles-estetica-puertos.md`.
 
 ### Página de perfil — Sprints vs Puntos intermedios en CRI/CRE
 
@@ -862,19 +927,42 @@ Cada fila: hora local (formatters existentes `formatTimeUser`/`formatTimeLocal`)
 marcador circular por tipo (mismo código de color que el perfil/mini-perfil),
 nombre, km restantes, y `*` si la hora es estimada (con nota al pie).
 
-### Panel (`js/panel/jornada-fields.js`, `js/panel/jornada-save.js`)
+### Hora de paso (`timeUtc`)
 
-`summitRowHTML`/`waypointRowHTML` tienen un input `type=time` (`.ann-time`),
-inicializado desde `timeUtc` con `formatTimeHHMM`. `_saveRaceDay` añade
-`timeUtc: toTimestamp(dateKey, value)` si el input tiene valor (omite la clave
-si vacío, como `startKm`/`lengthKm`).
+Cima y waypoint admiten `timeUtc` (ISO UTC) opcional; se omite la clave si no hay
+hora, como `startKm`/`lengthKm`. Se escribe por SQL con `cc-jornadas-perfiles`.
 
 ## Resultados: fuentes e importación manual
+
+### Ex aequo y foto-finish
+
+`race_uci_results."rankTie"` y `cx_results."rankTie"` (`ex_aequo` o
+`photo_finish`) marcan cómo se lee un puesto repetido; sin marca, una pareja con
+el mismo puesto es ex aequo (fetchers y fuentes automáticas). Más de dos filas
+sin marca con el mismo puesto son una CRE. Web: `js/results/rank-tie.js`; iOS y
+Android: `UciResultsLogic.rankTieKinds`. Últimos resultados pone los dos
+ganadores en una línea («A / B» y rótulo gris «ex aequo» o «foto-finish»; en
+carretera se deduce de las filas rank 1, en ciclocross `winnerTie` de
+`cx_race_categories`). Panel: selector «Ex aeq. / FF» en filas con puesto
+repetido; en ciclocross, el campo `rankTie` de las filas de
+`cx_replace_results` (el panel de ciclocross está retirado). Los puntos los da la
+fuente; no se recalculan. Plan: `docs/plans/ex-aequo-photo-finish.md`.
+
+### Relegaciones
+
+`race_result_relegations` guarda a mano el puesto con el que un corredor
+relegado por el jurado cruzó la meta (`fromRank`); la clasificación conserva el
+puesto final. La web (`js/results/relegations.js`) y las apps pintan una fila
+de aviso en el hueco que dejó y el puesto en meta junto a su valor, solo si la
+clasificación ya lo sitúa por detrás de `fromRank`. El código `REL` de
+`race_uci_results.irm` no se usa para esto: los clientes vacían el valor de
+toda fila con IRM. Carga: skill `cc-resultados-automaticos`, sección
+«Relegaciones». Diseño: `docs/plans/relegaciones-clasificaciones.md`.
 
 ### Orden de los IRM
 
 `private.order_uci_irm_results(raceId)` fija `race_uci_results."sortOrder"` y
-`resolve_uci_results` lo ejecuta tras cada carga (cron, fetchers y panel). Orden
+`resolve_uci_results` lo ejecuta tras cada carga (cron, fetchers y editor de clasificaciones del panel). Orden
 dentro de una clasificación:
 
 1. Clasificados: sin IRM, o con `LAP`/`OVL`/`REL` y puesto.
@@ -890,8 +978,9 @@ El grupo depende del IRM, no del puesto (una general puede dejar a los retirados
 con un puesto de relleno). Dentro de un grupo, los corredores del mismo equipo
 van juntos, con los equipos por orden de primera aparición. El equipo sale del
 `teamId` de la fila, de la startlist por dorsal o por corredor, o del equipo de
-la fuente. Copia del orden previo a la corrección de 2026:
-`private.race_uci_results_irm_order_20261017_backup`.
+la fuente. La copia del orden previo a la corrección de 2026,
+`private.race_uci_results_irm_order_20261017_backup`, se retiró el 2026-12-08
+(`20261208071100_drop_repair_backups_before_20261205`).
 
 ### Fuentes fuente externa y clasificaciones secundarias
 
@@ -1006,3 +1095,7 @@ fichajes. La pantalla consulta `rider_transfers` en vivo en cada carga y no
 depende de una regeneración de páginas estáticas: el HTML generado en el build
 («Prerender de fichajes», `docs/runbooks/pages-build-selectivo.md`) es la
 primera pintada y el navegador la sustituye si los datos cambiaron.
+
+## Campos opcionales del perfil en Android
+
+`profileSummits[].honor`, `featured`, `detail` y `profileWaypoints[].stars` se leen en Android 850 con decodificación tolerante. Las versiones anteriores los ignoran (`ignoreUnknownKeys` en supabase-kt 2.6.1 y en la caché). Detalle de la pantalla: `docs/memory/apps.md`, sección «Perfil de gran vuelta y ficha de puerto (Android)».

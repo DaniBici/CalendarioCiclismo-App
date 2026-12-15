@@ -1,5 +1,7 @@
 package app.calendariociclismo.android.ui.onboarding
 
+import androidx.compose.ui.semantics.contentDescription
+import app.calendariociclismo.android.ui.theme.CCIcons
 import android.Manifest
 import android.content.res.Configuration
 import android.os.Build
@@ -39,8 +41,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -70,6 +70,9 @@ import app.calendariociclismo.android.data.prefs.LocalePreference
 import app.calendariociclismo.android.ui.components.AnimatedRouteProfile
 import app.calendariociclismo.android.ui.components.CCCard
 import app.calendariociclismo.android.ui.components.CCHeaderMark
+import app.calendariociclismo.android.ui.components.ccBrandTitle
+import app.calendariociclismo.android.ui.components.CCSegmentedRow
+import app.calendariociclismo.android.ui.components.CCSegmentedShape
 import app.calendariociclismo.android.ui.components.ccSegmentedColors
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.theme.CCRadius
@@ -82,6 +85,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import app.calendariociclismo.android.ui.theme.accentText
 
 /** Paso de la bienvenida que espera respuesta. */
 private enum class WelcomeStep { Language, Notifications, Support }
@@ -272,13 +276,12 @@ fun WelcomeOnboardingScreen(
                     Spacer(Modifier.height(14.dp))
                     Text(
                         text = text(R.string.splash_app_name),
-                        style = CCText.S28,
+                        style = CCText.S28.ccBrandTitle(),
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .padding(horizontal = 24.dp)
                             .semantics { heading() },
                     )
-                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = text(R.string.splash_tagline),
                         style = CCText.S16,
@@ -307,7 +310,7 @@ fun WelcomeOnboardingScreen(
                         StepReveal(visible = shown && step != null) {
                             val pending = step == WelcomeStep.Language
                             StepCard(
-                                icon = Icons.Outlined.Language,
+                                icon = CCIcons.Globe,
                                 // Sin idioma elegido, el rótulo va en los dos.
                                 title = text(
                                     if (pending) R.string.onboarding_language_title
@@ -317,7 +320,7 @@ fun WelcomeOnboardingScreen(
                                 control = if (pending) null else {
                                     {
                                         val options = listOf(LocalePreference.SPANISH, LocalePreference.ENGLISH)
-                                        SingleChoiceSegmentedButtonRow {
+                                        CCSegmentedRow {
                                             options.forEachIndexed { index, option ->
                                                 SegmentedButton(
                                                     colors = ccSegmentedColors(),
@@ -328,11 +331,7 @@ fun WelcomeOnboardingScreen(
                                                             scope.launch { applyLocale(option) }
                                                         }
                                                     },
-                                                    shape = SegmentedButtonDefaults.itemShape(
-                                                        index = index,
-                                                        count = options.size,
-                                                        baseShape = RoundedCornerShape(CCRadius.Control),
-                                                    ),
+                                                    shape = CCSegmentedShape,
                                                     icon = {},
                                                 ) {
                                                     Text(option.label, style = CCText.S13)
@@ -358,9 +357,10 @@ fun WelcomeOnboardingScreen(
 
                         StepReveal(visible = shown && step != null && step >= WelcomeStep.Notifications) {
                             val pending = step == WelcomeStep.Notifications
+                            val notifTitle = text(R.string.onboarding_notif_title)
                             StepCard(
-                                icon = Icons.Outlined.Notifications,
-                                title = text(R.string.onboarding_notif_title),
+                                icon = CCIcons.Bell,
+                                title = notifTitle,
                                 body = text(R.string.onboarding_notif_body),
                                 control = if (pending) null else {
                                     {
@@ -374,6 +374,7 @@ fun WelcomeOnboardingScreen(
                                                     scope.launch { app.pushManager.unsubscribe() }
                                                 }
                                             },
+                                            modifier = Modifier.semantics { contentDescription = notifTitle },
                                         )
                                     }
                                 },
@@ -393,7 +394,7 @@ fun WelcomeOnboardingScreen(
 
                         StepReveal(visible = shown && step == WelcomeStep.Support) {
                             StepCard(
-                                icon = Icons.Outlined.FavoriteBorder,
+                                icon = CCIcons.Heart,
                                 iconTint = MaterialTheme.colorScheme.primary,
                                 title = text(
                                     if (friendActive) R.string.onboarding_support_title_friend
@@ -570,7 +571,7 @@ private fun ChoiceButton(
         } else {
             ButtonDefaults.buttonColors(
                 containerColor = scheme.primary.copy(alpha = 0.15f),
-                contentColor = scheme.primary,
+                contentColor = scheme.accentText,
             )
         },
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),

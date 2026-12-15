@@ -89,9 +89,7 @@ scripts/**/*_run/**/*.json
 scripts/**/*_run/**/*.sql
 scripts/**/*_run/**/*.log
 scripts/**/*_run/**/*.sig
-# El match-report.json TENÍA aquí una excepción para versionarlo (el panel lo leía por
-# ruta relativa). Desde 2026-07-19 va al bucket privado `uci-reports` de Storage
-# (migración 133) y lo suben los crons → vuelve a estar ignorado como el resto.
+# El match-report.json del matcher UCI es un artefacto local: no se versiona ni se sube.
 
 # Estudios, informes y copias de trabajo locales. Las herramientas que los generan
 # sí se versionan; los resultados se reconstruyen a partir de sus snapshots.
@@ -174,8 +172,15 @@ docs/design/**/*.mov
 .agents/skills/cc-graficos-sociales/examples/lanzamiento/*.png
 .agents/skills/cc-graficos-sociales/examples/maqueta-movil/c/
 .agents/skills/cc-graficos-sociales/examples/ranking-vivo/c/
+.agents/skills/cc-graficos-sociales/examples/distintivos-inscritos/c/
 .agents/skills/cc-graficos-sociales/examples/busca-dorsal/c/
 .agents/skills/cc-graficos-sociales/examples/recorridos-2027/c/
 .agents/skills/cc-graficos-sociales/examples/morvedre-recorrido-2027/c/
+.agents/skills/cc-graficos-sociales/examples/presentacion-5-4/c/
+.agents/skills/cc-graficos-sociales/examples/presentacion-5-4/salida/
+.agents/skills/cc-graficos-sociales/examples/proximas/c/
+.agents/skills/cc-graficos-sociales/examples/proximas/salida/
+.agents/skills/cc-graficos-sociales/examples/perfiles-puertos/c/
+.agents/skills/cc-graficos-sociales/examples/perfiles-puertos/salida/
 .agents/skills/cc-graficos-sociales/examples/ranking-vivo/*.png
 .agents/skills/cc-graficos-sociales/examples/*-4x5.json

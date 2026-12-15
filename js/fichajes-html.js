@@ -9,17 +9,17 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { teamStripes, teamHeaderColors } from './team-appearance.js';
-import { seoWeekdayDayMonth, countryFlag, regionName } from './shared.js';
+import { seoWeekdayDayMonth, countryFlag, regionName, SEP } from './shared.js';
 import { flagIconUrl } from './flag-url.js';
 import { t } from './i18n.js';
 import { newFilters as newFilterState, matchesFilters, filterMenuItemsHtml as filterMenuItems, filterMenuHtml as filterMenu } from './components/filter-menu.js';
+import { SEASON, PREV_SEASON } from './services/fichajes-season.js';
 
-export const SEASON = 2027;
-export const PREV_SEASON = SEASON - 1;
+export { SEASON, PREV_SEASON };
 export const DIVISIONS = ['WT', 'PT', 'WWT', 'PRW'];
 
 // Nombre completo de la división en la cabecera del equipo; otra categoría, tal cual.
-function divisionName(season) {
+export function divisionName(season) {
   return DIVISIONS.includes(season?.category) ? t('transfers.divName' + season.category) : (season?.category || '');
 }
 // Feed "Últimas confirmaciones": cada columna muestra hasta 30 fechas distintas
@@ -334,8 +334,8 @@ function feedRowHtml(market, x, reserve = false) {
   const name = `<strong>${esc(riderName(x.rider) || x.riderId)}</strong>`;
   let move;
   if (x.type === 'renewal') {
-    // Punto central en lugar de «renueva con»: la fila se lee igual en todos los anchos.
-    move = `<span class="tr-arrow">·</span>
+    // Filete en lugar de «renueva con»: la fila se lee igual en todos los anchos.
+    move = `<span class="sep" aria-hidden="true">·</span>
       ${destHtml(market, x)}`;
   } else if (x.type === 'retirement') {
     move = `${esc(t('transfers.retires'))} <span class="tr-dim">(${esc(teamLabel(market, x.fromTeamId, x.fromTeamName, 'from'))})</span>`;
@@ -349,7 +349,7 @@ function feedRowHtml(market, x, reserve = false) {
   }
   const inner = `
     <span class="tr-row__flag">${flag}</span>
-    <span class="tr-row__body"><span class="tr-name">${name}</span> <span class="tr-move">${move}</span></span>
+    <span class="tr-row__body"><span class="tr-name" translate="no">${name}</span> <span class="tr-move">${move}</span></span>
     ${x.midSeason ? midSeasonBit(true) : contractBit(x.contractUntil)}`;
   // El feed solo contiene fichajes reales, pero el destino puede no tener ficha
   // propia en el mercado (equipo fuera de las cuatro divisiones). En ese caso,
@@ -471,7 +471,7 @@ function countryHtml(market, teamId) {
 // Cuadrado de colores del equipo de destino en el feed, como en Resultados;
 // sin colores publicados de la temporada, los de la anterior, salvo con prevColorsHidden
 // (denominación sin confirmar): sin cuadrado.
-function marketStripesHtml(market, season) {
+export function marketStripesHtml(market, season) {
   const source = season?.badgeVisible === true
     ? season
     : season?.prevColorsHidden === true ? null : market.prevColorsByTeamId.get(season?.teamId);
@@ -504,7 +504,7 @@ export function teamGridHtml(market, div) {
   return teams.map(s => `
     <a class="tr-team-card" style="${teamColorStyle(market, s)}" href="${teamHref(market, s.teamId)}" data-team="${esc(s.teamId)}" data-key="${esc(s.teamId)}">
       <span class="tr-team-card__label${s.continuityDoubt ? ' tr-team-card__label--doubt' : ''}">
-        <span class="tr-team-card__name">${esc(s.name)}</span>
+        <span class="tr-team-card__name" translate="no">${esc(s.name)}</span>
         ${s.continuityDoubt ? `<span class="tr-chip tr-chip--doubt">${esc(t('transfers.teamDoubt'))}</span>` : ''}
       </span><span class="tr-team-chevron" aria-hidden="true">›</span>
     </a>`).join('');
@@ -653,7 +653,7 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
     key: x.id,
     flagCode: x.rider?.nationality,
     name: riderName(x.rider) || x.riderId,
-    detail: `<span class="tr-dim">· ${esc(teamLabel(market, x.fromTeamId, x.fromTeamName, 'from'))}</span>`,
+    detail: `<span class="tr-dim">${SEP}${esc(teamLabel(market, x.fromTeamId, x.fromTeamName, 'from'))}</span>`,
     contract: x.contractUntil,
     isRumor: x.status === 'rumor',
     linkTeamId: x.fromTeamId,   // llega → enlaza al equipo del que VENÍA
@@ -673,8 +673,8 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
     flagCode: x.rider?.nationality,
     name: riderName(x.rider) || x.riderId,
     detail: x.type === 'retirement'
-      ? `<span class="tr-dim">· ${esc(t('transfers.retired'))}</span>`
-      : `<span class="tr-dim">· ${esc(teamLabel(market, x.toTeamId, x.toTeamName))}</span>`,
+      ? `<span class="tr-dim">${SEP}${esc(t('transfers.retired'))}</span>`
+      : `<span class="tr-dim">${SEP}${esc(teamLabel(market, x.toTeamId, x.toTeamName))}</span>`,
     isRumor: x.status === 'rumor',
     // Se marcha → enlaza al equipo AL QUE VA (una retirada no tiene destino).
     linkTeamId: x.type === 'retirement' ? null : x.toTeamId,
@@ -731,10 +731,12 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
       arrival: e.arrival,
     })).join('');
     // «Confirmados»: fuera los que solo tienen una renovación rumoreada. El
-    // texto empieza por {n} en los dos idiomas: ese número va en negrita.
+    // texto empieza por {n} en los dos idiomas: ese número va en negrita. En
+    // un equipo femenino, «ciclistas confirmadas».
     const confirmed = squad.filter(e => !e.isRumor).length;
     if (squad.length) {
-      squadCount = esc(t(`transfers.squadCount_${confirmed === 1 ? 'one' : 'other'}`, { n: confirmed }))
+      const countKey = rosterGender(market, teamId) === 'female' ? 'squadCountFemale' : 'squadCount';
+      squadCount = esc(t(`transfers.${countKey}_${confirmed === 1 ? 'one' : 'other'}`, { n: confirmed }))
         .replace(/^\d+/, n => `<strong>${n}</strong>`);
     }
 
@@ -763,24 +765,24 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
     + teamSectionHtml('trSecArrivals', 'trArrivals', t('transfers.arrivals'), arrivalRows)
     + teamSectionHtml('trSecDepartures', 'trDepartures', t('transfers.departures'), departureRows);
   const sections = (squadSection ? `
-      <div class="tr-team-col" id="trColSquad">${squadSection}
+      <div class="tr-team-col" translate="no" id="trColSquad">${squadSection}
       </div>` : '')
     + (statesSections ? `
-      <div class="tr-team-col" id="trColStates">${statesSections}
+      <div class="tr-team-col" translate="no" id="trColStates">${statesSections}
       </div>` : '');
 
   // Cabecera: nombre con la división y la temporada al final; debajo, país y
-  // ciclistas confirmados separados por «·». En móvil, tres líneas (css/fichajes.css).
+  // ciclistas confirmados separados por un filete. En móvil, tres líneas (css/fichajes.css).
   const facts = [countryHtml(market, teamId),
     squadCount ? `<span class="tr-team-header__count" id="trTeamCount">${squadCount}</span>` : '']
-    .filter(Boolean).join('<span class="tr-team-header__sep" aria-hidden="true">·</span>');
+    .filter(Boolean).join(SEP);
 
   return `
     <div class="tr-team-header" style="${teamColorStyle(market, season)}">
       <div class="tr-team-header__text">
         <div class="tr-team-header__top">
-          <h2 class="tr-team-header__name">${esc(season.name)}</h2>
-          <span class="tr-team-header__cat">${esc(divisionName(season))} · ${SEASON}</span>
+          <h2 class="tr-team-header__name" translate="no">${esc(season.name)}</h2>
+          <span class="tr-team-header__cat"><span class="tr-team-header__cat-long">${esc(divisionName(season))}</span><span class="tr-team-header__cat-short">${esc(season.category || divisionName(season))}</span>${SEP}${SEASON}</span>
         </div>
         ${facts ? `<div class="tr-team-header__facts">${facts}</div>` : ''}
       </div>

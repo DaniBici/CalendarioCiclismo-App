@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildRaceresultCxDocument, fetchRaceresultContests, parseRaceresultList, parseRaceresultRows, raceresultContestCategory, raceresultEventUrl,
+import { buildRaceresultCxDocument, fetchRaceresultContests, parseRaceresultList, parseRaceresultRows, raceresultContestCategories, raceresultContestCategory, raceresultEventUrl,
   raceresultKey, raceresultName, raceresultResultsList, raceresultSeconds } from '../results-fetchers/raceresult-cx-fetch.mjs';
 
 // Campeonatos Panamericanos 08-11-2025 (evento 370461, terminado) y 07-11-2026 (434035, lista de salida antes de la carrera).
@@ -23,18 +23,33 @@ describe('RaceResult CX', () => {
     expect(raceresultEventUrl('370461')).toBe(EVENT_2025);
     expect(() => raceresultEventUrl('http://my.raceresult.com/370461/')).toThrow('no reconocida');
     expect(() => raceresultEventUrl('https://example.com/370461/')).toThrow('no reconocida');
-    expect(raceresultKey('26/2')).toEqual({ key: '26/2', contest: '26', selector: '2' });
+    expect(raceresultKey('26/2')).toEqual({ key: '26/2', eventId: null, contest: '26', selector: '2' });
+    expect(raceresultKey('432966/9')).toEqual({ key: '432966/9', eventId: '432966', contest: '9', selector: null });
+    expect(raceresultKey('432964/14/2')).toEqual({ key: '432964/14/2', eventId: '432964', contest: '14', selector: '2' });
     expect(() => raceresultKey('ME')).toThrow('inválida');
     expect(raceresultName('VAN KEMPEN, Jules')).toEqual({ firstName: 'Jules', lastName: 'Van Kempen' });
     expect(raceresultName('BELZILE, Émilien')).toEqual({ firstName: 'Émilien', lastName: 'Belzile' });
     expect(['1:01:20', '43:21', '43:21.9', '+03', '+1:02', "''", '-4 LAPS'].map(raceresultSeconds)).toEqual([3680, 2601, 2601, 3, 62, null, null]);
-    expect(['Elite Men', 'U23 Women', 'Junior Men', 'UCI Jr Women 17-18', 'JR Men 13-14', 'Master Men 40+', 'Men Cat 2/3/4', 'Singlespeed Women']
-      .map(raceresultContestCategory)).toEqual(['ME', 'WU', 'MJ', 'WJ', null, null, null, null]);
+    expect(['Elite Men', 'U23 Women', 'Junior Men', 'UCI Jr Women 17-18', 'JR Men 13-14', 'Master Men 40+', 'Men Cat 2/3/4', 'Singlespeed Women',
+      'UCI Elita Mężczyźni / UCI Elite Men', 'Junior Młodszy / U17 Men', 'Mężczyźni Amator / Men Amateur']
+      .map(raceresultContestCategory)).toEqual(['ME', 'WU', 'MJ', 'WJ', null, null, null, null, 'ME', null, null]);
+    expect(raceresultContestCategories('UCI Elita Kobiety+Juniorka / UCI Elite Women+Junior Women')).toEqual(['WE', 'WJ']);
+    expect(raceresultName('MAĆKOWIAK - ŚWIERKOWSKI Filip')).toEqual({ firstName: 'Filip', lastName: 'Maćkowiak-Świerkowski' });
   });
 
   it('elige la lista de clasificación visible del concurso, nunca la de vueltas', () => {
     expect(raceresultResultsList(fixture('2025-config'), '24')).toBe('03: Online Results|Overall Results');
     expect(raceresultResultsList(fixture('2026-config'), '26')).toBe('03: Stage Result Lists|Overall Results {no points}');
+  });
+
+  it('con una lista general y otra por edad en el mismo concurso, elige la general', () => {
+    const config = JSON.parse(readFileSync(new URL('./fixtures/raceresult-boulder-2026-edad-config.json', import.meta.url), 'utf8'));
+    for (const contest of ['20', '25', '28', '29']) expect(raceresultResultsList(config, contest)).toBe('03: Stage Result Lists|Overall Results {no points}');
+  });
+
+  it('ignora la lista «Photo Finish» de la carpeta de resultados impresos (Nacionales de Estados Unidos 2026)', () => {
+    const config = JSON.parse(readFileSync(new URL('./fixtures/raceresult-usa-2026-viernes-config.json', import.meta.url), 'utf8'));
+    expect(raceresultResultsList(config, '14')).toBe('03: Online Result Lists|Overall Results');
   });
 
   it('localiza las columnas por rótulo en los dos formatos de lista', () => {
@@ -78,6 +93,32 @@ describe('RaceResult CX', () => {
     expect(doc.invalid).toEqual([{ category: 'WJ', reason: 'Concurso 19 «Junior Men» no corresponde a WJ' }]);
   });
 
+  // Campeonato de Estados Unidos 11-12/12/2026: un evento por día (432964 el viernes, 432966 el sábado).
+  it('consulta un evento por día y fecha cada categoría con su manga', async () => {
+    const base = fixture('2025-config');
+    const configFor = id => id === '432966' ? { ...base, eventname: '2026 USA Cycling Cyclocross National Championships - SATURDAY' }
+      : { ...base, eventname: '2026 USA Cycling Cyclocross National Championships - FRIDAY' };
+    const listsFor = id => id === '432966' ? { 24: fixture('2025-me') } : { 21: fixture('2025-mj'), 22: fixture('2025-mj') };
+    const urls = [];
+    const fetchImpl = async url => {
+      urls.push(url);
+      const eventId = /my\.raceresult\.com\/(\d+)\/results\/config/.exec(url)?.[1] ?? /^https:\/\/my\d+\.raceresult\.com\/(\d+)\//.exec(url)?.[1];
+      return { ok: true, json: async () => url.includes('/results/config') ? configFor(eventId) : listsFor(eventId)[/contest=(\d+)/.exec(url)?.[1]] };
+    };
+    const contests = await fetchRaceresultContests('https://my.raceresult.com/432966/', ['432964/22', '432964/21', '432966/24'], { fetchImpl });
+    expect(urls.filter(url => url.includes('/results/config')).map(url => /com\/(\d+)\//.exec(url)[1])).toEqual(['432964', '432966']);
+    expect(contests.events.map(event => [event.eventId, event.eventName])).toEqual([
+      ['432964', '2026 USA Cycling Cyclocross National Championships - FRIDAY'],
+      ['432966', '2026 USA Cycling Cyclocross National Championships - SATURDAY']]);
+    const doc = buildRaceresultCxDocument({ ...contests, map: { '432964/22': 'MU', '432964/21': 'WU', '432966/24': 'ME' },
+      raceId: 'r', seasonKey: '2026-27', dateKey: '2026-12-11', categoryDates: { MU: '2026-12-11', WU: '2026-12-11', ME: '2026-12-12' }, source: 'raceresult' });
+    expect(doc.categories.map(c => [c.category, c.dateKey, c.evidence.raceresult])).toEqual([
+      ['MU', '2026-12-11', { sourceUrl: 'https://my.raceresult.com/432964/', contest: '432964/22' }],
+      ['WU', '2026-12-11', { sourceUrl: 'https://my.raceresult.com/432964/', contest: '432964/21' }],
+      ['ME', '2026-12-12', { sourceUrl: 'https://my.raceresult.com/432966/', contest: '432966/24' }]]);
+    expect(doc.evidence.events.map(event => event.eventId)).toEqual(['432964', '432966']);
+  });
+
   it('una lista de salida sin clasificados queda pendiente', async () => {
     const { fetchImpl } = fakeFetch(fixture('2026-config'), { 21: fixture('2026-mj-salida') });
     const fetched = await fetchRaceresultContests('https://my.raceresult.com/434035/', ['21'], { fetchImpl });
@@ -101,5 +142,27 @@ describe('RaceResult CX', () => {
       await expect(fetchRaceresultContests('https://my.raceresult.com/432622/', ['20/1'], { fetchImpl: fakeFetch({ ...config, server }, {}).fetchImpl }))
         .rejects.toThrow('servidor reconocido');
     }
+  });
+
+  // Pruebas UCI de Polonia: wynikizawodow.eu enlaza como directo su cuenta de RaceResult. Owocowy Przełaj 2026 coincide
+  // fila a fila con la clasificación oficial de DataRide; en Słubice 2026 una júnior gana el concurso «Elite Women + Junior Women».
+  it('lee las listas polacas: lista general, ID UCI, bandera, año, estados en la columna del tiempo y júniors fuera de la Elite', async () => {
+    const PL = JSON.parse(readFileSync(new URL('./fixtures/raceresult-polonia-2026.json', import.meta.url), 'utf8'));
+    const owocowy = fakeFetch(PL.config432890, { 10: PL.me432890 });
+    const me = buildRaceresultCxDocument({ ...await fetchRaceresultContests('https://my.raceresult.com/432890/', ['10'], { fetchImpl: owocowy.fetchImpl }),
+      map: { 10: 'ME' }, raceId: 'r', seasonKey: '2026-27', dateKey: '2026-11-14', source: 'raceresult' });
+    expect(decodeURIComponent(owocowy.urls[1])).toContain('listname=3. WYNIKI|1.  Wyniki - ogólne&');
+    expect(me.categories[0]).toMatchObject({ laps: 8, winnerSeconds: 3477, unfinished: 0, excludedByAge: 0 });
+    const rows = me.categories[0].rows;
+    expect(rows).toHaveLength(36);
+    expect(rows[5]).toMatchObject({ rank: 6, bib: '11', firstName: 'Kacper', lastName: 'Doppke', uciLicenseId: '10092469575', isoCode2: 'PL', birthYear: 2006,
+      timeText: '58:54', timeSeconds: '3534', gapText: '+0:57' });
+    expect(rows[33]).toMatchObject({ rank: 34, irm: 'LAP', gapText: '-6 LAP', timeSeconds: null });
+    expect(rows.slice(34).map(row => [row.bib, row.rank, row.irm])).toEqual([['35', null, 'DNF'], ['39', null, 'DNF']]);
+    const slubice = fakeFetch(PL.config429921, { 5: PL.we429921 });
+    const we = buildRaceresultCxDocument({ ...await fetchRaceresultContests('https://my.raceresult.com/429921/', ['5'], { fetchImpl: slubice.fetchImpl }),
+      map: { 5: 'WE' }, raceId: 'r', seasonKey: '2026-27', dateKey: '2026-10-25', source: 'raceresult' });
+    expect(we.categories[0].excludedByAge).toBe(2);
+    expect(we.categories[0].rows.map(row => [row.rank, row.lastName, row.timeText, row.gapText])).toEqual([[1, 'Czarna', '46:16', null], [2, 'Gładosz', '48:48', '+2:32']]);
   });
 });

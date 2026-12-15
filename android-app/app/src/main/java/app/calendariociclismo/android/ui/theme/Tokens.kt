@@ -3,9 +3,12 @@ package app.calendariociclismo.android.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -18,6 +21,18 @@ import androidx.compose.ui.unit.sp
 object CCRadius {
     val Control = 4.dp
     val Surface = 8.dp
+}
+
+/**
+ * Márgenes de página, comunes a Android, iOS (`AppTheme.Layout`) y la web
+ * móvil: todas las barras superiores miden lo mismo, el primer elemento de
+ * cada vista empieza a la misma altura bajo ellas y el contenido deja el
+ * mismo margen lateral.
+ */
+object CCLayout {
+    val TopBarHeight = 56.dp
+    val PageTop = 8.dp
+    val PageSide = 16.dp
 }
 
 /**
@@ -52,7 +67,24 @@ val neutralFill: Color
     @Composable @ReadOnlyComposable
     get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
+/**
+ * Texto e icono sobre el tinte de acento de segmentos, chips y pestañas
+ * activas (`--accent-text` de la web): en claro, el azul oscuro que pasa
+ * 4,5:1 sobre el tinte; en oscuro, el propio acento.
+ */
+val ColorScheme.accentText: Color
+    get() = if (primary == CCColors.LightAccent) CCColors.LightAccentText else primary
+
 /** Etiqueta neutra pulsada (`--badge-neutral-hover`). */
 val neutralFillPressed: Color
     @Composable @ReadOnlyComposable
     get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+
+/**
+ * Ancho de columna de texto (puesto, dorsal, tiempo) que crece con la escala
+ * de fuente del sistema hasta [max] veces, para que las cifras no se corten.
+ */
+@Composable
+@ReadOnlyComposable
+fun Dp.scaledByFont(max: Float = 1.6f): Dp =
+    this * LocalDensity.current.fontScale.coerceIn(1f, max)

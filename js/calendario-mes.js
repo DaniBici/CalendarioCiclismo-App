@@ -11,7 +11,7 @@
 import { supabase, toDateKey, stageLabel, categoryRank, countryFlag, effectiveCountryCode,
          jornadaUrl, raceUrl, raceName, categoryBadge, rdLocation,
          setMeta, setMetaProperty, initPhTooltip, setCachedRace, openPhBanner,
-         femaleMark, needsFemaleMark, cleanFeminineName }
+         femaleMark, needsFemaleMark, cleanFeminineName, SEP, stageTypesHtml }
          from './shared.js';
 import { bindMenuButtons } from './components/menu-button.js';
 import { bindFilterMenu } from './components/filter-menu.js';
@@ -44,9 +44,9 @@ let _rowRefs = new Map();  // id de fila → { rd, race } para la delegación de
 const MIN_YEAR = 2026;
 // El perfil completo solo decide si la fila enlaza a la jornada: basta la sonda.
 const MONTH_DAY_COLUMNS = `id,raceId,dateKey,stageNumber,slug,slugEn,startLocation,startLocationEn,finishLocation,finishLocationEn,countryCode,primaryType,isRestDay,isCancelledDay,hasAssets,${PROFILE_PROBE_COLUMN},profileNotViewable,distanceKm,neutralStartTimeUtc,estimatedFinishTimeUtc,tvStatus,description,notes`;
-const MONTH_RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable,websiteUrl';
+const MONTH_RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable,websiteUrl';
 
-const LOADING_HTML = `<div class="loading"><div class="loading__icons"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg></div><p class="loading__text"></p><div class="loading__dots"><span></span><span></span><span></span></div></div>`;
+const LOADING_HTML = `<div class="loading"><div class="loading__icons"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg></div><p class="loading__text"></p><div class="loading__dots"><span></span><span></span><span></span></div></div>`;
 
 // ── Datos ─────────────────────────────────────────────────────────
 // Paginado con orden estable: la respuesta de PostgREST tiene un tope de filas.
@@ -170,28 +170,32 @@ function raceRowHtml(rd, refId) {
   const isRestDay = rd.isRestDay === true;
   const cancelled = race.isCancelled === true || rd.isCancelledDay === true;
 
-  const flag = race.hideFlag && !rd.countryCode ? '' : countryFlag(effectiveCountryCode(rd, race), { lazy: true });
+  const flag = race.hideFlag && !rd.countryCode ? '' : countryFlag(effectiveCountryCode(rd, race));
   const isFemale = needsFemaleMark(race, femaleMarkCat(sharedRoadFilters()));
   const name = cleanFeminineName(raceName(race) || '-', femaleMarkCat(sharedRoadFilters()));
 
   let l1Extra = '';
-  if (isRestDay)       l1Extra = `<span class="cal-race__note">· ${t('stage.restDay')}</span>`;
-  else if (cancelled)  l1Extra = `<span class="cal-race__note cal-race__note--cancel">· ${t('stage.cancelled')}</span>`;
+  if (isRestDay)       l1Extra = `<span class="cal-race__note">${SEP}${t('stage.restDay')}</span>`;
+  else if (cancelled)  l1Extra = `<span class="cal-race__note cal-race__note--cancel">${SEP}${t('stage.cancelled')}</span>`;
 
-  // Segunda línea: badge UCI + etiqueta de etapa (+ tipo CRI/CRE) + recorrido
+  // Segunda línea: categoría UCI y, en texto corrido con separadores, etapa,
+  // tipo CRI/CRE (texto de color, como en Hoy) y recorrido.
   let l2 = '';
   if (!isRestDay) {
     const cat = race.uciCategory ? categoryBadge(race.uciCategory) : '';
     const stageStr = (rd.stageNumber != null && rd.stageNumber !== '') ? stageLabel(rd.stageNumber, rd._stageSuffix) : '';
-    // Tipo CRI/CRE: la misma etiqueta de color que en Hoy.
-    const typeBadge = (rd.primaryType === 'itt' || rd.primaryType === 'ttt')
-      ? `<span class="badge badge--type-chrono">${t(`types.${rd.primaryType}`)}</span>` : '';
+    const type = (rd.primaryType === 'itt' || rd.primaryType === 'ttt') && !cancelled
+      ? stageTypesHtml(rd.primaryType, rd.secondaryType, race.countryCode) : '';
     const route = (race.raceFormat === 'stage_race' && rd.startLocation)
       ? (!rd.finishLocation || rd.startLocation === rd.finishLocation
           ? rdLocation(rd, 'startLocation')
           : `${rdLocation(rd, 'startLocation')} › ${rdLocation(rd, 'finishLocation')}`)
       : '';
-    l2 = `<div class="cal-race__l2">${cat}${typeBadge}${stageStr ? `<span class="cal-race__stage">${stageStr}</span>` : ''}${route ? `<span class="cal-race__route">${route}</span>` : ''}</div>`;
+    const head = [stageStr && `<span class="cal-race__stage">${stageStr}</span>`, type].filter(Boolean).join(SEP);
+    // El separador del recorrido va dentro de su span: en móvil se ocultan juntos.
+    const routeHtml = route ? `<span class="cal-race__route">${head ? SEP : ''}${route}</span>` : '';
+    const text = head + routeHtml;
+    l2 = `<div class="cal-race__l2">${cat}${text ? `<span class="cal-race__text">${text}</span>` : ''}</div>`;
   }
 
   // Los Campeonatos Nacionales no llevan logo: sin hueco.
@@ -319,7 +323,7 @@ function paintMonth(data, { refresh = false } = {}) {
       while (j + 1 < days.length && days[j + 1].empty && !days[j + 1].isToday) j++;
       const run = days.slice(i, j + 1);
       const label = run.length > 1 ? `${run[0].d}–${run[run.length - 1].d}` : `${day.d}`;
-      const text = run.length > 1 ? noRaces : `${day.weekday} · ${noRaces}`;
+      const text = run.length > 1 ? noRaces : `${day.weekday}${SEP}${noRaces}`;
       html += `<div class="cal-gap">${run.map(anchor).join('')}<span class="cal-gap__label">${label}</span><span class="cal-gap__text">${text}</span></div>`;
       i = j;
       continue;
@@ -370,6 +374,40 @@ function scrollToToday(smooth = true) {
 
 // ── Chips de meses + selector de año ──────────────────────────────
 let _chipsScrolledOnce = false;
+// Si no caben los doce meses, la tira muestra solo meses enteros: el tramo
+// más ancho de meses consecutivos que cabe, con el activo en el centro. La
+// tira se estrecha a ese tramo y su borde izquierdo coincide con un mes, así
+// que ningún rótulo queda cortado (antes asomaba la «r» de «Abr»).
+function fitChips(chips, active, behavior) {
+  chips.style.maxWidth = '';
+  const avail = chips.clientWidth;
+  // Vista oculta (Temporada): sin ancho que medir; se ajusta al mostrarse.
+  if (!avail) return;
+  const items = [...chips.children];
+  // Posiciones dentro del contenido desplazable (offsetLeft no sirve: el
+  // offsetParent es la fila, no el contenedor de chips).
+  const origin = chips.getBoundingClientRect().left - chips.scrollLeft;
+  const pos = items.map(b => {
+    const r = b.getBoundingClientRect();
+    return { l: r.left - origin, r: r.right - origin };
+  });
+  const last = pos.length - 1;
+  const span = (a, b) => Math.ceil(pos[b].r - pos[a].l);
+  if (last < 0 || span(0, last) <= avail) {
+    chips.scrollTo({ left: 0, behavior });
+    return;
+  }
+  const i = items.indexOf(active);
+  let a = i, b = i;
+  for (;;) {
+    const canL = a > 0 && span(a - 1, b) <= avail;
+    const canR = b < last && span(a, b + 1) <= avail;
+    if (!canL && !canR) break;
+    if (canR && (!canL || b - i <= i - a)) b++; else a--;
+  }
+  chips.style.maxWidth = `${span(a, b)}px`;
+  chips.scrollTo({ left: pos[a].l, behavior });
+}
 function updateChips() {
   const chips = document.getElementById('mesChips');
   if (!chips) return;
@@ -380,11 +418,7 @@ function updateChips() {
   // se desplaza solo el contenedor horizontal, instantáneo en el primer render.
   const active = chips.querySelector('.cal-month-chip--active');
   if (active) {
-    // Posición del chip dentro del contenido scrolleable (offsetLeft no sirve:
-    // el offsetParent es la fila, no el contenedor de chips).
-    const contentX = active.getBoundingClientRect().left - chips.getBoundingClientRect().left + chips.scrollLeft;
-    const target = contentX - (chips.clientWidth - active.offsetWidth) / 2;
-    chips.scrollTo({ left: Math.max(0, target), behavior: _chipsScrolledOnce ? 'smooth' : 'instant' });
+    fitChips(chips, active, _chipsScrolledOnce ? 'smooth' : 'instant');
     _chipsScrolledOnce = true;
   }
   const yearSel = document.getElementById('mesYear');
@@ -394,7 +428,9 @@ function updateChips() {
 function buildBar() {
   // Chips Ene..Dic
   const chips = document.getElementById('mesChips');
-  const MESES_SHORT = t('months.short');
+  // Mismos rótulos que la fila de meses de Temporada (en la misma página).
+  const temporadaChips = [...document.querySelectorAll('#filterMonth [data-month]:not([data-month=""])')];
+  const MESES_SHORT = temporadaChips.length === 12 ? temporadaChips.map(b => b.textContent) : t('months.short');
   chips.innerHTML = MESES_SHORT.map((m, i) =>
     `<button class="cal-month-chip" data-month="${i}">${m}</button>`).join('');
   chips.addEventListener('click', e => {
@@ -443,6 +479,16 @@ function buildBar() {
       setTimeout(() => delete chips.dataset.dragged, 0);
     }
   };
+  // Al cambiar el ancho de la barra (giro del móvil, vista que se muestra)
+  // se recalcula el tramo de meses enteros.
+  let fitWidth = 0;
+  new ResizeObserver(([entry]) => {
+    const width = Math.round(entry.contentRect.width);
+    if (!width || width === fitWidth) return;
+    fitWidth = width;
+    const active = chips.querySelector('.cal-month-chip--active');
+    if (active) fitChips(chips, active, 'instant');
+  }).observe(chips.parentElement);
   chips.addEventListener('pointerup', stopDragging);
   chips.addEventListener('pointercancel', stopDragging);
   chips.addEventListener('pointerleave', stopDragging);
@@ -517,7 +563,7 @@ function syncUrl() {
 
 function updateSeoMes(byDate) {
   const BASE_KW = 'calendario ciclismo, ciclismo donde echan, ciclismo por TV, ciclismo streaming, Tour de Francia, Giro de Italia, Vuelta a España, Danibici, Dani Sánchez, calendario ciclismo app, calendario ciclista, horarios carrera ciclismo';
-  const TOP_CATS = new Set(['WC', 'CC', '1.UWT', '2.UWT', '1.Pro', '2.Pro']);
+  const TOP_CATS = new Set(['WC', 'JO', 'CC', '1.UWT', '2.UWT', '1.Pro', '2.Pro']);
   const mesNombre = new Date(viewYear, viewMonth, 1).toLocaleDateString(getLocale(), { month: 'long' });
   const mesCapit  = mesNombre.charAt(0).toUpperCase() + mesNombre.slice(1);
 

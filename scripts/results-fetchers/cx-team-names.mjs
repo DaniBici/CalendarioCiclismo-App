@@ -1,5 +1,5 @@
 /**
- * Nombres de equipo de cronometradores que publican en mayúsculas (Wiclax).
+ * Nombres de equipo de cronometradores que publican en mayúsculas (Wiclax, RaceResult).
  *
  * Un nombre que coincide con un único equipo de `cx_teams` (nombre o alias,
  * plegado con `fold_team_name`) toma el nombre canónico de esa ficha. El resto
@@ -41,18 +41,24 @@ function cxTeamDisplayCase(name) {
 
 /**
  * Sustituye `teamName` de las filas: nombre canónico si hay un único equipo
- * con el mismo nombre plegado o alias; si no, grafía de presentación.
+ * con el mismo nombre plegado o alias; si no, grafía de presentación. Un
+ * nombre recortado por la fuente (`teamNameTruncated`: las listas polacas de
+ * RaceResult cortan el club a 30 caracteres) busca además el único equipo cuyo
+ * nombre o alias plegado empieza por él.
  */
 export async function normalizeCxDocumentTeams(client, document) {
-  const names = [...new Set(document.categories.flatMap(c => c.rows.map(row => row.teamName)).filter(Boolean))];
+  const rowsWithTeam = document.categories.flatMap(c => c.rows).filter(row => row.teamName);
+  const names = [...new Set(rowsWithTeam.map(row => row.teamName))];
   if (!names.length) return document;
+  const truncated = [...new Set(rowsWithTeam.filter(row => row.teamNameTruncated).map(row => row.teamName))];
   const { rows } = await client.query(`SELECT s.name, (SELECT CASE WHEN count(*)=1 THEN min(t.name) END FROM public.cx_teams t
       WHERE public.fold_team_name(t.name)=public.fold_team_name(s.name)
-         OR EXISTS (SELECT 1 FROM unnest(t."nameAliases") a WHERE public.fold_team_name(a)=public.fold_team_name(s.name))) AS canonical
-    FROM unnest($1::text[]) AS s(name)`, [names]);
-  const canonical = new Map(rows.map(row => [row.name, row.canonical]));
-  for (const manga of document.categories) for (const row of manga.rows) {
-    if (row.teamName) row.teamName = canonical.get(row.teamName) || cxTeamDisplayCase(row.teamName);
-  }
+         OR EXISTS (SELECT 1 FROM unnest(t."nameAliases") a WHERE public.fold_team_name(a)=public.fold_team_name(s.name))) AS canonical,
+      CASE WHEN s.name=ANY($2::text[]) AND length(public.fold_team_name(s.name))>=8 THEN (SELECT CASE WHEN count(DISTINCT t.name)=1 THEN min(t.name) END FROM public.cx_teams t
+      WHERE starts_with(public.fold_team_name(t.name),public.fold_team_name(s.name))
+         OR EXISTS (SELECT 1 FROM unnest(t."nameAliases") a WHERE starts_with(public.fold_team_name(a),public.fold_team_name(s.name)))) END AS prefixed
+    FROM unnest($1::text[]) AS s(name)`, [names, truncated]);
+  const canonical = new Map(rows.map(row => [row.name, row.canonical || row.prefixed]));
+  for (const row of rowsWithTeam) row.teamName = canonical.get(row.teamName) || cxTeamDisplayCase(row.teamName);
   return document;
 }

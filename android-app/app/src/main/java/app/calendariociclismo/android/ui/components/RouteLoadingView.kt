@@ -234,7 +234,7 @@ fun RouteLoadingView(
         modifier = modifier
             .fillMaxSize()
             .alpha(alpha)
-            .semantics { contentDescription = listOfNotNull(title, loadingLine).joinToString(". ") },
+            .clearAndSetSemantics { contentDescription = listOfNotNull(title, loadingLine).joinToString(". ") },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Zona central independiente: el perfil no puede cruzarse con el

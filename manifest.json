@@ -4,8 +4,8 @@
   "description": "Todas las carreras ciclistas profesionales, con horario, recorrido y cómo ver por TV.",
   "start_url": "/",
   "display": "browser",
-  "background_color": "#141414",
-  "theme_color": "#141414",
+  "background_color": "#0b0c0f",
+  "theme_color": "#222429",
   "icons": [
     { "src": "/favicon-96x96.png", "sizes": "96x96", "type": "image/png" },
     { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }

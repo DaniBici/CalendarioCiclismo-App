@@ -13,6 +13,7 @@ class Consulta {
   }
   select(_columnas, { count = null } = {}) { this.conRecuento = !!count; return this; }
   single() { this.unica = true; return this; }
+  maybeSingle() { this.unica = true; this.opcional = true; return this; }
   eq(columna, valor) { this.filtros.push(fila => fila[columna] === valor); return this; }
   neq(columna, valor) { this.filtros.push(fila => fila[columna] !== valor); return this; }
   gt(columna, valor) { this.filtros.push(fila => fila[columna] != null && fila[columna] > valor); return this; }
@@ -47,7 +48,7 @@ class Consulta {
         });
       }
       if (this.tramo) filas = filas.slice(...this.tramo);
-      if (this.unica) return { data: filas[0] ?? null, error: filas.length ? null : { message: 'Sin filas' } };
+      if (this.unica) return { data: filas[0] ?? null, error: filas.length || this.opcional ? null : { message: 'Sin filas' } };
       return { data: filas, error: null, ...(this.conRecuento ? { count: filas.length } : {}) };
     }).then(hecho, fallo);
   }

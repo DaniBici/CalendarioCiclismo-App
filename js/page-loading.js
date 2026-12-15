@@ -1,16 +1,25 @@
 // ─────────────────────────────────────────────────────────────────
 //  PAGE LOADING — overlay de carga a pantalla completa (web)
-//  Lo importa js/header.js, así que corre en TODAS las páginas (también
-//  las ~5000 generadas por og-pages) tras el parse y antes de DOMContentLoaded.
+//  Lo importa js/header.js (y la isla de la jornada publicada), así que corre
+//  en TODAS las páginas (también las ~5000 generadas por og-pages) tras el
+//  parse y antes de DOMContentLoaded.
 //
 //  Reglas de visibilidad:
 //   · La capa queda bajo la cabecera y la barra inferior: la navegación se ve
 //     y se puede usar desde el primer momento.
 //   · Tapa el contenido a medio cargar con el fondo, pero la marca y el perfil
-//     solo aparecen si la carga supera REVEAL_MS; una carga rápida no muestra
-//     animación. Una vez visible, se mantiene al menos MIN_SHOW_MS.
-//   · Páginas sin marcador .loading/.pfe-loading (about, buscar, panel…):
-//     no se muestra nunca — no hay datos que esperar.
+//     solo aparecen si la carga supera REVEAL_MS y aún falta el contenido o
+//     una espera; una carga rápida no muestra animación. Una vez visible, se
+//     mantiene al menos MIN_SHOW_MS.
+//   · Páginas sin marcador (about, apoyo, apps, datos abiertos, privacidad,
+//     términos, suscripción, 404 y las publicadas con el HTML definitivo): no
+//     hay datos que esperar. La capa se monta solo si a los REVEAL_MS del
+//     inicio de la navegación la página sigue cargando y el navegador aún no
+//     ha pintado contenido; se retira al terminar el HTML y sus fuentes, sin
+//     esperar a las imágenes. No tapa nunca una página ya pintada. No hace
+//     falta añadir un marcador: el procedimiento es el mismo en todas las
+//     pantallas. El panel y las páginas de PDF no cargan header.js y quedan
+//     fuera.
 //
 //  Ocultado: automático, sin tocar los JS de página — un MutationObserver
 //  vigila el contenedor del .loading inicial; cuando ya no queda ningún
@@ -21,8 +30,8 @@
 //  (la home de Ciclocross sustituye #raceList por la agenda) o que monta piezas
 //  fuera de él (cintillo) registra sus promesas con
 //  window.ccPageLoading?.waitFor(promise). Con alguna registrada, el overlay
-//  espera a que se resuelvan todas y después a la carga completa: imágenes y
-//  fuentes que pide el contenido ya pintado (mediaSettled).
+//  espera a que se resuelvan todas y después a las fuentes que pide el
+//  contenido ya pintado (fontsSettled); las imágenes entran al llegar.
 //
 //  Las pantallas de ciclocross no llevan perfil: el recorrido altimétrico es de
 //  carretera. Solo muestran el rótulo y «Cargando…» (isCyclocrossPage).
@@ -34,6 +43,10 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { cyclocrossLanding } from './services/today-season.js';
+
+// Los « · » de las leyendas se dibujan como filetes (mismo marcado que `SEP`
+// de js/shared.js, que aquí no se importa para no cargarlo con la capa).
+const SEP = ' <span class="sep" aria-hidden="true">·</span> ';
 
 const PROFILES = [
   { caption: "Feltre → Alleghe · Giro 2026 · 150,8 km · 5.000 m+",
@@ -62,7 +75,7 @@ const PROFILES = [
 const REVEAL_MS   = 400;   // la animación solo aparece en cargas lentas
 const MIN_SHOW_MS = 300;   // mínimo en pantalla una vez visible (anti-parpadeo)
 const MAX_SHOW_MS = 12000; // fallback duro si la página nunca repinta
-const SETTLE_MS   = 350;   // sin marcador, esperar a que el DOM repose
+const SETTLE_MS   = 150;   // sin marcador, esperar a que el DOM repose
 const DRAW_MS     = 2600;  // trazado del perfil
 const HOLD_MS     = 700;   // pausa con el perfil completo antes de repetir
 
@@ -140,7 +153,7 @@ function buildOverlay() {
     // Tinte de continuación: prolonga el relleno del perfil hasta el borde
     // inferior de la pantalla (el SVG ya no está anclado abajo).
     '<div class="page-loading__ground"></div>' +
-    `<span class="page-loading__caption">${prof.caption}</span></div>`;
+    `<span class="page-loading__caption">${prof.caption.split(' · ').join(SEP)}</span></div>`;
   return el;
 }
 
@@ -182,31 +195,86 @@ function startAnimation(overlay) {
 // trae contenido SEO estático que el JS de página reemplaza al hidratar.
 const MARKER_SEL = '.loading, .pfe-loading, .static-prerender';
 
-function inViewport(el) {
-  const r = el.getBoundingClientRect();
-  return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight;
+
+// Fuentes que pide el contenido pintado. Las imágenes (logos, banderas) no se
+// esperan: entran al llegar, como en las páginas sin marcador; esperarlas
+// dejaba el contenido ya pintado tapado hasta 2 s (12-12-2026).
+async function fontsSettled() {
+  // El layout lanza la descarga de las fuentes que cubren el texto nuevo
+  // (unicode-range); sin él, document.fonts aún no las tiene en cola.
+  void document.body.offsetHeight;
+  if (document.fonts?.status === 'loading') await document.fonts.ready;
 }
 
-// Carga completa: imágenes pendientes (las diferidas, solo a la vista) y
-// fuentes que pide el contenido pintado. Repite hasta que no quede nada: un
-// `onerror` que cambia de `src` (logos de ciclocross: carrera → torneo) se
-// espera en la pasada siguiente. El tope es MAX_SHOW_MS.
-async function mediaSettled() {
-  for (;;) {
-    // El layout lanza la descarga de las fuentes que cubren el texto nuevo
-    // (unicode-range); sin él, document.fonts aún no las tiene en cola.
-    void document.body.offsetHeight;
-    const images = [...document.images].filter(img => !img.complete && (img.loading !== 'lazy' || inViewport(img)));
-    const fontsLoading = document.fonts?.status === 'loading';
-    if (!images.length && !fontsLoading) return;
-    await Promise.all([
-      fontsLoading ? document.fonts.ready : null,
-      ...images.map(img => new Promise(resolve => {
-        img.addEventListener('load', resolve, { once: true });
-        img.addEventListener('error', resolve, { once: true });
-      })),
-    ]);
+// La capa, montada ya sobre la página, decide cuándo enseña la marca y cuándo
+// se retira: REVEAL_MS desde el inicio de la navegación (performance.now()),
+// mínimo en pantalla una vez visible y tope duro. `alTerminar` desengancha lo
+// que la página vigilaba (el MutationObserver de las páginas con marcador);
+// `pendiente` evita mostrarla si la carga terminó antes del plazo.
+function mountOverlay(reveal, alTerminar, { deferred = false, pendiente = null } = {}) {
+  let overlay = deferred ? null : buildOverlay();
+  if (overlay) document.body.appendChild(overlay);
+  reveal();
+  let stopAnim = null, shownAt = null, done = false;
+  const showOverlay = () => {
+    if (done || (pendiente && !pendiente())) return;
+    if (!overlay) {
+      // Carga lenta en una página ya pintada: la capa no existía y se monta
+      // ahora, con la marca visible desde el primer fotograma.
+      overlay = buildOverlay();
+      document.body.appendChild(overlay);
+      void overlay.offsetWidth;
+    }
+    overlay.classList.add('page-loading--active');
+    stopAnim = startAnimation(overlay);
+    shownAt = performance.now();
+  };
+  const revealTimer = setTimeout(showOverlay, Math.max(0, REVEAL_MS - performance.now()));
+  const maxTimer = setTimeout(finish, MAX_SHOW_MS);
+
+  function finish() {
+    if (done) return;
+    done = true;
+    clearTimeout(maxTimer);
+    clearTimeout(revealTimer);
+    alTerminar?.();
+    // Página pintada: arranca el fundido entre páginas que espera js/theme.js.
+    // Con él en marcha la capa se retira sin desvanecerse: ya se funde todo.
+    const fundido = window.ccPageReady?.() === true;
+    if (!overlay) return;
+    if (fundido) {
+      stopAnim?.();
+      overlay.remove();
+      return;
+    }
+    const wait = shownAt == null ? 0 : Math.max(0, MIN_SHOW_MS - (performance.now() - shownAt));
+    setTimeout(() => {
+      overlay.classList.add('page-loading--hide');
+      setTimeout(() => { stopAnim?.(); overlay.remove(); }, 320);
+    }, wait);
   }
+  return { finish, isDone: () => done };
+}
+
+// El navegador ya pintó contenido de la página (texto o imagen).
+function contentPainted() {
+  return performance.getEntriesByName?.('first-contentful-paint').length > 0;
+}
+
+// Página sin marcador de datos: su HTML es definitivo y no hay contenido que
+// esperar. La capa solo se monta si a los REVEAL_MS la página sigue cargando y
+// aún no ha pintado nada: nunca tapa contenido ya visible para esperar a
+// imágenes (Próximas, con decenas de logos, quedaba tapada hasta 12 s). Si se
+// monta, cae al terminar el HTML y sus fuentes; las imágenes entran al llegar.
+function initStaticPage(reveal) {
+  const { finish } = mountOverlay(reveal, null, {
+    deferred: true,
+    pendiente: () => document.readyState !== 'complete' && !contentPainted(),
+  });
+  const parsed = document.readyState === 'loading'
+    ? new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
+    : Promise.resolve();
+  parsed.then(() => document.fonts?.ready).then(finish, finish);
 }
 
 function initPageLoading() {
@@ -215,47 +283,33 @@ function initPageLoading() {
   // esperar). Si este módulo no corre, el failsafe CSS la quita a los 5 s.
   const reveal = () => document.documentElement.classList.remove('cc-booting');
 
-  // Si la página no tiene marcador, no hay nada que esperar.
+  if (!document.body) { reveal(); return; }
+
+  // Si la página no tiene marcador, no hay datos que esperar, pero la capa se
+  // muestra igualmente si la navegación supera REVEAL_MS: todas las pantallas
+  // públicas pasan por aquí sin añadir marcadores.
   const marker = document.querySelector(MARKER_SEL);
-  if (!marker || !document.body) { reveal(); return; }
+  if (!marker) { initStaticPage(reveal); return; }
   const container = marker.parentElement;
   if (!container) { reveal(); return; }
 
-  let stopAnim = null, maxTimer = 0, done = false, shownAt = null;
   let contentReady = false, holds = false, settling = false;
   const pending = new Set();
-
-  const overlay = buildOverlay();
-  document.body.appendChild(overlay);
-  reveal();
-  const revealTimer = setTimeout(() => {
-    if (done) return;
-    overlay.classList.add('page-loading--active');
-    stopAnim = startAnimation(overlay);
-    shownAt = performance.now();
-  }, REVEAL_MS);
-
-  const finish = () => {
-    if (done) return;
-    done = true;
-    clearTimeout(maxTimer);
-    clearTimeout(revealTimer);
-    observer.disconnect();
-    const wait = shownAt == null ? 0 : Math.max(0, MIN_SHOW_MS - (performance.now() - shownAt));
-    setTimeout(() => {
-      overlay.classList.add('page-loading--hide');
-      setTimeout(() => { stopAnim?.(); overlay.remove(); }, 320);
-    }, wait);
-  };
+  let observer = null;
+  // La marca solo aparece si a los REVEAL_MS aún falta el contenido o una
+  // espera: con el contenido ya pintado, la capa cae sin animación.
+  const { finish, isDone } = mountOverlay(reveal, () => observer?.disconnect(), {
+    pendiente: () => Boolean(container.querySelector(MARKER_SEL)) || pending.size > 0,
+  });
 
   // Cae con el contenedor reposado y sin esperas pendientes; si hubo esperas,
-  // tras la carga completa. Una espera o mutación nueva durante mediaSettled
+  // tras las fuentes. Una espera o mutación nueva durante fontsSettled
   // aplaza el cierre hasta que vuelva a cumplirse todo.
   const tryFinish = async () => {
-    if (done || !contentReady || pending.size || settling) return;
+    if (isDone() || !contentReady || pending.size || settling) return;
     if (holds) {
       settling = true;
-      await mediaSettled();
+      await fontsSettled();
       settling = false;
       if (!contentReady || pending.size) return;
     }
@@ -264,7 +318,7 @@ function initPageLoading() {
 
   window.ccPageLoading = {
     waitFor(promise) {
-      if (done) return;
+      if (isDone()) return;
       holds = true;
       const hold = Promise.resolve(promise).catch(() => {});
       pending.add(hold);
@@ -280,7 +334,7 @@ function initPageLoading() {
   // además el contenedor lleve SETTLE_MS sin mutaciones (cada nodo insertado
   // re-arma el temporizador; si reaparece un marcador, queda anulado).
   let settleTimer = 0;
-  const observer = new MutationObserver(() => {
+  observer = new MutationObserver(() => {
     clearTimeout(settleTimer);
     contentReady = false;
     if (!container.querySelector(MARKER_SEL)) {
@@ -288,8 +342,6 @@ function initPageLoading() {
     }
   });
   observer.observe(container, { childList: true, subtree: true });
-
-  maxTimer = setTimeout(finish, MAX_SHOW_MS);
 }
 
 initPageLoading();

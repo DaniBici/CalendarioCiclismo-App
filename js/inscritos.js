@@ -6,14 +6,17 @@
 import { supabase, setMeta, setMetaProperty, raceUrl,
          raceName as getRaceName, enBase,
          seoLongDate, seoDayMonth, articuloNombre, conArticulo, originalNameDistinto, raceSearchName, loadRaceTechnicalGuide, withRaceTechnicalGuide,
-         setRaceRobots, setHreflangPair } from './shared.js';
+         setRaceRobots, setHreflangPair, mountMobileTopbar } from './shared.js';
 import { t, getLang, initI18n } from './i18n.js';
 import { generateStartlistPDF, preload as preloadPDF } from './inscritos-pdf.js';
 import { resolveStartlistRace, loadStartlistData, startlistHeroInfo, startlistPdfOptions } from './startlist/data.js';
 import { setupRiderTooltips } from './rider-tooltip.js';
 import { inscritosHtml, pdfButtonInner } from './inscritos-html.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
+import { bindIcalButton } from './stage/ical-modal.js';
+import { initPhTooltip } from './ph-tooltip.js';
 import { enableGcFinalRow } from './race-gc-final.js';
+import { loadRaceJerseys, loadJerseyDesigns, designKeysOf } from './jerseys.js';
 
 // ── SEO helpers ──────────────────────────────────────────────────────
 function buildFechaParentesis(race, lang) {
@@ -85,8 +88,9 @@ async function init() {
   // mismo orden que el build (desempate y documentos por id).
   const oneDayRequest = race.raceFormat === 'one_day'
     ? supabase.from('race_days')
-      .select('*,assets(*)').eq('raceId', raceId).eq('editorialStatus', 'published')
+      .select('*,assets(*),races(race_uci_stages(raceId,raceDayId,stageNumber))').eq('raceId', raceId).eq('editorialStatus', 'published')
       .order('dateKey', { ascending: true }).order('id')
+      .eq('races.race_uci_stages.keepForWeb', true).gt('races.race_uci_stages.rowCount', 0)
       .order('id', { referencedTable: 'assets' })
       .limit(1).maybeSingle()
     : Promise.resolve({ data: null });
@@ -94,7 +98,12 @@ async function init() {
   // quienes ya no tomaron su salida. Misma URL canónica que la lista completa.
   const stageParam = race.raceFormat !== 'one_day' ? parseInt(params.get('etapa') || '', 10) : NaN;
   const atStage = Number.isInteger(stageParam) && stageParam >= 0 ? stageParam : null;
-  const [data, { data: oneDayRow }] = await Promise.all([loadStartlistData(race, { atStage }), oneDayRequest]);
+  const [data, { data: oneDayRow }, raceJerseys] = await Promise.all([
+    loadStartlistData(race, { atStage }), oneDayRequest,
+    loadRaceJerseys(supabase, race.id),
+  ]);
+  const jerseyDesigns = await loadJerseyDesigns(supabase, designKeysOf(raceJerseys));
+  if (data) data.jerseys = { byRider: raceJerseys.get(data.jerseyStageRef ?? ''), designs: jerseyDesigns };
   if (!data) {
     applyPrerenderedHtml(content, `<div class="startlist-empty">${t('startlist.empty')}</div>`);
     return;
@@ -159,7 +168,7 @@ async function init() {
   ].filter(Boolean);
   const keywords = kwParts.join(', ');
 
-  const ogImage = 'https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg';
+  const ogImage = 'https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg';
 
   document.title = title;
   if (window.gtag) gtag('event', 'page_view', { page_location: window.gaLocation(), page_title: document.title });
@@ -244,10 +253,19 @@ async function init() {
     assets: withRaceTechnicalGuide(oneDayAssets, await loadRaceTechnicalGuide(race.id)),
   });
   applyPrerenderedHtml(content, html);
+  if (oneDayRd) bindIcalButton(content, oneDayRd, race);
+  mountMobileTopbar({
+    title: getRaceName(race),
+    actions: document.getElementById('btnDescargarPdf')
+      ? [{ icon: 'download', label: t('startlist.downloadPdf'), onClick: () => document.getElementById('btnDescargarPdf')?.click() }]
+      : [],
+  });
   enableGcFinalRow(document, race);
 
   // ── Tooltip de corredor (hover en desktop / tap en táctil) ──
   setupRiderTooltips(content);
+  // Ayuda de la nota de la lista (data-ph-tooltip).
+  initPhTooltip();
 
   // ── PDF download button ──
   const pdfBtn = document.getElementById('btnDescargarPdf');

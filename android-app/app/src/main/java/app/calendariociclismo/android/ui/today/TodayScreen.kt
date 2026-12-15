@@ -1,5 +1,10 @@
 package app.calendariociclismo.android.ui.today
 
+import app.calendariociclismo.android.ui.search.CCSearchButton
+import androidx.compose.material.icons.filled.Check
+import app.calendariociclismo.android.ui.components.ThemeToggleButton
+import app.calendariociclismo.android.ui.theme.CCIcons
+import app.calendariociclismo.android.ui.theme.CCLayout
 import app.calendariociclismo.android.ui.components.FinishedVideoTargets
 import app.calendariociclismo.android.ui.components.FinishedVideoAction
 import app.calendariociclismo.android.ui.components.RoadFiltersMenu
@@ -51,6 +56,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -127,7 +133,7 @@ import app.calendariociclismo.android.ui.components.PlaceholderModalOverlay
 import app.calendariociclismo.android.ui.components.WaitingResultsIndicator
 import app.calendariociclismo.android.ui.components.RaceActionBadge
 import app.calendariociclismo.android.ui.components.RaceLogo
-import app.calendariociclismo.android.ui.components.StageTypeBadge
+import app.calendariociclismo.android.ui.components.stageTypeAnnotated
 import app.calendariociclismo.android.ui.components.TVBadge
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.adaptive.AdaptiveWidthClass
@@ -142,22 +148,37 @@ import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.NetworkMonitor
 import app.calendariociclismo.android.util.RaceLogic
-import app.calendariociclismo.android.util.openExternalUrl
+import app.calendariociclismo.android.util.openBroadcastUrl
 import app.calendariociclismo.android.util.rememberHaptics
 import kotlinx.coroutines.launch
+import app.calendariociclismo.android.ui.components.metaSeparatorContent
+import app.calendariociclismo.android.ui.components.appendMetaSeparator
 
 /**
- * [onSelectCyclocross]: con Hoy oculta, Hoy se abre desde la pestaña
- * Ciclocross y su cabecera lleva el conmutador «CX | Ruta» de vuelta.
+ * [onSelectCyclocross]: dentro de la pestaña Hoy, que alterna la agenda de
+ * Ciclocross y Hoy de carretera, la cabecera lleva el conmutador «CX | Ruta».
+ * Nulo sin Ciclocross (del primer lunes de marzo al tercer lunes de agosto).
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun TodayScreen(navController: NavController, onSelectCyclocross: (() -> Unit)? = null, highlights: HighlightsBannerState? = null) {
+fun TodayScreen(
+    navController: NavController,
+    onSelectCyclocross: (() -> Unit)? = null,
+    highlights: HighlightsBannerState? = null,
+    isRoadPinned: Boolean = false,
+    onToggleRoadPin: (() -> Unit)? = null,
+    initialDateKey: String? = null,
+) {
     val app = rememberApp()
     val haptic = rememberHaptics()
     val vm: TodayViewModel = viewModel(
         factory = TodayViewModelFactory(app.repository, app.preferences)
     )
+    LaunchedEffect(initialDateKey) {
+        if (initialDateKey != null && initialDateKey != vm.state.value.dateKey) {
+            vm.navigateTo(initialDateKey)
+        }
+    }
     val scope = rememberCoroutineScope()
     val adaptiveInfo = rememberAdaptiveLayoutInfo()
     val state by vm.state.collectAsState()
@@ -256,7 +277,8 @@ fun TodayScreen(navController: NavController, onSelectCyclocross: (() -> Unit)? 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .heightIn(min = CCLayout.TopBarHeight)
+                    .padding(horizontal = CCLayout.PageSide),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Con el conmutador «CX | Ruta», solo los símbolos.
@@ -280,9 +302,13 @@ fun TodayScreen(navController: NavController, onSelectCyclocross: (() -> Unit)? 
                     HomeDisciplineSwitch(
                         selection = HomeDiscipline.ROAD,
                         onSelect = { if (it == HomeDiscipline.CYCLOCROSS) onSelectCyclocross() },
+                        isRoadPinned = isRoadPinned,
+                        onToggleRoadPin = onToggleRoadPin,
                     )
                     Spacer(Modifier.width(4.dp))
                 }
+                CCSearchButton()
+                ThemeToggleButton()
                 IconButton(
                     onClick = {
                         haptic(Haptics.Event.Navigation)
@@ -291,9 +317,9 @@ fun TodayScreen(navController: NavController, onSelectCyclocross: (() -> Unit)? 
                     modifier = Modifier.size(44.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Settings,
+                        imageVector = CCIcons.Settings,
                         contentDescription = LocaleHolder.t("Ajustes", "Settings"),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -394,6 +420,9 @@ fun TodayScreen(navController: NavController, onSelectCyclocross: (() -> Unit)? 
                     )
                 }
             }
+            // Filete bajo la fila de la fecha, como en iOS: separa la cabecera fija
+            // de la lista que se desplaza.
+            HorizontalDivider(modifier = Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -486,7 +515,7 @@ fun TodayScreen(navController: NavController, onSelectCyclocross: (() -> Unit)? 
                                     } } else null,
                                     onRevive = reviveUrl?.let { url -> {
                                         haptic(Haptics.Event.PrimaryAction)
-                                        openExternalUrl(context, url)
+                                        openBroadcastUrl(context, url)
                                     } },
                                     onShowVideos = if (videoTargets.hasVideos) { {
                                         haptic(Haptics.Event.Navigation)
@@ -523,7 +552,7 @@ fun TodayScreen(navController: NavController, onSelectCyclocross: (() -> Unit)? 
                                 )
                             }
                             LazyColumn(
-                                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+                                contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, top = CCLayout.PageTop, bottom = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(rows, key = { row -> row.items.joinToString("|") { it.id } }) { row ->
@@ -591,7 +620,7 @@ internal fun <T> SortMenu(
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.SwapVert,
+                    imageVector = CCIcons.ArrowUpDown,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -608,6 +637,10 @@ internal fun <T> SortMenu(
             options.forEach { mode ->
                 DropdownMenuItem(
                     text = { Text(stringResource(labelRes(mode))) },
+                    modifier = Modifier.semantics { selected = mode == current },
+                    trailingIcon = if (mode == current) {
+                        { Icon(CCIcons.Check, contentDescription = null) }
+                    } else null,
                     onClick = {
                         onPick(mode)
                         expanded = false
@@ -690,9 +723,9 @@ private fun RaceCard(
     val showsBibSearch = featuresUnlocked && showsLinkBadges && onSearchBib != null &&
         !rd.isRestDay && !rd.isCancelledDay && !isTimeTrial &&
         race?.startlistImportedAt != null && race.startlistProvisional != true
-    // Tipo: CRI/CRE y cronoescalada siempre; el resto solo sin miniperfil.
-    // Etiqueta de tipo solo en contrarreloj (CRI, CRE y cronoescalada), como
-    // la web: el resto de tipos no lleva etiqueta, haya o no miniperfil.
+    // Tipo solo en contrarreloj (CRI, CRE y cronoescalada), como la web: el
+    // resto de tipos no se rotula, haya o no miniperfil. Va como texto de color
+    // en la línea de datos, tras la etapa.
     val showsStageType = !rd.isCancelledDay &&
         (isTimeTrial || rd.secondaryType == "chrono_climb")
     // Relleno de avance: jornadas en directo sin miniperfil.
@@ -748,6 +781,7 @@ private fun RaceCard(
                         ) {
                             RaceNameRow(
                                 name = displayName,
+                                category = race?.uciCategory,
                                 onShowCompetition = onShowCompetition,
                                 showFemale = !isFemaleFilterActive && RaceLogic.shouldShowFemaleIndicator(race),
                             )
@@ -757,7 +791,7 @@ private fun RaceCard(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Bedtime,
+                                        imageVector = CCIcons.Moon,
                                         contentDescription = null,
                                         modifier = Modifier.size(14.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -770,10 +804,14 @@ private fun RaceCard(
                                     )
                                 }
                             } else {
-                                val metrics = buildSubtitle(day, isFinalStage, MaterialTheme.colorScheme.onSurface)
+                                val type = if (showsStageType) {
+                                    stageTypeAnnotated(rd.primaryType, rd.secondaryType, rd.countryCode ?: race?.countryCode)
+                                } else null
+                                val metrics = buildSubtitle(day, isFinalStage, MaterialTheme.colorScheme.onSurface, type)
                                 if (metrics.isNotEmpty()) {
                                     Text(
                                         text = metrics,
+                                        inlineContent = metaSeparatorContent(),
                                         style = CCText.S13,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -796,19 +834,12 @@ private fun RaceCard(
                             }
                         }
                     },
-                    // Etiquetas en el orden de la web:
-                    // Categoría → Cancelada → Tipo → TV → Dorsales → Orden de salida.
+                    // Etiquetas de estado en el orden de la web: Cancelada → TV →
+                    // Dorsales → Orden de salida. La categoría va junto al nombre.
                     badges = {
-                        CategoryBadge(category = race?.uciCategory)
                         if (!rd.isRestDay) {
                             if (rd.isCancelledDay) {
                                 CancelledDayBadge()
-                            } else if (showsStageType) {
-                                StageTypeBadge(
-                                    primaryType = rd.primaryType,
-                                    secondaryType = rd.secondaryType,
-                                    countryCode = rd.countryCode ?: race?.countryCode,
-                                )
                             }
                             if (showsLinkBadges) {
                                 // Una jornada cancelada no se emite: ni TV ni Live
@@ -1098,7 +1129,7 @@ private fun RaceIdentityColumn(logoUrl: String?, countryCode: String?, placehold
 
 /** Nombre de la carrera en una línea; se recorta con puntos suspensivos. */
 @Composable
-private fun RaceNameRow(name: String, onShowCompetition: (() -> Unit)?, showFemale: Boolean) {
+private fun RaceNameRow(name: String, category: String?, onShowCompetition: (() -> Unit)?, showFemale: Boolean) {
     Row(
         modifier = Modifier.heightIn(min = RaceNameRowMinHeight),
         verticalAlignment = Alignment.CenterVertically,
@@ -1113,6 +1144,9 @@ private fun RaceNameRow(name: String, onShowCompetition: (() -> Unit)?, showFema
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        // La categoría califica a la carrera: junto al nombre, antes del acceso
+        // a la competición (paridad con la web).
+        CategoryBadge(category = category, height = 20.dp)
         if (onShowCompetition != null) {
             RaceCompetitionButton(LocaleHolder.t("Ver competición", "View race"), onShowCompetition)
         }
@@ -1138,7 +1172,7 @@ private fun FinishedActions(onShowResults: (() -> Unit)?, onRevive: (() -> Unit)
         onShowResults?.let { action ->
             IconButton(onClick = action, modifier = Modifier.size(40.dp)) {
                 Icon(
-                    imageVector = Icons.Outlined.EmojiEvents,
+                    imageVector = CCIcons.Trophy,
                     contentDescription = stringResource(R.string.today_results_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(glyph),
@@ -1257,7 +1291,7 @@ private fun BibSearchBadges(
 
 @Composable
 private fun StartOrderBadge(onClick: () -> Unit) {
-    RaceActionBadge(label = stringResource(R.string.asset_start_order), icon = Icons.Filled.Timer, primaryAction = true, onClick = onClick)
+    RaceActionBadge(label = stringResource(R.string.asset_start_order), icon = CCIcons.Timer, primaryAction = true, onClick = onClick)
 }
 
 /** Etiqueta de jornada cancelada, idéntica en geometría y color a la web. */
@@ -1278,20 +1312,29 @@ private fun CancelledDayBadge() {
  * Cifras "Etapa N · Distancia · Desnivel". Etapa y distancia en seminegrita y
  * en el color de texto principal (`.race-card__stage`, `.race-card__km`).
  */
-private fun buildSubtitle(day: EnrichedRaceDay, isFinalStage: Boolean = false, strongColor: Color = Color.Unspecified): AnnotatedString {
+private fun buildSubtitle(
+    day: EnrichedRaceDay,
+    isFinalStage: Boolean = false,
+    strongColor: Color = Color.Unspecified,
+    type: AnnotatedString? = null,
+): AnnotatedString {
     val race = day.race
     val rd = day.raceDay
     val bold = SpanStyle(fontWeight = FontWeight.SemiBold, color = strongColor)
     return buildAnnotatedString {
         var first = true
         fun appendSeparator() {
-            if (!first) append(" · ")
+            if (!first) appendMetaSeparator()
             first = false
         }
         if (race != null && race.isStageRace && rd.stageLabel.isNotEmpty()) {
             appendSeparator()
             val label = if (isFinalStage) "${rd.stageLabel} (Final)" else rd.stageLabel
             withStyle(bold) { append(label) }
+        }
+        type?.let {
+            appendSeparator()
+            append(it)
         }
         rd.distanceFormatted?.let { dist ->
             appendSeparator()

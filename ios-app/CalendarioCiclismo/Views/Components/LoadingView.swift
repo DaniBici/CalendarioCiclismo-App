@@ -40,7 +40,7 @@ enum LoadingTiming {
 /// Hoy, «Carreras de hoy»), sin repetir la marca de la cabecera. Sin título,
 /// se muestra `message` como única línea.
 struct LoadingView: View {
-    var message: String = "Cargando..."
+    var message: String = LocaleService.t("Cargando…", "Loading…")
     var branded: Bool = false
     /// `false` retira el perfil inferior (ciclocross) y mantiene el rótulo y
     /// la señal de carga.
@@ -102,14 +102,14 @@ struct LoadingView: View {
     private var labels: some View {
         VStack(spacing: 8) {
             if let title {
-                Text(title)
+                MetaSeparator.text(title)
                     .ccFont(.s20, weight: .semibold)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
             }
             Text(loadingLine)
                 .ccFont(.s14)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .multilineTextAlignment(.center)
             if branded && !showProfile {
                 ProgressView()
@@ -437,7 +437,7 @@ struct EmptyStateView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(title, systemImage: icon)
+            Label(title, ccSymbol: icon)
         } description: {
             if let subtitle {
                 Text(subtitle)
@@ -454,7 +454,7 @@ struct ErrorView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(LocaleService.t("Error", "Error"), systemImage: "exclamationmark.triangle")
+            Label(LocaleService.t("Error", "Error"), ccSymbol: "exclamationmark.triangle")
         } description: {
             Text(message)
         } actions: {

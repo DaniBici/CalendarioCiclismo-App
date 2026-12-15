@@ -12,6 +12,11 @@ enum AppTheme {
     /// oscuro sobre el lima de oscuro (`--btn-primary-text` de la web).
     static let onAccent = Color(light: "ffffff", dark: "0b0c0f")
 
+    /// Texto e iconos sobre el tinte de acento de segmentos, chips y pestañas
+    /// activas (`--accent-text` de la web): el azul de claro se quedaba en
+    /// ~3,7:1 sobre el tinte del 15 %; #1560BD pasa 4,5:1. En oscuro, el lima.
+    static let accentText = Color(light: "1560bd", dark: "b7f34a")
+
     /// Selección inversa (día elegido de Hoy): relleno claro con texto oscuro en
     /// oscuro; gris casi negro (el color del texto) con texto blanco en claro (`--selected-bg` y
     /// `--selected-text` de la web).
@@ -26,7 +31,7 @@ enum AppTheme {
     /// Colores semánticos que se adaptan al modo claro/oscuro. En oscuro, la
     /// paleta Grafito de la web (`css/tokens.css`): superficies casi sin croma.
     static let background = Color(light: "eef1f5", dark: "0b0c0f")
-    static let cardBackground = Color(light: "fafbfc", dark: "24262b")
+    static let cardBackground = Color(light: "ffffff", dark: "24262b")
     /// Fondo común de las bandas con flechas (documentos, etapas, categorías y
     /// clasificaciones): el mismo en las celdas y en las zonas de flecha.
     static let railBackground = cardBackground
@@ -41,8 +46,12 @@ enum AppTheme {
         UIColor.black.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.5 : 0.06)
     })
     static let textPrimary = Color(.label)
-    static let textMuted = Color(.secondaryLabel)
-    static let textDim = Color(.tertiaryLabel)
+    /// Texto secundario con `--text-muted` de la web: `secondaryLabel` se queda
+    /// en 3,4:1 en claro sobre las tarjetas y no llega a AA.
+    static let textMuted = Color(light: "5f6368", dark: "a9adb5")
+    /// Texto atenuado legible (`--text-dim` de la web): `tertiaryLabel` no llega
+    /// a 4,5:1 sobre las tarjetas y queda para iconos de apoyo.
+    static let textDim = Color(light: "63686d", dark: "8f949d")
 
     /// Superficie neutra de etiquetas y estado único de pulsación: texto al
     /// 8 %, como `--badge-neutral-bg` y `--hover-bg` de la web.
@@ -51,6 +60,14 @@ enum AppTheme {
     static let neutralFillPressed = Color.primary.opacity(0.14)
 
     // MARK: - Escala visual (espejo de css/app.css)
+
+    /// Márgenes de página, comunes a iOS, Android (`CCLayout`) y la web móvil:
+    /// el primer elemento de cada vista empieza a la misma altura bajo la
+    /// barra superior, y el contenido deja el mismo margen lateral.
+    enum Layout {
+        static let pageTop: CGFloat = 8
+        static let pageSide: CGFloat = 16
+    }
 
     /// Dos radios: 4 pt para controles y etiquetas, 8 pt para superficies.
     /// Los círculos se dibujan con `Circle`/`Capsule` solo donde son círculos.
@@ -78,10 +95,29 @@ enum AppTheme {
     }
 
     // Colores fijos para badges y estados
-    static let red = Color(light: "c5221f", dark: "ffb4ab")
+    /// Rojo y naranja de claro algo más oscuros que `--red` y `--orange` de la
+    /// web: aparecen como texto sobre su propio tinte, que con los tonos web
+    /// queda en 4,4:1 y 2,6:1; así pasan de 4,5:1.
+    static let red = Color(light: "b3261e", dark: "ffb4ab")
     static let green = Color(light: "137333", dark: "6dd58c")
     static let blue = Color(light: "1a73e8", dark: "7fcfff")
-    static let orange = Color(light: "e37400", dark: "ffb77c")
+    static let orange = Color(light: "954c00", dark: "ffb77c")
+
+    /// Colores de icono de los materiales de Próximas (`css/proximas.css` y
+    /// `css/tokens.css`), con ≥ 4,5:1 sobre el botón neutro en claro y oscuro.
+    /// Solo el icono lleva color; el texto del botón va en `textPrimary`.
+    enum UpcomingMaterial {
+        static let list = Color(light: "1560bd", dark: "6aa6f8")
+        static let schedule = Color(light: "006f80", dark: "45d9e0")
+        static let map = green
+        static let route = green
+        static let guide = orange
+        static let profile = orange
+        static let tv = Color(light: "7b1fa2", dark: "d2b4ff")
+        /// Mismo tono que TV: «Vídeos» ocupa la posición de TV.
+        static let videos = tv
+        static let results = Color(light: "6e6000", dark: "f0dc3c")
+    }
 
     // MARK: - Colores de badges UCI
 
@@ -112,31 +148,33 @@ enum AppTheme {
     // MARK: - Colores de tipos de etapa
 
     static func stageTypeBadgeColor(for type: String?, highContrast: Bool = false) -> BadgeColor {
-        guard let type else { return BadgeColor(background: .gray.opacity(0.15), foreground: .gray) }
+        guard let type else { return BadgeColor(background: neutralFill, foreground: textMuted) }
         let base: BadgeColor
+        // Claro con los tokens `--type-*` de la web (texto de 4,5:1 sobre su
+        // fondo); oscuro con el tinte al 15 % y el color vivo.
+        func tint(_ lightBg: String, _ lightFg: String, _ dark: String) -> BadgeColor {
+            BadgeColor(
+                background: Color(uiColor: UIColor { traits in
+                    traits.userInterfaceStyle == .dark
+                        ? UIColor(Color(hex: dark)).withAlphaComponent(0.15)
+                        : UIColor(Color(hex: lightBg))
+                }),
+                foreground: Color(light: lightFg, dark: dark)
+            )
+        }
         switch type {
-        case "flat":
-            base = BadgeColor(background: Color(hex: "8cdc64").opacity(0.15), foreground: Color(hex: "8cdc64"))
-        case "rolling":
-            base = BadgeColor(background: Color(hex: "7ab85a").opacity(0.15), foreground: Color(hex: "7ab85a"))
-        case "cotas":
-            base = BadgeColor(background: Color(hex: "bcb755").opacity(0.15), foreground: Color(light: "8a8420", dark: "d4cd6a"))
-        case "medium_mountain":
-            base = BadgeColor(background: Color(hex: "ffb750").opacity(0.15), foreground: Color(light: "b87400", dark: "ffb750"))
-        case "high_mountain", "summit_finish":
-            base = BadgeColor(background: Color(hex: "ff7864").opacity(0.15), foreground: Color(hex: "ff7864"))
-        case "uphill_finish":
-            base = BadgeColor(background: Color(hex: "ffa030").opacity(0.15), foreground: Color(light: "b86000", dark: "ffa030"))
-        // Cronoescalada con el azul de contrarreloj, como `badge--type-chrono`
+        case "flat": base = tint("e8f5e9", "2e7d32", "8cdc64")
+        case "rolling": base = tint("dcedc8", "3f6b1f", "7ab85a")
+        case "cotas": base = tint("edf0d4", "7a5410", "bcb755")
+        case "medium_mountain": base = tint("fff3e0", "b34700", "ffb750")
+        case "high_mountain", "summit_finish": base = tint("fce4ec", "b71c1c", "ff7864")
+        case "uphill_finish": base = tint("fff0d8", "8f4a00", "ffa030")
+        // Cronoescalada con el azul de contrarreloj, como `stage-type--chrono`
         // de la web.
-        case "itt", "ttt", "chrono_climb":
-            base = BadgeColor(background: Color(hex: "64c8ff").opacity(0.15), foreground: Color(hex: "64c8ff"))
-        case "cobbles":
-            base = BadgeColor(background: Color(hex: "a8a8a8").opacity(0.15), foreground: Color(hex: "a8a8a8"))
-        case "sterrato":
-            base = BadgeColor(background: Color(hex: "d4bc8c").opacity(0.15), foreground: Color(hex: "d4bc8c"))
-        default:
-            base = BadgeColor(background: .gray.opacity(0.15), foreground: .gray)
+        case "itt", "ttt", "chrono_climb": base = tint("e8f4fd", "1565c0", "64c8ff")
+        case "cobbles": base = tint("f0f0f0", "616161", "a8a8a8")
+        case "sterrato": base = tint("f5ede0", "795548", "d4bc8c")
+        default: base = BadgeColor(background: neutralFill, foreground: textMuted)
         }
         return highContrast ? highContrastBadgeColor(background: base.background, foreground: base.foreground, highContrast: true) : base
     }
@@ -151,7 +189,7 @@ enum AppTheme {
         if status == "livetext" || status == "tv_live" {
             base = BadgeColor(background: green.opacity(0.15), foreground: green)
         } else if status == "none" {
-            base = BadgeColor(background: Color.gray.opacity(0.1), foreground: textDim)
+            base = BadgeColor(background: neutralFill, foreground: textMuted)
         } else if status == "unavailable_es" {
             base = BadgeColor(background: red.opacity(0.15), foreground: red)
         } else if status == "pending" {
@@ -159,7 +197,7 @@ enum AppTheme {
         } else if status == "livetext_pre" || hasBroadcasts || status == "confirmed" {
             base = BadgeColor(background: neutralFill, foreground: textPrimary)
         } else {
-            base = BadgeColor(background: Color.gray.opacity(0.1), foreground: textDim)
+            base = BadgeColor(background: neutralFill, foreground: textMuted)
         }
         return highContrast ? highContrastBadgeColor(background: base.background, foreground: base.foreground, highContrast: true) : base
     }
@@ -167,9 +205,63 @@ enum AppTheme {
 
 // MARK: - Tipografía
 
+/// Cronometro Sans, la letra de la web (`--font-body`), en los cuatro pesos que
+/// usa la escala. Los ficheros van en `Resources/Fonts` y en `UIAppFonts`.
+enum CCTypeface {
+    static func postScriptName(_ weight: Font.Weight) -> String {
+        switch weight {
+        case .bold, .heavy, .black: return "CronometroSans-Bold"
+        case .semibold: return "CronometroSans-SemiBold"
+        case .medium: return "CronometroSans-Medium"
+        default: return "CronometroSans-Regular"
+        }
+    }
+
+    /// «Texto en negrita» de accesibilidad: la letra del sistema engorda sola;
+    /// una fuente propia no, así que cada peso sube un escalón.
+    static func legible(_ weight: Font.Weight, _ legibility: LegibilityWeight?) -> Font.Weight {
+        guard legibility == .bold else { return weight }
+        switch weight {
+        case .bold, .heavy, .black, .semibold, .medium: return .bold
+        default: return .semibold
+        }
+    }
+
+    static func uiFont(_ size: CGFloat, _ weight: Font.Weight) -> UIFont {
+        UIFont(name: postScriptName(weight), size: size) ?? .systemFont(ofSize: size)
+    }
+}
+
+extension Font {
+    /// Cronometro Sans a tamaño fijo, para marcas, iconos y rótulos que no escalan.
+    static func cc(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .custom(CCTypeface.postScriptName(weight), fixedSize: size)
+    }
+
+    /// Cronometro Sans con el tamaño de un estilo de texto del sistema y Dynamic Type.
+    static func cc(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+        let size: CGFloat
+        switch style {
+        case .largeTitle: size = 34
+        case .title: size = 28
+        case .title2: size = 22
+        case .title3: size = 20
+        case .headline, .body: size = 17
+        case .callout: size = 16
+        case .subheadline: size = 15
+        case .footnote: size = 13
+        case .caption: size = 12
+        case .caption2: size = 11
+        @unknown default: size = 17
+        }
+        return .custom(CCTypeface.postScriptName(style == .headline && weight == .regular ? .semibold : weight), size: size, relativeTo: style)
+    }
+}
+
 /// Aplica un tamaño de la escala común con Dynamic Type.
 private struct CCFontModifier: ViewModifier {
     @ScaledMetric private var size: CGFloat
+    @Environment(\.legibilityWeight) private var legibilityWeight
     private let weight: Font.Weight
 
     init(size: AppTheme.TextSize, weight: Font.Weight) {
@@ -178,7 +270,7 @@ private struct CCFontModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.font(.system(size: size, weight: weight))
+        content.font(.custom(CCTypeface.postScriptName(CCTypeface.legible(weight, legibilityWeight)), fixedSize: size))
     }
 }
 
@@ -211,5 +303,124 @@ extension Color {
         self.init(uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark ? UIColor(Color(hex: dark)) : UIColor(Color(hex: light))
         })
+    }
+}
+
+/// Separador de datos de las líneas secundarias: filete vertical fino en lugar
+/// del «·», como `.sep` de la web.
+enum MetaSeparator {
+    /// Para concatenar `Text`: se trunca con la línea y escala con la letra.
+    static var text: Text {
+        // Con la letra del sistema: el símbolo toma de ella el peso ultrafino,
+        // que Google Sans no tiene. Tamaño de `footnote`, el de las líneas de datos.
+        (Text(verbatim: " ") + Text(Image(ccSymbol: "poweron")) + Text(verbatim: " "))
+            .font(.system(.footnote, weight: .ultraLight))
+            .foregroundStyle(AppTheme.textDim)
+    }
+
+    /// Une las partes con el filete; `nil` sin partes.
+    static func joined(_ parts: [Text]) -> Text? {
+        guard let first = parts.first else { return nil }
+        return parts.dropFirst().reduce(first) { $0 + text + $1 }
+    }
+
+    /// Texto plano con sus « · » dibujados como filetes.
+    static func text(_ string: String) -> Text {
+        joined(string.components(separatedBy: " · ").map { Text(verbatim: $0) }) ?? Text(verbatim: "")
+    }
+}
+
+/// El filete como vista suelta, entre elementos de una fila.
+struct MetaSeparatorView: View {
+    @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 11
+
+    var body: some View {
+        Rectangle()
+            .fill(AppTheme.textDim)
+            .frame(width: 1, height: height)
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Botones de barra
+
+/// Botón de la barra superior plano, sin la cápsula de cristal que iOS 26 pone
+/// a cada elemento: los botones de barra van como en Android y en la web, solo
+/// el icono sobre el fondo.
+struct CCToolbarItem<Content: View>: ToolbarContent {
+    let placement: ToolbarItemPlacement
+    @ViewBuilder var content: () -> Content
+
+    var body: some ToolbarContent {
+        // Color neutro, como en Android y en la web: el acento queda para lo
+        // que se quiere destacar.
+        if #available(iOS 26, *) {
+            ToolbarItem(placement: placement) { content().tint(Color.primary) }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: placement) { content().tint(Color.primary) }
+        }
+    }
+}
+
+/// Botón de volver plano. iOS 26 no deja quitar la cápsula al del sistema, así
+/// que las pantallas apiladas lo ocultan y llevan uno propio con la misma
+/// flecha. En la pantalla raíz de una pila no hay nada que ocultar.
+private struct CCBackButtonModifier: ViewModifier {
+    @Environment(\.isPresented) private var isPresented
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(isPresented)
+            .toolbar {
+                if isPresented {
+                    CCToolbarItem(placement: .topBarLeading) {
+                        Button { dismiss() } label: {
+                            Image(ccSymbol: "arrow.left")
+                                .frame(width: 36, height: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(LocaleService.t("Atrás", "Back"))
+                    }
+                }
+            }
+    }
+}
+
+extension View {
+    func ccBackButton() -> some View { modifier(CCBackButtonModifier()) }
+
+    /// Título de la barra. Si une dos datos («La Vuelta · Etapa 9»), se pinta
+    /// con el filete separador en lugar del punto, como en Android; el título
+    /// del sistema queda con coma para VoiceOver y el historial.
+    @ViewBuilder
+    func ccNavigationTitle(_ title: String) -> some View {
+        if title.contains(" · ") {
+            navigationTitle(title.replacingOccurrences(of: " · ", with: ", "))
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        MetaSeparator.text(title)
+                            .ccFont(.s16, weight: .semibold)
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+        } else {
+            navigationTitle(title)
+        }
+    }
+}
+
+extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
+    /// Con el botón de volver propio, el gesto de volver desde el borde se
+    /// conserva dando a su reconocedor un delegado que lo permite.
+    open override func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        viewControllers.count > 1
     }
 }

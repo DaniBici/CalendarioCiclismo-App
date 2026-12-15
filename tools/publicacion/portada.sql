@@ -11,7 +11,7 @@ with publicadas as (
 select
   (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'nameEn', r."nameEn", 'slug', r.slug,
             'slugEn', r."slugEn", 'seasonKey', r."seasonKey", 'dateKey', r."dateKey", 'endDateKey', r."endDateKey",
-            'class', r.class, 'countryCode', r."countryCode", 'venue', r.venue, 'tournamentId', r."tournamentId",
+            'class', r.class, 'countryCode', r."countryCode", 'venue', r.venue, 'venueEn', r."venueEn", 'tournamentId', r."tournamentId",
             'colorHex', r."colorHex", 'logoUrl', r."logoUrl", 'isCancelled', r."isCancelled", 'timezone', r.timezone, 'tvStatus', r."tvStatus",
             'assets', coalesce((select jsonb_agg(jsonb_build_object('type', a.type, 'url', a.url) order by a.id)
                                   from assets a where a."cxRaceId" = r.id), '[]'::jsonb),
@@ -60,4 +60,41 @@ select
      from race_days d where d.id in (select "raceDayId" from cintillo where "raceDayId" is not null)) as race_days,
   (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'nameEn', t."nameEn", 'slug', t.slug,
             'seasonKey', t."seasonKey", 'logoUrl', t."logoUrl")), '[]'::jsonb)
-     from cx_tournaments t where t.id in (select "cxTournamentId" from cintillo where "cxTournamentId" is not null)) as cx_tournaments
+     from cx_tournaments t where t.id in (select "cxTournamentId" from cintillo where "cxTournamentId" is not null)) as cx_tournaments,
+  -- Próximas de carretera: carreras que terminan desde hace 5 días o empiezan en los próximos 70, con sus
+  -- jornadas publicadas y lo que hace falta para decir qué materiales tienen (perfil visible, GPX, TV, vídeos,
+  -- clasificaciones por jornada y meta estimada), más las 150 últimas terminadas antes (sin jornadas) para que
+  -- «Recientes» tenga de dónde tirar con un filtro activo. Forma que lee js/services/proximas-road.js.
+  (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'nameEn', r."nameEn", 'slug', r.slug, 'slugEn', r."slugEn",
+            'year', r.year, 'startDate', r."startDate", 'endDate', r."endDate", 'raceFormat', r."raceFormat", 'uciCategory', r."uciCategory",
+            'gender', r.gender, 'countryCode', r."countryCode", 'colorHex', r."colorHex", 'logoUrl', r."logoUrl", 'hideFlag', r."hideFlag",
+            'isCancelled', r."isCancelled", 'isGrandTour', r."isGrandTour", 'startlistImportedAt', r."startlistImportedAt",
+            'startlistProvisional', r."startlistProvisional",
+            'hasResults', exists (select 1 from race_uci_stages s join race_days d on d."raceId" = r.id and d."editorialStatus" = 'published'
+                        where s."raceId" = r.id and s."keepForWeb" and s."rowCount" > 0
+                          and (s."raceDayId" = d.id or (s."raceDayId" is null and s."stageNumber" is not distinct from d."stageNumber"))),
+            'hasVideos', exists (select 1 from race_day_videos v join race_days j on j.id = v."raceDayId"
+                        where j."raceId" = r.id and j."editorialStatus" = 'published'),
+            'days', case
+              when coalesce(r."endDate", r."startDate") >= to_char(current_date - 5, 'YYYY-MM-DD') then coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'slug', d.slug, 'slugEn', d."slugEn", 'dateKey', d."dateKey",
+                        'stageNumber', d."stageNumber", 'isRestDay', d."isRestDay", 'isCancelledDay', d."isCancelledDay",
+                        'hasProfile', d."elevationProfile"->'points'->1 is not null and not coalesce(d."profileNotViewable", false),
+                        'hasRoute', d."routeGpxUrl" is not null, 'tvStatus', d."tvStatus",
+                        'estimatedFinishTimeUtc', d."estimatedFinishTimeUtc",
+                        'hasResults', exists (select 1 from race_uci_stages s
+                                              where s."raceId" = r.id and s."keepForWeb" and s."rowCount" > 0
+                                                and (s."raceDayId" = d.id or (s."raceDayId" is null and s."stageNumber" is not distinct from d."stageNumber"))),
+                        'finishLocation', d."finishLocation", 'finishLocationEn', d."finishLocationEn") order by d."dateKey", d.id)
+                      from race_days d where d."raceId" = r.id and d."editorialStatus" = 'published'), '[]'::jsonb)
+              when r."raceFormat" = 'one_day' then coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'slug', d.slug, 'slugEn', d."slugEn",
+                        'isRestDay', d."isRestDay", 'isCancelledDay', d."isCancelledDay") order by d."dateKey", d.id)
+                      from race_days d where d."raceId" = r.id and d."editorialStatus" = 'published'), '[]'::jsonb)
+              else '[]'::jsonb end) order by r."startDate", r.id), '[]'::jsonb)
+     from races r
+    where r."startDate" is not null
+      and ((coalesce(r."endDate", r."startDate") >= to_char(current_date - 5, 'YYYY-MM-DD')
+            and r."startDate" <= to_char(current_date + 70, 'YYYY-MM-DD'))
+           or r.id in (select p.id from races p
+                        where p."startDate" is not null and not p."isCancelled"
+                          and coalesce(p."endDate", p."startDate") < to_char(current_date - 5, 'YYYY-MM-DD')
+                        order by coalesce(p."endDate", p."startDate") desc, p.id limit 150))) as ruta

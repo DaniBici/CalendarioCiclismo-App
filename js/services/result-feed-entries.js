@@ -65,7 +65,7 @@ function cmpEntries(a, b) {
 // ── Datos: entradas de resultados de un rango de fechas, ya ordenadas ──
 export async function fetchResultEntries(fromKey, toKey, isEn) {
   const stageColumns = 'id, raceId, raceDayId, stageNumber, classKind, stageDate, winnerName, isFinalClassification, updatedAt';
-  const raceColumns = 'id, name, nameEn, slug, slugEn, year, countryCode, gender, raceFormat, uciCategory, colorHex, isGrandTour, startDate, endDate, logoUrl';
+  const raceColumns = 'id, name, nameEn, slug, slugEn, year, countryCode, gender, raceFormat, uciCategory, eventClass, colorHex, isGrandTour, startDate, endDate, logoUrl';
   // Consultar primero la ventana fechada, sus jornadas y las carreras que se
   // solapan. Los PDF sin stageDate se acotan después a esos IDs de carrera.
   const [datedStages, raceDays, activeRaces] = await Promise.all([
@@ -205,10 +205,19 @@ export async function fetchResultEntries(fromKey, toKey, isEn) {
     const refIds = entries.filter(e => e.kind === 'inhouse' && e._stageRef).map(e => e._stageRef);
     if (refIds.length) {
       const { data: w } = await supabase.from('race_uci_results')
-        .select('stageRef, globalRiderId, irm')
+        .select('stageRef, globalRiderId, irm, rankTie')
         .in('stageRef', refIds).eq('rank', 1);
       const byRef = new Map();
       const nonWinnerRefs = new Set();
+      const tiedRefs = new Set();
+      const rank1Count = new Map();
+      (w || []).forEach(row => {
+        if (isNonWinnerIrm(row.irm)) return;
+        rank1Count.set(row.stageRef, (rank1Count.get(row.stageRef) || 0) + 1);
+        if (row.rankTie) tiedRefs.add(row.stageRef);
+      });
+      // Pareja con el mismo puesto sin marca: empate, no CRE (misma regla que enrichResultFeed).
+      rank1Count.forEach((n, ref) => { if (n === 2) tiedRefs.add(ref); });
       (w || []).forEach(row => {
         if (isNonWinnerIrm(row.irm)) { nonWinnerRefs.add(row.stageRef); return; }
         if (!byRef.has(row.stageRef)) byRef.set(row.stageRef, new Set());
@@ -246,7 +255,7 @@ export async function fetchResultEntries(fromKey, toKey, isEn) {
       // startlist → equipo, con nombre canónico del catálogo si está enlazado).
       const creEntries = entries.filter(e => e.kind === 'inhouse' && e._stageRef
         && !e.isGcFinal
-        && (e.rd?.primaryType === 'ttt' || (byRef.get(e._stageRef)?.size || 0) > 1));
+        && (e.rd?.primaryType === 'ttt' || ((byRef.get(e._stageRef)?.size || 0) > 1 && !tiedRefs.has(e._stageRef))));
       const creIds = new Map(creEntries.map(e => [e, [...(byRef.get(e._stageRef) || [])].slice(0, 3)]));
       // Mismo resolvedor que las filas normales (result-feed-context.js): cada
       // corredor rank 1 → su equipo; si todos coinciden, ese es el ganador. Un

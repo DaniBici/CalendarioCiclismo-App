@@ -25,10 +25,12 @@
 		254B8B7BE4832DB34FF86FDB /* ElevationProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4461E2F63974BDE7CA989245 /* ElevationProfileView.swift */; };
 		26E8DC343F910C5C9446E51C /* CacheManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9760C23396DE90D30F7DD243 /* CacheManager.swift */; };
 		27D69B27E68A304EF28C79B4 /* ProfileDestinationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC572EA9623AC82543357E70 /* ProfileDestinationView.swift */; };
+		28D629B262EEE899EF7DD2BF /* ClimbDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C1396F64C4623BD87091750 /* ClimbDetail.swift */; };
 		2A9DCFCB56EF967CF8E7F3C2 /* CalendarTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA4282987543E6D2F35303A /* CalendarTabView.swift */; };
 		2CE7FF0A88CC9734B1B9AAC1 /* SupabaseService+Cyclocross.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DC35F0759C613CBD10CF374 /* SupabaseService+Cyclocross.swift */; };
 		2F802EE594D7C4CA2BE90732 /* RaceDayVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10BC80E18E795C9D63DB9522 /* RaceDayVideo.swift */; };
 		30917CFA58703AEAFA66FBD7 /* CxRaceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0AD3BE2D5D047F33591E5AF /* CxRaceDetailView.swift */; };
+		30BDF568A293650B3C106439 /* CronometroSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F0F40C0FB79C2F39B696877D /* CronometroSans-Medium.ttf */; };
 		32496D20A4CFC135A2E05D6A /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 39999894CF76DCFE283F1CA0 /* Localizable.xcstrings */; };
 		3300591CCF9E81E8222D2588 /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD984740158A331D289F46E1 /* NotificationManager.swift */; };
 		340398D765D1197EB7A0F757 /* AppIconFounder.icon in Resources */ = {isa = PBXBuildFile; fileRef = 357FAF5D25E73ABF9C6401E4 /* AppIconFounder.icon */; };
@@ -42,24 +44,30 @@
 		3C17EFBA098E9566014F7A64 /* SeasonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6833BA62D6085B0309D60937 /* SeasonView.swift */; };
 		3C8121A4604883D9DA705D1D /* SafariView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C3D78A02E9DAA1C06A553A /* SafariView.swift */; };
 		3EA67DC5C454F1DB5BC30206 /* WidgetComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94929C262D2DBFB276F47E84 /* WidgetComponents.swift */; };
+		401807EFB55EEEDE622E1568 /* ProfileProDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37A03BA15A713AAE55160BC6 /* ProfileProDrawing.swift */; };
 		40E97E2911AD4E973BC89482 /* VideosFeedLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C78AB7DD99A8916FCB3F23 /* VideosFeedLogic.swift */; };
 		42066B4F05AE4303D2D4EB13 /* RaceFollowService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5F8AEBCD527F96AD9FC75C /* RaceFollowService.swift */; };
 		429BAB94FF2EC495C5001C52 /* AccessibilityHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DF4E785EB18C1E580828423 /* AccessibilityHelpers.swift */; };
 		4522FC4C6FBC98F313F01BA6 /* TodayHighlightsBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7BDBEE7EF58501E285A50F /* TodayHighlightsBanner.swift */; };
 		477786CBA0B9C16A9BE41B5D /* SupabaseService+Transfers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 493A6548104A38662359470C /* SupabaseService+Transfers.swift */; };
 		490809882B75F134850C169F /* CountryFlag.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D3CF0D563ED3AEC227FE10 /* CountryFlag.swift */; };
+		492B591B01CFD90A27E1906D /* ProfileProLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED1B7A62681B52382056FEC4 /* ProfileProLayout.swift */; };
 		4D09AB500D4CF1D5C75AAEBA /* Flags.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = ECAEF742B151429F3F65D887 /* Flags.xcassets */; };
 		54ACBA1A99E51438FB852362 /* AppIconFriend.icon in Resources */ = {isa = PBXBuildFile; fileRef = 1909CFDC5B0915D1E9B026D8 /* AppIconFriend.icon */; };
 		54D62F7F616B5A3CA184113A /* CyclocrossPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D50D72CA43EF20185F08598 /* CyclocrossPresentation.swift */; };
 		56058034D14A55950812E287 /* CyclocrossTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3692C84AB61A1B2E31815AF /* CyclocrossTests.swift */; };
 		574C94A43BABE95AF4D4AD2E /* DateFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACDFEAC0A589AFE48C8CE3EE /* DateFormattingTests.swift */; };
 		590F1CF043E90DBA9C84CA1A /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 714E1EBF959304DB05BEE579 /* Haptics.swift */; };
+		5931FFAE646E36A3CE2D2DCD /* ProfileTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8747A8B9ECABB814BA44076 /* ProfileTheme.swift */; };
+		598FF875520A29F1471ECEB3 /* UserNotificationsUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 76A163DEB1F26F7521473D5F /* UserNotificationsUI.framework */; };
 		59935BBD0DCCA67E48A4E65B /* AppIconCiclocross.icon in Resources */ = {isa = PBXBuildFile; fileRef = 86F41A22B7FFCAAE7DED7049 /* AppIconCiclocross.icon */; };
 		5AE63E60F401AD4EC5160F69 /* ChampionshipsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D75CB6D992AD56AAF59C30A /* ChampionshipsView.swift */; };
 		5BE4D57EB1C0D9EBD7618E7D /* OfflineBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 553D8E4CEE0690C4D5E69834 /* OfflineBanner.swift */; };
 		5CE352731C2DA36F8BDFC74F /* FlagRenderAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4FA1EB1E628E55B20F4FFC1 /* FlagRenderAuditTests.swift */; };
+		5D21A63AA6A994A880CF2316 /* RaceJersey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4B9543B2447F5A9E181ED8 /* RaceJersey.swift */; };
 		5F9E5F96DDDAEBC35010522C /* StartlistTeam.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E21AA16D681FECC7BFC7ED5 /* StartlistTeam.swift */; };
 		5FE5028A0621415A53F0646D /* DateFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 177FAB8B603DF443D9FD7908 /* DateFormatting.swift */; };
+		602B1853A9290489E70F1371 /* RiderNameText.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC5228ABBE82FC68D59090E2 /* RiderNameText.swift */; };
 		6370196F5C67453BFA1AFCA6 /* TransfersLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5226BF87D70D9670F0D46D21 /* TransfersLogic.swift */; };
 		63D5D259611DB259B1552B8E /* WidgetDataSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92F2CBAFCAF3B3F34636D515 /* WidgetDataSource.swift */; };
 		65402F16E90FDF1408C07006 /* SupabaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90B092494268057641ED882D /* SupabaseService.swift */; };
@@ -70,6 +78,7 @@
 		6DD6E74D1FBA8B548F7E1510 /* CachedAsyncImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48F94BBFA47CC5EA0A0D8D43 /* CachedAsyncImage.swift */; };
 		6E50F3EC0659388577748F7F /* WidgetConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E03E47A0EDEBECCAAAC99C /* WidgetConfiguration.swift */; };
 		6E53393CC2DC6D91612D7AB1 /* ResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39D0C75F2E38677C4B313E14 /* ResultsView.swift */; };
+		70F3FF7F57C547A2B22221D0 /* ClimbDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD71961B2A7E4F5D38A75E9B /* ClimbDetailView.swift */; };
 		71082A04A4FDA68A726F156D /* StartlistViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0747B0937E6F689CD7E54BD /* StartlistViewModel.swift */; };
 		71FBBD4801E6EF08E707E4F4 /* ResultsFeedLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C7A8280CFC316531A7598A7 /* ResultsFeedLogic.swift */; };
 		7220AC9F4A75673C4B845736 /* CyclocrossAgendaModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F8ED534D277CF85F234D3EC /* CyclocrossAgendaModel.swift */; };
@@ -88,13 +97,15 @@
 		83DF14C6908FA6AF6F4977BB /* Race.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB5A757FF80BEB3AE007249C /* Race.swift */; };
 		8442F5771BBE32C44901880D /* RaceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F22B52180900745DD5A804 /* RaceDetailView.swift */; };
 		846DCAC6CA719B23556BEC7B /* CCCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F80B81FFF567DD76291684 /* CCCard.swift */; };
+		868C52E94BFDFABC2776E2E8 /* RaceWeather.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDC65259A0A8B27ADF8B7AF6 /* RaceWeather.swift */; };
+		87181A6BFE699211A895C64E /* UpcomingLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2DD16F248E8B4C098E944FA /* UpcomingLogic.swift */; };
+		871E601762375B7DB02D31AA /* CronometroSans-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 7B6F0D327A8DFA3EC982F887 /* CronometroSans-Bold.ttf */; };
 		87923D3C206B400316DC05EF /* RouteMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D9C7A2775B18372B4A6D309 /* RouteMapView.swift */; };
 		885FF19017FEF27A971CE6C1 /* MarkdownText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43CFC3A064B481CFBD974E40 /* MarkdownText.swift */; };
 		8904A9C7762FD14991A5AF2F /* TransfersLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1F72DF2E585825994438EF6 /* TransfersLogicTests.swift */; };
 		8B0B2B5E24E758AC81E3DFAF /* UciTeamRankingLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C034C44A8BF5AE421240FA5C /* UciTeamRankingLogicTests.swift */; };
 		8C5600615396FB120D57CC09 /* Cyclocross.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0149F2A9C0D0E456F6BA5C /* Cyclocross.swift */; };
 		8EADA7E810C2E0E724D08C3E /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 6203864B1F1CC402ED4D6C8D /* AppIcon.icon */; };
-		9750FA6894BF635AA3674BA5 /* GoogleSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E54FA9E26639FB7E11086729 /* GoogleSans-Medium.ttf */; };
 		97CE02822015EDA09BD3FBC7 /* TodayHighlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DA357FBE0F960823BC0EB19 /* TodayHighlight.swift */; };
 		98399FEA23FCF018CD4EF7F8 /* RaceCardIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA342C89A12FC55180449AD /* RaceCardIdentity.swift */; };
 		9848EE160C33576A783036AC /* ResultsFeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF019505A2CAFB9F41393E6C /* ResultsFeedView.swift */; };
@@ -106,6 +117,7 @@
 		9D716AEFE919CD8DCA4F238D /* OfflineManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF3F3F16A5F6D7C23C1282CC /* OfflineManager.swift */; };
 		9F62BAFD4E0153E6C6B7B712 /* StageDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A499F40F11439DF8DC717581 /* StageDetailView.swift */; };
 		A0F2A2D334E5861B9AA13601 /* TransfersTeamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01263F19C6BD474F6A332EB /* TransfersTeamView.swift */; };
+		A23F8926739EC12FFB904BC2 /* NotificationContentExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BD8EEA3B7813E79152698898 /* NotificationContentExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A2E87701565BBDD3B3FDF2ED /* SimplifiedGuideTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D1A8FF79CF07970E1703D7 /* SimplifiedGuideTests.swift */; };
 		A34A5E259F37ACBAEB937E74 /* ProfileSegmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A05E0DF26AE4657D2DB9A16 /* ProfileSegmentTests.swift */; };
 		A40AC58EA87FC83B62B91667 /* RegionServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 569313D924D61EEFAC8A2E5A /* RegionServiceTests.swift */; };
@@ -113,7 +125,10 @@
 		A491BDF801450E05F29F4BB4 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06F410AB613DDCE9F8F0BAD6 /* WidgetShared.swift */; };
 		A58F58D4F5E0248170C9A874 /* NotificationCategoryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC94B5A84FB5302532B485A /* NotificationCategoryService.swift */; };
 		AADE534CEF4E0DCFBBC09523 /* DayData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC7AD8A779D5FD8D0AB05FEA /* DayData.swift */; };
+		AFD9D674A971F3F36B8622E0 /* CronometroSans-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E6CC6B8CD09163F09BF3FB28 /* CronometroSans-SemiBold.ttf */; };
 		B3066A52F7EFA54DC64C9830 /* CalendarioCiclismoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70E4143BEF13149F9C0D47FB /* CalendarioCiclismoApp.swift */; };
+		B34267E84D1F37FB2D3070A3 /* JerseyIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2898D27DD2BA6DC008A21BD /* JerseyIcon.swift */; };
+		B45FAFC9185F84A6512EF8BA /* SupabaseService+Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BD763F1B9AB3BCDFC28B1A1 /* SupabaseService+Search.swift */; };
 		B49ECC141C25CA405DCAFF59 /* WidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EBF66C1C6FF57668A5A593 /* WidgetBridge.swift */; };
 		B5B1F5DA596D0B26F84F4C27 /* TodayHighlightsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84B80DAE35DBD0DA2DBDCC33 /* TodayHighlightsViewModel.swift */; };
 		B5CEBA01088E3D827640FB71 /* WidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F397E2CA4DAAF4A3012B3F /* WidgetPresentation.swift */; };
@@ -129,6 +144,7 @@
 		C5B5EDF8EEA823DB58EDA384 /* MiniElevationProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87C83C7A101911C96B812B45 /* MiniElevationProfile.swift */; };
 		C7E8F2510598F720EFA3F5FD /* RaceLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B5811508CAE536EB9B4C6EB /* RaceLogo.swift */; };
 		C829F4CC13A0D760F62722C4 /* CyclocrossRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EB830637ACFE8917D59C8E7 /* CyclocrossRepository.swift */; };
+		C84B1F5228CD4BA8853DA614 /* UpcomingViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75AB349A1A5AB47752003FC6 /* UpcomingViewModel.swift */; };
 		C8F10F654475D708C86318AE /* WidgetModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AFF922534DD63F535F407D0 /* WidgetModels.swift */; };
 		C90037F5053B3A9E336CFFC8 /* Flags.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = ECAEF742B151429F3F65D887 /* Flags.xcassets */; };
 		CBD487AA526B831133840448 /* BibSearchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49E56CB7CE621BA99E5091FC /* BibSearchSheet.swift */; };
@@ -137,13 +153,19 @@
 		D0E28E42F6CD6235825ECC1E /* RaceDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A138FE4E71CC2E93FA5A0E10 /* RaceDay.swift */; };
 		D18EB5528F090BA272F5C9D8 /* AnalyticsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 789AECB6839EDBC9A838EFAF /* AnalyticsService.swift */; };
 		D380CFF4D2E63DEF330AB40C /* StageRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADE31A37494F3E9D1BE1B22A /* StageRowView.swift */; };
+		D3CAE1C8042EB74DD1A24016 /* SearchLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 266EF905A0C59B9EBB2CFB82 /* SearchLogic.swift */; };
 		D5D04507A64E6366C9D6ECE7 /* UciResultsLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02A51405DE542C58C527923A /* UciResultsLogicTests.swift */; };
+		D6ACCA1B427720C8932C7D84 /* NotificationViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5F29C561FF360C3738AC9B1 /* NotificationViewController.swift */; };
 		D7DB33653E4F0B7341EB978B /* CalendarioCiclismoWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DB1B170ACC9D3F708726F967 /* CalendarioCiclismoWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D9A5EDE755603D0F92B16ED6 /* TodayViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD84B47D334A4D70AF77EDA2 /* TodayViewModel.swift */; };
+		DA911034A7999507F8AF9756 /* CronometroSans-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8108C3DFF912565DD8761526 /* CronometroSans-Regular.ttf */; };
 		DAE065EAF9E2782551CC9E31 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 0336EA81D15ADA7B2C343ADF /* GoogleService-Info.plist */; };
 		DB49F25B6E96EB766CC4823E /* StageDetailViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACF8EDBB20E63C2E6C8B54C2 /* StageDetailViewModel.swift */; };
+		DC2F35F12FE4F4E59836502C /* SupabaseService+Jerseys.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFAE74F973A177F52B9DC57B /* SupabaseService+Jerseys.swift */; };
 		DE83A3927A22F104E70F7438 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2906973A5C2ECBEC4B619C27 /* Constants.swift */; };
+		DFAEBAAD080A32906E8A6477 /* UpcomingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BAB244A26BAA329AB9EF04D /* UpcomingView.swift */; };
 		E0C32D29E323DCB4C29F7D7A /* RegionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A88BDBC8B030F38B464CD06 /* RegionService.swift */; };
+		E28C6D6088E308E734328FD9 /* SearchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7262573BA21DE9424C5D3141 /* SearchSheet.swift */; };
 		E3AE216BF5942D66D100814A /* MonthViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E34A4C4222E1431F536CC4C /* MonthViewModel.swift */; };
 		E447A8F16A3DEE60B2F54BDE /* WelcomeOnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7F5FDFC54AA210C2A9299A8 /* WelcomeOnboardingView.swift */; };
 		E55C9E590208DE6B15F63540 /* PremiumService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0236C5253451C5FAFCE767 /* PremiumService.swift */; };
@@ -155,6 +177,7 @@
 		EF9A18A19361582630A662A4 /* HeaderBrandView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8869C4F1206A3C38BEF499AF /* HeaderBrandView.swift */; };
 		F02D8A321C704A63CE94FC3C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 121FA3ABE19C2E9CFD01A503 /* Assets.xcassets */; };
 		F1CF450C2E4F26C59928D55E /* CategoryBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33EBE13A16CA79590D76F05D /* CategoryBadge.swift */; };
+		F3024F8BB8F856EEFFA109AC /* CCIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC68D056D4AAF8F52107B515 /* CCIcons.swift */; };
 		F4CFD4660913CA2A8844AB00 /* RouteMapLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1344DD8023E08DB7656C31EE /* RouteMapLogic.swift */; };
 		F6ADD8EAF4A9C790AE6FD1D6 /* Asset.swift in Sources */ = {isa = PBXBuildFile; fileRef = C15916F5EE82A196760F85BD /* Asset.swift */; };
 		F6DF75E3BCC55E3409C10098 /* NotificationCategoryServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69BC3AE982ED3A51D71724F4 /* NotificationCategoryServiceTests.swift */; };
@@ -196,6 +219,13 @@
 			remoteGlobalIDString = D7A1DFDA39FB119273ED8244;
 			remoteInfo = CalendarioCiclismo;
 		};
+		FA071219F6BBAEB64F7F70E6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D4C20B3BAF6843A51351B7D1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 87368721197D3ED5CDFC3795;
+			remoteInfo = NotificationContentExtension;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -206,6 +236,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				3B52A990E027BAAC784D6325 /* NotificationServiceExtension.appex in Embed Foundation Extensions */,
+				A23F8926739EC12FFB904BC2 /* NotificationContentExtension.appex in Embed Foundation Extensions */,
 				D7DB33653E4F0B7341EB978B /* CalendarioCiclismoWidgetExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
@@ -219,6 +250,7 @@
 		0336EA81D15ADA7B2C343ADF /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		05EF6EAE65F6B30257021A0E /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		06F410AB613DDCE9F8F0BAD6 /* WidgetShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetShared.swift; sourceTree = "<group>"; };
+		0BAB244A26BAA329AB9EF04D /* UpcomingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingView.swift; sourceTree = "<group>"; };
 		0CBA1E6741D58920B10C4815 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		0D657CDFDE6DBCD52B28BE55 /* RouteMapDestinationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMapDestinationView.swift; sourceTree = "<group>"; };
 		0D9C7A2775B18372B4A6D309 /* RouteMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMapView.swift; sourceTree = "<group>"; };
@@ -237,7 +269,9 @@
 		1E0236C5253451C5FAFCE767 /* PremiumService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PremiumService.swift; sourceTree = "<group>"; };
 		23D3CF0D563ED3AEC227FE10 /* CountryFlag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountryFlag.swift; sourceTree = "<group>"; };
 		2587A4C3EC2BEC8E793B7E25 /* WidgetSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSample.swift; sourceTree = "<group>"; };
+		266EF905A0C59B9EBB2CFB82 /* SearchLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchLogic.swift; sourceTree = "<group>"; };
 		2906973A5C2ECBEC4B619C27 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
+		2BD763F1B9AB3BCDFC28B1A1 /* SupabaseService+Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SupabaseService+Search.swift"; sourceTree = "<group>"; };
 		2DA357FBE0F960823BC0EB19 /* TodayHighlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayHighlight.swift; sourceTree = "<group>"; };
 		2EA342C89A12FC55180449AD /* RaceCardIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceCardIdentity.swift; sourceTree = "<group>"; };
 		2EB830637ACFE8917D59C8E7 /* CyclocrossRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyclocrossRepository.swift; sourceTree = "<group>"; };
@@ -246,6 +280,7 @@
 		354EC95B971E9572BBE3B6DB /* RiderTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderTransfer.swift; sourceTree = "<group>"; };
 		357FAF5D25E73ABF9C6401E4 /* AppIconFounder.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIconFounder.icon; sourceTree = "<group>"; };
 		36B7E81F3B5D7C731DEEA2C5 /* PlaceholderModal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderModal.swift; sourceTree = "<group>"; };
+		37A03BA15A713AAE55160BC6 /* ProfileProDrawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileProDrawing.swift; sourceTree = "<group>"; };
 		37B4734E553E0F21E4F3F4FE /* ElevationProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevationProfile.swift; sourceTree = "<group>"; };
 		39999894CF76DCFE283F1CA0 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		39D0C75F2E38677C4B313E14 /* ResultsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultsView.swift; sourceTree = "<group>"; };
@@ -290,11 +325,16 @@
 		6FA12EE3D2BCE3DAB1F18685 /* StageTypeBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageTypeBadge.swift; sourceTree = "<group>"; };
 		70E4143BEF13149F9C0D47FB /* CalendarioCiclismoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarioCiclismoApp.swift; sourceTree = "<group>"; };
 		714E1EBF959304DB05BEE579 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
+		7262573BA21DE9424C5D3141 /* SearchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchSheet.swift; sourceTree = "<group>"; };
+		75AB349A1A5AB47752003FC6 /* UpcomingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingViewModel.swift; sourceTree = "<group>"; };
+		76A163DEB1F26F7521473D5F /* UserNotificationsUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UserNotificationsUI.framework; path = System/Library/Frameworks/UserNotificationsUI.framework; sourceTree = SDKROOT; };
 		789AECB6839EDBC9A838EFAF /* AnalyticsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsService.swift; sourceTree = "<group>"; };
 		7A05E0DF26AE4657D2DB9A16 /* ProfileSegmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSegmentTests.swift; sourceTree = "<group>"; };
+		7B6F0D327A8DFA3EC982F887 /* CronometroSans-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "CronometroSans-Bold.ttf"; sourceTree = "<group>"; };
 		7C285846953C4712DA7DF74A /* ChampionshipCountry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChampionshipCountry.swift; sourceTree = "<group>"; };
 		7D2C84104A703920A93736AA /* NotificationServiceExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationServiceExtension.entitlements; sourceTree = "<group>"; };
 		7ED0BEDDF118BE19F9316F10 /* ChallengeGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChallengeGroup.swift; sourceTree = "<group>"; };
+		8108C3DFF912565DD8761526 /* CronometroSans-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "CronometroSans-Regular.ttf"; sourceTree = "<group>"; };
 		814D3962AC7A3D12B5D18111 /* FollowedRacesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowedRacesView.swift; sourceTree = "<group>"; };
 		84B80DAE35DBD0DA2DBDCC33 /* TodayHighlightsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayHighlightsViewModel.swift; sourceTree = "<group>"; };
 		85215561F64F3E9BF0C0D1C5 /* ResultsComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultsComponents.swift; sourceTree = "<group>"; };
@@ -304,6 +344,7 @@
 		8869C4F1206A3C38BEF499AF /* HeaderBrandView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeaderBrandView.swift; sourceTree = "<group>"; };
 		8E21AA16D681FECC7BFC7ED5 /* StartlistTeam.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartlistTeam.swift; sourceTree = "<group>"; };
 		8E34A4C4222E1431F536CC4C /* MonthViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonthViewModel.swift; sourceTree = "<group>"; };
+		8F8802C4C7A0E84ABD0ACBEF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		90B092494268057641ED882D /* SupabaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseService.swift; sourceTree = "<group>"; };
 		92F2CBAFCAF3B3F34636D515 /* WidgetDataSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetDataSource.swift; sourceTree = "<group>"; };
 		94929C262D2DBFB276F47E84 /* WidgetComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetComponents.swift; sourceTree = "<group>"; };
@@ -314,7 +355,9 @@
 		982C21DD698245740AF2F4C6 /* TransfersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransfersView.swift; sourceTree = "<group>"; };
 		9B1109A4E64314AA3634866E /* LocaleService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocaleService.swift; sourceTree = "<group>"; };
 		9B9C3A664AD224C48C4196E9 /* ChampionshipsConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChampionshipsConfig.swift; sourceTree = "<group>"; };
+		9C1396F64C4623BD87091750 /* ClimbDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClimbDetail.swift; sourceTree = "<group>"; };
 		9E3651F965C3ADE08DD8868D /* UciResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UciResult.swift; sourceTree = "<group>"; };
+		9F4B9543B2447F5A9E181ED8 /* RaceJersey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceJersey.swift; sourceTree = "<group>"; };
 		9F8ED534D277CF85F234D3EC /* CyclocrossAgendaModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyclocrossAgendaModel.swift; sourceTree = "<group>"; };
 		A138FE4E71CC2E93FA5A0E10 /* RaceDay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceDay.swift; sourceTree = "<group>"; };
 		A1D1A8FF79CF07970E1703D7 /* SimplifiedGuideTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimplifiedGuideTests.swift; sourceTree = "<group>"; };
@@ -339,12 +382,15 @@
 		BC7AD8A779D5FD8D0AB05FEA /* DayData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayData.swift; sourceTree = "<group>"; };
 		BCA53E83B4EC195716011709 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		BD84B47D334A4D70AF77EDA2 /* TodayViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayViewModel.swift; sourceTree = "<group>"; };
+		BD8EEA3B7813E79152698898 /* NotificationContentExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = NotificationContentExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD984740158A331D289F46E1 /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationManager.swift; sourceTree = "<group>"; };
 		BDFDA2062D4A19B449D8E0E2 /* ChampionshipsConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChampionshipsConfigTests.swift; sourceTree = "<group>"; };
 		C034C44A8BF5AE421240FA5C /* UciTeamRankingLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UciTeamRankingLogicTests.swift; sourceTree = "<group>"; };
 		C0811885F83B6EABBFD87270 /* FollowedStagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowedStagesView.swift; sourceTree = "<group>"; };
 		C15916F5EE82A196760F85BD /* Asset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Asset.swift; sourceTree = "<group>"; };
 		C1F72DF2E585825994438EF6 /* TransfersLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransfersLogicTests.swift; sourceTree = "<group>"; };
+		C2898D27DD2BA6DC008A21BD /* JerseyIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JerseyIcon.swift; sourceTree = "<group>"; };
+		C5F29C561FF360C3738AC9B1 /* NotificationViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationViewController.swift; sourceTree = "<group>"; };
 		C8BE671B3FFB237363959748 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		CEB09DB4C005F23EC644C08C /* RaceDetailViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceDetailViewModel.swift; sourceTree = "<group>"; };
 		CF019505A2CAFB9F41393E6C /* ResultsFeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultsFeedView.swift; sourceTree = "<group>"; };
@@ -352,35 +398,52 @@
 		D4C781610DAD5634167E4421 /* SimplifiedGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimplifiedGuide.swift; sourceTree = "<group>"; };
 		D4FA1EB1E628E55B20F4FFC1 /* FlagRenderAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlagRenderAuditTests.swift; sourceTree = "<group>"; };
 		D7AEF801C0A7E4A20304BC02 /* StartlistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartlistView.swift; sourceTree = "<group>"; };
+		D8747A8B9ECABB814BA44076 /* ProfileTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileTheme.swift; sourceTree = "<group>"; };
 		DA0149F2A9C0D0E456F6BA5C /* Cyclocross.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cyclocross.swift; sourceTree = "<group>"; };
 		DAECCCB7643871D151DCE7F2 /* TeamSeason.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamSeason.swift; sourceTree = "<group>"; };
 		DB1B170ACC9D3F708726F967 /* CalendarioCiclismoWidgetExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CalendarioCiclismoWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		DBBD791D932656CF55E63CDB /* UciResultsLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UciResultsLogic.swift; sourceTree = "<group>"; };
+		DD71961B2A7E4F5D38A75E9B /* ClimbDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClimbDetailView.swift; sourceTree = "<group>"; };
+		DDC65259A0A8B27ADF8B7AF6 /* RaceWeather.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceWeather.swift; sourceTree = "<group>"; };
 		DF3F3F16A5F6D7C23C1282CC /* OfflineManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineManager.swift; sourceTree = "<group>"; };
+		DFAE74F973A177F52B9DC57B /* SupabaseService+Jerseys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SupabaseService+Jerseys.swift"; sourceTree = "<group>"; };
 		DFED355E7AE1E58684F3E673 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E0747B0937E6F689CD7E54BD /* StartlistViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartlistViewModel.swift; sourceTree = "<group>"; };
 		E1C3D78A02E9DAA1C06A553A /* SafariView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariView.swift; sourceTree = "<group>"; };
 		E260BD1DB107754B3CD3A4C7 /* RaceCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceCardView.swift; sourceTree = "<group>"; };
 		E27EF87587619B6617F053DA /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		E2CFBD39D57D29B620060B08 /* ChampionshipsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChampionshipsViewModel.swift; sourceTree = "<group>"; };
-		E54FA9E26639FB7E11086729 /* GoogleSans-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "GoogleSans-Medium.ttf"; sourceTree = "<group>"; };
+		E2DD16F248E8B4C098E944FA /* UpcomingLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingLogic.swift; sourceTree = "<group>"; };
+		E6CC6B8CD09163F09BF3FB28 /* CronometroSans-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "CronometroSans-SemiBold.ttf"; sourceTree = "<group>"; };
 		E937000522A5EC4B04ADCD83 /* StartOrderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartOrderView.swift; sourceTree = "<group>"; };
 		EAB3C9BE027811D0FC524455 /* CyclocrossLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyclocrossLogic.swift; sourceTree = "<group>"; };
+		EC68D056D4AAF8F52107B515 /* CCIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CCIcons.swift; sourceTree = "<group>"; };
 		EC9937AA1AC3A4D7C7D9273D /* CalendarioCiclismoWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarioCiclismoWidget.swift; sourceTree = "<group>"; };
 		ECAEF742B151429F3F65D887 /* Flags.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Flags.xcassets; sourceTree = "<group>"; };
+		ED1B7A62681B52382056FEC4 /* ProfileProLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileProLayout.swift; sourceTree = "<group>"; };
 		EE6882E3E9450B033DAEF0D0 /* CyclocrossView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyclocrossView.swift; sourceTree = "<group>"; };
 		F0AD3BE2D5D047F33591E5AF /* CxRaceDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CxRaceDetailView.swift; sourceTree = "<group>"; };
+		F0F40C0FB79C2F39B696877D /* CronometroSans-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "CronometroSans-Medium.ttf"; sourceTree = "<group>"; };
 		F4E7BF5976FB449CA43AC193 /* CalendarioCiclismoTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CalendarioCiclismoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F5EA620645D44566BEF79960 /* TodayTips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayTips.swift; sourceTree = "<group>"; };
 		F7F5FDFC54AA210C2A9299A8 /* WelcomeOnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeOnboardingView.swift; sourceTree = "<group>"; };
 		F8BA1FC98995EC7AF3384436 /* CalendarioCiclismo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CalendarioCiclismo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F9C78AB7DD99A8916FCB3F23 /* VideosFeedLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideosFeedLogic.swift; sourceTree = "<group>"; };
 		FA42312F27D44A1C05E34701 /* Broadcast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Broadcast.swift; sourceTree = "<group>"; };
+		FC5228ABBE82FC68D59090E2 /* RiderNameText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderNameText.swift; sourceTree = "<group>"; };
 		FCA4282987543E6D2F35303A /* CalendarTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarTabView.swift; sourceTree = "<group>"; };
 		FF920167552786CBD7B72FBA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		45DEB3F8B6B943008EFC69C4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				598FF875520A29F1471ECEB3 /* UserNotificationsUI.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B46D2D1F4CB70B52055D560B /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -398,6 +461,8 @@
 			children = (
 				5DF4E785EB18C1E580828423 /* AccessibilityHelpers.swift */,
 				05EF6EAE65F6B30257021A0E /* AppTheme.swift */,
+				EC68D056D4AAF8F52107B515 /* CCIcons.swift */,
+				D8747A8B9ECABB814BA44076 /* ProfileTheme.swift */,
 			);
 			path = Theme;
 			sourceTree = "<group>";
@@ -419,6 +484,7 @@
 				23D3CF0D563ED3AEC227FE10 /* CountryFlag.swift */,
 				46362196643C95BD697BB514 /* FinishedVideoAction.swift */,
 				8869C4F1206A3C38BEF499AF /* HeaderBrandView.swift */,
+				C2898D27DD2BA6DC008A21BD /* JerseyIcon.swift */,
 				6355226666B1F46947BD209D /* LoadingView.swift */,
 				43CFC3A064B481CFBD974E40 /* MarkdownText.swift */,
 				87C83C7A101911C96B812B45 /* MiniElevationProfile.swift */,
@@ -426,6 +492,7 @@
 				36B7E81F3B5D7C731DEEA2C5 /* PlaceholderModal.swift */,
 				2EA342C89A12FC55180449AD /* RaceCardIdentity.swift */,
 				6B5811508CAE536EB9B4C6EB /* RaceLogo.swift */,
+				FC5228ABBE82FC68D59090E2 /* RiderNameText.swift */,
 				E1C3D78A02E9DAA1C06A553A /* SafariView.swift */,
 				6FA12EE3D2BCE3DAB1F18685 /* StageTypeBadge.swift */,
 				4FF4A2A4A4205FF96FF5489B /* TVBadge.swift */,
@@ -451,9 +518,11 @@
 				226764A1427626F79A1EC35E /* Config */,
 				62AE064331CAAD6B4AB09869 /* FlagRenderAudit */,
 				6B079FC110DC8E400BCE234B /* IconComposer */,
+				FDE3F35BE3CB3F048ED1A9E0 /* NotificationContentExtension */,
 				1F3D9AB2DABEC977B163DEF1 /* NotificationServiceExtension */,
 				B6154B4F37A0C6651A1051FD /* Shared */,
 				5E1610A306371EC470CC6B4A /* Tests */,
+				294019BCF3E8AEC658103B23 /* Frameworks */,
 				7058EB8341C583D66576ABC8 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -502,6 +571,14 @@
 			path = Transfers;
 			sourceTree = "<group>";
 		};
+		294019BCF3E8AEC658103B23 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				76A163DEB1F26F7521473D5F /* UserNotificationsUI.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		32BEA5D671D889C86E938F5A /* ViewModels */ = {
 			isa = PBXGroup;
 			children = (
@@ -514,8 +591,17 @@
 				63C8E6AA25033D6DBC2DC40C /* StartOrderViewModel.swift */,
 				84B80DAE35DBD0DA2DBDCC33 /* TodayHighlightsViewModel.swift */,
 				BD84B47D334A4D70AF77EDA2 /* TodayViewModel.swift */,
+				75AB349A1A5AB47752003FC6 /* UpcomingViewModel.swift */,
 			);
 			path = ViewModels;
+			sourceTree = "<group>";
+		};
+		37C9E814FB36EADA110F7B53 /* Upcoming */ = {
+			isa = PBXGroup;
+			children = (
+				0BAB244A26BAA329AB9EF04D /* UpcomingView.swift */,
+			);
+			path = Upcoming;
 			sourceTree = "<group>";
 		};
 		42C4C85250A675DCD8A0B1F1 /* Settings */ = {
@@ -548,6 +634,7 @@
 				ACA7DA98C0227934E62613F9 /* Race */,
 				C4EBB0CE9E68773641C1096D /* Results */,
 				04DCDAFFA81D16A64A90908E /* ResultsFeed */,
+				60B54D1603576B18A106BC8F /* Search */,
 				7C90C789CD696D7994E65546 /* Season */,
 				42C4C85250A675DCD8A0B1F1 /* Settings */,
 				DD226F6068AF063D7E555FAC /* Stage */,
@@ -556,6 +643,7 @@
 				969BB37CBAE98B815CA20645 /* Support */,
 				F704F2BF7B4524009CC5DAC0 /* Today */,
 				291AABBFE17D01E4C3015BDD /* Transfers */,
+				37C9E814FB36EADA110F7B53 /* Upcoming */,
 				285D3B6BD01A907F8CD97A7E /* Videos */,
 			);
 			path = Views;
@@ -581,6 +669,14 @@
 			path = CalendarioCiclismo/Tests;
 			sourceTree = "<group>";
 		};
+		60B54D1603576B18A106BC8F /* Search */ = {
+			isa = PBXGroup;
+			children = (
+				7262573BA21DE9424C5D3141 /* SearchSheet.swift */,
+			);
+			path = Search;
+			sourceTree = "<group>";
+		};
 		62AE064331CAAD6B4AB09869 /* FlagRenderAudit */ = {
 			isa = PBXGroup;
 			children = (
@@ -603,6 +699,8 @@
 				BB5A757FF80BEB3AE007249C /* Race.swift */,
 				A138FE4E71CC2E93FA5A0E10 /* RaceDay.swift */,
 				10BC80E18E795C9D63DB9522 /* RaceDayVideo.swift */,
+				9F4B9543B2447F5A9E181ED8 /* RaceJersey.swift */,
+				DDC65259A0A8B27ADF8B7AF6 /* RaceWeather.swift */,
 				354EC95B971E9572BBE3B6DB /* RiderTransfer.swift */,
 				8E21AA16D681FECC7BFC7ED5 /* StartlistTeam.swift */,
 				57C3FE824DFD028979A3FA2F /* StartOrderEntry.swift */,
@@ -633,6 +731,7 @@
 				F4E7BF5976FB449CA43AC193 /* CalendarioCiclismoTests.xctest */,
 				DB1B170ACC9D3F708726F967 /* CalendarioCiclismoWidgetExtension.appex */,
 				5F2431F8191C788D5BAF46F5 /* FlagRenderAudit.xctest */,
+				BD8EEA3B7813E79152698898 /* NotificationContentExtension.appex */,
 				955A90C67B81CFC59D9F9F5C /* NotificationServiceExtension.appex */,
 			);
 			name = Products;
@@ -698,6 +797,7 @@
 				789AECB6839EDBC9A838EFAF /* AnalyticsService.swift */,
 				9760C23396DE90D30F7DD243 /* CacheManager.swift */,
 				9B9C3A664AD224C48C4196E9 /* ChampionshipsConfig.swift */,
+				9C1396F64C4623BD87091750 /* ClimbDetail.swift */,
 				2906973A5C2ECBEC4B619C27 /* Constants.swift */,
 				9F8ED534D277CF85F234D3EC /* CyclocrossAgendaModel.swift */,
 				EAB3C9BE027811D0FC524455 /* CyclocrossLogic.swift */,
@@ -710,6 +810,7 @@
 				BD984740158A331D289F46E1 /* NotificationManager.swift */,
 				DF3F3F16A5F6D7C23C1282CC /* OfflineManager.swift */,
 				1E0236C5253451C5FAFCE767 /* PremiumService.swift */,
+				ED1B7A62681B52382056FEC4 /* ProfileProLayout.swift */,
 				6D179A06958625CA74A24F17 /* ProfileSegment.swift */,
 				6BF64F64B302C41989977F03 /* RaceFilters.swift */,
 				4F5F8AEBCD527F96AD9FC75C /* RaceFollowService.swift */,
@@ -717,16 +818,20 @@
 				6A88BDBC8B030F38B464CD06 /* RegionService.swift */,
 				4C7A8280CFC316531A7598A7 /* ResultsFeedLogic.swift */,
 				1344DD8023E08DB7656C31EE /* RouteMapLogic.swift */,
+				266EF905A0C59B9EBB2CFB82 /* SearchLogic.swift */,
 				D4C781610DAD5634167E4421 /* SimplifiedGuide.swift */,
 				967776D2783DA359EDF9B525 /* StageVideoLogic.swift */,
 				90B092494268057641ED882D /* SupabaseService.swift */,
 				1DC35F0759C613CBD10CF374 /* SupabaseService+Cyclocross.swift */,
+				DFAE74F973A177F52B9DC57B /* SupabaseService+Jerseys.swift */,
+				2BD763F1B9AB3BCDFC28B1A1 /* SupabaseService+Search.swift */,
 				493A6548104A38662359470C /* SupabaseService+Transfers.swift */,
 				468893C68879486E9A3D9859 /* SupabaseService+UciResults.swift */,
 				5EB6CB8843541873DD56705B /* ThemeService.swift */,
 				F5EA620645D44566BEF79960 /* TodayTips.swift */,
 				5226BF87D70D9670F0D46D21 /* TransfersLogic.swift */,
 				DBBD791D932656CF55E63CDB /* UciResultsLogic.swift */,
+				E2DD16F248E8B4C098E944FA /* UpcomingLogic.swift */,
 				F9C78AB7DD99A8916FCB3F23 /* VideosFeedLogic.swift */,
 				02EBF66C1C6FF57668A5A593 /* WidgetBridge.swift */,
 			);
@@ -808,8 +913,10 @@
 		DD226F6068AF063D7E555FAC /* Stage */ = {
 			isa = PBXGroup;
 			children = (
+				DD71961B2A7E4F5D38A75E9B /* ClimbDetailView.swift */,
 				4461E2F63974BDE7CA989245 /* ElevationProfileView.swift */,
 				BC572EA9623AC82543357E70 /* ProfileDestinationView.swift */,
+				37A03BA15A713AAE55160BC6 /* ProfileProDrawing.swift */,
 				0D657CDFDE6DBCD52B28BE55 /* RouteMapDestinationView.swift */,
 				0D9C7A2775B18372B4A6D309 /* RouteMapView.swift */,
 				A499F40F11439DF8DC717581 /* StageDetailView.swift */,
@@ -821,7 +928,10 @@
 		DD3E824DE5612E567820DD5E /* Fonts */ = {
 			isa = PBXGroup;
 			children = (
-				E54FA9E26639FB7E11086729 /* GoogleSans-Medium.ttf */,
+				7B6F0D327A8DFA3EC982F887 /* CronometroSans-Bold.ttf */,
+				F0F40C0FB79C2F39B696877D /* CronometroSans-Medium.ttf */,
+				8108C3DFF912565DD8761526 /* CronometroSans-Regular.ttf */,
+				E6CC6B8CD09163F09BF3FB28 /* CronometroSans-SemiBold.ttf */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -835,6 +945,15 @@
 				4036B32A7F508C88A7A02F37 /* TodayView.swift */,
 			);
 			path = Today;
+			sourceTree = "<group>";
+		};
+		FDE3F35BE3CB3F048ED1A9E0 /* NotificationContentExtension */ = {
+			isa = PBXGroup;
+			children = (
+				8F8802C4C7A0E84ABD0ACBEF /* Info.plist */,
+				C5F29C561FF360C3738AC9B1 /* NotificationViewController.swift */,
+			);
+			path = NotificationContentExtension;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -893,6 +1012,24 @@
 			productReference = 955A90C67B81CFC59D9F9F5C /* NotificationServiceExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		87368721197D3ED5CDFC3795 /* NotificationContentExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AE7AA7A43915E8D84416B35F /* Build configuration list for PBXNativeTarget "NotificationContentExtension" */;
+			buildPhases = (
+				4206B23CBB812FCFF16D86E9 /* Sources */,
+				45DEB3F8B6B943008EFC69C4 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NotificationContentExtension;
+			packageProductDependencies = (
+			);
+			productName = NotificationContentExtension;
+			productReference = BD8EEA3B7813E79152698898 /* NotificationContentExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		8C2CC5879DE5189DE6F1CB2F /* FlagRenderAudit */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 597AD44D27B5E2D5238C65CB /* Build configuration list for PBXNativeTarget "FlagRenderAudit" */;
@@ -924,6 +1061,7 @@
 			);
 			dependencies = (
 				1AC9B5E41673765883040934 /* PBXTargetDependency */,
+				F4D081F1E1C0B7AC01C405C8 /* PBXTargetDependency */,
 				00C5C7E44CD02DC268E1F698 /* PBXTargetDependency */,
 			);
 			name = CalendarioCiclismo;
@@ -949,6 +1087,10 @@
 						ProvisioningStyle = Automatic;
 					};
 					438DBC0C62A154C87F7586FC = {
+						DevelopmentTeam = 67VKJ7LF55;
+						ProvisioningStyle = Automatic;
+					};
+					87368721197D3ED5CDFC3795 = {
 						DevelopmentTeam = 67VKJ7LF55;
 						ProvisioningStyle = Automatic;
 					};
@@ -981,6 +1123,7 @@
 				321195C5B6094208E7B57673 /* CalendarioCiclismoTests */,
 				1FFD50DCE93E07797954DDEB /* CalendarioCiclismoWidgetExtension */,
 				8C2CC5879DE5189DE6F1CB2F /* FlagRenderAudit */,
+				87368721197D3ED5CDFC3795 /* NotificationContentExtension */,
 				438DBC0C62A154C87F7586FC /* NotificationServiceExtension */,
 			);
 		};
@@ -997,8 +1140,11 @@
 				54ACBA1A99E51438FB852362 /* AppIconFriend.icon in Resources */,
 				9D42A07BD375321F1871B5E9 /* Assets.xcassets in Resources */,
 				D07F8AC1AD7A46D2E2C376E9 /* BundledLogos in Resources */,
+				871E601762375B7DB02D31AA /* CronometroSans-Bold.ttf in Resources */,
+				30BDF568A293650B3C106439 /* CronometroSans-Medium.ttf in Resources */,
+				DA911034A7999507F8AF9756 /* CronometroSans-Regular.ttf in Resources */,
+				AFD9D674A971F3F36B8622E0 /* CronometroSans-SemiBold.ttf in Resources */,
 				C90037F5053B3A9E336CFFC8 /* Flags.xcassets in Resources */,
-				9750FA6894BF635AA3674BA5 /* GoogleSans-Medium.ttf in Resources */,
 				DAE065EAF9E2782551CC9E31 /* GoogleService-Info.plist in Resources */,
 				EB2B97B64D8293C336EC7F5C /* Localizable.xcstrings in Resources */,
 				B8F703B4A91C93B29B2B4D12 /* PrivacyInfo.xcprivacy in Resources */,
@@ -1023,6 +1169,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				BA263C15F6A2BA949527CB81 /* NotificationService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4206B23CBB812FCFF16D86E9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D6ACCA1B427720C8932C7D84 /* NotificationViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1082,6 +1236,7 @@
 				CBD487AA526B831133840448 /* BibSearchSheet.swift in Sources */,
 				A40B44F0C4881350A548D411 /* Broadcast.swift in Sources */,
 				846DCAC6CA719B23556BEC7B /* CCCard.swift in Sources */,
+				F3024F8BB8F856EEFFA109AC /* CCIcons.swift in Sources */,
 				26E8DC343F910C5C9446E51C /* CacheManager.swift in Sources */,
 				6DD6E74D1FBA8B548F7E1510 /* CachedAsyncImage.swift in Sources */,
 				2A9DCFCB56EF967CF8E7F3C2 /* CalendarTabView.swift in Sources */,
@@ -1092,6 +1247,8 @@
 				07492AB7F89E89B4D8DF30C6 /* ChampionshipsConfig.swift in Sources */,
 				5AE63E60F401AD4EC5160F69 /* ChampionshipsView.swift in Sources */,
 				E82D44621198CE27085ABC49 /* ChampionshipsViewModel.swift in Sources */,
+				28D629B262EEE899EF7DD2BF /* ClimbDetail.swift in Sources */,
+				70F3FF7F57C547A2B22221D0 /* ClimbDetailView.swift in Sources */,
 				DE83A3927A22F104E70F7438 /* Constants.swift in Sources */,
 				7C154DC5087436ED29616287 /* ContentView.swift in Sources */,
 				490809882B75F134850C169F /* CountryFlag.swift in Sources */,
@@ -1113,6 +1270,7 @@
 				36293990D303F6743D421A93 /* FollowedStagesView.swift in Sources */,
 				590F1CF043E90DBA9C84CA1A /* Haptics.swift in Sources */,
 				EF9A18A19361582630A662A4 /* HeaderBrandView.swift in Sources */,
+				B34267E84D1F37FB2D3070A3 /* JerseyIcon.swift in Sources */,
 				F9BB1DE5E10094A2754D05F7 /* LoadingView.swift in Sources */,
 				6C8AF229EAE53767CA9434CD /* LocaleService.swift in Sources */,
 				885FF19017FEF27A971CE6C1 /* MarkdownText.swift in Sources */,
@@ -1126,7 +1284,10 @@
 				385244A97900B41E18D5BBFC /* PlaceholderModal.swift in Sources */,
 				E55C9E590208DE6B15F63540 /* PremiumService.swift in Sources */,
 				27D69B27E68A304EF28C79B4 /* ProfileDestinationView.swift in Sources */,
+				401807EFB55EEEDE622E1568 /* ProfileProDrawing.swift in Sources */,
+				492B591B01CFD90A27E1906D /* ProfileProLayout.swift in Sources */,
 				F84F5EBC8594A4506655EF6A /* ProfileSegment.swift in Sources */,
+				5931FFAE646E36A3CE2D2DCD /* ProfileTheme.swift in Sources */,
 				83DF14C6908FA6AF6F4977BB /* Race.swift in Sources */,
 				98399FEA23FCF018CD4EF7F8 /* RaceCardIdentity.swift in Sources */,
 				735A627CED3D4FBF3D00DE8B /* RaceCardView.swift in Sources */,
@@ -1136,18 +1297,23 @@
 				76DF36E547BE94AA415D3572 /* RaceDetailViewModel.swift in Sources */,
 				0D22A4E66436E35A896DFF5B /* RaceFilters.swift in Sources */,
 				42066B4F05AE4303D2D4EB13 /* RaceFollowService.swift in Sources */,
+				5D21A63AA6A994A880CF2316 /* RaceJersey.swift in Sources */,
 				9A7727C6041955D8E4CF3C17 /* RaceLogic.swift in Sources */,
 				C7E8F2510598F720EFA3F5FD /* RaceLogo.swift in Sources */,
+				868C52E94BFDFABC2776E2E8 /* RaceWeather.swift in Sources */,
 				E0C32D29E323DCB4C29F7D7A /* RegionService.swift in Sources */,
 				7F832FD3E5B830B3B73483AD /* ResultsComponents.swift in Sources */,
 				71FBBD4801E6EF08E707E4F4 /* ResultsFeedLogic.swift in Sources */,
 				9848EE160C33576A783036AC /* ResultsFeedView.swift in Sources */,
 				6E53393CC2DC6D91612D7AB1 /* ResultsView.swift in Sources */,
+				602B1853A9290489E70F1371 /* RiderNameText.swift in Sources */,
 				F7E0535F6C4F2CD8C5C23D75 /* RiderTransfer.swift in Sources */,
 				10B9DB6AEE3E728A17FFAC78 /* RouteMapDestinationView.swift in Sources */,
 				F4CFD4660913CA2A8844AB00 /* RouteMapLogic.swift in Sources */,
 				87923D3C206B400316DC05EF /* RouteMapView.swift in Sources */,
 				3C8121A4604883D9DA705D1D /* SafariView.swift in Sources */,
+				D3CAE1C8042EB74DD1A24016 /* SearchLogic.swift in Sources */,
+				E28C6D6088E308E734328FD9 /* SearchSheet.swift in Sources */,
 				3C17EFBA098E9566014F7A64 /* SeasonView.swift in Sources */,
 				C43221CCF34ADDFAD816E0CD /* SeasonViewModel.swift in Sources */,
 				BDA9C9BCCB1C08EB16F32ECE /* SettingsView.swift in Sources */,
@@ -1165,6 +1331,8 @@
 				FCD40B4B6FD197A7AF426C09 /* StartlistView.swift in Sources */,
 				71082A04A4FDA68A726F156D /* StartlistViewModel.swift in Sources */,
 				2CE7FF0A88CC9734B1B9AAC1 /* SupabaseService+Cyclocross.swift in Sources */,
+				DC2F35F12FE4F4E59836502C /* SupabaseService+Jerseys.swift in Sources */,
+				B45FAFC9185F84A6512EF8BA /* SupabaseService+Search.swift in Sources */,
 				477786CBA0B9C16A9BE41B5D /* SupabaseService+Transfers.swift in Sources */,
 				1BA369ACE1E2544F1967C46D /* SupabaseService+UciResults.swift in Sources */,
 				65402F16E90FDF1408C07006 /* SupabaseService.swift in Sources */,
@@ -1185,6 +1353,9 @@
 				03356C53FFB7B0A6FFE797E0 /* UciResult.swift in Sources */,
 				82221FBFFF6BE60914DB5839 /* UciResultsLogic.swift in Sources */,
 				1BC97CBFA0A844F16D6CCDA9 /* UciTeamRanking.swift in Sources */,
+				87181A6BFE699211A895C64E /* UpcomingLogic.swift in Sources */,
+				DFAEBAAD080A32906E8A6477 /* UpcomingView.swift in Sources */,
+				C84B1F5228CD4BA8853DA614 /* UpcomingViewModel.swift in Sources */,
 				40E97E2911AD4E973BC89482 /* VideosFeedLogic.swift in Sources */,
 				021D56BB195948D2505787E4 /* VideosFeedView.swift in Sources */,
 				E447A8F16A3DEE60B2F54BDE /* WelcomeOnboardingView.swift in Sources */,
@@ -1215,6 +1386,11 @@
 			isa = PBXTargetDependency;
 			target = D7A1DFDA39FB119273ED8244 /* CalendarioCiclismo */;
 			targetProxy = 54634B1483D6422CB3819DD4 /* PBXContainerItemProxy */;
+		};
+		F4D081F1E1C0B7AC01C405C8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 87368721197D3ED5CDFC3795 /* NotificationContentExtension */;
+			targetProxy = FA071219F6BBAEB64F7F70E6 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1255,7 +1431,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1614;
+				CURRENT_PROJECT_VERSION = 1720;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -1274,7 +1450,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 5.2.8;
+				MARKETING_VERSION = 5.6.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -1284,6 +1460,26 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		22AE9263B5FA75906F4C8651 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 67VKJ7LF55;
+				INFOPLIST_FILE = NotificationContentExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.calendariociclismo.NotificationContent;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -1323,7 +1519,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1614;
+				CURRENT_PROJECT_VERSION = 1720;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1336,7 +1532,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 5.2.8;
+				MARKETING_VERSION = 5.6.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1398,7 +1594,7 @@
 				CODE_SIGN_ENTITLEMENTS = CalendarioCiclismo/CalendarioCiclismo.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1614;
+				CURRENT_PROJECT_VERSION = 1720;
 				DEVELOPMENT_TEAM = 67VKJ7LF55;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				INFOPLIST_FILE = CalendarioCiclismo/Info.plist;
@@ -1407,7 +1603,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 5.2.8;
+				MARKETING_VERSION = 5.6.2;
 				PRODUCT_BUNDLE_IDENTIFIER = app.calendariociclismo;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -1449,7 +1645,7 @@
 				CODE_SIGN_ENTITLEMENTS = CalendarioCiclismo/CalendarioCiclismo.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1614;
+				CURRENT_PROJECT_VERSION = 1720;
 				DEVELOPMENT_TEAM = 67VKJ7LF55;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				INFOPLIST_FILE = CalendarioCiclismo/Info.plist;
@@ -1458,7 +1654,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 5.2.8;
+				MARKETING_VERSION = 5.6.2;
 				PRODUCT_BUNDLE_IDENTIFIER = app.calendariociclismo;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -1502,6 +1698,26 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.calendariociclismo.widget;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		D2AF1ECE257CF7A6DD796453 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 67VKJ7LF55;
+				INFOPLIST_FILE = NotificationContentExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.calendariociclismo.NotificationContent;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 6.0;
@@ -1612,6 +1828,15 @@
 			buildConfigurations = (
 				D60FE57D6FFC43C7FC2168E7 /* Debug */,
 				6BFD1463673A395A094686F6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		AE7AA7A43915E8D84416B35F /* Build configuration list for PBXNativeTarget "NotificationContentExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				22AE9263B5FA75906F4C8651 /* Debug */,
+				D2AF1ECE257CF7A6DD796453 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

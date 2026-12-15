@@ -19,15 +19,6 @@ map $arg_date $hoy_sin_fecha_en {
   "" /f/hoy-en/hoy/index.html;
   default /sin-documento;
 }
-# La portada con una fecha sin documento: directamente la página que lee datos.
-map $arg_date $portada_es {
-  "" /index.html;
-  default /index-ruta.html;
-}
-map $arg_date $portada_en {
-  "" /en/index.html;
-  default /en/index-ruta.html;
-}
 map $arg_div $mercado_division {
   default "";
   "~^(PT|WWT|PRW)$" _$1;

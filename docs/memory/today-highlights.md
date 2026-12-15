@@ -1,7 +1,7 @@
 # Cintillo "Hoy" (today_highlights)
 
 Carrusel editorial mostrado encima del selector de días en la vista Hoy
-(web + iOS + Android). Editable desde panel admin. Cada entrada apunta a
+(web + iOS + Android). Se edita por SQL. Cada entrada apunta a
 **uno** de los destinos elegibles: jornada, competición, dorsales, orden de
 salida, calendario de una temporada, entrada personalizada (web) o, en
 Ciclocross, prueba o torneo.
@@ -27,9 +27,9 @@ Sustituye la lógica automática previa (WorldTour 15d) del cintillo web.
 | Campo            | Tipo  | Notas                                                     |
 |------------------|-------|-----------------------------------------------------------|
 | `id`             | text  | PK (uuid generado)                                        |
-| `position`       | int   | Orden en el carrusel (drag&drop desde panel)              |
+| `position`       | int   | Orden en el carrusel                                      |
 | `scope`          | text  | `road` (defecto) \| `cx`. Sección del cintillo            |
-| `targetType`     | text  | `raceDay` \| `race` \| `startlist` \| `startOrder` \| `custom` \| `championships` \| `transfers` \| `season` \| `cxRace` \| `cxTournament` (CHECK) |
+| `targetType`     | text  | `raceDay` \| `race` \| `startlist` \| `startOrder` \| `custom` \| `championships` \| `transfers` \| `featuredTeams` \| `season` \| `cxRace` \| `cxTournament` (CHECK) |
 | `raceId`         | text? | FK → `races`. Obligatorio si `targetType` es `race` o `startlist` |
 | `raceDayId`      | text? | FK → `race_days`. Obligatorio para `raceDay`/`startOrder` |
 | `cxRaceId`       | text? | FK → `cx_races`. Obligatorio para `cxRace` (solo `scope='cx'`) |
@@ -44,7 +44,7 @@ Sustituye la lógica automática previa (WorldTour 15d) del cintillo web.
 | `createdAt`      | tstz  |                                                           |
 | `updatedAt`      | tstz  | trigger BEFORE UPDATE                                     |
 
-**RLS:** SELECT público, INSERT/UPDATE/DELETE solo usuarios autenticados (panel admin).
+**RLS:** SELECT público, INSERT/UPDATE/DELETE solo usuarios autenticados.
 
 **Validación**: CHECK condicional por `scope`. En `cx`, `cxRace` exige `cxRaceId` y
 `cxTournament` exige `cxTournamentId` (sin IDs de carretera). En `road`, se exige
@@ -52,15 +52,14 @@ Sustituye la lógica automática previa (WorldTour 15d) del cintillo web.
 ID CX.
 
 **Precisión horaria** (migración 067): `visibleFrom` y `visibleUntil` son
-`TIMESTAMPTZ`. El panel los muestra como `<input type="datetime-local">` en la
-TZ local del editor; al guardar se convierten a ISO con TZ. La consulta del
+`TIMESTAMPTZ` (escribirlos con zona horaria). La consulta del
 cintillo compara contra `now()` (precisión al segundo).
 
 ## Dismiss persistente por hash
 
 Cuando el usuario pulsa la X, se guarda en almacenamiento local el **hash de contenido**
-(`id:targetType:position:updatedAt` concatenado con `|`). Si el admin reordena, edita
-o añade entradas en el panel, el hash cambia y el cintillo reaparece automáticamente.
+(`id:targetType:position:updatedAt` concatenado con `|`). Si se reordenan, editan
+o añaden entradas, el hash cambia y el cintillo reaparece automáticamente.
 
 | Plataforma | Almacenamiento                                           |
 |------------|----------------------------------------------------------|
@@ -71,7 +70,7 @@ o añade entradas en el panel, el hash cambia y el cintillo reaparece automátic
 ## Sin seed inicial
 
 Tras desplegar la migración, la tabla queda vacía y el cintillo no se muestra hasta
-que un admin añade entradas desde el panel.
+que se añaden entradas.
 
 ## Comportamiento del carrusel
 
@@ -94,23 +93,23 @@ que un admin añade entradas desde el panel.
 | `custom`      | **solo web** — `customUrl`/`customUrlEn` + `customTitle`/`customLogo`. Las apps lo descartan (sin carrera). |
 | `cxRace`      | **solo `scope='cx'`** — prueba CX: web `cxRaceUrl(race)`; iOS/Android abren la ficha de la prueba. |
 | `cxTournament` | **solo `scope='cx'`** — torneo CX: web `cxTournamentUrl(tournament)` (`/ciclocross/torneos/<slug>/`, `/en/cyclocross/series/<slug>/`); apps reutilizan el deep link de serie por slug. |
+| `featuredTeams` | **solo `scope='road'`, web y apps desde la 5.6** — lanzamiento del mercado de fichajes: abre Fichajes igual que `transfers` (web `/fichajes/`, EN `/en/transfers/`; iOS pestaña 2; Android `Routes.TRANSFERS_HIGHLIGHT`). El icono es una rejilla 2 × 2 con los logos de UAE, Lease a Bike (sin Visma), Movistar (la M) y Lidl-Trek (avatar de X), PNG de 192 px en `flags/equipos-destacados/` (UAE y Lease a Bike con variante `-oscuro` para la vista oscura). La web los sirve de ahí (`FEATURED_TEAM_LOGOS` en `js/cintillo.js`, CSS `.giro-countdown__teams`); iOS los lleva en `Assets.xcassets` (`Equipo*`) y Android en `drawable-nodpi/team_*`: mantener los tres juegos iguales. Orígenes: avatares de X de @TeamEmiratesUAE y @LidlTrek, M del avatar de @Movistar_Team y SVG de `lease-a-bike.com`. Título y subtítulo salen de `customTitle`/`customDetail` (y `En`); sin ellos, «Todas las plantillas de 2027». Las apps 5.5.x descartan el tipo desconocido, por eso solo lo ven la 5.6 y la web. Migración `20261212122105_today_highlights_featured_teams.sql`. |
 | `season`      | calendario de `seasonYear` — web: `/calendario/?vista=temporada&mes=AAAA-01` (EN `/en/calendar/?view=season&month=AAAA-01`; sin mes si es el año en curso) / iOS: deep link interno `.season(año)` → pestaña Calendario en Temporada (`NotificationManager.pendingSeasonYear`) / Android: `CalendarNavigation.pendingSeasonYear` + subvista `season` → `Routes.CALENDAR`. Apps desde 5.0.11; las anteriores lo descartan. |
 | `championships` | **solo apps** (Modo Campeonatos) — iOS: `ChampionshipsView()` / Android: `Routes.CHAMPIONSHIPS`. Sin carrera ni URL: destino fijo por config; `customTitle`/`customDetail` opcionales (si faltan, las apps usan `ChampionshipsConfig`). **La web lo IGNORA** (`js/cintillo.js` lo filtra antes de resolver/render/hash): para web se crea un slide `custom` con logo/URL propios apuntando a Campeonatos. Espejo de `custom` (solo web). `customLogo` queda inerte (las apps pintan su globo nativo). Migración `072_today_highlights_championships.sql`. El CHECK de `targetType` sigue admitiendo `championships` (lo necesitan las apps). |
 
-## Panel admin
+## Gestión
 
-Tab "Cintillo" en `panel/app.html` + `js/panel/highlights.js::setupHighlightsView`. CRUD completo:
-- La lista y el editor se filtran por el área activa (`panelArea()`): carretera
-  edita `scope='road'` y Ciclocross `scope='cx'`.
-- Búsqueda de carrera por nombre.
-- Selector de jornada si la carrera tiene varias.
-- Radio para elegir destino, limitado a los destinos del área: carretera no
-  ofrece CX y Ciclocross solo ofrece prueba (`cxRace`) o torneo (`cxTournament`).
-- Selector de carrera CX y selector de torneo CX según el destino.
-- Selector de temporada para `season` (actual y siguiente; por defecto, la siguiente).
-- Validación visual: warning si se elige `startlist` y la carrera no tiene startlist
-  importada, o `startOrder` y la jornada no tiene orden de salida importado.
-- Drag&drop para reordenar las filas existentes (persiste `position` en DB).
+Las entradas se crean, editan y ordenan por SQL (vía de `cc-nucleo`); la pestaña
+«Cintillo» del panel se retiró el 2026-12-12. Al escribir:
+
+- `scope='road'` admite los destinos de carretera; `scope='cx'`, solo prueba
+  (`cxRace`) o torneo (`cxTournament`). El CHECK de la tabla rechaza IDs del
+  otro ámbito.
+- `season`: temporada actual o siguiente.
+- No apuntar a `startlist` si la carrera no tiene inscritos importados
+  (`races."startlistImportedAt"` nulo) ni a `startOrder` si la jornada no tiene
+  orden de salida (`race_days."startOrderImportedAt"` nulo).
+- `position` fija el orden del carrusel; renumerar las filas al reordenar.
 
 ## Archivos clave
 
@@ -130,10 +129,6 @@ Tab "Cintillo" en `panel/app.html` + `js/panel/highlights.js::setupHighlightsVie
 - `android-app/.../data/repository/CalendarRepository.kt::todayHighlights / raceDaysByIds / racesByIds`
 - `android-app/.../ui/today/TodayHighlightsBanner.kt` — UI Compose con HorizontalPager.
 - Inserción en `TodayScreen` justo encima de `DateBarWithControls`.
-
-### Panel
-- `panel/app.html` — tab `tab-highlights` + view `highlightsView`.
-- `js/panel/highlights.js::setupHighlightsView` y compañía.
 
 ## No es Premium
 

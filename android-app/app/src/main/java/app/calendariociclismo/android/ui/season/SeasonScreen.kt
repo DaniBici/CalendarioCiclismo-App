@@ -1,5 +1,9 @@
 package app.calendariociclismo.android.ui.season
 
+import app.calendariociclismo.android.ui.components.CCSectionTopBar
+import app.calendariociclismo.android.ui.search.CCSearchButton
+import androidx.compose.ui.semantics.selected
+import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.ui.text.style.TextOverflow
 import app.calendariociclismo.android.util.LocaleHolder
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -77,7 +81,6 @@ import androidx.navigation.NavController
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.data.model.ChallengeGroup
 import app.calendariociclismo.android.data.model.Race
-import app.calendariociclismo.android.ui.calendar.CalendarLink
 import app.calendariociclismo.android.ui.calendar.CalendarNavigation
 import app.calendariociclismo.android.ui.calendar.CalendarStart
 import app.calendariociclismo.android.ui.components.CCCard
@@ -109,14 +112,11 @@ private const val COLLAPSE_COUNTRY_THRESHOLD = 5
 @Composable
 fun SeasonScreen(
     navController: NavController,
-    embedded: Boolean = false,
     modifier: Modifier = Modifier,
     /** Toggle Temporada↔Mes de la pestaña Calendario (apps 3.1). No-null cuando
      *  la pantalla vive dentro de CalendarScreen → añade TopAppBar con la action
      *  (esta pantalla no tenía topBar propio). */
     onSwitchView: (() -> Unit)? = null,
-    /** Enlace con la agenda en la maqueta ancha de `CalendarScreen`. */
-    link: CalendarLink? = null,
 ) {
     val app = rememberApp()
     val haptic = rememberHaptics()
@@ -228,7 +228,9 @@ fun SeasonScreen(
             .sortedDescending()
     }
     data class CountryEntry(val code: String, val label: String, val name: String)
-    val availableCountries = remember(allRaces, year) {
+    val appLocale = LocaleHolder.currentState
+    val availableCountries = remember(allRaces, year, appLocale) {
+        val namesLocale = if (appLocale.language == "en") java.util.Locale.ENGLISH else java.util.Locale("es", "ES")
         val codes = allRaces.filter { it.year == year }
             .filter { !ChampionshipsConfig.isOnChampionshipsScreen(it) }
             .mapNotNull { race ->
@@ -236,14 +238,14 @@ fun SeasonScreen(
                 if (cc.startsWith("es-")) "es" else cc
             }
             .toSet()
-        val collator = java.text.Collator.getInstance(java.util.Locale("es", "ES"))
+        val collator = java.text.Collator.getInstance(namesLocale)
         codes.map { code ->
             val base = 0x1F1E6 - 'A'.code
             val flag = code.uppercase().take(2).map { c ->
                 String(Character.toChars(base + c.code))
             }.joinToString("")
             val name = java.util.Locale("", code.uppercase())
-                .getDisplayCountry(java.util.Locale("es", "ES"))
+                .getDisplayCountry(namesLocale)
             CountryEntry(code = code, label = "$flag $name", name = name)
         }.sortedWith(Comparator { a, b -> collator.compare(a.name, b.name) })
     }
@@ -276,18 +278,6 @@ fun SeasonScreen(
     // Rastrea si ya se ejecutó el salto inicial al mes actual (para no repetirlo en cambios de filtro)
     var initialScrollDone by remember { mutableStateOf(false) }
 
-    // Maqueta ancha: el año pasa a la agenda (los filtros los comparten por
-    // AppPreferences); el año puede llegar de su
-    // botón Hoy. Se lee el valor vigente del enlace, no la clave del efecto.
-    if (link != null) {
-        LaunchedEffect(year) { link.year = year }
-        LaunchedEffect(link.year) {
-            if (link.year != year) {
-                year = link.year
-                initialScrollDone = false
-            }
-        }
-    }
 
     // Temporada pedida por el cintillo: otro año se recarga y se sitúa en su
     // primer mes; el mismo año vuelve al mes de referencia.
@@ -335,21 +325,6 @@ fun SeasonScreen(
         }
     }
 
-    // Maqueta ancha: el mes asentado pasa a la agenda («Todos» no lo cambia) y
-    // el mes movido desde la agenda sitúa Temporada si tiene carreras en él.
-    if (link != null) {
-        LaunchedEffect(pagerState.settledPage, months, initialScrollDone) {
-            val month = months.getOrNull(pagerState.settledPage) ?: return@LaunchedEffect
-            if (initialScrollDone && month > 0) link.month = month
-        }
-        LaunchedEffect(link.month, initialScrollDone) {
-            if (!initialScrollDone) return@LaunchedEffect
-            val visible = months.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
-            if (visible == 0 || visible == link.month) return@LaunchedEffect
-            val target = months.indexOf(link.month)
-            if (target >= 0) pagerState.animateScrollToPage(target)
-        }
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
@@ -357,31 +332,21 @@ fun SeasonScreen(
                 // Solo dentro de la pestaña Calendario: cabecera con el toggle a
                 // la subvista Mes (la pantalla histórica no tenía TopAppBar y los
                 // selectores Año/País siguen siendo la primera fila de contenido).
-                if (onSwitchView != null || embedded) {
-                    TopAppBar(
-                        title = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CCHeaderMark()
-                                Text(
-                                    text = stringResource(R.string.month_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                        },
-                        actions = {
+                if (onSwitchView != null) {
+                    CCSectionTopBar(title = stringResource(R.string.month_title)) {
+                            CCSearchButton()
                             if (onSwitchView != null) {
                                 IconButton(onClick = {
                                     haptic(Haptics.Event.Navigation)
                                     onSwitchView()
                                 }) {
                                     Icon(
-                                        imageVector = Icons.Filled.CalendarMonth,
+                                        imageVector = CCIcons.Calendar,
                                         contentDescription = stringResource(R.string.tab_month),
                                     )
                                 }
                             }
-                        },
-                    )
+                    }
                 }
             },
         ) { padding ->
@@ -397,7 +362,7 @@ fun SeasonScreen(
                 ) {
                     Box {
                         CalendarSelectorChip(
-                            icon = Icons.Filled.CalendarMonth,
+                            icon = CCIcons.Calendar,
                             label = year.toString(),
                             onClick = { yearMenuOpen = true },
                         )
@@ -408,6 +373,7 @@ fun SeasonScreen(
                             availableYears.forEach { y ->
                                 DropdownMenuItem(
                                     text = { Text(y.toString()) },
+                                    modifier = Modifier.semantics { selected = y == year },
                                     onClick = {
                                         if (y != year) haptic(Haptics.Event.Selection)
                                         year = y
@@ -419,7 +385,7 @@ fun SeasonScreen(
                     }
                     Box {
                         CalendarSelectorChip(
-                            icon = Icons.Filled.Public,
+                            icon = CCIcons.Globe,
                             label = countryLabel,
                             onClick = { countryMenuOpen = true },
                         )
@@ -429,6 +395,7 @@ fun SeasonScreen(
                         ) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.season_country_all)) },
+                                modifier = Modifier.semantics { selected = country == null },
                                 onClick = {
                                     if (country != null) haptic(Haptics.Event.Selection)
                                     country = null
@@ -438,6 +405,7 @@ fun SeasonScreen(
                             availableCountries.forEach { entry ->
                                 DropdownMenuItem(
                                     text = { Text(entry.label) },
+                                    modifier = Modifier.semantics { selected = country == entry.code },
                                     onClick = {
                                         if (country != entry.code) haptic(Haptics.Event.Selection)
                                         country = entry.code
@@ -775,7 +743,7 @@ private fun SeasonChampionshipsRow(onClick: () -> Unit) {
 @Composable
 private fun SeasonRowChevron(expanded: Boolean = false) {
     Icon(
-        imageVector = Icons.Filled.ChevronRight,
+        imageVector = CCIcons.ChevronRight,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.outline,
         modifier = Modifier.rotate(if (expanded) 90f else 0f),

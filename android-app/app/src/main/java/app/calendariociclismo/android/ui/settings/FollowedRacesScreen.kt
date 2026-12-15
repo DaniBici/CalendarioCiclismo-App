@@ -1,5 +1,12 @@
 package app.calendariociclismo.android.ui.settings
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import app.calendariociclismo.android.ui.components.DetailTopBar
+import androidx.compose.ui.semantics.heading
+import app.calendariociclismo.android.ui.theme.CCIcons
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import app.calendariociclismo.android.ui.components.RouteLoadingView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,16 +89,10 @@ fun FollowedRacesScreen(navController: NavController) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.followed_races_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
+            DetailTopBar(
+                onBack = { navController.popBackStack() },
+                title = stringResource(R.string.followed_races_title),
+                modifier = Modifier.statusBarsPadding(),
             )
         },
     ) { padding ->
@@ -117,7 +118,7 @@ fun FollowedRacesScreen(navController: NavController) {
                     modifier = Modifier.padding(horizontal = 40.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Notifications,
+                        imageVector = CCIcons.BellFilled,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(48.dp),
@@ -139,23 +140,33 @@ fun FollowedRacesScreen(navController: NavController) {
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {
                 items(races, key = { it.id }) { race ->
+                    val deactivate: () -> Unit = {
+                        scope.launch {
+                            val updated = followedRaceIds - race.id
+                            app.preferences.setFollowedRaceIds(updated)
+                            if (updated.isEmpty()) {
+                                app.preferences.setRaceFollowMode(RaceFollowMode.FOLLOW_ALL)
+                            }
+                            app.pushManager.syncCategories()
+                        }
+                    }
+                    val deactivateLabel = stringResource(R.string.action_deactivate)
                     val dismissState = rememberSwipeToDismissBoxState(
                         confirmValueChange = { value ->
                             if (value == SwipeToDismissBoxValue.EndToStart) {
-                                scope.launch {
-                                    val updated = followedRaceIds - race.id
-                                    app.preferences.setFollowedRaceIds(updated)
-                                    if (updated.isEmpty()) {
-                                        app.preferences.setRaceFollowMode(RaceFollowMode.FOLLOW_ALL)
-                                    }
-                                    app.pushManager.syncCategories()
-                                }
+                                deactivate()
                                 true
                             } else false
                         },
                     )
                     SwipeToDismissBox(
                         state = dismissState,
+                        // TalkBack: «Desactivar» como acción, sin necesidad de deslizar.
+                        modifier = Modifier.semantics {
+                            customActions = listOf(
+                                CustomAccessibilityAction(deactivateLabel) { deactivate(); true },
+                            )
+                        },
                         backgroundContent = {
                             Box(
                                 modifier = Modifier

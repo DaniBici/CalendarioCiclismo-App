@@ -13,10 +13,10 @@ import { CAMP, championshipSlot, slotLabels, campTitle, isChampTodayFilterActive
 // izquierda + recuadro con tablero monocromo (cuadros rellenos alternos), para
 // que se lea como bandera de cuadros y no como una bandera lisa. Monocromo
 // (hereda currentColor), al estilo del resto de iconos lineales de la rejilla.
-const _finishFlagSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" style="display:inline-block;vertical-align:-0.15em"><rect x="3" y="2.5" width="1.6" height="19" rx="0.8" fill="currentColor"/><g fill="currentColor"><rect x="6" y="3" width="4" height="4"/><rect x="14" y="3" width="4" height="4"/><rect x="10" y="7" width="4" height="4"/><rect x="6" y="11" width="4" height="4"/><rect x="14" y="11" width="4" height="4"/></g><rect x="6" y="3" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+const _finishFlagSvg = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" style="display:inline-block;vertical-align:-0.15em"><rect x="3" y="2.5" width="1.6" height="19" rx="0.8" fill="currentColor"/><g fill="currentColor"><rect x="6" y="3" width="4" height="4"/><rect x="14" y="3" width="4" height="4"/><rect x="10" y="7" width="4" height="4"/><rect x="6" y="11" width="4" height="4"/><rect x="14" y="11" width="4" height="4"/></g><rect x="6" y="3" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
 
 // Trofeo (resultados in-house → /resultados/). Mismo icono que las race cards de Hoy.
-const _trophySvg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg>';
+const _trophySvg = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg>';
 
 // Día abreviado + número a partir de un dateKey: "Sáb. 27" (ES, con punto) / "Sat 27" (EN).
 function dayShort(dateKey) {
@@ -197,7 +197,7 @@ function eventCell(race, rd, label) {
     const tv = tvBadge(rd.tvStatus, rd._broadcasts, rd.neutralStartTimeUtc, liveTextUrl, rd.id, rd._tvBlocked, true);
     const finishTU = formatTimeUser(rd.estimatedFinishTimeUtc, rd.dateKey);
     const finishBadge = finishTU?.display
-      ? `<span class="badge badge--time${finishTU.tooltip ? ' badge--time-user' : ''}"${finishTU.tooltip ? ` data-tztip="Hora Madrid · ${finishTU.tooltip}"` : ''}>${_finishFlagSvg} ${timeWithDay(finishTU)}</span>`
+      ? `<span class="badge badge--time${finishTU.tooltip ? ' badge--time-user' : ''}"${finishTU.tooltip ? ` data-tztip="Hora Madrid, ${finishTU.tooltip}"` : ''}>${_finishFlagSvg} ${timeWithDay(finishTU)}</span>`
       : '';
     // El badge de TV tiene hora propia salvo que ninguna emisión la traiga (badge
     // "TV" pelado). Para garantizar un horario en cada celda, si la TV no la lleva,

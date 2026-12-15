@@ -4,7 +4,8 @@
 // Nivel, por la categoría UCI de la carrera:
 //   WorldTour   (wt)    1.UWT, 2.UWT, 1.WWT, 2.WWT.
 //   Profesional (pro)   1.Pro, 2.Pro, 1.1, 2.1.
-//   Campeonatos (champ) del Mundo (WC), Continentales (CC) y Nacionales (CN).
+//   Campeonatos (champ) del Mundo (WC), Continentales (CC) y Nacionales (CN),
+//                       y Juegos Olímpicos (JO), continentales (JC) y regionales (JR).
 //   .2          (dev)   1.2, 2.2, 1.2U, 2.2U y las clases sueltas de la lista
 //                       cerrada DEV_EXTRA. Una categoría nueva no entra sola:
 //                       sin nivel, solo se ve con el grupo entero marcado.
@@ -17,7 +18,7 @@ export function isTourDelPorvenir(name) {
 
 const WT = new Set(['1.UWT', '2.UWT', '1.WWT', '2.WWT']);
 const PRO = new Set(['1.Pro', '2.Pro', '1.1', '2.1']);
-const CHAMP = new Set(['WC', 'CC', 'CN']);
+const CHAMP = new Set(['WC', 'JO', 'CC', 'CN', 'JC', 'JR']);
 const DEV = new Set(['1.2', '2.2', '1.2U', '2.2U']);
 const DEV_EXTRA = new Set(['1.Ncup', '2.Ncup', '1.NE', '2.NE']);
 

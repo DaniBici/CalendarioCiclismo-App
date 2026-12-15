@@ -14,8 +14,10 @@ object Routes {
     // activa se recuerda en AppPreferences.calendarSubview).
     const val CALENDAR = "calendar"
     const val CYCLOCROSS = "cyclocross"
-    // Sección Vídeos (apps 5.2), tercera pestaña.
+    // Sección Vídeos (apps 5.2), cuarta pestaña.
     const val VIDEOS = "videos"
+    // Próximas (apps 5.6): segunda pestaña, con el conmutador «CX | Ruta».
+    const val UPCOMING = "upcoming"
     const val CX_TOURNAMENT = "cx_tournament/{tournamentId}?season={season}&name={name}&logo={logo}"
     fun cxTournament(tournamentId: String, season: String, name: String, logo: String? = null): String =
         "cx_tournament/${android.net.Uri.encode(tournamentId)}?season=${android.net.Uri.encode(season)}&name=${android.net.Uri.encode(name)}${logo?.let { "&logo=${android.net.Uri.encode(it)}" } ?: ""}"
@@ -28,10 +30,8 @@ object Routes {
         }
         return if (params.isEmpty()) "cx_race/$raceId" else "cx_race/$raceId?${params.joinToString("&")}"
     }
-    // Mercado de fichajes 2027 (apps 4.0) — 3ª pestaña; sustituye a Buscar
-    // (archivado en archive/buscador-apps-2026/).
-    const val TRANSFERS = "transfers"
-    // Entrada desde el cintillo de Hoy: no es una pestaña, conserva el retorno.
+    // Mercado de fichajes: fuera de la barra desde la 5.6; se abre desde el
+    // cintillo y los enlaces `tab/transfers` y `team/<id>`, con retorno.
     const val TRANSFERS_HIGHLIGHT = "transfers_highlight"
     const val SETTINGS = "settings"
 
@@ -43,6 +43,8 @@ object Routes {
     // La ruta registrada en AppNavHost es "elevation_profile/{rdId}"; mantener
     // sincronizados constante, helper y el `composable` de AppNavHost.
     const val ELEVATION_PROFILE = "elevation_profile/{rdId}"
+    // Ficha de un puerto: la jornada y la posición del puerto en `profileSummits`.
+    const val CLIMB = "climb/{rdId}/{index}"
     // Mapa del recorrido nativo (MapLibre). Espejo de /mapa/ web; prioridad GPX.
     const val ROUTE_MAP = "route_map/{rdId}"
     const val STARTLIST = "startlist/{raceId}"
@@ -72,6 +74,7 @@ object Routes {
     fun jornadaTitle(raceName: String?, raceDay: app.calendariociclismo.android.data.model.RaceDay?): String? =
         listOfNotNull(raceName, raceDay?.stageLabel).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null }
     fun elevationProfile(rdId: String) = "elevation_profile/$rdId"
+    fun climb(rdId: String, index: Int) = "climb/$rdId/$index"
     fun routeMap(rdId: String) = "route_map/$rdId"
     fun startlist(raceId: String) = "startlist/$raceId"
     fun startOrder(raceDayId: String) = "start_order/$raceDayId"
@@ -88,12 +91,17 @@ object Routes {
     val followedCxRaces = FOLLOWED_CX_RACES
     fun transfersTeam(teamId: String) = "transfers_team/$teamId"
 
-    /** Destinos principales de la suite adaptativa de navegación, en orden,
-     *  todo el año (docs/plans/videos-5-2.md, D1): Hoy (la ruta [CYCLOCROSS],
-     *  con la agenda de Ciclocross y Hoy de carretera tras el conmutador
-     *  «CX | Ruta»), Resultados, Vídeos, Fichajes y Calendario. */
-    val MAIN_TABS: List<String> = listOf(CYCLOCROSS, RESULTS_FEED, VIDEOS, TRANSFERS, CALENDAR)
+    /** Destinos principales de la suite adaptativa de navegación, en orden
+     *  (5.6): Hoy (la ruta [CYCLOCROSS], con la agenda de Ciclocross y Hoy de
+     *  carretera tras el conmutador «CX | Ruta»), Próximas, Resultados, Vídeos
+     *  y Calendario. Fichajes sale de la barra. */
+    val MAIN_TABS: List<String> = listOf(CYCLOCROSS, UPCOMING, RESULTS_FEED, VIDEOS, CALENDAR)
 
-    /** Pestaña inicial: Hoy. */
+    /** Pestaña Hoy. */
     const val HOME = CYCLOCROSS
+
+    /** Pestaña inicial: Próximas hasta el primer lunes de 2027 y Hoy después
+     *  ([RoadTodayAvailability.isUpcomingDefault]). */
+    fun initialTab(): String =
+        if (app.calendariociclismo.android.util.RoadTodayAvailability.isUpcomingDefault()) UPCOMING else HOME
 }

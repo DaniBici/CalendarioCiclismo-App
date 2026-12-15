@@ -37,6 +37,15 @@ export function loadEnv(path = mainCheckoutEnvPath()) {
 // query_timeout. withUrl no los aplica: lo usan migraciones y sql.mjs, que pueden tardar más.
 export const PG_CONNECTION_LIMITS = { keepAlive: true, keepAliveInitialDelayMillis: 30000, connectionTimeoutMillis: 15000, query_timeout: 300000 };
 
+// TLS de toda conexión a Supabase: verifica la cadena contra la CA raíz pública de Supabase, que
+// no está en el almacén de Node, y el nombre del servidor. Sin `ssl`, pg conecta sin cifrar.
+// Solo una base local va sin TLS; se decide por el host, no por el texto de la URL.
+const SUPABASE_CA = new URL('../../deploy/uci-catalog-vps/supabase-ca.crt', import.meta.url);
+export function postgresSsl(url) {
+  if (['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)) return undefined;
+  return { ca: readFileSync(SUPABASE_CA, 'utf8'), rejectUnauthorized: true };
+}
+
 // Conexión de los scripts que también corren en el VPS: AGENT_DATABASE_URL
 // (cc_agent) en la máquina local; en el VPS no existe y se usa DATABASE_URL
 // del rol worker.
@@ -61,7 +70,7 @@ export async function withUrl(url, callback) {
   pg.types.setTypeParser(1082, value => value);
   const client = new pg.Client({
     connectionString: url,
-    ssl: url.includes('localhost') ? undefined : { rejectUnauthorized: false },
+    ssl: postgresSsl(url),
   });
   await client.connect();
   try { return await callback(client); } finally { await client.end(); }

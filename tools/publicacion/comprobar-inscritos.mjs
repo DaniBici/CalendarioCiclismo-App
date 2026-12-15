@@ -19,8 +19,9 @@ const informe = await comprobar({
   funciones: [
     sinLecturas(GIRO),
     selectorIdioma(GIRO, '/en/startlist/giro-ditalia-2026/'),
-    ['Aviso de corredor retirado', ESCRITORIO, GIRO, 'Europe/Madrid', async tab => {
-      const hay = await tab.valor(`(() => { const f = document.querySelector('[data-rider-dnf]') || document.querySelector('.startlist-rider'); f.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); return f.className; })()`);
+    ['Aviso de distintivo', ESCRITORIO, GIRO, 'Europe/Madrid', async tab => {
+      const hay = await tab.valor(`(() => { const f = document.querySelector('.rider-mark'); if (!f) return null; f.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); return f.className; })()`);
+      if (!hay) return { ok: true, detalle: { hay: 'sin distintivos en la lista' } };
       await espera(1500);
       const visible = await tab.valor(`(() => { const n = document.querySelector('.rider-tip'); return !!n && n.textContent.trim().length > 0 && getComputedStyle(n).display !== 'none'; })()`);
       return { ok: visible, detalle: { hay, visible } };

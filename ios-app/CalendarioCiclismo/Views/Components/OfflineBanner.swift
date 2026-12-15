@@ -6,23 +6,23 @@ struct OfflineBanner: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "icloud.slash")
-                .font(.caption2)
-            Text("Sin conexión")
+            Image(ccSymbol: "icloud.slash")
+                .font(.cc(.caption2))
+                .accessibilityHidden(true)
+            Text(LocaleService.t("Sin conexión", "Offline"))
                 .ccFont(.s12, weight: .medium)
             if let ageLabel {
-                Text("·")
-                    .ccFont(.s12)
+                MetaSeparatorView()
                 Text(ageLabel)
                     .ccFont(.s12)
             }
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(AppTheme.textMuted)
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity)
         .background(Color(.tertiarySystemBackground))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Datos offline\(ageLabel.map { ", \($0)" } ?? "")")
+        .accessibilityLabel(LocaleService.t("Datos sin conexión", "Offline data") + (ageLabel.map { ", \($0)" } ?? ""))
     }
 }

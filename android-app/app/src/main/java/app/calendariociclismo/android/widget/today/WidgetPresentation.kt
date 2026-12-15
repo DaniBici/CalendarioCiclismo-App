@@ -147,12 +147,12 @@ fun WidgetItem.finishedActions(now: Instant): Pair<String?, String?>? {
 /** Segunda línea. Sin spoilers: nunca incluye ganadores ni líderes. */
 fun WidgetItem.detailLine(now: Instant, text: WidgetText): String = when (raceState(now)) {
     WidgetRaceState.REST -> text.s(R.string.widget_rest_day)
-    WidgetRaceState.CANCELLED -> listOfNotNull(stageLabel, text.s(R.string.widget_cancelled_day)).joinToString(" · ")
-    else -> if (isCx) cxScheduleLine(now, text) else listOfNotNull(stageLabel, typeLabel).joinToString(" · ")
+    WidgetRaceState.CANCELLED -> listOfNotNull(stageLabel, text.s(R.string.widget_cancelled_day)).joinToString(" | ")
+    else -> if (isCx) cxScheduleLine(now, text) else listOfNotNull(stageLabel, typeLabel).joinToString(" | ")
 }
 
 private fun WidgetItem.cxScheduleLine(now: Instant, text: WidgetText): String {
-    val line = displaySessions.joinToString(" · ") { s ->
+    val line = displaySessions.joinToString(" | ") { s ->
         when {
             s.hasResults == true -> "${s.category} ${text.s(R.string.widget_session_finished)}"
             s.isLive(now) -> "${s.category} ${text.s(R.string.widget_session_live)}"

@@ -10,7 +10,7 @@ import Foundation
 ///  - `.followFilters`→ solo carreras que encajen en los filtros de grupo activos.
 ///
 /// Al cambiar cualquier estado llama a `NotificationManager.shared.healSubscriptionIfNeeded()`
-/// para sincronizar con el servidor vía la nueva RPC `set_push_subscription_full`.
+/// para sincronizar con el servidor vía `set_push_subscription_v4`.
 @MainActor @Observable
 final class RaceFollowService {
     static let shared = RaceFollowService()

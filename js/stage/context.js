@@ -31,8 +31,15 @@ export function stageMetricsHtml(day, { hideNeutralStart = false, timeZoneLabel 
   return metrics.map(([label, value, datetime]) => `<div><dt>${label}</dt><dd>${datetime ? `<time datetime="${esc(datetime)}">${esc(value)}</time>` : esc(value)}</dd></div>`).join('');
 }
 
+/** Título del panel que reúne perfil y datos en la columna lateral. */
+export function stageContextTitle() {
+  return getLang() === 'en' ? 'Profile and data' : 'Perfil y datos';
+}
+
 /**
- * Columna lateral: perfil (`profileId`) y datos de la jornada. `profile`
+ * Columna lateral: perfil (`profileId`) y datos de la jornada. Con perfil, los
+ * dos van en una sola tarjeta, como «Perfil y datos» en las apps (el panel lo
+ * titula stageContextTitle(); «Datos de la jornada» queda para lectores). `profile`
  * (stageProfileHtml()) escribe el panel del perfil con el gráfico vacío, que
  * mountStageProfile dibuja después; sin él, el contenedor queda vacío.
  * `videosHtml` (stageVideosContextHtml()) va tras los datos. Con
@@ -43,5 +50,8 @@ export function stageContextHtml(day, profileId, { profile = undefined, metrics 
   const host = profile === undefined ? `<div id="${esc(profileId)}"></div>`
     : profile ? `<div id="${esc(profileId)}" class="${esc(profile.className)}">${profile.html}</div>`
     : `<div id="${esc(profileId)}" hidden></div>`;
-  return `<aside class="res-context">${host}<section class="res-stage-data"><h2>${getLang() === 'en' ? 'Stage data' : 'Datos de la jornada'}</h2><dl>${metrics ? stageMetricsHtml(day, options) : ''}</dl></section>${videosHtml}</aside>`;
+  const heading = getLang() === 'en' ? 'Stage data' : 'Datos de la jornada';
+  const data = `<section class="res-stage-data"><h2${profile ? ' class="sr-only"' : ''}>${heading}</h2><dl>${metrics ? stageMetricsHtml(day, options) : ''}</dl></section>`;
+  const body = profile ? `<div class="res-context-card">${host}${data}</div>` : `${host}${data}`;
+  return `<aside class="res-context">${body}${videosHtml}</aside>`;
 }

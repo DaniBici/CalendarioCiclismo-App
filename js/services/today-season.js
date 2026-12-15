@@ -10,7 +10,10 @@
 // (components/discipline-switch.js). También en ese periodo, Temporada
 // (Calendario) abre por defecto en el año siguiente hasta el 31 de diciembre
 // (Agenda sigue en el mes real) y Resultados y Vídeos muestran primero la
-// pestaña Ciclocross.
+// pestaña Ciclocross; el resto del año, Carretera primero y Ciclocross después.
+// Desde el primer lunes de marzo hasta el domingo anterior al tercer lunes de
+// agosto Ciclocross desaparece de Hoy, Resultados y Vídeos: sin conmutador
+// CX / Ruta ni pestaña Ciclocross (`cyclocrossAvailable`).
 // En la web, la chincheta de Carretera de los conmutadores de Hoy y de
 // Resultados (una sola preferencia, persistida en localStorage) devuelve `/` a
 // Hoy de carretera y Resultados a su pestaña Carretera para ese navegador;
@@ -31,7 +34,27 @@ function firstMondayOfYear(year) {
   const weekday = new Date(Date.UTC(year, 0, 1)).getUTCDay();
   return dayKey(year, 1, 1 + ((8 - weekday) % 7));
 }
+/** Primer lunes de marzo de `year`: Ciclocross desaparece de Hoy, Resultados y Vídeos. */
+function firstMondayOfMarch(year) {
+  const weekday = new Date(Date.UTC(year, 2, 1)).getUTCDay();
+  return dayKey(year, 3, 1 + ((8 - weekday) % 7));
+}
+
+/** Tercer lunes de agosto de `year`: Ciclocross vuelve, tras Carretera. */
+function thirdMondayOfAugust(year) {
+  const weekday = new Date(Date.UTC(year, 7, 1)).getUTCDay();
+  return dayKey(year, 8, 1 + ((8 - weekday) % 7) + 14);
+}
 const ROAD_PIN_KEY = 'cc_default_discipline';
+
+/** Primer lunes de 2027 (4-1-2027): desde ese día `/` es Hoy y no Próximas, y se invierte el orden CX / Ruta
+ *  (misma fecha que `RoadTodayAvailability.UPCOMING_DEFAULT_UNTIL` de las apps). Solo ocurre una vez. */
+export const UPCOMING_HOME_UNTIL = firstMondayOfYear(2027);
+
+/** True si, en `todayKey`, la portada `/` (o `/en/`) es Hoy de carretera. */
+export function homeIsToday(todayKey) {
+  return todayKey >= UPCOMING_HOME_UNTIL;
+}
 
 /** True si, en la fecha local `todayKey`, la home de la web es Ciclocross. */
 export function cyclocrossHome(todayKey) {
@@ -40,6 +63,14 @@ export function cyclocrossHome(todayKey) {
   return Number(String(todayKey).slice(5, 7)) >= 7
     ? todayKey > chronoDesNationsDay(year)
     : todayKey < firstMondayOfYear(year);
+}
+
+/** True si, en la fecha local `todayKey`, Ciclocross figura en Hoy, Resultados
+ *  y Vídeos: todo el año salvo del primer lunes de marzo al domingo anterior
+ *  al tercer lunes de agosto. */
+export function cyclocrossAvailable(todayKey) {
+  const year = Number(String(todayKey).slice(0, 4));
+  return todayKey < firstMondayOfMarch(year) || todayKey >= thirdMondayOfAugust(year);
 }
 
 /** True si el usuario ha fijado Carretera como disciplina predeterminada. */

@@ -4,7 +4,7 @@ import SwiftUI
 /// miniperfil y al perfil de la jornada. Conserva el
 /// matiz original y mezcla solo lo necesario hacia blanco en tema oscuro o
 /// hacia negro en tema claro. Los umbrales corresponden a un contraste superior
-/// a 4,5:1 sobre las tarjetas `#24262b` y `#fafbfc`.
+/// a 4,5:1 sobre las tarjetas `#24262b` y `#ffffff`.
 enum ProfileColorContrast {
     static let darkMinimumLuminance = 0.27
     static let lightMaximumLuminance = 0.17
@@ -428,17 +428,16 @@ struct MiniElevationProfile: View {
             ctx.draw(text, at: center, anchor: .center)
         case "intermediate_split":
             let text = Text("⏱")
-                .font(.system(size: radius * 1.15, weight: .bold))
+                .font(.cc(radius * 1.15, weight: .bold))
                 .foregroundColor(.white)
             ctx.draw(text, at: center, anchor: .center)
         case "cobblestone":
-            let text = Text("◆")
-                .font(.system(size: radius * 1.15, weight: .heavy))
-                .foregroundColor(.white)
-            ctx.draw(text, at: center, anchor: .center)
+            // Rejilla 3 × 3, la misma del perfil y del mapa.
+            let grid = paveGridPath(half: radius * 0.5).applying(CGAffineTransform(translationX: center.x, y: center.y))
+            ctx.stroke(grid, with: .color(.white), style: StrokeStyle(lineWidth: max(1, radius * 0.16), lineCap: .round, lineJoin: .round))
         case "sterrato":
             let text = Text("●")
-                .font(.system(size: radius * 0.9, weight: .heavy))
+                .font(.cc(radius * 0.9, weight: .heavy))
                 .foregroundColor(.white)
             ctx.draw(text, at: center, anchor: .center)
         default:

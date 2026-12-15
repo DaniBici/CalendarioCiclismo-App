@@ -23,7 +23,11 @@ final class VideosFeedStore {
     private(set) var hasLoaded = false
     var error: String?
     private(set) var todayKey: String
-    @ObservationIgnored private var roadTodayVisible: Bool
+    /// Fuera del periodo de Ciclocross: Carretera va primero en el conmutador.
+    private(set) var roadTodayVisible: Bool
+    /// Ciclocross disponible (`RoadTodayAvailability.isCyclocrossAvailable`):
+    /// sin ella no hay conmutador y la disciplina es Carretera.
+    private(set) var cyclocrossAvailable: Bool
     /// Cambian con cada modificación de los datos de origen de cada disciplina.
     /// Las entradas y los días se derivan de ellos y se memorizan: la vista los
     /// lee en cada evaluación de su cuerpo y recalcularlos congelaba el hilo
@@ -59,25 +63,28 @@ final class VideosFeedStore {
         let visible = RoadTodayAvailability.isVisible(today: now)
         todayKey = now
         roadTodayVisible = visible
+        cyclocrossAvailable = RoadTodayAvailability.isCyclocrossAvailable(today: now)
         // Ciclocross primero mientras la portada es Ciclocross; Carretera el resto del año.
         discipline = visible ? .road : .cyclocross
     }
 
-    /// Reevalúa la fecha local y la disponibilidad de Hoy de carretera: si se
-    /// cruza la frontera estacional, cambia la disciplina activa de Vídeos
-    /// automáticamente sin reiniciar la app.
+    /// Reevalúa la fecha local, la disponibilidad de Hoy de carretera y la de
+    /// Ciclocross: si se cruza una frontera estacional, cambia la disciplina
+    /// activa de Vídeos automáticamente sin reiniciar la app.
     @discardableResult
     func syncDayState() -> (dayChanged: Bool, disciplineChanged: Bool) {
         let nowKey = DateFormatting.todayKey()
         let visible = RoadTodayAvailability.isVisible(today: nowKey)
+        let available = RoadTodayAvailability.isCyclocrossAvailable(today: nowKey)
         let dayChanged = nowKey != todayKey
-        let disciplineChanged = visible != roadTodayVisible
+        let disciplineChanged = visible != roadTodayVisible || available != cyclocrossAvailable
         if dayChanged {
             todayKey = nowKey
             daysMemo = nil
         }
         if disciplineChanged {
             roadTodayVisible = visible
+            cyclocrossAvailable = available
             discipline = visible ? .road : .cyclocross
         }
         return (dayChanged, disciplineChanged)
@@ -250,7 +257,40 @@ final class VideosFeedStore {
         await task.value
     }
 
+    /// Filas de la consulta de fechas: una página basta casi siempre.
+    private static let probeRows = 1000
+
+    /// Carretera con un filtro estrecho: los días que faltan pueden quedar
+    /// meses atrás. La consulta de jornadas con vídeo sitúa el inicio y el
+    /// tramo se pide de una vez; después se completa por semanas si aún faltan.
+    private func extendRoadToMinDays() async {
+        guard discipline == .road, !isLoadingMore, let from = fromKey[.road], from > seasonStart(.road) else { return }
+        let missing = Self.minDays - filteredDays.count
+        guard missing > 0,
+              let rows = try? await SupabaseService.shared.videoDayDates(before: from, limit: Self.probeRows) else { return }
+        let filter = RaceFilterStore.shared.road
+        var seen = Set<String>()
+        var start: String?
+        for row in rows {
+            guard let date = row.stageDate, let race = row.race,
+                  filter.matches(category: race.uciCategory, name: race.name ?? "", gender: race.gender),
+                  seen.insert(date).inserted else { continue }
+            if seen.count == missing { start = date; break }
+        }
+        if start == nil { start = rows.count < Self.probeRows ? seasonStart(.road) : rows.last?.stageDate }
+        guard let start, start < from, fromKey[.road] == from, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        guard let days = try? await SupabaseService.shared.videoFeedDays(from: start, to: VideosFeedLogic.shift(from, days: -1)) else { return }
+        guard fromKey[.road] == from else { return }
+        roadDays += days
+        roadFeatured.formUnion(await loadRoadFeatured(for: days.map(\.dateKey)))
+        roadRevision &+= 1
+        fromKey[.road] = start
+    }
+
     private func fillToMinDays() async {
+        if hasLoaded, filteredDays.count < Self.minDays, canLoadMore { await extendRoadToMinDays() }
         var rounds = 0
         while hasLoaded, filteredDays.count < Self.minDays, canLoadMore, rounds < 60 {
             let before = fromKey[discipline]
@@ -301,26 +341,63 @@ private struct VideosFilterKey: Equatable {
 }
 
 struct VideosFeedView: View {
-    @State private var store = VideosFeedStore()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Contenedor de la vista.
+    enum Placement {
+        /// Pila del iPhone y de las ventanas compactas: tarjetas con acordeón.
+        case stack
+        /// Columna lateral de `VideosSplitView`: filas que abren la carrera en
+        /// el detalle.
+        case sidebar
+    }
+
+    let placement: Placement
+    /// Carrera abierta en el detalle de `VideosSplitView`.
+    var selectedId: String? = nil
+    var onSelect: ((VideoFeedEntry) -> Void)? = nil
+    @State private var store: VideosFeedStore
     @State private var openId: String?
-    @State private var safariURL: URL?
     @State private var localeService = LocaleService.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    /// Sin `store`, la vista tiene el suyo (pila del iPhone).
+    init(
+        store: VideosFeedStore? = nil,
+        placement: Placement = .stack,
+        selectedId: String? = nil,
+        onSelect: ((VideoFeedEntry) -> Void)? = nil
+    ) {
+        _store = State(initialValue: store ?? VideosFeedStore())
+        self.placement = placement
+        self.selectedId = selectedId
+        self.onSelect = onSelect
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            Picker(localeService.t("Disciplina", "Discipline"), selection: Binding(
-                get: { store.discipline },
-                set: { store.discipline = $0; openId = nil; Haptics.play(.selection) }
-            )) {
-                Text(localeService.t("Ciclocross", "Cyclocross")).tag(VideosFeedDiscipline.cyclocross)
-                Text(localeService.t("Carretera", "Road")).tag(VideosFeedDiscipline.road)
+            // Del primer lunes de marzo al tercer lunes de agosto no hay
+            // Ciclocross: sin conmutador (`RoadTodayAvailability`).
+            if store.cyclocrossAvailable {
+                Picker(localeService.t("Disciplina", "Discipline"), selection: Binding(
+                    get: { store.discipline },
+                    set: { store.discipline = $0; openId = nil; Haptics.play(.selection) }
+                )) {
+                    // La disciplina inicial va primero: Carretera desde el
+                    // primer lunes del año, como en Resultados.
+                    if store.roadTodayVisible {
+                        Text(localeService.t("Carretera", "Road")).tag(VideosFeedDiscipline.road)
+                        Text(localeService.t("Ciclocross", "Cyclocross")).tag(VideosFeedDiscipline.cyclocross)
+                    } else {
+                        Text(localeService.t("Ciclocross", "Cyclocross")).tag(VideosFeedDiscipline.cyclocross)
+                        Text(localeService.t("Carretera", "Road")).tag(VideosFeedDiscipline.road)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
+                .accessibilityIdentifier(AccessibilityID.videosDisciplinePicker)
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 8)
-            .accessibilityIdentifier(AccessibilityID.videosDisciplinePicker)
 
             if (!store.hasLoaded && store.error == nil) || store.needsFill {
                 LoadingView(branded: true, title: localeService.t("Vídeos", "Videos"))
@@ -334,20 +411,24 @@ struct VideosFeedView: View {
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(localeService.t("Vídeos", "Videos"))
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .toolbar {
             // Marca de CC arriba a la izquierda, como Resultados.
             if #available(iOS 26, *) {
-                ToolbarItem(placement: .topBarLeading) {
+                CCToolbarItem(placement: .topBarLeading) {
                     CCHeaderMarkView()
                 }
                 .sharedBackgroundVisibility(.hidden)
             } else {
-                ToolbarItem(placement: .topBarLeading) {
+                CCToolbarItem(placement: .topBarLeading) {
                     CCHeaderMarkView()
                 }
             }
+            CCToolbarItem(placement: .topBarTrailing) {
+                SearchButton()
+            }
             // «Filtros»: la misma selección de Hoy, Calendario y Últimos resultados.
-            ToolbarItem(placement: .topBarTrailing) {
+            CCToolbarItem(placement: .topBarTrailing) {
                 if store.discipline == .cyclocross {
                     CxFiltersMenu { isActive in filtersSymbol(isActive) }
                 } else {
@@ -361,7 +442,6 @@ struct VideosFeedView: View {
         .navigationDestination(for: CxDestination.self) { destination in
             CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
         }
-        .safariSheet(url: $safariURL)
         .task {
             if store.syncDayState().disciplineChanged { openId = nil }
             if !store.hasLoaded { await store.load() }
@@ -400,7 +480,7 @@ struct VideosFeedView: View {
     }
 
     private func filtersSymbol(_ isActive: Bool) -> some View {
-        Image(systemName: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        Image(ccSymbol: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
     }
 
     private var list: some View {
@@ -423,13 +503,21 @@ struct VideosFeedView: View {
                 ForEach(days) { day in
                     Text(DateFormatting.formatDateLongContent(day.date))
                         .ccFont(.s13, weight: .semibold)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                         .padding(.top, day.id == days.first?.id ? 0 : 10)
                         .accessibilityAddTraits(.isHeader)
                     ForEach(day.entries) { entry in
-                        VideoFeedCard(entry: entry, isOpen: openId == entry.id, onToggle: {
-                            withAnimation(.easeInOut(duration: 0.2)) { openId = openId == entry.id ? nil : entry.id }
-                        }, onExternal: open)
+                        switch placement {
+                        case .stack:
+                            VideoFeedCard(entry: entry, isOpen: openId == entry.id, onToggle: {
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { openId = openId == entry.id ? nil : entry.id }
+                            }, onExternal: open)
+                        case .sidebar:
+                            VideoFeedSidebarRow(entry: entry, isSelected: selectedId == entry.id) {
+                                Haptics.play(.selection)
+                                onSelect?(entry)
+                            }
+                        }
                     }
                 }
                 if store.canLoadMore {
@@ -459,6 +547,9 @@ struct VideosFeedView: View {
                         .ccFont(.s14, weight: .semibold)
                 }
             }
+            .accessibilityLabel(store.isLoadingMore
+                ? localeService.t("Cargando más carreras", "Loading more races")
+                : localeService.t("Cargar más carreras", "Load more races"))
             .buttonStyle(.bordered)
             .buttonBorderShape(.roundedRectangle(radius: AppTheme.Radius.control))
             .disabled(store.isLoadingMore)
@@ -472,7 +563,7 @@ struct VideosFeedView: View {
     }
 
     private func open(_ url: URL) {
-        NativeAppLinkOpener.openIfInstalled(url) { safariURL = url }
+        BroadcastLinkOpener.open(url)
     }
 }
 
@@ -491,9 +582,9 @@ private struct VideoFeedCard: View {
                         Haptics.play(.selection)
                         onToggle()
                     } label: {
-                        header {
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 13, weight: .semibold))
+                        VideoFeedEntryLabel(entry: entry) {
+                            Image(ccSymbol: "chevron.down")
+                                .font(.cc(13, weight: .semibold))
                                 .foregroundStyle(.tertiary)
                                 .accessibilityHidden(true)
                         }
@@ -505,10 +596,10 @@ private struct VideoFeedCard: View {
                         Divider()
                         StageVideoList(entries: entry.rows, oneDay: entry.oneDay, onExternal: onExternal)
                         Divider()
-                        destinationLink
+                        VideoFeedDestinationLink(entry: entry)
                     }
                 } else if let full = entry.full {
-                    header {
+                    VideoFeedEntryLabel(entry: entry) {
                         Button("\(LocaleService.t("Emisión", "Broadcast")) ↗") {
                             AnalyticsService.shared.logEvent("video_open", parameters: ["platform": StageVideoList.platformKey(full.url.absoluteString), "video_kind": "full"])
                             onExternal(full.url)
@@ -520,8 +611,56 @@ private struct VideoFeedCard: View {
             }
         }
     }
+}
 
-    private func header<Accessory: View>(@ViewBuilder accessory: () -> Accessory) -> some View {
+/// Fila de la columna lateral de `VideosSplitView`: la carrera, sin acordeón;
+/// la elegida lleva el acento al 15 %, como la celda activa de las bandas de
+/// Resultados.
+private struct VideoFeedSidebarRow: View {
+    let entry: VideoFeedEntry
+    let isSelected: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            VideoFeedEntryLabel(entry: entry) { EmptyView() }
+                .background { if isSelected { Color.accentColor.opacity(0.15) } }
+        }
+        .buttonStyle(.plain)
+        .ccCardSurface()
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityHint(LocaleService.t("Muestra los vídeos", "Shows the videos"))
+    }
+}
+
+/// Logo y bandera, carrera y subtítulo de una entrada, con su accesorio a la
+/// derecha.
+private struct VideoFeedEntryLabel<Accessory: View>: View {
+    let entry: VideoFeedEntry
+    @ViewBuilder var accessory: () -> Accessory
+
+    /// Línea secundaria como en Hoy y Últimos resultados. Ciclocross: torneo
+    /// en negrita y color principal, manga en negrita y gris, sede normal.
+    /// Carretera: etapa y distancia en seminegrita.
+    private var formattedSubtitle: Text? {
+        var result: Text? = nil
+        func append(_ part: Text) {
+            result = result.map { $0 + MetaSeparator.text + part } ?? part
+        }
+        if entry.cxRace != nil {
+            if let tournament = entry.tournamentName {
+                append(Text(tournament).fontWeight(.bold).foregroundStyle(AppTheme.textPrimary))
+            }
+            if let round = entry.roundLabel { append(Text(round).fontWeight(.bold)) }
+            if let venue = entry.venue { append(Text(venue)) }
+        } else {
+            if !entry.stageLabel.isEmpty { append(Text(entry.stageLabel).fontWeight(.semibold)) }
+            if let distance = entry.distanceLabel { append(Text(distance).fontWeight(.semibold)) }
+        }
+        return result
+    }
+
+    var body: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(spacing: 3) {
                 RaceLogo(entry.logoUrl, size: 36, placeholder: entry.placeholderLogo)
@@ -534,10 +673,17 @@ private struct VideoFeedCard: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if !entry.subtitle.isEmpty {
-                    Text(entry.subtitle)
+                if let formattedSubtitle {
+                    formattedSubtitle
                         .ccFont(.s13)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .accessibilityLabel(entry.subtitle.replacingOccurrences(of: " · ", with: ", "))
+                } else if !entry.subtitle.isEmpty {
+                    MetaSeparator.text(entry.subtitle)
+                        .ccFont(.s13)
+                        .foregroundStyle(AppTheme.textMuted)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -549,9 +695,13 @@ private struct VideoFeedCard: View {
         .padding(.vertical, 10)
         .contentShape(Rectangle())
     }
+}
 
-    @ViewBuilder
-    private var destinationLink: some View {
+/// «Ir a la etapa ›», «Ir a la carrera ›» o «Ir a la prueba ›».
+private struct VideoFeedDestinationLink: View {
+    let entry: VideoFeedEntry
+
+    var body: some View {
         let label = entry.cxRoute != nil
             ? LocaleService.t("Ir a la prueba", "Go to race")
             : (entry.oneDay ? LocaleService.t("Ir a la carrera", "Go to race") : LocaleService.t("Ir a la etapa", "Go to stage"))
@@ -573,5 +723,149 @@ private struct VideoFeedCard: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Pantalla ancha
+
+/// Vídeos con ancho regular (iPad, vista dividida ancha): los días y las
+/// carreras en la columna lateral, con el selector de disciplina, y los vídeos
+/// de la carrera elegida en el detalle, bajo el encabezado de la jornada que
+/// llevan Resultados y Orden de salida. Sin elección (al entrar, al cambiar de
+/// disciplina o si los filtros la ocultan), el detalle muestra la carrera más
+/// reciente. En ancho compacto la pestaña usa `VideosFeedView` en una pila.
+struct VideosSplitView: View {
+    @State private var store = VideosFeedStore()
+    @State private var selectionId: String?
+    @State private var columnVisibility = NavigationSplitViewVisibility.all
+
+    private var isReady: Bool { store.hasLoaded && !store.needsFill }
+
+    private var selectedEntry: VideoFeedEntry? {
+        guard isReady else { return nil }
+        let entries = store.filteredDays.flatMap(\.entries)
+        return entries.first { $0.id == selectionId } ?? entries.first
+    }
+
+    var body: some View {
+        let selected = selectedEntry
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            // La columna lateral no se pliega al elegir: la lista sigue a la
+            // vista para pasar de una carrera a otra (decisión de Dani,
+            // 2026-12-04; Resultados sí la pliega por debajo de 1100 pt).
+            VideosFeedView(store: store, placement: .sidebar, selectedId: selected?.id) { entry in
+                selectionId = entry.id
+            }
+            .navigationSplitViewColumnWidth(min: 320, ideal: 360, max: 420)
+        } detail: {
+            NavigationStack {
+                Group {
+                    if let selected {
+                        VideoFeedDetailView(entry: selected)
+                    } else if isReady {
+                        ContentUnavailableView(
+                            LocaleService.t("Sin vídeos", "No videos"),
+                            systemImage: "play.rectangle"
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(AppTheme.background.ignoresSafeArea())
+                    } else {
+                        AppTheme.background.ignoresSafeArea()
+                    }
+                }
+                .navigationDestination(for: StageVideosRoute.self) { route in
+                    StageDetailView(raceDayId: route.raceDayId, raceIdHint: route.raceId, titleHint: route.title, initialSection: "videos")
+                }
+                .navigationDestination(for: CxDestination.self) { destination in
+                    CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
+                }
+                .navigationDestination(for: CxTournamentDestination.self) { destination in
+                    CyclocrossView(tournament: destination.tournament, season: destination.season)
+                }
+            }
+            // Cada carrera parte de una pila nueva, con el primer vídeo abierto.
+            .id(selected?.id)
+        }
+        .navigationSplitViewStyle(.balanced)
+        // Otra disciplina: vuelve a la carrera más reciente.
+        .onChange(of: store.discipline) { _, _ in selectionId = nil }
+    }
+}
+
+/// Detalle de una carrera en `VideosSplitView`: el encabezado de la jornada
+/// (identidad, etapa y fecha; tipo y distancia en carretera, sede en
+/// ciclocross) y, debajo, sus vídeos y emisiones con el acceso a la jornada o
+/// la prueba.
+private struct VideoFeedDetailView: View {
+    let entry: VideoFeedEntry
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                CCCard {
+                    VStack(spacing: 0) {
+                        StageVideoList(entries: entry.rows, oneDay: entry.oneDay, onExternal: open)
+                        Divider()
+                        VideoFeedDestinationLink(entry: entry)
+                    }
+                }
+            }
+            .frame(maxWidth: AdaptiveLayoutPolicy.videoDetailWidth)
+            .frame(maxWidth: .infinity)
+            .padding()
+        }
+        .background(AppTheme.background.ignoresSafeArea())
+        .navigationTitle(entry.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            RaceDayHeading(
+                name: entry.name,
+                logoUrl: entry.logoUrl,
+                countryCode: entry.countryCode,
+                showFlag: entry.countryCode?.isEmpty == false,
+                categoryName: entry.categoryName,
+                stageLabel: entry.stageLabel,
+                dateLabel: DateFormatting.formatDateLongContent(entry.date),
+                nameLineLimit: entry.cxRace != nil ? 1 : 3,
+                logoPlaceholder: entry.placeholderLogo
+            )
+            if let venue = entry.venue {
+                RaceDayLocation(location: venue)
+            }
+            if let tournament = entry.tournamentName {
+                // Torneo y manga, como la ficha CX.
+                HStack(spacing: 6) {
+                    Text(tournament).ccFont(.s14, weight: .semibold).foregroundStyle(AppTheme.textPrimary).lineLimit(1)
+                    if let round = entry.roundLabel {
+                        MetaSeparatorView()
+                        Text(round).ccFont(.s14, weight: .bold).foregroundStyle(AppTheme.textMuted).monospacedDigit()
+                    }
+                }
+            }
+            if entry.primaryType?.isEmpty == false || entry.distanceLabel != nil {
+                // Sin separación propia: `MetaSeparator.text` ya lleva un espacio a cada lado.
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    StageTypeText(primaryType: entry.primaryType, secondaryType: nil, countryCode: entry.roadRace?.countryCode)
+                    if let distance = entry.distanceLabel {
+                        ((entry.primaryType?.isEmpty == false ? MetaSeparator.text : Text(verbatim: "")) + Text(verbatim: distance))
+                            .ccFont(.s13)
+                            .monospacedDigit()
+                            .foregroundStyle(AppTheme.textMuted)
+                    }
+                }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ccCardSurface()
+    }
+
+    private func open(_ url: URL) {
+        BroadcastLinkOpener.open(url)
     }
 }

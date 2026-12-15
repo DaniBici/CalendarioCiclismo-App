@@ -1,5 +1,8 @@
 package app.calendariociclismo.android.ui.map
 
+import app.calendariociclismo.android.ui.navigation.Routes
+import app.calendariociclismo.android.ui.components.DetailTopBar
+import androidx.compose.foundation.layout.statusBarsPadding
 import app.calendariociclismo.android.ui.components.RouteLoadingView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +49,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.text.style.TextOverflow
+import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.util.RaceLogic
+import app.calendariociclismo.android.ui.components.metaSeparatorContent
+import app.calendariociclismo.android.ui.components.metaSeparated
+import app.calendariociclismo.android.ui.components.RaceLogo
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
@@ -59,14 +71,55 @@ import app.calendariociclismo.android.data.model.RaceDay
 import app.calendariociclismo.android.data.prefs.ThemePreference
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.stage.StageInfoBlock
+import app.calendariociclismo.android.ui.stage.loadStageHeaderData
+import app.calendariociclismo.android.ui.stage.OfflineAccessDialog
+import app.calendariociclismo.android.ui.stage.OfflineAccessAlert
+import app.calendariociclismo.android.ui.stage.StageHeaderContext
+import app.calendariociclismo.android.ui.stage.StageHeader
+import app.calendariociclismo.android.ui.stage.StageData
 import app.calendariociclismo.android.ui.theme.colorFromHex
 import app.calendariociclismo.android.util.LatLng
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.RouteMapLogic
 import app.calendariociclismo.android.util.RoutePoint
+import app.calendariociclismo.android.ui.stage.KeyPointsPanel
+import app.calendariociclismo.android.ui.stage.ProfileSelection
+import app.calendariociclismo.android.ui.stage.keyPointsFor
+import app.calendariociclismo.android.util.GuideRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import app.calendariociclismo.android.data.model.RaceWeatherMarker
+import app.calendariociclismo.android.ui.stage.conditionString
+import app.calendariociclismo.android.ui.stage.weatherIconFor
+import app.calendariociclismo.android.ui.theme.CCIcons
+import app.calendariociclismo.android.util.DateFormatting
+import app.calendariociclismo.android.util.RaceWeatherLogic
+import app.calendariociclismo.android.util.RaceWeatherMapLayer
+import app.calendariociclismo.android.util.RaceWeatherMapLogic
+import kotlinx.coroutines.withTimeoutOrNull
+import org.maplibre.android.geometry.LatLng as MlLatLng
 
 // ─── Colores (espejo del perfil y del pin de iOS) ─────────────────
 
@@ -94,12 +147,14 @@ private fun summitGlyph(category: String?): String = when (category) {
 }
 
 /** Glyph del pin del waypoint en el MAPA. A diferencia del perfil, pavé/sterrato
- *  NO usan letra (confunde: "P"/"S" chocan con sprint); usan un punto. */
+ *  NO usan letra (confunde: "P"/"S" chocan con sprint): el pavé lleva la
+ *  rejilla 3 × 3 de iOS y la web ([PIN_GLYPH_GRID]) y el sterrato, un punto. */
 private fun waypointMapGlyph(type: String): String = when (type) {
     "bonus_sprint" -> "B"
     "intermediate_sprint" -> "S"
     "intermediate_split" -> "◷"
-    "cobblestone", "sterrato" -> "•"
+    "cobblestone" -> PIN_GLYPH_GRID
+    "sterrato" -> "•"
     else -> "•"
 }
 
@@ -126,12 +181,38 @@ fun RouteMapScreen(rdId: String, navController: NavHostController) {
 
     var raceDay by remember { mutableStateOf<RaceDay?>(null) }
     var race by remember { mutableStateOf<Race?>(null) }
+    // Datos de la jornada para la cabecera con su tira de documentación.
+    var stageHeader by remember { mutableStateOf<StageData?>(null) }
+    var offlineAlert by remember { mutableStateOf<OfflineAccessAlert?>(null) }
+    LaunchedEffect(rdId, raceDay?.raceId) {
+        if (stageHeader == null) stageHeader = loadStageHeaderData(app, rdId, raceDay?.raceId)
+    }
     var points by remember { mutableStateOf<List<RoutePoint>>(emptyList()) }
     var markers by remember { mutableStateOf<List<MapMarker>>(emptyList()) }
     var state by remember { mutableStateOf(LoadState.LOADING) }
     var reloadToken by remember { mutableStateOf(0) }
     // Popup del marcador tocado (espejo del bindPopup web / callout iOS).
     var tappedMarker by remember { mutableStateOf<TappedMarker?>(null) }
+    val selection = remember(rdId) { ProfileSelection() }
+    var focus by remember(rdId) { mutableStateOf<MapFocus?>(null) }
+    // Capa del «Mapa del tiempo» y posición en pantalla de sus marcadores.
+    var weatherLayer by remember { mutableStateOf<RaceWeatherMapLayer?>(null) }
+    val weatherPositions = remember { mutableStateListOf<Offset?>() }
+    var mapBearing by remember { mutableFloatStateOf(0f) }
+    val onCameraMove = remember {
+        { map: org.maplibre.android.maps.MapLibreMap ->
+            val layer = weatherLayer
+            if (layer != null) {
+                val positions = layer.markers.map { m ->
+                    map.projection.toScreenLocation(MlLatLng(m.lat, m.lon)).let { Offset(it.x, it.y) }
+                }
+                weatherPositions.clear()
+                weatherPositions.addAll(positions)
+                mapBearing = map.cameraPosition.bearing.toFloat()
+            }
+        }
+    }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(rdId, reloadToken) {
         state = LoadState.LOADING
@@ -150,6 +231,10 @@ fun RouteMapScreen(rdId: String, navController: NavHostController) {
 
         points = parsed
         markers = buildMarkers(context, rd, parsed)
+        // La capa del tiempo se lee antes de pintar el mapa: así el estilo se carga una vez.
+        weatherLayer = if (rd.isCancelledDay) null else runCatching {
+            withTimeoutOrNull(4_000) { app.supabaseService.raceWeatherMapByRaceDay(rdId) }
+        }.getOrNull()?.let { RaceWeatherMapLogic.layer(it, rd.dateKey) }
         state = LoadState.READY
     }
 
@@ -165,6 +250,15 @@ fun RouteMapScreen(rdId: String, navController: NavHostController) {
         )
     }
 
+    // Fila superior con la flecha y el título, como la barra de iOS; el mapa
+    // ocupa el resto, con la cabecera de la etapa flotando encima.
+    Column(Modifier.fillMaxSize()) {
+    DetailTopBar(
+        onBack = { navController.popBackStack() },
+        title = Routes.jornadaTitle(race?.localizedName, raceDay) ?: LocaleHolder.t("Mapa", "Map"),
+        modifier = Modifier.statusBarsPadding(),
+    )
+    Box(Modifier.fillMaxWidth().weight(1f)) {
     when (state) {
         LoadState.LOADING -> RouteLoadingView(
             message = stringResource(R.string.loading),
@@ -177,10 +271,30 @@ fun RouteMapScreen(rdId: String, navController: NavHostController) {
             val sheetState = rememberBottomSheetScaffoldState(
                 bottomSheetState = rememberStandardBottomSheetState(initialValue = SheetValue.PartiallyExpanded),
             )
+            // Fila pulsada: su tramo (el puerto entero, del pie a la cima) se
+            // encuadra en el mapa y la hoja baja a su altura mínima; pulsarla de
+            // nuevo vuelve al recorrido completo. Espejo de map.selectRoute (web).
+            val density = LocalDensity.current
+            val focusPadding = with(density) { intArrayOf(64.dp.roundToPx(), 170.dp.roundToPx(), 64.dp.roundToPx(), 200.dp.roundToPx()) }
+            val total = rd.distanceKm ?: 0.0
+            val onRowTap: (GuideRow, String) -> Unit = { row, _ ->
+                val wasMarked = selection.isMarked(row.km)
+                selection.clearAll()
+                tappedMarker = null
+                if (wasMarked) {
+                    focus = MapFocus(emptyList(), null, focusPadding)
+                } else {
+                    selection.markedRowKm = row.km
+                    val foot = keyPointsFor(rd)?.footBySummitKm?.get(row.km) ?: row.km
+                    val cursor = RouteMapLogic.kmToLatLng(points, row.km, total)
+                    focus = MapFocus(if (foot < row.km) routeSegment(points, foot, row.km, total) else listOfNotNull(cursor), cursor, focusPadding)
+                    scope.launch { sheetState.bottomSheetState.partialExpand() }
+                }
+            }
             BottomSheetScaffold(
                 scaffoldState = sheetState,
                 sheetPeekHeight = 150.dp,
-                sheetContent = { KeyPointsSheet(rd) },
+                sheetContent = { KeyPointsSheet(rd, selection, onRowTap) },
             ) { _ ->
                 Box(Modifier.fillMaxSize()) {
                     MapLibreView(
@@ -190,30 +304,67 @@ fun RouteMapScreen(rdId: String, navController: NavHostController) {
                         darkTheme = darkTheme,
                         modifier = Modifier.fillMaxSize(),
                         onMarkerTap = { tappedMarker = it },
+                        focus = focus,
+                        weather = weatherLayer,
+                        onCameraMove = onCameraMove,
                     )
+                    weatherLayer?.let { WeatherMarkersOverlay(it, weatherPositions, mapBearing) }
                     // Header de etapa flotante. Mismo padding (14dp) y mismo
                     // espaciado vertical (spacedBy 8dp) que StageInfoHeaderCard
                     // del perfil, para que el bloque respire igual (sin esto las
                     // líneas quedaban comprimidas respecto al perfil).
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        tonalElevation = 3.dp,
-                        shadowElevation = 6.dp,
-                        modifier = Modifier
+                    // Con la jornada cargada, cabecera de la jornada con la tira
+                    // de documentación de la web (sin el acceso al mapa y con el
+                    // de vuelta a la jornada), como `mapa.html`.
+                    val header = stageHeader
+                    // Móvil, y tableta en horizontal con poca altura: solo carrera y
+                    // etapa, para dejar sitio al mapa (5.6).
+                    val config = LocalConfiguration.current
+                    val compactHeader = config.smallestScreenWidthDp < 600 ||
+                        (config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && config.screenHeightDp < 900)
+                    Column(
+                        Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            StageInfoBlock(
-                                raceDay = rd,
-                                race = race,
-                                onBack = { navController.popBackStack() },
+                        if (compactHeader) {
+                            Surface(
+                                shape = RoundedCornerShape(CCRadius.Surface),
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 4.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                MapCompactHeader(raceDay = header?.raceDay ?: rd, race = header?.race ?: race)
+                            }
+                        } else if (header != null) {
+                            StageHeader(
+                                data = header,
+                                navController = navController,
+                                onOfflineAlert = { offlineAlert = it },
+                                headerContext = StageHeaderContext.MAP,
                             )
+                        } else Surface(
+                            shape = MaterialTheme.shapes.large,
+                            tonalElevation = 3.dp,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                StageInfoBlock(
+                                    raceDay = rd,
+                                    race = race,
+                                    onBack = null,
+                                )
+                            }
                         }
+                        // Leyenda de la franja e (i) con los créditos del mapa
+                        // (la atribución de MapLibre queda desactivada).
+                        WeatherBar(weatherLayer, darkTheme)
                     }
                     // Popup del marcador tocado (nombre + km + cat/altitud),
                     // espejo del bindPopup de Leaflet: anclado SOBRE el pin (en su
@@ -225,6 +376,149 @@ fun RouteMapScreen(rdId: String, navController: NavHostController) {
                             modifier = Modifier.align(Alignment.TopStart),
                         )
                     }
+                }
+            }
+        }
+    }
+    }
+    }
+
+    offlineAlert?.let { alert ->
+        OfflineAccessDialog(
+            alert = alert,
+            onDismiss = { offlineAlert = null },
+            onEnableOffline = {
+                offlineAlert = null
+                scope.launch { app.offlineManager.enable() }
+            },
+        )
+    }
+}
+
+// ─── Capa del tiempo ──────────────────────────────────────────────
+
+private val MapSurfaceShape = RoundedCornerShape(CCRadius.Surface)
+
+/** Marcadores de tiempo sobre el mapa, colocados encima de su punto. No se pulsan. */
+@Composable
+private fun WeatherMarkersOverlay(layer: RaceWeatherMapLayer, positions: List<Offset?>, bearing: Float) {
+    val gap = with(LocalDensity.current) { 10.dp.toPx() }
+    Box(Modifier.fillMaxSize()) {
+        layer.markers.forEachIndexed { i, m ->
+            val p = positions.getOrNull(i) ?: return@forEachIndexed
+            WeatherMarkerChip(m, bearing, Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                layout(placeable.width, placeable.height) {
+                    placeable.place((p.x - placeable.width / 2f).roundToInt(), (p.y - placeable.height - gap).roundToInt())
+                }
+            })
+        }
+    }
+}
+
+/** Icono, temperatura con la flecha del viento (hacia donde sopla) y hora de paso. */
+@Composable
+private fun WeatherMarkerChip(m: RaceWeatherMarker, bearing: Float, modifier: Modifier) {
+    val (cond, night) = RaceWeatherLogic.condition(m.symbol)
+    val time = DateFormatting.formatTimeLocal(m.passUtc).orEmpty()
+    val temp = m.tempC.roundToInt()
+    val dirs = androidx.compose.ui.res.stringArrayResource(R.array.stage_weather_dir)
+    val condText = stringResource(conditionString(cond))
+    val km = m.km.toString().removeSuffix(".0").let { if (LocaleHolder.shouldShowEnglishContent) it else it.replace('.', ',') }
+    val description = LocaleHolder.t(
+        "Km $km, hacia las $time: $condText, $temp grados, viento del ${dirs[RaceWeatherLogic.compassIndex(m.windFromDeg)]}",
+        "Km $km, around $time: $condText, $temp degrees, wind from the ${dirs[RaceWeatherLogic.compassIndex(m.windFromDeg)]}",
+    )
+    Surface(
+        shape = MapSurfaceShape,
+        shadowElevation = 3.dp,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.semantics { contentDescription = description },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(weatherIconFor(cond, night), contentDescription = null, modifier = Modifier.size(20.dp))
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$temp°", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Icon(
+                        CCIcons.ArrowUp, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 2.dp).size(11.dp).rotate(((m.windFromDeg + 180) % 360).toFloat() - bearing),
+                    )
+                }
+                Text(time, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/**
+ * Fila bajo la cabecera: leyenda de la franja (si la hay) y botón (i). El panel
+ * lleva la línea de MET Norway con la hora de la previsión (con capa) y los
+ * créditos del mapa base.
+ */
+@Composable
+private fun WeatherBar(layer: RaceWeatherMapLayer?, darkTheme: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val uri = LocalUriHandler.current
+    val edge = if (darkTheme) Color.White else Color(0xFF3C4043)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (layer != null && layer.stripes.isNotEmpty()) {
+                Surface(shape = MapSurfaceShape, shadowElevation = 3.dp, color = MaterialTheme.colorScheme.surface) {
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(LocaleHolder.t("Viento lateral", "Crosswind"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        listOf(
+                            1 to LocaleHolder.t("Moderado", "Moderate"),
+                            2 to LocaleHolder.t("Fuerte", "Strong"),
+                            3 to LocaleHolder.t("Muy fuerte", "Very strong"),
+                        ).forEach { (c, label) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(Modifier.width(16.dp).height(5.dp).background(Color(WeatherStripeColors.getValue(c))).border(1.dp, edge))
+                                Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Surface(
+                shape = MapSurfaceShape, shadowElevation = 3.dp, color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.size(34.dp).clickable(onClickLabel = LocaleHolder.t("Créditos del mapa", "Map credits")) { open = !open },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(CCIcons.Info, contentDescription = LocaleHolder.t("Créditos del mapa", "Map credits"), modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+        if (open) {
+            Surface(shape = MapSurfaceShape, shadowElevation = 3.dp, color = MaterialTheme.colorScheme.surface, modifier = Modifier.widthIn(max = 280.dp)) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val link = SpanStyle(color = MaterialTheme.colorScheme.primary)
+                    if (layer != null) {
+                        val time = layer.issuedAt?.let { DateFormatting.formatTimeLocal(it) }
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(link) { append(LocaleHolder.t("Datos de MET Norway", "Data from MET Norway")) }
+                                if (time != null) append(LocaleHolder.t(", previsión de las $time", ", forecast issued at $time"))
+                            },
+                            fontSize = 13.sp,
+                            modifier = Modifier.clickable { uri.openUri("https://www.met.no/en") },
+                        )
+                    }
+                    Text(
+                        buildAnnotatedString { withStyle(link) { append("© OpenFreeMap © OpenMapTiles © OpenStreetMap") } },
+                        fontSize = 13.sp,
+                        modifier = Modifier.clickable { uri.openUri("https://www.openstreetmap.org/copyright") },
+                    )
                 }
             }
         }
@@ -261,8 +555,8 @@ private fun buildMarkers(ctx: android.content.Context, rd: RaceDay, pts: List<Ro
     summits.forEach { s ->
         val km = s.km ?: return@forEach
         val ll = RouteMapLogic.markerLatLng(pts, km, total, s.altitude?.toDouble()) ?: return@forEach
-        val cat = if (s.category != null && s.category != "M") " · ${ctx.getString(R.string.map_cat)} ${s.category}" else ""
-        val alt = s.altitude?.let { " · ${formatAltMap(it)}" } ?: ""
+        val cat = if (s.category != null && s.category != "M") ", ${ctx.getString(R.string.map_cat)} ${s.category}" else ""
+        val alt = s.altitude?.let { ", ${formatAltMap(it)}" } ?: ""
         val title = s.name ?: ctx.getString(R.string.profile_climb_fallback)
         result.add(MapMarker("summit-$km-${s.name}", ll, ColorSummit.toArgb(),
             summitGlyph(s.category), title, "${km.roundToInt()}$kmUnit$cat$alt"))
@@ -272,14 +566,14 @@ private fun buildMarkers(ctx: android.content.Context, rd: RaceDay, pts: List<Ro
         val ll = RouteMapLogic.kmToLatLng(pts, km, total) ?: return@forEach
         val label = waypointLabelFor(ctx, w.type)
         result.add(MapMarker("wp-$km-${w.type}", ll, waypointColor(w.type).toArgb(),
-            waypointMapGlyph(w.type), w.name ?: label, "$label · ${km.roundToInt()}$kmUnit"))
+            waypointMapGlyph(w.type), w.name ?: label, "$label, ${km.roundToInt()}$kmUnit"))
     }
     sectors.forEach { w ->
         val km = w.km ?: return@forEach
         val ll = RouteMapLogic.kmToLatLng(pts, km, total) ?: return@forEach
         val label = waypointLabelFor(ctx, w.type)
         result.add(MapMarker("sec-$km-${w.type}", ll, waypointColor(w.type).toArgb(),
-            waypointMapGlyph(w.type), w.name ?: label, "$label · ${km.roundToInt()}$kmUnit"))
+            waypointMapGlyph(w.type), w.name ?: label, "$label, ${km.roundToInt()}$kmUnit"))
     }
     return result
 }
@@ -294,185 +588,43 @@ private fun waypointLabelFor(ctx: android.content.Context, type: String): String
     else -> type
 }
 
-// ─── Bottom sheet: cajas de puntos clave (clon de las del perfil) ─
+// ─── Hoja de Puntos clave: el panel de la ficha de jornada ─────────
 
 @Composable
-private fun KeyPointsSheet(rd: RaceDay) {
-    val total = rd.elevationProfile?.distance ?: rd.distanceKm ?: 0.0
-    val points = rd.elevationProfile?.points ?: emptyList()
-    val summits = (rd.profileSummits ?: emptyList()).filter { it.km != null }
-    val isTt = rd.primaryType == "itt" || rd.primaryType == "ttt"
-    val sprints = (rd.profileWaypoints ?: emptyList()).filter {
-        it.km != null && if (isTt) it.type == "intermediate_split"
-        else it.type == "intermediate_sprint" || it.type == "bonus_sprint"
-    }
-    val sectors = (rd.profileWaypoints ?: emptyList()).filter {
-        it.km != null && (it.type == "cobblestone" || it.type == "sterrato")
-    }
-
-    LazyColumn(
+private fun KeyPointsSheet(rd: RaceDay, selection: ProfileSelection, onRowTap: (GuideRow, String) -> Unit) {
+    val data = remember(rd) { keyPointsFor(rd) }
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
     ) {
-        item {
+        if (data == null) {
             Text(
-                text = stringResource(R.string.map_key_points),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-        if (summits.isEmpty() && sprints.isEmpty() && sectors.isEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.map_key_points_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (summits.isNotEmpty()) {
-            item {
-                KeyBox(title = "${stringResource(R.string.map_section_climbs)} (${summits.size})") {
-                    summits.sortedBy { it.km }.forEach { RouteSummitRow(it, total, points) }
-                }
-            }
-        }
-        if (sprints.isNotEmpty()) {
-            item {
-                val title = if (isTt) stringResource(R.string.map_section_splits)
-                            else stringResource(R.string.map_section_sprints)
-                KeyBox(title = "$title (${sprints.size})") {
-                    sprints.sortedBy { it.km }.forEach { RouteWaypointRow(it, total) }
-                }
-            }
-        }
-        if (sectors.isNotEmpty()) {
-            item {
-                KeyBox(title = "${stringResource(R.string.map_section_sectors)} (${sectors.size})") {
-                    sectors.sortedBy { it.km }.forEach { RouteWaypointRow(it, total) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeyBox(title: String, content: @Composable () -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
+                text = stringResource(R.string.map_key_points_empty),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp),
             )
-            content()
-        }
-    }
-}
-
-// Filas IDÉNTICAS a SummitsSection/WaypointsSection del perfil: km inverso
-// ("-NN km" / "Meta") + longitud·pendiente media (climbStats) en puertos.
-
-@Composable
-private fun RouteSummitRow(s: ProfileSummit, total: Double, points: List<ElevationPoint>) {
-    val stats = s.climbStats(points)
-    androidx.compose.foundation.layout.Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Dot(ColorSummit, summitGlyph(s.category))
-        Column(Modifier.weight(1f)) {
-            s.name?.takeIf { it.isNotEmpty() }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            }
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            s.km?.let { km ->
-                val remaining = total - km
-                val label = if (remaining < 0.5) stringResource(R.string.map_finish)
-                            else "-${remaining.roundToInt()} km"
-                Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-            }
-            if (stats != null) {
-                Text(
-                    text = String.format("%.1f km · %.1f%%", stats.lengthKm, stats.avgGradient),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                s.altitude?.let {
-                    Text(formatAltMap(it), style = MaterialTheme.typography.labelSmall,
-                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-    HorizontalDivider()
-}
-
-@Composable
-private fun RouteWaypointRow(w: ProfileWaypoint, total: Double) {
-    androidx.compose.foundation.layout.Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Dot(waypointColor(w.type), waypointMapGlyph(w.type))
-        Column(Modifier.weight(1f)) {
-            val label = waypointTypeLabel(w.type)
-            Text(w.name ?: label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            if (w.name != null) {
-                Text(label, style = MaterialTheme.typography.labelSmall,
-                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            w.km?.let { km ->
-                Text("-${(total - km).roundToInt()} km",
-                     style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-            }
-            w.lengthKm?.let {
-                Text(formatDistanceMap(it), style = MaterialTheme.typography.labelSmall,
-                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-    HorizontalDivider()
-}
-
-@Composable
-private fun Dot(color: Color, glyph: String) {
-    Surface(shape = CircleShape, color = color, modifier = Modifier.size(28.dp)) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = glyph,
-                fontSize = if (glyph.length > 1) 8.sp else 10.sp,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
+        } else {
+            KeyPointsPanel(
+                raceDay = rd,
+                data = data,
+                selection = selection,
+                interactive = true,
+                onRowTap = onRowTap,
+                scrollable = false,
             )
         }
     }
 }
 
-@Composable
-private fun waypointTypeLabel(type: String): String = when (type) {
-    "intermediate_sprint" -> stringResource(R.string.profile_waypoint_intermediate_sprint)
-    "bonus_sprint" -> stringResource(R.string.profile_waypoint_bonus_sprint)
-    "intermediate_split" -> stringResource(R.string.profile_waypoint_intermediate_split)
-    "cobblestone" -> stringResource(R.string.profile_waypoint_cobblestone)
-    "sterrato" -> stringResource(R.string.profile_waypoint_sterrato)
-    else -> type
+/** Puntos de la traza entre dos km oficiales (escalados al GPX), con sus extremos. */
+private fun routeSegment(pts: List<RoutePoint>, fromKm: Double, toKm: Double, total: Double): List<LatLng> {
+    val gpxTotal = pts.lastOrNull()?.km ?: 0.0
+    val scale = if (total > 0) gpxTotal / total else 1.0
+    val inner = pts.filter { it.km >= fromKm * scale && it.km <= toKm * scale }.map { LatLng(it.lat, it.lon) }
+    return listOfNotNull(RouteMapLogic.kmToLatLng(pts, fromKm, total)) + inner +
+        listOfNotNull(RouteMapLogic.kmToLatLng(pts, toKm, total))
 }
 
 @Composable
@@ -546,9 +698,48 @@ private fun formatAltMap(meters: Int): String {
     } else "$meters m"
 }
 
-private fun formatDistanceMap(km: Double): String {
-    if (km % 1.0 == 0.0) return "%.0f km".format(km)
-    val raw = String.format(java.util.Locale.US, "%.1f", km)
-    val str = if (LocaleHolder.shouldShowEnglishContent) raw else raw.replace('.', ',')
-    return "$str km"
+
+
+/**
+ * Cabecera mínima del mapa en el móvil: logo, carrera y categoría y, debajo,
+ * la etapa con su distancia y desnivel. Sin fecha, localidad, tipo ni tira de
+ * documentos: se vuelve a la jornada con la flecha de atrás. Espejo de
+ * `MapCompactHeader` en iOS.
+ */
+@Composable
+private fun MapCompactHeader(raceDay: RaceDay, race: Race?) {
+    Row(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (!race?.logoUrl.isNullOrBlank()) RaceLogo(race?.logoUrl, size = 28.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = race?.localizedName.orEmpty(),
+                    style = CCText.S16,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                val category = RaceLogic.uciCategoryName(race?.uciCategory)
+                if (category.isNotBlank()) {
+                    Text(category, style = CCText.S13, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                }
+            }
+            val parts = listOfNotNull(raceDay.stageLabel, raceDay.distanceFormatted, raceDay.elevationGainFormatted).filter { it.isNotBlank() }
+            if (parts.isNotEmpty()) {
+                Text(
+                    text = metaSeparated(parts.joinToString(" · ")),
+                    inlineContent = metaSeparatorContent(),
+                    style = CCText.S13,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }

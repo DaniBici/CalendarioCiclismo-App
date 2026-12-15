@@ -1,4 +1,4 @@
-import { supabase, stageLabel,
+import { supabase, stageLabel, raceName, raceUrl, mountMobileTopbar, stageTopbarParts,
          setMeta as setM, setMetaProperty as setMP,
          loadRaceTechnicalGuide, withRaceTechnicalGuide, enBase,
          seoLongDate, deArticulo, setRaceRobots,
@@ -6,9 +6,11 @@ import { supabase, stageLabel,
 import { t, getLang, initI18n } from './i18n.js';
 import { mountStageProfile } from './stage/profile.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
+import { bindStageBack } from './stage/back-link.js';
 import { enableGcFinalRow } from './race-gc-final.js';
 import { perfilHtml, stagePageNoticeHtml } from './perfil-mapa-html.js';
 import { visitorTimeZoneLabel } from './shared.js';
+import { mountStageWeather } from './stage/weather-mount.js';
 import { PERFIL_DAY_COLUMNS, PERFIL_SIBLING_COLUMNS, STAGE_PAGE_RACE_COLUMNS, sortStagePageSiblings } from './services/races.js';
 
 const params  = new URLSearchParams(location.search);
@@ -66,12 +68,16 @@ async function loadProfile(idOrSlug, i18nReady = Promise.resolve()) {
   // Guía técnica, assets de la jornada (panel de botones) y etapas hermanas
   // (navegación, solo en carreras por etapas) dependen solo de la jornada.
   // Listas por id, como el build.
-  const [technicalGuide, { data: pfAssets }, siblingsResult] = await Promise.all([
+  const [technicalGuide, { data: pfAssets }, siblingsResult, { data: uci }] = await Promise.all([
     race?.id ? loadRaceTechnicalGuide(race.id) : Promise.resolve(null),
     supabase.from('assets').select('*').eq('raceDayId', rd.id).order('id'),
     rd.raceId && race?.raceFormat !== 'one_day'
       ? supabase.from('race_days').select(PERFIL_SIBLING_COLUMNS)
         .eq('raceId', rd.raceId).eq('editorialStatus', 'published').order('id')
+      : Promise.resolve({ data: null }),
+    // Clasificaciones publicadas, para la pestaña «Clasificaciones».
+    rd.raceId
+      ? supabase.from('race_uci_stages').select('raceId,raceDayId,stageNumber').eq('raceId', rd.raceId).eq('keepForWeb', true).gt('rowCount', 0)
       : Promise.resolve({ data: null }),
   ]);
 
@@ -83,18 +89,14 @@ async function loadProfile(idOrSlug, i18nReady = Promise.resolve()) {
     ? (stageSlug ? `${_pEnB}/stage/${encodeURIComponent(stageSlug)}/` : `/jornada.html?id=${rd.id}`)
     : (rd.slug   ? `/jornada/${encodeURIComponent(rd.slug)}/`    : `/jornada.html?id=${rd.id}`);
 
-  // La flecha de retroceso lleva SIEMPRE a la jornada del perfil,
-  // independientemente de dónde se haya llegado.
-  if (backBtn) {
-    backBtn.href = jornadaHref;
-    backBtn.setAttribute('aria-label', t('profile.backToStage'));
-  }
+  // La flecha vuelve a las clasificaciones si se llegó desde ellas; si no, a la jornada.
+  bindStageBack(backBtn, jornadaHref, t('profile.backToStage'));
 
-  render(rd, race, siblings, withRaceTechnicalGuide(pfAssets || [], technicalGuide));
+  render(rd, race, siblings, withRaceTechnicalGuide(pfAssets || [], technicalGuide), uci || []);
 }
 
 // ── Render ────────────────────────────────────────────────────────
-function render(rd, race, siblings, assets = []) {
+function render(rd, race, siblings, assets = [], uci = []) {
   const isEn    = getLang() === 'en';
 
   const name  = (isEn && race?.nameEn) || race?.name || '';
@@ -104,7 +106,7 @@ function render(rd, race, siblings, assets = []) {
   // ── Title & SEO ───────────────────────────────────────────────
   const racePart  = name ? `${name}${year ? ' ' + year : ''}` : '';
   const stagePart = (!rd.isRestDay && rd.stageNumber != null) ? stage : '';
-  const fullTitle = [racePart, stagePart].filter(Boolean).join(' · ');
+  const fullTitle = [racePart, stagePart].filter(Boolean).join(' - ');
   const siteName  = t('seo.siteName');
   const pageTitle = `${t('profile.pageTitle')} - ${fullTitle} - ${siteName}`;
 
@@ -181,7 +183,9 @@ function render(rd, race, siblings, assets = []) {
   // Contenido (js/perfil-mapa-html.js): la página generada en el build con el
   // mismo HTML se conserva y solo se monta lo interactivo.
   const timeZoneLabel = visitorTimeZoneLabel();
-  applyPrerenderedHtml(content, perfilHtml({ rd, race, siblings, assets, timeZoneLabel }));
+  applyPrerenderedHtml(content, perfilHtml({ rd, race, siblings, assets, uci, timeZoneLabel }));
+  mountMobileTopbar(stageTopbarParts(rd, race));
   enableGcFinalRow(document, race);
+  mountStageWeather(content, rd);
   mountStageProfile(document.getElementById('pfeProfile'), { day:rd, race:race || {}, assets, points:true, timeZoneLabel });
 }

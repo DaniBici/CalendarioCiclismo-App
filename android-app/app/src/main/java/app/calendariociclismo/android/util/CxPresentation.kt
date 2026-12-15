@@ -86,6 +86,14 @@ class CxStandingsBreakdown(val roundIds: List<String>, private val riders: Map<S
 data class CxRoundListItem(val race: CxRace, val number: Int)
 
 object CxPresentation {
+    /** Categoría femenina (WE, WU, WJ). Espejo de `cxRiderHeader` (web). */
+    fun isFemaleCategory(category: String?): Boolean = category?.startsWith("W") == true
+
+    /** Cabecera de la columna de corredores: «Corredora» en las categorías femeninas. */
+    @StringRes
+    fun riderHeader(category: String?): Int =
+        if (isFemaleCategory(category)) R.string.results_col_rider_female else R.string.results_col_rider
+
     fun categoryCardState(race: CxRace, category: CxCategory, at: Instant): CxCategoryCardState = when {
         race.isCancelled || category.isCancelled -> CxCategoryCardState.CANCELLED
         category.resultsStatus in listOf("official", "provisional") -> CxCategoryCardState.RESULTS
@@ -226,6 +234,18 @@ object CxPresentation {
             .mapNotNull { rounds[it.id]?.total }.maxOrNull() ?: 0
     /** Logo propio o, si no, el del torneo. Los Campeonatos Nacionales (clase
      *  CN) nunca muestran logo: los que hubiera se ocultan sin borrarlos. */
+    /** Sede en el idioma de la app: en inglés, [CxRace.venueEn] si existe; si
+     *  no, [CxRace.venue]. Espejo de `cxVenue` (web) y
+     *  `CyclocrossPresentation.venue` (iOS). */
+    fun venue(race: CxRace, english: Boolean = LocaleHolder.current.language == "en"): String? =
+        (if (english) race.venueEn?.takeIf { it.isNotBlank() } else null) ?: race.venue
+
+    /** Sede de la línea secundaria: null si está vacía o repite el nombre. */
+    fun venueLabel(race: CxRace, english: Boolean = LocaleHolder.current.language == "en"): String? {
+        val name = if (english) race.nameEn?.takeIf { it.isNotBlank() } ?: race.name else race.name
+        return venue(race, english)?.trim()?.takeIf { it.isNotEmpty() && it != name }
+    }
+
     fun logo(race: CxRace): String? =
         if (race.raceClass == "CN") null else link(race.logoUrl) ?: link(race.tournament?.logoUrl)
     fun raceClass(code: String, english: Boolean): String = if (code == "NAC") if (english) "Nat" else "Nac" else code
@@ -374,10 +394,12 @@ object CxPresentation {
     fun resultRows(rows: List<CxResult>, locale: Locale, matcher: UciResultsLogic.TeamMatcher): List<UciResultsLogic.ResultRowVM> {
         val winnerSeconds = finishSeconds(rows.firstOrNull { it.rank == 1 && it.irm.isNullOrBlank() })
         var head = true
-        return rows.sortedWith(compareBy<CxResult> { it.rank ?: Int.MAX_VALUE }.thenBy { it.sortOrder }).map { row ->
+        val sorted = rows.sortedWith(compareBy<CxResult> { it.rank ?: Int.MAX_VALUE }.thenBy { it.sortOrder })
+        val ties = UciResultsLogic.rankTieKinds(sorted.map { it.rank }, sorted.map { it.irm }, sorted.map { it.rankTie })
+        return sorted.mapIndexed { index, row ->
             val vm = resultRow(row, locale, winnerSeconds, head, matcher)
             if (row.rank != 1 && vm.valueKind != UciResultsLogic.ValueKind.SAME_TIME) head = false
-            vm
+            if (vm.isOut) vm else vm.copy(tie = ties[index])
         }
     }
     /**
@@ -642,11 +664,20 @@ object CxPresentation {
     }
 
     /** Badge de dorsales de la tarjeta de la agenda: primera categoría del día
-     *  con lista cargada sin resultados ni cancelación. Espejo de
+     *  con lista cargada sin resultados ni cancelación. Desaparece, aunque
+     *  falten resultados, cuando ninguna categoría del día sigue en disputa
+     *  (sin cancelar, sin resultados y antes de [concludedAt]). Solo cuenta
+     *  el horario de las categorías, haya o no emisiones. Espejo de
      *  `cxAgendaStartlistCategory`. */
     fun agendaStartlistCategory(race: CxRace, dateKey: String, at: Instant): CxCategory? {
         if (race.isCancelled) return null
-        return CyclocrossLogic.categoriesOn(race, dateKey).firstOrNull {
+        val categories = CyclocrossLogic.categoriesOn(race, dateKey)
+        val live = categories.any { category ->
+            !category.isCancelled && category.resultsStatus !in listOf("official", "provisional") &&
+                concludedAt(race, category)?.let { at < it } != false
+        }
+        if (!live) return null
+        return categories.firstOrNull {
             it.startlistImportedAt != null && categoryCardState(race, it, at) !in setOf(CxCategoryCardState.RESULTS, CxCategoryCardState.CANCELLED)
         }
     }

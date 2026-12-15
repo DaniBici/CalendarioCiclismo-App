@@ -21,9 +21,15 @@ struct TodayView: View {
     /// `path:` explícito es la causa. El Today embebido en Mes (MonthView) vive en
     /// un stack SIN path-binding → ahí el fallback `item:` es seguro.
     var navigationPath: Binding<NavigationPath>? = nil
-    /// Con Hoy retirada (`RoadTodayAvailability`), Hoy se abre desde la
-    /// pestaña Ciclocross: su barra lleva el conmutador «CX | Ruta» de vuelta.
+    /// Dentro de la pestaña Hoy, que alterna la agenda de Ciclocross y Hoy de
+    /// carretera: su barra lleva el conmutador «CX | Ruta» y el cintillo común
+    /// lo aloja `ContentView`.
     var onSelectCyclocross: (() -> Void)? = nil
+    /// Sin Ciclocross (del primer lunes de marzo al tercer lunes de agosto,
+    /// `RoadTodayAvailability.isCyclocrossAvailable`), Hoy no lleva el
+    /// conmutador «CX | Ruta» aunque esté dentro de la pestaña Hoy.
+    var showsDisciplineSwitch = true
+    /// Paso a Próximas desde el botón de la barra de filtros (Variante D).
     @State private var viewModel = TodayViewModel()
     @State private var placeholderItem: PlaceholderModalItem?
     /// Jornadas visibles con resultados in-house (raceDayId → stageNumber): el
@@ -48,7 +54,6 @@ struct TodayView: View {
     /// Burbujas de la primera visita (Filtros y Ordenar).
     @State private var tips = TodayTips.group(.road)
     @State private var showSettings = false
-    @State private var safariURL: URL?
     @State private var contentOffset: CGFloat = 0
     @State private var contentWidth: CGFloat = 0
     @State private var isAnimatingNavigation = false
@@ -77,7 +82,6 @@ struct TodayView: View {
                 Task { await viewModel.refreshDay() }
             }
             .allowsHitTesting(!isAnimatingNavigation)
-            .safariSheet(url: $safariURL)
     }
 
     private var withObservers: some View {
@@ -92,6 +96,13 @@ struct TodayView: View {
                 AccessibilityAnnouncement.announce(msg)
             }
             .onChange(of: viewModel.filter) { _, _ in
+                // Al cambiar los filtros Hoy vuelve al día en curso; si no tiene carreras del
+                // filtro, `loadDay` salta al siguiente que las tenga.
+                if viewModel.dateKey != viewModel.currentDayKey, !viewModel.isLoading {
+                    let forward = viewModel.dateKey < viewModel.currentDayKey
+                    animateNavigation(forward: forward) { await viewModel.goToToday() }
+                    return
+                }
                 viewModel.nextDayWithRaces = viewModel.nextDayMatchingFilter(after: viewModel.dateKey)
                 // Con el filtro nuevo el día queda sin carreras: salta al siguiente que las tenga,
                 // también del año siguiente. Sin items aún (carga en curso o sin conexión) lo
@@ -128,6 +139,10 @@ struct TodayView: View {
                 guard !viewModel.hasLoaded else { return }
                 if let initial = initialDateKey { viewModel.dateKey = initial }
                 await viewModel.loadDay()
+            }
+            .onChange(of: initialDateKey) { _, newDate in
+                guard let newDate, viewModel.hasLoaded, newDate != viewModel.dateKey else { return }
+                Task { await viewModel.navigate(to: newDate) }
             }
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
@@ -195,6 +210,7 @@ struct TodayView: View {
             .background(AppTheme.background.ignoresSafeArea())
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .ccBackButton()
             .toolbar { toolbarItems }
             .navigationDestination(for: EnrichedRaceDay.self) { item in
                 StageDetailView(raceDayId: item.raceDay.id, raceIdHint: item.raceDay.raceId, titleHint: StageDetailView.title(raceName: item.race?.localizedName, raceDay: item.raceDay))
@@ -253,12 +269,12 @@ struct TodayView: View {
         // control con fondo: se conserva la interacción, pero se suprime ese
         // contenedor del sistema únicamente para este elemento.
         if #available(iOS 26, *) {
-            ToolbarItem(placement: .topBarLeading) {
+            CCToolbarItem(placement: .topBarLeading) {
                 todayLogo
             }
             .sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .topBarLeading) {
+            CCToolbarItem(placement: .topBarLeading) {
                 todayLogo
             }
         }
@@ -266,12 +282,12 @@ struct TodayView: View {
         // se elimina su cápsula Liquid Glass compartida, igual que en la marca de
         // CC, conservando un área táctil de 44 puntos.
         if #available(iOS 26, *) {
-            ToolbarItem(placement: .topBarTrailing) {
+            CCToolbarItem(placement: .topBarTrailing) {
                 todayUtilityActions
             }
             .sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .topBarTrailing) {
+            CCToolbarItem(placement: .topBarTrailing) {
                 todayUtilityActions
             }
         }
@@ -279,18 +295,20 @@ struct TodayView: View {
 
     private var todayUtilityActions: some View {
         HStack(spacing: 4) {
-            if let onSelectCyclocross {
+            if let onSelectCyclocross, showsDisciplineSwitch {
                 HomeDisciplineSwitch(selection: .road) { if $0 == .cyclocross { onSelectCyclocross() } }
             }
+            SearchButton()
+            ThemeToggleButton()
             Button {
                 showSettings = true
             } label: {
-                Image(systemName: "gearshape")
+                Image(ccSymbol: "gearshape")
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Color.primary)
             .accessibilityLabel(localeService.t("Ajustes", "Settings"))
             .accessibilityHint(localeService.t("Calendario iCal, notificaciones y privacidad", "iCal calendar, notifications and privacy"))
             .accessibilityInputLabels([localeService.t("Ajustes", "Settings"), localeService.t("Configuración", "Configuration"), localeService.t("Opciones", "Options")])
@@ -301,7 +319,7 @@ struct TodayView: View {
     private var todayLogo: some View {
         // Con el conmutador «CX | Ruta», solo los símbolos salvo en ancho
         // regular, donde caben la firma y el conmutador.
-        CCHeaderBrandView(showsTitle: onSelectCyclocross == nil || horizontalSizeClass == .regular)
+        CCHeaderBrandView(showsTitle: onSelectCyclocross == nil || !showsDisciplineSwitch || horizontalSizeClass == .regular)
             .contentShape(Rectangle())
             .onTapGesture {
                 Haptics.play(.navigation)
@@ -378,7 +396,7 @@ struct TodayView: View {
             startOrderRouteRaceDayId = IdentifiableID(id: id)
         case .championships:
             goToChampionships()
-        case .transfers:
+        case .transfers, .featuredTeams:
             NotificationManager.shared.pendingDeepLink = .tab(2)
         case .season(let year):
             NotificationManager.shared.pendingDeepLink = .season(year)
@@ -397,8 +415,13 @@ struct TodayView: View {
                 Haptics.play(.navigation)
                 animateNavigation(forward: false) { await viewModel.goToPreviousDay() }
             } label: {
-                Image(systemName: "chevron.left")
+                Image(ccSymbol: "chevron.left")
                     .frame(width: 44, height: 60)
+                    // Flechas neutras, como en Android y en la web.
+                    .foregroundStyle(Color.primary)
+                    // El glifo mide ~17 pt: el toque cubre los 44 × 60 del
+                    // marco, como el objetivo mínimo de Apple.
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(localeService.t("Día anterior", "Previous day"))
@@ -417,6 +440,9 @@ struct TodayView: View {
                         .frame(minWidth: 44, minHeight: 48)
                         .padding(.horizontal, 4)
                         .overlay(RoundedRectangle(cornerRadius: AppTheme.Radius.surface).stroke(AppTheme.border, lineWidth: 1))
+                        // El rótulo solo ocupa su texto: el toque cubre todo
+                        // el marco del botón.
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(localeService.t("Ir al día de hoy", "Go to today"))
@@ -441,8 +467,13 @@ struct TodayView: View {
                 Haptics.play(.navigation)
                 animateNavigation(forward: true) { await viewModel.goToNextDay() }
             } label: {
-                Image(systemName: "chevron.right")
+                Image(ccSymbol: "chevron.right")
                     .frame(width: 44, height: 60)
+                    // Flechas neutras, como en Android y en la web.
+                    .foregroundStyle(Color.primary)
+                    // El glifo mide ~17 pt: el toque cubre los 44 × 60 del
+                    // marco, como el objetivo mínimo de Apple.
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(localeService.t("Día siguiente", "Next day"))
@@ -461,11 +492,12 @@ struct TodayView: View {
     /// a la derecha, «Filtros» y «Ordenar». Los desplegables conservan su
     /// ancho; si no cabe, se acorta la fecha.
     @ViewBuilder private var sortMenuBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Text(DateFormatting.formatDayMonth(viewModel.dateKey))
                 .ccFont(.s14, weight: .medium)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
 
             Spacer(minLength: 0)
 
@@ -486,7 +518,7 @@ struct TodayView: View {
             // el acento queda para la selección.
             .tint(AppTheme.textMuted)
             .accessibilityLabel(localeService.t("Ordenar carreras por \(viewModel.sortMode.label)", "Sort races by \(viewModel.sortMode.label)"))
-            .accessibilityHint(localeService.t("Pulsa dos veces para cambiar el orden", "Double tap to change sort order"))
+            .accessibilityHint(localeService.t("Cambia el orden", "Changes sort order"))
             .accessibilityIdentifier(AccessibilityID.sortMenu)
             .accessibilityInputLabels([localeService.t("Ordenar", "Sort"), localeService.t("Cambiar orden", "Change order"), localeService.t("Orden", "Order")])
             .fixedSize()
@@ -520,7 +552,7 @@ struct TodayView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .offset(x: contentOffset)
-        .clipped()
+        .clipShape(HorizontalClipShape())
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { width in
@@ -564,7 +596,8 @@ struct TodayView: View {
                     Task { await viewModel.loadDay() }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise")
+                        Image(ccSymbol: "arrow.clockwise")
+                            .accessibilityHidden(true)
                         Text(LocaleService.t("Reintentar", "Retry"))
                     }
                     .ccFont(.s14, weight: .medium)
@@ -593,7 +626,8 @@ struct TodayView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(LocaleService.t("Ir al próximo día con carreras", "Go to next day with races"))
-                            Image(systemName: "arrow.right")
+                            Image(ccSymbol: "arrow.right")
+                                .accessibilityHidden(true)
                         }
                         .ccFont(.s14, weight: .medium)
                     }
@@ -696,7 +730,7 @@ struct TodayView: View {
             }
             .buttonStyle(.plain)
             .disabled(isHorizontalSwipe)
-            .accessibilityHint("Sin información detallada, pulsa dos veces para ver más")
+            .accessibilityHint(LocaleService.t("Sin información detallada; muestra lo disponible", "No detailed information; shows what is available"))
             .accessibilityIdentifier(AccessibilityID.raceCard(item.id))
             .id(viewId)
         } else if item.raceDay.isRestDay {
@@ -727,7 +761,7 @@ struct TodayView: View {
                     onRevive: reviveURL != nil ? {
                         Haptics.play(.primaryAction)
                         if let url = reviveURL {
-                            NativeAppLinkOpener.openIfInstalled(url) { safariURL = url }
+                            BroadcastLinkOpener.open(url)
                         }
                     } : nil,
                     onShowVideos: videoTargets.hasVideos ? {
@@ -768,7 +802,7 @@ struct TodayView: View {
                 guard !isHorizontalSwipe else { return }
                 Haptics.play(.navigation)
             })
-            .accessibilityHint("Pulsa dos veces para ver el detalle de la etapa")
+            .accessibilityHint(LocaleService.t("Muestra el detalle de la etapa", "Shows the stage detail"))
             .accessibilityIdentifier(AccessibilityID.raceCard(item.id))
             .id(viewId)
         }

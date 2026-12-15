@@ -79,7 +79,11 @@ object UciResultsLogic {
 
     fun classificationIsUpdating(stage: RaceUciStage, now: java.time.Instant = java.time.Instant.now()): Boolean {
         if (stage.publicationStatus != "provisional" || !stage.updating) return false
-        val until = runCatching { java.time.Instant.parse(stage.updatingUntil) }.getOrNull() ?: return false
+        // OffsetDateTime: Instant.parse no admite «+00:00» antes de Android 14.
+        val until = stage.updatingUntil?.let { raw ->
+            runCatching { java.time.OffsetDateTime.parse(raw).toInstant() }.getOrNull()
+                ?: DateFormatting.parseIso(raw)
+        } ?: return false
         return now.isBefore(until)
     }
 
@@ -450,6 +454,8 @@ object UciResultsLogic {
         val timeText: String?,
         val uciPoints: Double?,
         val irm: String?,
+        /** Para su maillot de líder (RaceJerseys). */
+        val globalRiderId: String? = null,
     )
 
     data class TttTeamRow(
@@ -544,6 +550,7 @@ object UciResultsLogic {
                         timeText = r.timeText,
                         uciPoints = r.uciPoints,
                         irm = r.irm,
+                        globalRiderId = r.globalRiderId,
                     )
                 },
             )
@@ -638,7 +645,40 @@ object UciResultsLogic {
         val valueText: String,
         /** Gap real de la fila (para el m.t. dinámico). Vacío si no aplica. */
         val rowGap: String,
+        /** Identidad de la fila de origen, para casar las relegaciones anotadas. */
+        val globalRiderId: String? = null,
+        val bib: String? = null,
+        /** Empate de puesto de la fila: `ex_aequo` (muestra «=» y el puesto) o
+         *  `photo_finish` (FF/PF en lugar del puesto). Null: sin empate. */
+        val tie: String? = null,
     )
+
+    /**
+     * Lectura del empate de cada fila (por índice). Una marca explícita se respeta
+     * siempre que el puesto se repita; sin marca solo cuentan las parejas (más
+     * filas con el mismo puesto son una CRE). Espejo de `rankTies` en
+     * `js/results/rank-tie.js`.
+     */
+    fun rankTieKinds(ranks: List<Int?>, irms: List<String?>, marks: List<String?>): List<String?> {
+        val counts = HashMap<Int, Int>()
+        ranks.forEachIndexed { i, rank -> if (rank != null && irms[i].isNullOrEmpty()) counts[rank] = (counts[rank] ?: 0) + 1 }
+        return ranks.indices.map { i ->
+            val rank = ranks[i] ?: return@map null
+            if (!irms[i].isNullOrEmpty()) return@map null
+            val count = counts[rank] ?: return@map null
+            val mark = marks[i]
+            if (mark == "ex_aequo" || mark == "photo_finish") (if (count > 1) mark else null)
+            else if (count == 2) "ex_aequo" else null
+        }
+    }
+
+    /** Texto del empate para la ayuda de la columna # y la accesibilidad. */
+    fun tieLabel(kind: String?, isEn: Boolean): String =
+        if (kind == "photo_finish") (if (isEn) "Photo finish" else "Foto-finish") else (if (isEn) "Tie" else "Ex aequo")
+
+    /** Rótulo gris del empate en Últimos resultados. */
+    fun tieFeedLabel(kind: String?, isEn: Boolean): String =
+        if (kind == "photo_finish") (if (isEn) "photo finish" else "foto-finish") else (if (isEn) "tie" else "ex aequo")
 
     /**
      * Construye las filas individuales de una clasificación NO-CRE, resolviendo
@@ -752,6 +792,7 @@ object UciResultsLogic {
             last
         }
 
+        val tieKinds = rankTieKinds(rows.map { it.rank }, rows.map { it.irm }, rows.map { it.rankTie })
         return rows.mapIndexed { rowIndex, r ->
             val fromSl = r.dorsalInt?.let { byDorsal[it] }
             // Sin casar por dorsal (carrera sin startlist): caer al enriquecido por
@@ -879,6 +920,9 @@ object UciResultsLogic {
                 valueKind = kind,
                 valueText = value,
                 rowGap = rowGap,
+                globalRiderId = r.globalRiderId,
+                bib = r.bib,
+                tie = if (isRealAbandon || isTeams) null else tieKinds[rowIndex],
             )
         }
     }

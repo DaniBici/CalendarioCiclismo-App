@@ -24,7 +24,7 @@ object SeasonChallengeLogic {
     /** Prueba dentro del nombre de un campeonato: «Campeonato de Asia CRI femenino», «Asian Championships - Women's Elite ITT». */
     private val CHAMPIONSHIP_EVENT = Regex("""\s+(?:-\s|(?:CRI|CRE|línea|[Mm]en's|[Ww]omen's)\b).*$""")
 
-    private val GROUPED_CATEGORIES = setOf("CC", "CN", "WC")
+    private val GROUPED_CATEGORIES = setOf("CC", "CN", "WC", "JO", "JC", "JR")
     private val GROUPED_NAME = Regex("""\b(?:panamericanos?|juegos)\b""", RegexOption.IGNORE_CASE)
 
     /** Pruebas que se agrupan: campeonatos continentales, mundiales y nacionales, y las que llevan «Panamericano» o «Juegos» en el nombre. */

@@ -27,7 +27,7 @@
 import { fileURLToPath } from 'node:url';
 import { createCxDataRideClient } from './cx-dataride-results.mjs';
 import { dataRideCategoryCodes, directoryByCalendarId, directoryWindow, resolveByCalendarId } from './uci-directory-link.mjs';
-import { databaseUrl, PG_CONNECTION_LIMITS } from '../db/env.mjs';
+import { databaseUrl, PG_CONNECTION_LIMITS, postgresSsl } from '../db/env.mjs';
 
 const args = process.argv.slice(2);
 const getArg = (name, fallback = null) => {
@@ -55,7 +55,7 @@ export function nameSignal(race, competitionName) {
     .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   // El lugar cuenta como señal: DataRide nombra pruebas como «Telenet Superprestige
   // Overijse» aunque el nombre propio sea otro («Vlaamse Druivencross»).
-  const left = new Set([...tokens(race.name), ...tokens(race.nameEn), ...tokens(race.venue)]
+  const left = new Set([...tokens(race.name), ...tokens(race.nameEn), ...tokens(race.venue), ...tokens(race.venueEn)]
     .filter((token) => token.length > 2 && !STOPWORDS.has(token)));
   const right = tokens(competitionName).filter((token) => token.length > 2 && !STOPWORDS.has(token));
   return right.some((token) => left.has(token));
@@ -119,7 +119,7 @@ async function main() {
   if (!databaseUrl()) throw new Error('Falta DATABASE_URL');
   const { Client } = await import('pg');
   const client = new Client({ connectionString: databaseUrl(),
-    ssl: databaseUrl().includes('localhost') ? undefined : { rejectUnauthorized: false }, ...PG_CONNECTION_LIMITS });
+    ssl: postgresSsl(databaseUrl()), ...PG_CONNECTION_LIMITS });
   await client.connect();
   const dataRide = createCxDataRideClient();
   const summary = { dryRun: DRY_RUN, candidates: 0, linked: [], skipped: [] };

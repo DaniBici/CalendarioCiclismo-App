@@ -16,6 +16,7 @@ object TeamNames {
     private val namesEs = mapOf(
         "ain" to "Deportistas Individuales Neutrales",
         "ci" to "Costa de Marfil",
+        "cn" to "China",
         "cz" to "República Checa",
         "gb" to "Gran Bretaña",
         "hk" to "Hong Kong",

@@ -20,7 +20,7 @@
 'use strict';
 
 import { fileURLToPath } from 'node:url';
-import { databaseUrl, loadEnv, PG_CONNECTION_LIMITS } from '../db/env.mjs';
+import { databaseUrl, loadEnv, PG_CONNECTION_LIMITS, postgresSsl } from '../db/env.mjs';
 import { fetchCategoryCodes, fetchCompetitions, fetchSeasons, seasonForRace } from './dataride-live-linker.mjs';
 import { UCI_CALENDAR_MATCH_METHOD, directoryByCalendarId, resolveByCalendarId, usesCalendarIdLink } from './uci-directory-link.mjs';
 
@@ -141,7 +141,7 @@ async function main() {
   const url = databaseUrl();
   if (!url) throw new Error('Falta AGENT_DATABASE_URL o DATABASE_URL');
   const { Client } = await import('pg');
-  const client = new Client({ connectionString: url, ssl: url.includes('localhost') ? undefined : { rejectUnauthorized: false }, ...PG_CONNECTION_LIMITS });
+  const client = new Client({ connectionString: url, ssl: postgresSsl(url), ...PG_CONNECTION_LIMITS });
   await client.connect();
   try {
     const summary = await linkRoadYearByCalendarId({ client, year, dryRun, log: (line) => process.stderr.write(`${line}\n`) });

@@ -94,11 +94,43 @@ const BASE_QUERIES = {
   races: 'races?select=*&order=id.asc',
   assets: 'assets?select=*&order=id.asc',
   guides: 'assets?select=*,race_days!inner(raceId,dateKey)&type=eq.technicalGuide&order=id.asc',
+  uci: 'race_uci_stages?select=raceId,raceDayId,stageNumber&keepForWeb=eq.true&rowCount=gt.0&order=id.asc',
 };
 const ORDEN_ENTRIES = filter => `start_order_entries_resolved?select=*&${filter}&order=sortOrder.asc,id.asc`;
 const ORDEN_TEAMS = (filter, year) => (year == null
   ? `startlist_teams?select=raceId,teamId,team:teams(${TEAM_COLUMNS})&${filter}&order=id.asc`
   : `startlist_teams?select=raceId,teamId,team:teams(${TEAM_COLUMNS},team_seasons(${TEAM_SEASON_COLUMNS}))&${filter}&team.team_seasons.year=eq.${year}&order=id.asc`);
+
+// Maillots del orden de salida: como ORDEN_JERSEYS, ORDEN_RIDER_IDS y
+// ORDEN_DESIGNS de site_data.py (carreras con orden en ORDEN_JERSEYS_WINDOW).
+const ORDEN_JERSEYS = raceIds => `rpc/race_jerseys_for_races?p_race_ids=${arrayParam(raceIds)}&stageRef=like.day:*`
+  + '&select=raceId,stageRef,globalRiderId,jerseyKind,classKind,designKey,colorHex,isFinal&order=raceId.asc,stageRef.asc,globalRiderId.asc';
+const ORDEN_RIDER_IDS = filter => `startlist_riders_resolved?select=id,raceId,globalRiderId&globalRiderId=not.is.null&${filter}&order=id.asc`;
+const ORDEN_DESIGNS = 'champion_jersey_designs?select=key,spec&order=key.asc';
+const ORDEN_JERSEYS_WINDOW = [-7, 60];
+const JERSEYS_CHUNK = 10;
+const DAY_MS = 86400000;
+function arrayParam(values) {
+  return encodeURIComponent(`{${values.map(value => `"${String(value).replace(/["\\]/g, '\\$&')}"`).join(',')}}`);
+}
+const madridDay = now => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+
+/** Carreras con algún orden de salida en la ventana, como orden_jersey_race_ids() de site_data.py. */
+export function ordenJerseyRaceIds(days, now = new Date()) {
+  const today = Date.parse(madridDay(now));
+  const day = offset => new Date(today + offset * DAY_MS).toISOString().slice(0, 10);
+  const since = day(ORDEN_JERSEYS_WINDOW[0]);
+  const until = day(ORDEN_JERSEYS_WINDOW[1]);
+  const ids = [];
+  const seen = new Set();
+  for (const d of days) {
+    const key = String(d.dateKey || '').slice(0, 10);
+    if (!d.startOrderImportedAt || !d.raceId || seen.has(d.raceId) || key < since || key > until) continue;
+    seen.add(d.raceId);
+    ids.push(d.raceId);
+  }
+  return ids;
+}
 
 const chunked = values => Array.from({ length: Math.ceil(values.length / API_IN_CHUNK) },
   (_, at) => values.slice(at * API_IN_CHUNK, (at + 1) * API_IN_CHUNK));
@@ -129,11 +161,16 @@ function ordenScope(days, races) {
 async function loadApiOrden({ days, races }, key) {
   const { dayIds, byYear } = ordenScope(days, races);
   const years = [...byYear.keys()].sort((a, b) => (a == null) - (b == null) || (a ?? 0) - (b ?? 0));
+  const jerseyIds = ordenJerseyRaceIds(days);
+  const jerseyChunks = Array.from({ length: Math.ceil(jerseyIds.length / JERSEYS_CHUNK) }, (_, at) => jerseyIds.slice(at * JERSEYS_CHUNK, (at + 1) * JERSEYS_CHUNK));
   const parts = [
     ...chunked(dayIds).map(chunk => ({ name: 'entries', path: ORDEN_ENTRIES(inFilter('raceDayId', chunk)) })),
     ...years.flatMap(year => chunked(byYear.get(year)).map(chunk => ({ name: 'teams', path: ORDEN_TEAMS(inFilter('raceId', chunk), year) }))),
+    ...jerseyChunks.map(chunk => ({ name: 'jerseys', path: ORDEN_JERSEYS(chunk) })),
+    ...chunked(jerseyIds).map(chunk => ({ name: 'riderIds', path: ORDEN_RIDER_IDS(inFilter('raceId', chunk)) })),
+    ...(jerseyIds.length ? [{ name: 'designs', path: ORDEN_DESIGNS }] : []),
   ];
-  const data = { entries: [], teams: [] };
+  const data = { entries: [], teams: [], jerseys: [], riderIds: [], designs: [] };
   (await apiFetch(parts, key)).forEach((rows, at) => { data[parts[at].name] = data[parts[at].name].concat(rows); });
   return data;
 }
@@ -151,9 +188,15 @@ async function loadData(types, { file, shared, key }) {
   let origin;
   if (shared) {
     const read = name => JSON.parse(readFileSync(join(shared, `${name}.json`), 'utf8'));
-    base = { days: read('race_days'), races: read('races'), assets: read('assets'), guides: read('guides') };
+    base = { days: read('race_days'), races: read('races'), assets: read('assets'), guides: read('guides'),
+      uci: read('race_uci_stages').filter(row => row.keepForWeb === true && row.rowCount > 0) };
     const covered = JSON.parse(readFileSync(join(shared, 'manifest.json'), 'utf8')).auxiliares?.orden;
-    if (needsOrden && covered) orden = { entries: read('orden_entries'), teams: read('orden_teams') };
+    // Maillots: volcados anteriores no los traen (lista vacía).
+    const readOptional = name => (existsSync(join(shared, `${name}.json`)) ? read(name) : []);
+    if (needsOrden && covered) {
+      orden = { entries: read('orden_entries'), teams: read('orden_teams'), jerseys: readOptional('orden_jerseys'),
+        riderIds: readOptional('orden_rider_ids'), designs: readOptional('orden_jersey_designs') };
+    }
     origin = needsOrden && !covered ? 'volcado compartido; orden de salida por la API' : 'volcado compartido';
   } else {
     if (!key) throw new Error('Falta SUPABASE_ANON_KEY para leer los datos de perfiles, mapas y órdenes de salida');
@@ -166,7 +209,8 @@ async function loadData(types, { file, shared, key }) {
     if (!key) throw new Error('Falta SUPABASE_ANON_KEY para leer el orden de salida');
     orden = await loadApiOrden(base, key);
   }
-  return { data: { ...base, ...(orden ? { orden_entries: orden.entries, orden_teams: orden.teams } : {}) }, origin };
+  return { data: { ...base, ...(orden ? { orden_entries: orden.entries, orden_teams: orden.teams, orden_jerseys: orden.jerseys,
+    orden_rider_ids: orden.riderIds, orden_jersey_designs: orden.designs } : {}) }, origin };
 }
 
 function sharedDataDir() {
@@ -189,10 +233,31 @@ export function buildIndex(data) {
     races: new Map(rows('races').map(race => [race.id, race])),
     daysByRace: groupBy(rows('days'), 'raceId'),
     assetsByDay: groupBy(rows('assets'), 'raceDayId'),
+    uciByRace: groupBy(rows('uci'), 'raceId'),
     guideByRace,
     entriesByDay: groupBy(rows('orden_entries'), 'raceDayId'),
     teamsByRace: groupBy(rows('orden_teams'), 'raceId'),
+    jerseysByDay: jerseysByDay(rows('orden_jerseys'), rows('orden_rider_ids')),
+    jerseyDesigns: new Map(rows('orden_jersey_designs').filter(row => row?.key).map(row => [row.key, row])),
   };
+}
+
+/** Map(raceDayId → Map(id de la fila de inscritos → maillot)), como startOrderJerseyMap() de js/jerseys.js. */
+function jerseysByDay(jerseys, riderIds) {
+  const idsByRaceRider = new Map();
+  for (const row of riderIds) {
+    const key = `${row.raceId}|${row.globalRiderId}`;
+    if (!idsByRaceRider.has(key)) idsByRaceRider.set(key, []);
+    idsByRaceRider.get(key).push(row.id);
+  }
+  const out = new Map();
+  for (const row of jerseys) {
+    const dayId = String(row.stageRef || '').startsWith('day:') ? row.stageRef.slice(4) : null;
+    if (!dayId) continue;
+    if (!out.has(dayId)) out.set(dayId, new Map());
+    for (const id of idsByRaceRider.get(`${row.raceId}|${row.globalRiderId}`) || []) out.get(dayId).set(id, row);
+  }
+  return out;
 }
 
 /**
@@ -209,6 +274,7 @@ export function pageInputs(type, index, dayId) {
   const raceRow = row.raceId ? index.races.get(row.raceId) ?? null : null;
   const guide = raceRow ? index.guideByRace.get(raceRow.id) || null : null;
   const assets = index.assetsByDay.get(dayId) || [];
+  const uci = index.uciByRace.get(row.raceId) || [];
   if (type === 'orden') {
     const entries = index.entriesByDay.get(dayId) || [];
     if (!entries.length) return { rd: row, notice: 'orden' };
@@ -218,7 +284,9 @@ export function pageInputs(type, index, dayId) {
     const siblings = row.raceId && raceRow?.raceFormat !== 'one_day'
       ? sortStagePageSiblings((index.daysByRace.get(row.raceId) || []).map(day => pick(day, ORDEN_SIBLING_COLUMNS)))
       : [];
-    return { rd: row, race: raceRow, entries, startlistRows: index.teamsByRace.get(row.raceId) || [], assets, guide, siblings };
+    const byRiderId = row.primaryType !== 'ttt' ? index.jerseysByDay?.get(dayId) : null;
+    const jerseys = byRiderId?.size ? { byRiderId, designs: index.jerseyDesigns } : null;
+    return { rd: row, race: raceRow, entries, startlistRows: index.teamsByRace.get(row.raceId) || [], assets, guide, siblings, uci, jerseys };
   }
   const perfil = type === 'perfil';
   const rd = pick(row, perfil ? PERFIL_DAY_COLUMNS : MAPA_DAY_COLUMNS);
@@ -228,7 +296,7 @@ export function pageInputs(type, index, dayId) {
   const siblings = rd.raceId && race?.raceFormat !== 'one_day'
     ? sortStagePageSiblings((index.daysByRace.get(rd.raceId) || []).map(day => pick(day, perfil ? PERFIL_SIBLING_COLUMNS : MAPA_SIBLING_COLUMNS)))
     : [];
-  return { rd, race, siblings, assets, guide };
+  return { rd, race, siblings, assets, guide, uci };
 }
 
 // ── Página ─────────────────────────────────────────────────────────────────

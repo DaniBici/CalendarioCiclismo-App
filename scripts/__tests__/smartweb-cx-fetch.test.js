@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildSmartwebCxDocument, parseSmartwebIndex, parseSmartwebRows, parseSmartwebTable, resolveSmartwebIdentities, selectSmartwebOptions,
   smartwebCategoryUrl, smartwebIndexUrl } from '../results-fetchers/smartweb-cx-fetch.mjs';
@@ -89,6 +90,16 @@ describe('smartweb CX', () => {
       'fichero:2': table(second) }, map: MAP, raceId: 'r', seasonKey: '2026-27', dateKey: '2026-10-11', source: 'smartweb' });
     expect(build([row('00:41:00.000')]).categories).toMatchObject([{ category: 'WJ', evidence: { smartweb: { label: 'JUNIOR FEM.', categoryId: '1' } } }]);
     expect(build([row('00:42:00.000')])).toMatchObject({ categories: [], invalid: [{ category: 'WJ', reason: expect.stringContaining('JUNIOR FEM., FEM JUNIOR') }] });
+  });
+  it('descarta las filas duplicadas de las clasificaciones conjuntas (Boiro 12-12-2026)', () => {
+    const html = readFileSync(new URL('./fixtures/smartweb-boiro-2026-elite-sub23.html', import.meta.url), 'utf8');
+    const sourceRows = parseSmartwebTable(html);
+    expect(sourceRows).toHaveLength(30);
+    expect(sourceRows[1]).toMatchObject({ pos: '2', bib: '125', lastName: 'PUELLES LOREDO', time: '0:53:28' });
+    const { rows } = parseSmartwebRows(sourceRows);
+    expect(rows).toHaveLength(30);
+    expect(rows[0]).toMatchObject({ rank: 1, riderDisplay: 'Miguel Rodriguez Novoa', timeText: '0:53:24', timeSeconds: '3204' });
+    expect(rows.at(-1)).toMatchObject({ rank: 30, irm: 'LAP', gapText: '-2 LAP' });
   });
   it('enlaza por nombre las filas sin nacionalidad propia y desarrolla abreviaturas', () => {
     const { rows } = parseSmartwebRows([source(1, '00:50:00', { firstName: 'FCO. JOSE', lastName: 'GERICO GOMEZ' }),

@@ -14,7 +14,7 @@
  */
 import { fileURLToPath } from 'node:url';
 import { countryCode } from '../uci-catalog/countries.mjs';
-import { databaseUrl, PG_CONNECTION_LIMITS } from '../db/env.mjs';
+import { databaseUrl, PG_CONNECTION_LIMITS, postgresSsl } from '../db/env.mjs';
 import { acnCategories, acnTarget, resolveAcnContext } from './acn-cx-fetch.mjs';
 
 export const ACN_DISCOVERY_PAGES = Object.freeze(['https://hgcross.be/uitslagen/']);
@@ -58,13 +58,14 @@ export function matchAcnEvent(race, events, { slackDays = 1 } = {}) {
   if (!race.countryCode || !race.venue) return { status: 'none', reason: 'Falta país o lugar propio' };
   const start = Date.parse(race.dateKey) - slackDays * DAY_MS;
   const end = Date.parse(race.endDateKey || race.dateKey) + slackDays * DAY_MS;
-  const venue = fold(race.venue);
+  // La sede en inglés ("venueEn") cubre los exónimos: Amberes / Antwerpen.
+  const venues = [race.venue, race.venueEn].filter(Boolean).map(fold);
   const matches = events.filter(event => {
     const day = Date.parse(String(event.StartDate || '').slice(0, 10));
     const place = fold(event.Location);
     return Number.isFinite(day) && day >= start && day <= end
       && eventCountry(event.Country) === race.countryCode
-      && place && (place === venue || venue.includes(place) || place.includes(venue));
+      && place && venues.some(venue => place === venue || venue.includes(place) || place.includes(venue));
   });
   if (!matches.length) return { status: 'none', reason: 'Sin evento ACN dentro de criterios' };
   if (matches.length > 1) return { status: 'ambiguous', reason: 'Varios eventos ACN cumplen los criterios', matches };
@@ -109,7 +110,7 @@ async function discoverEvents(pages, { fetchText, fetchEvent }, window) {
 async function main() {
   if (!databaseUrl()) throw new Error('Falta DATABASE_URL');
   const { Client } = await import('pg');
-  const client = new Client({ connectionString: databaseUrl(), ssl: databaseUrl().includes('localhost') ? undefined : { rejectUnauthorized: false }, ...PG_CONNECTION_LIMITS });
+  const client = new Client({ connectionString: databaseUrl(), ssl: postgresSsl(databaseUrl()), ...PG_CONNECTION_LIMITS });
   await client.connect();
   const summary = { dryRun: DRY_RUN, candidates: 0, linked: [], skipped: [] };
   try {

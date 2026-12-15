@@ -58,8 +58,9 @@ object CCColors {
     val DarkSegmentedActive = Color(0xFF3A4530)
 
     // ─── Light ───
-    val LightBg = Color(0xFFF3F5F8)
-    val LightCard = Color(0xFFFAFBFC)
+    // `--bg` de la web y fondo de iOS: las tarjetas se separan por tono.
+    val LightBg = Color(0xFFEEF1F5)
+    val LightCard = Color(0xFFFFFFFF)
     // Gris neutro balanceado para superficies elevadas neutras (tarjetas de
     // detalle y Ajustes). Antes 0xFFF1F3F4, que tenía un punto cálido y, al
     // mezclarse sobre blanco, daba un tono rosado/lila perceptible. Este valor
@@ -72,12 +73,28 @@ object CCColors {
     val LightText = Color(0xFF1F1F1F)
     val LightTextMuted = Color(0xFF5F6368)
     val LightAccent = Color(0xFF1A73E8)
-    val LightRed = Color(0xFFC5221F)
+    // Texto en acento sobre el tinte de acento (`--accent-text` de la web): el
+    // #1A73E8 se quedaba en ~3,7:1 sobre el tinte del 15 %; este pasa 4,5:1.
+    val LightAccentText = Color(0xFF1560BD)
+    // Rojo y naranja algo más oscuros que `--red` y `--orange` de la web: se
+    // usan como texto sobre su propio tinte y así pasan de 4,5:1.
+    val LightRed = Color(0xFFB3261E)
     val LightGreen = Color(0xFF137333)
     val LightBlue = Color(0xFF1A73E8)
-    val LightOrange = Color(0xFFE37400)
+    val LightOrange = Color(0xFF954C00)
     // Fondo del segmento activo del SegmentedButton (secondaryContainer) — azul
     // de marca al ~14% horneado sobre blanco (el segmento se rellena opaco), para
     // sustituir el lavanda por defecto de M3. Texto/icono = LightAccent.
     val LightSegmentedActive = Color(0xFFDFEBFC)
+
+    // ─── Iconos de materiales de Próximas (css/proximas.css + tokens.css) ───
+    // Solo el icono lleva color; el texto del botón va en onSurface.
+    val DarkMatList = Color(0xFF6AA6F8)
+    val LightMatList = Color(0xFF1560BD)
+    val DarkMatSchedule = Color(0xFF45D9E0)
+    val LightMatSchedule = Color(0xFF006F80)
+    val DarkMatTv = Color(0xFFD2B4FF)
+    val LightMatTv = Color(0xFF7B1FA2)
+    val DarkMatResults = Color(0xFFF0DC3C)
+    val LightMatResults = Color(0xFF6E6000)
 }

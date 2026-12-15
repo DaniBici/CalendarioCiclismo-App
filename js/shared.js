@@ -9,7 +9,7 @@ import { t, getLang, getLocale } from './i18n.js';
 import { isTourDelPorvenir } from './category-filter.js';
 import { extractYouTubeId } from './broadcast-embed.js';
 import { hasRenderableElevationProfile } from './stage/profile-availability.js';
-import { firstTechnicalGuide } from './services/races.js';
+import { firstTechnicalGuide, hasCalendarForYear, stageSiblings } from './services/races.js';
 import { LOGO_ONERROR, logoPlaceholderHtml } from './components/logo-placeholder.js';
 import { fixedDecimal } from './fixed-number.js';
 export { extractYouTubeId };
@@ -376,15 +376,18 @@ export function stageLabel(n, suffix, isFinal = false) {
 }
 
 // ── Bandera desde código ISO ─────────────────────────────────────
-// Las banderas de las comunidades autónomas españolas no existen en
-// flag-icons; se sirven autoalojadas desde /flags/ (ver js/flag-url.js).
+// Autoalojadas en /flags/ (js/flag-url.js).
 // `outline`: filete tenue (css/app.css, `.flag-img--outlined`) para las banderas de Hoy y de
 // Últimos resultados; sin él, la bandera no cambia.
-export function countryFlag(code, { lazy = false, outline = false } = {}) {
+// Carga diferida por defecto: una bandera no se pide hasta conocer su posición, después del CSS
+// que bloquea el primer pintado. Con decenas de banderas (Calendario, Últimos resultados) la
+// descarga competía con ese CSS y retrasaba el primer pintado en torno a un segundo en móvil.
+// El tamaño va en el estilo: la carga tardía no mueve nada.
+export function countryFlag(code, { lazy = true, outline = false } = {}) {
   // Sin país asignado (vacío o un marcador como «--» de DataRide), sin bandera.
   const c = String(code || '').toLowerCase();
   if (!/^[a-z]{2}(-[a-z0-9]+)?$/.test(c)) return '';
-  return `<img src="${flagIconUrl(c)}" alt="${c}"${outline ? ' class="flag-img--outlined"' : ''}${lazy ? ' loading="lazy"' : ''} style="width:1.2em;height:0.9em;object-fit:cover;border-radius:2px;vertical-align:-0.05em;display:inline-block">`;
+  return `<img src="${flagIconUrl(c)}" alt="${c}"${outline ? ' class="flag-img--outlined"' : ''}${lazy ? ' loading="lazy" decoding="async"' : ''} style="width:1.2em;height:0.9em;object-fit:cover;border-radius:2px;vertical-align:-0.05em;display:inline-block">`;
 }
 
 // ── País efectivo (override de jornada > carrera) ────────────────
@@ -520,39 +523,39 @@ export function filterBroadcastsByRegion(broadcasts) {
 // ── Tipo de etapa ────────────────────────────────────────────────
 function typeLabel(t) { return TYPE_LABELS[t] || t || ''; }
 
-function typeBadge(type) {
-  const MAP = {
-    flat: 'flat', cobbles: 'cobbles',
-    rolling: 'rolling',
-    cotas: 'cotas',
-    medium_mountain: 'medium',
-    high_mountain: 'high', summit_finish: 'high', uphill_finish: 'uphill',
-    itt: 'chrono', ttt: 'chrono', chrono_climb: 'chrono',
-    sterrato: 'sterra', ribinou: 'sterra',
-  };
-  const cls = MAP[type];
-  if (!cls) return '';
-  return `<span class="badge badge--type-${cls}">${typeLabel(type)}</span>`;
+// El tipo es un dato fijo de la jornada: texto en seminegrita con el color de
+// su terreno, nunca un distintivo.
+const TYPE_COLOR = {
+  flat: 'flat', cobbles: 'cobbles',
+  rolling: 'rolling',
+  cotas: 'cotas',
+  medium_mountain: 'medium', monopuerto: 'high',
+  high_mountain: 'high', summit_finish: 'high', uphill_finish: 'uphill',
+  itt: 'chrono', ttt: 'chrono', chrono_climb: 'chrono',
+  sterrato: 'sterra', ribinou: 'sterra',
+};
+
+function typeText(type) {
+  const cls = TYPE_COLOR[type];
+  return cls ? `<span class="stage-type stage-type--${cls}">${typeLabel(type)}</span>` : '';
 }
 
-export function resolveTypeBadges(primary, secondary, countryCode) {
-  if (primary === 'sterrato' && countryCode?.toUpperCase() === 'FR') {
-    return typeBadge('ribinou');
-  }
-  if (primary === 'flat' && secondary === 'summit_finish') {
-    return `<span class="badge badge--type-high">${typeLabel('monopuerto')}</span>`;
-  }
-  if (primary === 'itt' && (secondary === 'chrono_climb' || secondary === 'summit_finish')) {
-    return typeBadge('chrono_climb');
-  }
-  return typeBadge(primary) + (secondary ? ' ' + typeBadge(secondary) : '');
+/** Tipo de etapa como texto de color; dos tipos, unidos por el separador. */
+export function stageTypesHtml(primary, secondary, countryCode) {
+  let parts;
+  if (primary === 'sterrato' && countryCode?.toUpperCase() === 'FR') parts = [typeText('ribinou')];
+  else if (primary === 'flat' && secondary === 'summit_finish') parts = [typeText('monopuerto')];
+  else if (primary === 'itt' && (secondary === 'chrono_climb' || secondary === 'summit_finish')) parts = [typeText('chrono_climb')];
+  else parts = [typeText(primary), secondary ? typeText(secondary) : ''];
+  const html = parts.filter(Boolean).join(SEP);
+  return html ? `<span class="stage-types">${html}</span>` : '';
 }
 
 // ── Badge de categoría UCI (color por tier) ──────────────────────
 export function categoryBadge(uci, isFemale) {
   const WT  = ['1.UWT','2.UWT','1.WWT','2.WWT'];
   const PRO = ['1.Pro','2.Pro','1.1','2.1'];
-  const WC  = ['WC','CC'];
+  const WC  = ['WC','JO','CC','JC','JR'];
   const MINOR = ['1.2','2.2','1.2U','2.2U'];
   const cls = WC.includes(uci)    ? 'wc'
             : WT.includes(uci)    ? 'wt'
@@ -562,7 +565,7 @@ export function categoryBadge(uci, isFemale) {
             : null;
   const uciBadge  = cls ? `<span class="badge badge--${cls}">${uci}</span>` : '';
   // La categoría WWT ya indica que la prueba es femenina.
-  const genBadge  = isFemale && !/WWT$/.test(uci || '') ? `<span class="badge badge--female" title="Femenino"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><line x1="12" y1="13" x2="12" y2="21"/><line x1="9" y1="18" x2="15" y2="18"/></svg></span>` : '';
+  const genBadge  = isFemale && !/WWT$/.test(uci || '') ? `<span class="badge badge--female" title="Femenino"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><line x1="12" y1="13" x2="12" y2="21"/><line x1="9" y1="18" x2="15" y2="18"/></svg></span>` : '';
   return uciBadge + genBadge;
 }
 
@@ -571,8 +574,10 @@ export function categoryBadge(uci, isFemale) {
 // las clases numéricas (2.2, 1.Pro) se leen con el prefijo UCI.
 const UCI_CATEGORY_NAMES = {
   es: { CC: 'Campeonato continental', WC: 'Campeonato del mundo', NC: 'Campeonato nacional',
+        JO: 'Juegos Olímpicos', JC: 'Juegos continentales', JR: 'Juegos regionales',
         UWT: 'UCI WorldTour', WWT: 'UCI Women\u2019s WorldTour', Pro: 'UCI ProSeries' },
   en: { CC: 'Continental Championships', WC: 'World Championships', NC: 'National Championships',
+        JO: 'Olympic Games', JC: 'Continental Games', JR: 'Regional Games',
         UWT: 'UCI WorldTour', WWT: 'UCI Women\u2019s WorldTour', Pro: 'UCI ProSeries' },
 };
 function uciCategoryName(uci) {
@@ -730,6 +735,17 @@ export function setHreflangPair(esUrl, enUrl) {
 }
 
 // ── Escape HTML ──────────────────────────────────────────────────
+/**
+ * Separador de datos de las líneas secundarias: un filete vertical (`.sep` en
+ * `css/app.css`). El «·» se queda en el texto para copiar y leer sin estilos.
+ */
+export const SEP = ' <span class="sep" aria-hidden="true">·</span> ';
+
+/** Escapa un texto y dibuja sus « · » como filetes (`SEP`). */
+export function sepHtml(text) {
+  return esc(text).split(' · ').join(SEP);
+}
+
 export function esc(str) {
   if (!str) return '';
   return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
@@ -843,7 +859,7 @@ export function findMatchingTeam(teamName, teams) {
 // ── Formato de fecha largo ───────────────────────────────────────
 // Cabecera de carrera: tablas fijas (seoLongDateWeekday), no ICU, para que la
 // jornada generada en el build y el render de Google salgan en su idioma.
-function formatDateKeyLong(dateKey) {
+export function formatDateKeyLong(dateKey) {
   if (!dateKey) return '';
   const str = seoLongDateWeekday(dateKey);
   return str.charAt(0).toUpperCase() + str.slice(1);
@@ -861,44 +877,100 @@ export function perfilUrl(rd) {
   return `/perfil.html?id=${rd.id}`;
 }
 
-// ── Selector de etapas ───────────────────────────────────────────
-export function buildStageNav(navSiblings, currentRdId, urlBuilder, raceHref) {
-  if (navSiblings.length <= 1) return '';
-  const idx  = navSiblings.findIndex(s => s.id === currentRdId);
-  const prev = idx > 0 ? navSiblings[idx - 1] : null;
-  const next = idx !== -1 && idx < navSiblings.length - 1 ? navSiblings[idx + 1] : null;
+// ── Acceso a la competición desde la cabecera (móvil) ─────────────
+// El mismo botón que llevan las apps arriba a la derecha de una jornada o de
+// sus clasificaciones: lista de etapas, con el dibujo de `CompetitionMilestones`
+// (iOS) e `ic_competition_milestones` (Android). En móvil sustituye al selector
+// de etapas; en escritorio no se muestra (css/app.css).
+export function competitionLinkHtml(raceHref, className = 'hero-competition-link') {
+  if (!raceHref) return '';
+  const label = esc(t('stage.viewAll'));
+  return `<a class="${className}" href="${esc(raceHref)}" aria-label="${label}" title="${label}"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4.4 5v14" stroke-width="1.6"/><circle cx="4.4" cy="5" r="2.6" fill="currentColor" stroke="none"/><circle cx="4.4" cy="12" r="2.6" fill="currentColor" stroke="none"/><circle cx="4.4" cy="19" r="2.6" fill="currentColor" stroke="none"/><path d="M11 5h10M11 12h10M11 19h10" stroke-width="2.8"/></svg></a>`;
+}
 
-  const options = navSiblings.map(s => {
-    const label = (s.stageNumber != null) ? stageLabel(s.stageNumber, s._stageSuffix) : (s.dateKey || s.id);
-    const city = s.startLocation
-      ? (!s.finishLocation || s.startLocation === s.finishLocation
-          ? ` - ${rdLocation(s, 'startLocation')}`
-          : ` - ${rdLocation(s, 'startLocation')} › ${rdLocation(s, 'finishLocation')}`)
-      : '';
-    const url = urlBuilder(s);
-    return `<option value="${s.id}" data-url="${esc(url)}"${s.id === currentRdId ? ' selected' : ''}>${label}${city}</option>`;
-  }).join('');
+const TOPBAR_ACTION_ICONS = {
+  search: '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+  download: '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>',
+};
 
-  // Flechas como enlaces reales: se siguen sin JS y los rastreadores
-  // recorren las etapas en cadena. Sin etapa anterior o siguiente, marca inerte.
-  const arrow = (target, label, glyph) => target
-    ? `<a class="stage-nav__arrow" href="${esc(urlBuilder(target))}" aria-label="${esc(label)}"><span aria-hidden="true">${glyph}</span></a>`
-    : `<span class="stage-nav__arrow disabled" aria-hidden="true">${glyph}</span>`;
-  return `<div class="stage-nav">
-    <div class="stage-nav__picker">
-      ${arrow(prev, t('stage.previous'), '‹')}
-      <select class="stage-nav__select" aria-label="${esc(t('stage.pickStage'))}" onchange="location.href=this.options[this.selectedIndex].dataset.url">
-        ${options}
-      </select>
-      ${arrow(next, t('stage.next'), '›')}
-    </div>
-    <a class="stage-nav__race" href="${raceHref}">${t('stage.viewAll')}</a>
-  </div>`;
+// ── Barra superior de las fichas en móvil ────────────────────────
+// HTML del título y de las acciones derechas (solo el acceso a la
+// competición): lo escriben también el build y el publicador en la cabecera,
+// para que la barra exista sin el JS de la página; mountMobileTopbar la rehace.
+export function mobileTopbarHtml({ title = '', competitionHref = '' } = {}) {
+  return `<span class="site-header__title">${sepHtml(title)}</span>`
+    + `<span class="site-header__trailing"${competitionHref ? '' : ' aria-hidden="true"'}>${competitionLinkHtml(competitionHref, 'site-header__competition')}</span>`;
+}
+
+/** Título («Carrera · Etapa N») y acceso a la competición de la barra de una ficha de etapa. */
+export function stageTopbarParts(rd, race) {
+  const oneDay = race?.raceFormat === 'one_day';
+  return {
+    title: [raceName(race), oneDay ? '' : stageLabel(rd?.stageNumber, rd?._stageSuffix ?? rd?.stageSuffix)].filter(Boolean).join(' · '),
+    competitionHref: oneDay || !race ? '' : raceUrl(race),
+  };
+}
+
+// En móvil, la cabecera del sitio de una ficha (jornada, clasificaciones,
+// inscritos, orden de salida, equipo de fichajes, ciclocross) hace de barra
+// superior como la de las apps: volver, el título de la vista y las acciones
+// derechas (búsqueda, PDF, competición). En escritorio no cambia nada.
+export function mountMobileTopbar({ title = '', competitionHref = '', actions = [] } = {}) {
+  if (typeof document === 'undefined') return;
+  const apply = () => {
+    const inner = document.querySelector('#siteHeader .site-header__inner');
+    if (!inner) return false;
+    inner.querySelectorAll('.site-header__title, .site-header__competition, .site-header__trailing').forEach(el => el.remove());
+    const trailing = document.createElement('span');
+    trailing.className = 'site-header__trailing';
+    for (const action of actions) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'site-header__action';
+      btn.setAttribute('aria-label', action.label || '');
+      btn.title = action.label || '';
+      btn.innerHTML = TOPBAR_ACTION_ICONS[action.icon] || '';
+      if (action.onClick) btn.addEventListener('click', action.onClick);
+      trailing.appendChild(btn);
+    }
+    if (competitionHref) {
+      trailing.insertAdjacentHTML('beforeend', competitionLinkHtml(competitionHref, 'site-header__competition'));
+    }
+    if (!trailing.childElementCount) {
+      trailing.setAttribute('aria-hidden', 'true');
+    }
+    const titleEl = document.createElement('span');
+    titleEl.className = 'site-header__title';
+    titleEl.innerHTML = sepHtml(title);
+    inner.append(titleEl, trailing);
+    document.documentElement.classList.add('has-mobile-topbar');
+    const header = document.getElementById('siteHeader');
+    if (header) {
+      const sticky = getComputedStyle(header).position === 'sticky';
+      document.documentElement.style.setProperty('--site-header-h', `${sticky ? header.getBoundingClientRect().height : 0}px`);
+    }
+    return true;
+  };
+  if (apply() || typeof MutationObserver === 'undefined') return;
+  const observer = new MutationObserver(() => { if (apply()) observer.disconnect(); });
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+}
+
+export function unmountMobileTopbar() {
+  if (typeof document === 'undefined') return;
+  document.documentElement.classList.remove('has-mobile-topbar');
+  document.querySelectorAll('#siteHeader .site-header__title, #siteHeader .site-header__competition, #siteHeader .site-header__trailing').forEach(el => el.remove());
+  const header = document.getElementById('siteHeader');
+  if (header) {
+    const sticky = getComputedStyle(header).position === 'sticky';
+    document.documentElement.style.setProperty('--site-header-h', `${sticky ? header.getBoundingClientRect().height : 0}px`);
+  }
 }
 
 // ── Lista de etapas de la columna lateral (escritorio) ───────────
-// Mismas etiquetas que las opciones del selector; el CSS la oculta por debajo
-// de 1360px, donde manda el selector.
+// El CSS la oculta por debajo de 1360px; la lista de etapas queda a un toque:
+// «Ficha de la carrera» en la tira de la tarjeta y, en móvil, el botón de
+// competición de la barra superior.
 // URL de la página de resultados PROPIA (in-house, tablas race_uci_*).
 // Espejo del enrutado de js/resultados.js (ES /resultados/<slug>/etapa-N/ · EN /en/results/…).
 export function inhouseResultsUrl(race, stageNumber, suffix = '') {
@@ -914,9 +986,29 @@ export function inhouseResultsUrl(race, stageNumber, suffix = '') {
 }
 
 /**
+ * Pestaña «Clasificaciones» de las páginas de una jornada (jornada, perfil, mapa
+ * y orden de salida): `resultsUrl` y `resultsHighlighted` de buildActionButtons().
+ * La jornada con clasificaciones propias, o cancelada, enlaza a las suyas; en su
+ * defecto, a la general de la etapa anterior, sin destacar. `inhouseStages`:
+ * buildInhouseResultsMatcher(). `siblings`: etapas de la carrera, que no se
+ * modifican; los dobles sectores se marcan en una copia.
+ */
+export function stageResultsLink(race, rd, siblings, inhouseStages) {
+  if (!race) return { resultsUrl: null, resultsHighlighted: false };
+  const all = stageSiblings((siblings || []).map(s => ({ ...s })));
+  const suffix = rd._stageSuffix || all.find(s => s.id === rd.id)?._stageSuffix;
+  const hasOwn = inhouseStages.has(rd);
+  if (hasOwn || rd.isCancelledDay) return { resultsUrl: inhouseResultsUrl(race, rd.stageNumber, suffix), resultsHighlighted: true };
+  const stages = all.filter(s => !s.isRestDay && !s.isCancelledDay);
+  const prev = stages[stages.findIndex(s => s.id === rd.id) - 1];
+  const prevUrl = prev && inhouseStages.has(prev) ? inhouseResultsUrl(race, prev.stageNumber, prev._stageSuffix) : null;
+  return { resultsUrl: prevUrl && `${prevUrl}#gc`, resultsHighlighted: false };
+}
+
+/**
  * Lista lateral de etapas, la misma en todas las páginas de una vuelta por
- * etapas (jornada, resultados, perfil, mapa, inscritos, orden de salida y
- * competición): las etapas (sin descansos), «Clasificación general» y «Ver
+ * etapas salvo inscritos (jornada, resultados, perfil, mapa, orden de salida
+ * y competición): las etapas (sin descansos), «Clasificación general» y «Ver
  * todas las etapas». Cada etapa enlaza dentro de la sección en curso
  * (`href(day)`, por defecto su jornada); la general, a la pestaña General de
  * /resultados/<carrera>/ (la última publicada; la final al acabar). Solo
@@ -944,29 +1036,6 @@ export function raceSideStageList(race, days, { currentId = null, href = jornada
   const gc = gcUrl ? { href: gcUrl, label: t('stage.gcRow'), note: '', current: gcCurrent && gcFinal === true,
     disabled: gcFinal !== true, check: gcFinal == null ? String(race.id ?? '') : null } : null;
   return buildStageList(stages, currentId, href, raceUrl(race), gc, { allCurrent });
-}
-
-// Clasificación general de una vuelta por etapas: la de la última etapa con
-// resultados propios (la final si ya se corrió la última). `stages`, las
-// jornadas disputables en orden (sin descanso ni canceladas); `hasResults(rd)`
-// dice si una tiene clasificaciones. Sin ninguna, o en una prueba de un día,
-// null. → { href, label, note } con la nota «Final» o «Tras la etapa N».
-export function raceGcLink(race, stages, hasResults) {
-  if (!race || race.raceFormat === 'one_day' || !stages || stages.length < 2) return null;
-  let idx = -1;
-  stages.forEach((s, i) => { if (hasResults(s)) idx = i; });
-  if (idx < 0) return null;
-  const s = stages[idx];
-  const isFinal = idx === stages.length - 1;
-  // Con la última etapa corrida, la página de la clasificación final de la
-  // carrera (/resultados/<carrera>/); antes, la general de la última etapa.
-  const url = isFinal ? inhouseResultsUrl(race, null) : inhouseResultsUrl(race, s.stageNumber, s._stageSuffix);
-  if (!url) return null;
-  return {
-    href: isFinal ? url : `${url}#gc`,
-    label: isFinal ? t('stage.gcRow') : t('stage.gcRowCurrent'),
-    note: idx === stages.length - 1 ? t('stage.gcFinal') : t('stage.gcAfter').replace('{n}', s.stageNumber === 0 ? t('stage.prologue') : `${s.stageNumber}${s._stageSuffix || ''}`),
-  };
 }
 
 // Fila «Clasificación general final»: enlace, o span desactivado. Con `check`
@@ -1033,6 +1102,19 @@ export function raceDateRangeText(startKey, endKey, lang = _seoLang()) {
   return `${s.d} ${months[s.mIdx]} ${s.y} - ${e.d} ${months[e.mIdx]} ${e.y}`;
 }
 
+// Rango corto para cabeceras de competición e inscritos en móvil («22 ago – 13 sept»),
+// como `DateFormatting.formatDateRange` en iOS y Android.
+export function raceDateRangeShortText(startKey, endKey, lang = _seoLang()) {
+  if (!startKey) return '';
+  const months = _SEO_SHORT_MONTHS[lang] || _SEO_SHORT_MONTHS.es;
+  const s = _seoParts(String(startKey).slice(0, 10));
+  if (!endKey || String(endKey).slice(0, 10) === String(startKey).slice(0, 10)) return `${s.d} ${months[s.mIdx]}`;
+  const e = _seoParts(String(endKey).slice(0, 10));
+  if (s.y === e.y && s.mIdx === e.mIdx) return `${s.d}–${e.d} ${months[e.mIdx]}`;
+  if (s.y === e.y) return `${s.d} ${months[s.mIdx]} – ${e.d} ${months[e.mIdx]}`;
+  return `${s.d} ${months[s.mIdx]} ${s.y} – ${e.d} ${months[e.mIdx]} ${e.y}`;
+}
+
 // Primer y último día de la carrera con los datos que cada página ya tiene:
 // las fechas de la propia carrera y, en su defecto, las de sus jornadas (sin
 // descansos). Devuelve claves YYYY-MM-DD o '' si no hay ninguna.
@@ -1053,80 +1135,29 @@ export function regionName(code) {
   } catch { return ''; }
 }
 
-/**
- * Datos de la carrera para el cuadro lateral de la clasificación general final
- * de una carrera por etapas: distancia total, desnivel positivo total, número
- * de etapas y, si llega el tiempo del ganador de la general (`winnerSecs`),
- * velocidad media. Solo cuentan las jornadas corridas (ni de descanso ni
- * canceladas); cada fila solo sale si su dato existe. Filas `<div><dt><dd>` como
- * stageMetricsHtml; sin jornadas corridas devuelve ''.
- */
-export function buildRaceTotalMetrics(days, { winnerSecs = null } = {}) {
-  const lang = getLang() === 'en' ? 'en' : 'es';
-  const row = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
-  const raced = (days || []).filter(d => !d.isRestDay && !d.isCancelledDay);
-  if (!raced.length) return '';
-  const kmList = raced.map(d => Number(d.distanceKm)).filter(km => km > 0);
-  const kmTotal = kmList.reduce((sum, km) => sum + km, 0);
-  const gainList = raced.filter(d => d.elevationGain != null).map(d => Number(d.elevationGain)).filter(Number.isFinite);
-  const gainTotal = gainList.reduce((sum, g) => sum + g, 0);
-  const speed = kmTotal > 0 && winnerSecs > 0 ? kmTotal * 3600 / winnerSecs : 0;
-  return [
-    kmList.length ? row(t('stage.tileTotalDistance'), `${fixedDecimal(kmTotal, { lang })} km`) : '',
-    gainList.length ? row(t('stage.tileTotalElevation'), `+${fixedDecimal(Math.round(gainTotal / 10) * 10, { lang, useGrouping: 'always' })} m`) : '',
-    row(t('stage.tileStages'), String(raced.length)),
-    speed > 0 ? row(t('stage.tileAvgSpeed'), `${fixedDecimal(speed, { lang, maximumFractionDigits: 2 })} km/h`) : '',
-  ].join('');
-}
-
-// Datos de carrera de la columna lateral (categoría UCI y fechas; la bandera
-// va bajo el logo de la cabecera). `stage` («Etapa 10»), si se pasa, abre la
-// lista: en escritorio es la única señal de la etapa en la cabecera.
-// Última línea: el día concreto, con día de la semana (como la fecha de la
-// cabecera), cuando la página describe una sola jornada: `dayKey` (YYYY-MM-DD,
-// la etapa seleccionada) o, en una carrera de un día, su fecha de inicio. En
-// el resto (ficha de la competición, clasificación final) es el rango de
-// fechas de la carrera.
-// Solo se ven en escritorio; el CSS los oculta por debajo de 1360px, donde la
-// cabecera sigue con su detalle de etapa.
-export function buildRaceFacts(race, { startKey = '', endKey = '', stage = '', dayKey = '' } = {}) {
-  const cat = uciCategoryName(race?.uciCategory || '');
-  const day = String(dayKey || (race?.raceFormat === 'one_day' ? startKey : '') || '').slice(0, 10);
-  const range = day ? formatDateKeyLong(day) : raceDateRangeText(startKey, endKey);
-  const lines = [
-    stage ? `<span class="race-header__fact race-header__fact--stage">${esc(stage)}</span>` : '',
-    cat ? `<span class="race-header__fact">${esc(cat)}</span>` : '',
-    range ? `<span class="race-header__fact">${esc(range)}</span>` : '',
-  ].filter(Boolean).join('');
-  return lines ? `<div class="race-header__facts">${lines}</div>` : '';
-}
-
-// ── Columna lateral de la ficha de carrera (escritorio) ──────────
+// ── Marco de la ficha de carrera (escritorio) ──────────────────────
 // El marco es HTML puro (sin DOM): lo generan los constructores de página
-// (jornada, resultados, inscritos, orden de salida) y por eso es idéntico en el
-// build y en el navegador. Por debajo de 1360px el CSS lo deja en una columna.
-//   side  → selector de etapas, cabecera con los datos de la carrera, fila de
-//           enlaces laterales y, si hay, la lista de etapas (`sideExtraHtml`).
+// (jornada, resultados, inscritos, orden de salida…) y por eso es idéntico en
+// el build y en el navegador. Por debajo de 1360px el CSS lo deja en una
+// columna; desde ahí, la tarjeta de cabecera ocupa todo el ancho, como en los
+// demás anchos, y debajo van dos columnas:
+//   card  → tarjeta de cabecera, como en las apps: la cabecera de la carrera
+//           (`headerHtml`) y lo que la vista ponga dentro (`cardHtml`: tira de
+//           acciones y, en la jornada, lugares y datos).
+//   side  → lista de etapas o de pruebas (`sideHtml`). Sin ella no hay columna
+//           lateral y la principal ocupa todo el ancho.
 //   main  → migas de pan (si la vista las lleva) y el resto de la página, en su orden.
-// `facts`: la cabecera lleva buildRaceFacts; en escritorio el CSS oculta
-// entonces el detalle de etapa (la columna describe la carrera).
-export function raceLayoutHtml({ navHtml = '', headerHtml = '', sideLinksHtml = '', sideExtraHtml = '', crumbsHtml = '', mainHtml = '', facts = true } = {}) {
-  return `<div class="race-layout${facts ? ' race-layout--facts' : ''}"><aside class="race-layout__side">${navHtml}${headerHtml}${sideLinksHtml}${sideExtraHtml}</aside><div class="race-layout__main">${crumbsHtml}${mainHtml}</div></div>`;
-}
-
-// Fila de enlaces laterales (web oficial, libro de ruta, dorsales). Copia de
-// las celdas marcadas con `data-side-link` de la barra de pestañas: el CSS
-// muestra una u otra según el ancho (≥1360px, esta fila). Sin enlaces, ''.
-export function sideLinksNavHtml(cellsHtml) {
-  return cellsHtml ? `<nav class="race-side-links" aria-label="${esc(t('stage.raceLinks'))}">${cellsHtml}</nav>` : '';
+export function raceLayoutHtml({ headerHtml = '', cardHtml = '', sideHtml = '', crumbsHtml = '', mainHtml = '' } = {}) {
+  const card = headerHtml || cardHtml ? `<div class="race-headcard">${headerHtml}${cardHtml}</div>` : '';
+  const side = sideHtml ? `<aside class="race-layout__side">${sideHtml}</aside>` : '';
+  return `<div class="race-layout">${card}${side}<div class="race-layout__main">${crumbsHtml}${mainHtml}</div></div>`;
 }
 
 // ── Panel de botones de acción (web oficial + inscritos + recorrido) ──
 // Fuente ÚNICA de verdad del panel `.asset-links`. Lo usan jornada, inscritos,
 // orden de salida y resultados, para que las cuatro vistas muestren la misma
-// fila de botones que la jornada. Cada vista pasa su `view` para que NO se
-// pinte el botón que corresponde a la propia vista (p.ej. en inscritos no sale
-// el botón "Inscritos"; en orden de salida no sale el botón de orden).
+// fila de botones que la jornada. Cada vista pasa su `view` para que su propia
+// pestaña salga marcada como actual, en el mismo sitio que en las demás.
 //
 // Salvedad de INSCRITOS (decisión Dani): en una prueba de UN DÍA se muestran
 // todos los botones de recorrido (rutómetro/perfil/puertos/mapa/live texto);
@@ -1134,27 +1165,27 @@ export function sideLinksNavHtml(cellsHtml) {
 // oficial (los demás botones se omiten, porque la startlist es de la carrera
 // entera, no de una etapa).
 //
-// En las vistas que NO son la jornada se inserta, tras la web oficial, el botón
-// "Ir a la carrera" / "Go to the race": en prueba de un día lleva a la jornada
-// única; en vuelta por etapas lleva a la competición (lista de etapas).
-const _ACT_STERRATO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="7" cy="15" rx="4.5" ry="3"/><ellipse cx="17" cy="15" rx="4" ry="2.8"/><ellipse cx="12.5" cy="9" rx="4.5" ry="3"/></svg>';
+// La primera pestaña, «Ficha de la carrera», lleva a la jornada; en las vistas de
+// la carrera entera de una vuelta por etapas, a la competición.
+const _ACT_STERRATO_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="7" cy="15" rx="4.5" ry="3"/><ellipse cx="17" cy="15" rx="4" ry="2.8"/><ellipse cx="12.5" cy="9" rx="4.5" ry="3"/></svg>';
 const _ACT_SVGS = {
-  website:    '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
-  startlist:  '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>',
-  cursor:     '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 7.07 17 2.51-7.39L21 11.07 4 4z"/><path d="m13.17 13.17 4.66 4.66"/></svg>',
-  startOrder: '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M12 5V3"/><path d="M10 2h4"/></svg>',
-  roadbook:   '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>',
-  technicalGuide: '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h11l5 5v13H4z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h6"/></svg>',
-  profile:    '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
-  profileOfficial:    '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
-  profileInteractive: '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
-  ports:      '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3-4 4 4 4"/><path d="m16 3 4 4-4 4"/><line x1="4" y1="7" x2="20" y2="7"/><path d="m8 17-4 4 4 4"/><path d="m16 17 4 4-4 4"/><line x1="4" y1="21" x2="20" y2="21"/></svg>',
-  pave:       '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20L2 13L6 7L13 4L20 7L22 13L19 20Z"/></svg>',
+  website:    '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+  startlist:  '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="1"/><path d="M10.7 10.6 12.6 9.2v6.3"/><g fill="currentColor" stroke="none"><circle cx="6.3" cy="7.8" r="1"/><circle cx="17.7" cy="7.8" r="1"/><circle cx="6.3" cy="16.2" r="1"/><circle cx="17.7" cy="16.2" r="1"/></g></svg>',
+  cursor:     '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 7.07 17 2.51-7.39L21 11.07 4 4z"/><path d="m13.17 13.17 4.66 4.66"/></svg>',
+  startOrder: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M12 5V3"/><path d="M10 2h4"/></svg>',
+  roadbook:   '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>',
+  technicalGuide: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h11l5 5v13H4z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h6"/></svg>',
+  profile:    '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
+  profileOfficial:    '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
+  profileInteractive: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
+  ports:      '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3-4 4 4 4"/><path d="m16 3 4 4-4 4"/><line x1="4" y1="7" x2="20" y2="7"/><path d="m8 17-4 4 4 4"/><path d="m16 17 4 4-4 4"/><line x1="4" y1="21" x2="20" y2="21"/></svg>',
+  pave:       '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
   sterrato:   _ACT_STERRATO_SVG,
+  calendar:   '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
   ribinou:    _ACT_STERRATO_SVG,
-  map:        '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.645v12.21a1 1 0 0 1-.553.894l-4 2a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.355V7.145a1 1 0 0 1 .553-.894l4-2a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15M9 3.236v15"/></svg>',
-  live_text:  '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m14 14-4-4-4 4 4 4"/><path d="M5 7H3v14h14v-2"/></svg>',
-  classifications: '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg>',
+  map:        '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.645v12.21a1 1 0 0 1-.553.894l-4 2a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.355V7.145a1 1 0 0 1 .553-.894l4-2a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15M9 3.236v15"/></svg>',
+  live_text:  '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m14 14-4-4-4 4 4 4"/><path d="M5 7H3v14h14v-2"/></svg>',
+  classifications: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg>',
 };
 // Las dos variantes de mapa comparten el mismo pictograma, como los perfiles.
 _ACT_SVGS.mapOfficial = _ACT_SVGS.map;
@@ -1178,7 +1209,9 @@ function _startlistHref(race) {
  * @param {object}  o
  * @param {object}  o.race        carrera
  * @param {object}  o.rd          race_day de la etapa (assets, perfil, etc.)
- * @param {string}  o.view        'jornada' | 'inscritos' | 'startOrder' | 'resultados'
+ * @param {string}  o.view        'jornada' | 'resultados' | 'perfil' | 'mapa' | 'startOrder' |
+ *                  'inscritos' | 'competicion'. La pestaña de la propia vista va en su
+ *                  sitio con aria-current: las demás no se mueven al pasar de una a otra.
  * @param {Array}   o.assets      filas de la tabla `assets` de esta jornada
  * @param {boolean} o.hasStartlist  si la carrera tiene inscritos
  * @param {boolean} o.navOnly     solo navegación (web oficial + "Ir a la
@@ -1186,250 +1219,150 @@ function _startlistHref(race) {
  *                  Lo usa Resultados.
  * @param {string}  o.style       estilos inline extra para el contenedor
  * @param {string}  o.resultsUrl  URL de clasificaciones propias (in-house) de la
- *                  jornada. Solo se usa en la vista de jornada: añade el botón
- *                  "Clasificaciones" como PRIMER botón de la barra.
+ *                  jornada (stageResultsLink): añade el botón "Clasificaciones"
+ *                  al principio de la barra. En Resultados, la propia dirección.
  * @param {boolean} o.resultsHighlighted  si el botón de clasificaciones debe
  *                  usar el destacado azul; la general arrastrada de la jornada
  *                  anterior se muestra como acción secundaria.
  */
-export function buildActionButtons(options = {}) {
-  return buildActionLinks(options).bar;
-}
-
-/**
- * Como buildActionButtons, pero devuelve además la fila lateral de la ficha de
- * carrera: `bar` (barra de pestañas, con las celdas marcadas `data-side-link`)
- * y `side` (<nav class="race-side-links"> con copias de esas celdas, o '').
- * `bar` lleva la clase `asset-links-wrap--side-only` si todas sus celdas son
- * enlaces laterales: en escritorio el CSS oculta entonces la barra entera.
- */
-export function buildActionLinks({ race, rd = {}, view, assets = [], hasStartlist = false, navOnly = false, style = '', standalone = false, resultsUrl = null, resultsHighlighted = true } = {}) {
+export function buildActionButtons({ race, rd = {}, view, assets = [], hasStartlist = false, navOnly = false, style = '', standalone = false, resultsUrl = null, resultsHighlighted = true } = {}) {
   const isEn = getLang() === 'en';
   const isOneDay = race?.raceFormat === 'one_day';
   const isJornada = view === 'jornada';
-  // Salvedad de inscritos en vueltas por etapas: sin botones de recorrido.
+  // Vistas de la carrera entera (competición e inscritos de una vuelta): de los
+  // documentos, solo el común de la competición.
+  const isRaceView = view === 'competicion' || (view === 'inscritos' && !isOneDay);
   // navOnly (Resultados): nunca botones de recorrido.
-  const showRouteButtons = !navOnly && (view !== 'inscritos' || isOneDay || assets.some(asset => asset.type === 'technicalGuide'));
+  const showRouteButtons = !navOnly && (!isRaceView || assets.some(asset => asset.type === 'technicalGuide'));
 
-  // ── Clasificaciones propias (in-house) — primer botón de la jornada ──
+  // ── Clasificaciones propias (in-house) — al principio de la barra ──
   // El fondo azul de marca lo aplica `.asset-btn--results` (claro y oscuro).
   // La pestaña se llama «Clasificaciones» (stage.classificationsTab); stage.results
-  // sigue siendo «Resultados» en el resto de vistas. En la vista de resultados es la activa.
+  // sigue siendo «Resultados» en el resto de vistas. En la propia vista de
+  // resultados no se muestra.
   let resultsBtn = '';
-  if (resultsUrl && isJornada) {
+  if (resultsUrl && view !== 'resultados') {
     const resultsClass = resultsHighlighted ? ' asset-btn--results' : '';
     resultsBtn = `<a class="asset-btn${resultsClass}" href="${esc(resultsUrl)}">${_ACT_SVGS.classifications}<span class="asset-btn__label">${t('stage.classificationsTab')}</span></a>`;
-  } else if (view === 'resultados' && !navOnly && resultsUrl) {
-    // `resultsUrl` es la dirección de la propia página (el HTML no puede leer location).
-    resultsBtn = `<a class="asset-btn asset-btn--results" aria-current="page" href="${esc(resultsUrl)}">${_ACT_SVGS.classifications}<span class="asset-btn__label">${t('stage.classificationsTab')}</span></a>`;
   }
 
   // ── Web oficial — siempre primero si existe ──
   let websiteBtn = '';
   if (race?.websiteUrl) {
-    websiteBtn = `<a class="asset-btn" data-side-link="website" href="${race.websiteUrl}" target="_blank" rel="noopener">${_ACT_SVGS.website}<span class="asset-btn__label">${t('stage.websiteLabel')}</span></a>`;
+    websiteBtn = `<a class="asset-btn" href="${race.websiteUrl}" target="_blank" rel="noopener">${_ACT_SVGS.website}<span class="asset-btn__label">${t('stage.websiteLabel')}</span></a>`;
   }
 
-  // ── "Ir a la carrera" / "Ir a la etapa" (solo fuera de la jornada) ──
-  // - Vistas DE una etapa concreta (orden de salida, perfil, resultados): en
-  //   vuelta por etapas el botón es "Ir a la etapa" → la jornada de ESA etapa.
-  // - Inscritos: su lista es de la carrera entera → "Ir a la carrera" →
-  //   competición (lista de etapas).
-  // - Prueba de un día (cualquier vista): "Ir a la carrera" → su jornada única.
-  // La primera celda de la barra es «Ficha de la carrera» (stage.raceSheet): la
-  // ficha de la etapa o de la carrera. Reemplaza al antiguo «Ir a la carrera /
-  // etapa» (mismo destino). La propia jornada es esa ficha y no la lleva.
+  // ── «Ficha de la carrera» / «Ir a la etapa» ──
+  // - Jornada e inscritos: «Ficha de la carrera» → la competición (lista de
+  //   etapas); en una prueba de un día, su jornada. Hace en escritorio lo que el
+  //   botón de competición de la barra superior en móvil, donde no se muestra.
+  // - Competición (y jornada de una prueba de un día): es la propia página y no
+  //   se muestra.
+  // - Vistas de una etapa (perfil, mapa, orden de salida, clasificaciones):
+  //   «Ir a la etapa» → la jornada; en una prueba de un día, «Ir a la carrera».
   let raceBtn = '';
-  const infoBtn = href =>
-    `<a class="asset-btn" href="${href}">${_ACT_SVGS.cursor}<span class="asset-btn__label">${t('stage.raceSheet')}</span></a>`;
-  if (!isJornada) {
-    const isStageView = view === 'startOrder' || view === 'perfil' || view === 'resultados' || view === 'mapa';
-    if (isOneDay) {
-      const href = jornadaUrl(rd?.id ? rd : { id: race?.id, slug: race?.slug, slugEn: race?.slugEn, dateKey: rd?.dateKey });
-      raceBtn = infoBtn(href);
-    } else if (isStageView && rd?.id) {
-      // Vuelta por etapas, vista de etapa → jornada de esta etapa.
-      raceBtn = infoBtn(jornadaUrl(rd));
-    } else if (race?.id) {
-      // Vuelta por etapas, vista de carrera (inscritos) → competición.
-      raceBtn = infoBtn(raceUrl(race));
-    }
+  const oneDayUrl = () => jornadaUrl(rd?.id ? rd : { id: race?.id, slug: race?.slug, slugEn: race?.slugEn, dateKey: rd?.dateKey });
+  const sheetBtn = href =>
+    `<a class="asset-btn asset-btn--race-sheet" href="${href}">${_ACT_SVGS.cursor}<span class="asset-btn__label">${t('stage.raceSheet')}</span></a>`;
+  const goBtn = (href, label) =>
+    `<a class="asset-btn" href="${href}">${_ACT_SVGS.cursor}<span class="asset-btn__label">${label}</span></a>`;
+  if (view === 'competicion' || (isJornada && isOneDay)) {
+    raceBtn = '';
+  } else if (isJornada || view === 'inscritos') {
+    raceBtn = isOneDay ? sheetBtn(oneDayUrl()) : race?.id ? sheetBtn(raceUrl(race)) : '';
+  } else if (isOneDay) {
+    raceBtn = goBtn(oneDayUrl(), t('videos.goRace'));
+  } else if (rd?.id) {
+    raceBtn = goBtn(jornadaUrl(rd), t('videos.goStage'));
+  } else if (race?.id) {
+    raceBtn = sheetBtn(raceUrl(race));
   }
 
-  // ── Inscritos (no en la propia vista de inscritos; no en navOnly) ──
+  // ── Inscritos (no en navOnly; nunca en su propia vista) ──
   let startlistBtn = '';
-  if (hasStartlist && view !== 'inscritos' && !navOnly) {
+  if (hasStartlist && !navOnly && view !== 'inscritos') {
     const startlistLabel = race.startlistProvisional
       ? t('startlist.provisional')
       : (race.gender === 'female' ? t('startlist.labelFemale') : t('startlist.label'));
-    startlistBtn = `<a class="asset-btn" data-side-link="startlist" href="${_startlistHref(race)}">${_ACT_SVGS.startlist}<span class="asset-btn__label">${startlistLabel}</span></a>`;
+    startlistBtn = `<a class="asset-btn" href="${_startlistHref(race)}">${_ACT_SVGS.startlist}<span class="asset-btn__label">${startlistLabel}</span></a>`;
   }
 
-  // ── Botones de recorrido (assets de la jornada) ──
+  // ── Libro de ruta y botones de recorrido (assets de la jornada) ──
+  // Orden común de las tres plataformas (docs/plans/web-tableta.md, «Tira de
+  // botones»): Orden de salida · Rutómetro · Perfil oficial · Perfil
+  // interactivo · Mapa · Mapa 3D · Puertos. Rótulos como en las apps: con el
+  // perfil oficial y el GPX, «Perfil oficial» y «Perfil interactivo»; con uno
+  // solo, «Perfil». Igual con el mapa: «Mapa» y «Mapa 3D», o «Mapa». El botón
+  // de la vista actual no se muestra.
+  let technicalGuideBtn = '';
   let routeBtns = [];
   if (showRouteButtons) {
-    // El botón de la PROPIA vista no se muestra (en orden de salida no sale el
-    // botón "Orden Salida"). En perfil el asset estático de perfil NO se
-    // filtra aquí: si además hay perfil dinámico (GPX), se necesita para el
-    // botón "Perfil oficial" (dynProfileUrl más abajo ya suprime el dinámico).
     let validAssets = (assets || []).filter(a => a.url || a.filePath);
-    // En inscritos de una vuelta, solo sobrevive el documento común de la
-    // competición: el resto pertenece a una etapa concreta.
-    if (view === 'inscritos' && !isOneDay) validAssets = validAssets.filter(a => a.type === 'technicalGuide');
-    if (view === 'startOrder') validAssets = validAssets.filter(a => a.type !== 'startOrder');
-    if (view === 'mapa')       validAssets = validAssets.filter(a => a.type !== 'map');
-    // Jornada cancelada: no hay carrera que seguir en directo → fuera el Live
-    // Texto. La documentación del recorrido (rutómetro/perfil/mapa) SÍ se
-    // conserva: describe la etapa que estaba trazada, no su seguimiento.
-    if (rd.isCancelledDay || isJornada || view === 'resultados') validAssets = validAssets.filter(a => a.type !== 'live_text');
-    // Orden de salida: deriva de startOrderImportedAt aunque falte la fila asset.
-    if (view !== 'startOrder' && rd.startOrderImportedAt && !validAssets.some(a => a.type === 'startOrder')) {
-      validAssets.push({ type: 'startOrder', sourceType: 'external' });
-    }
-    const assetOrder = ['technicalGuide', 'startOrder', 'roadbook', 'profile', 'ports', 'map', 'live_text'];
-    const sortedAssets = [...validAssets].sort((a, b) =>
-      assetOrder.indexOf(a.type) - assetOrder.indexOf(b.type));
+    // En las vistas de la carrera entera, solo sobrevive el documento común de
+    // la competición: el resto pertenece a una etapa concreta.
+    if (isRaceView) validAssets = validAssets.filter(a => a.type === 'technicalGuide');
+    const assetOf = type => validAssets.find(a => a.type === type) || null;
 
     // Documentos: el mismo enlace en todos los dispositivos (las jornadas se
     // generan en el build). Los propios llevan data-asset-viewer y en
     // escritorio los abre en el visor el manejador delegado de openAssetModal.
-    const docLink = (url, labelHtml, extraAttrs = '') => {
+    const docLink = (asset, labelKey) => {
+      const url = asset.url || asset.filePath;
       const own = url.startsWith('https://assets.calendariociclismo.app');
-      return `<a class="asset-btn"${extraAttrs} href="${esc(url)}" target="_blank" rel="noopener"${own ? ' data-asset-viewer' : ''}>${labelHtml}</a>`;
+      return `<a class="asset-btn" href="${esc(url)}" target="_blank" rel="noopener"${own ? ' data-asset-viewer' : ''}>${_actLabel(labelKey)}</a>`;
     };
+    const pageLink = (href, labelKey) => `<a class="asset-btn" href="${href}">${_actLabel(labelKey)}</a>`;
 
-    function assetBtnHtml(a, labelKey = a.type) {
-      const label = _actLabel(labelKey);
-      // La guía técnica («Libro de ruta») pasa a la columna lateral en escritorio.
-      const side = a.type === 'technicalGuide' ? ' data-side-link="guide"' : '';
-      if (a.type === 'startOrder') {
-        return `<a class="asset-btn" href="${startOrderUrl(rd)}">${label}</a>`;
-      }
-      return docLink(a.url || a.filePath, label, side);
-    }
+    const guide = assetOf('technicalGuide');
+    technicalGuideBtn = guide ? docLink(guide, 'technicalGuide') : '';
 
-    // Perfil dinámico (GPX) sustituye al asset estático.
+    // Orden de salida: deriva de startOrderImportedAt aunque falte la fila asset.
+    const hasStartOrder = !isRaceView && (!!assetOf('startOrder') || !!rd.startOrderImportedAt);
+    const roadbook = assetOf('roadbook');
+    // Perfil oficial: el asset, salvo que la jornada marque el perfil como no visible.
+    const profileAsset = rd.profileNotViewable ? null : assetOf('profile');
+    const portsAsset = assetOf('ports');
+    const mapAsset = assetOf('map');
+
+    // Perfil interactivo (GPX) y mapa 3D, en sus páginas propias.
     const enB = isEn ? enBase() : null;
-    const profileBase = isEn ? `${enB}/profile/` : '/perfil/';
-    const profileFallback = isEn ? `${enB}/profile/?id=${rd.id}` : `/perfil.html?id=${rd.id}`;
-    const profileSlug = isEn ? (rd.slugEn || rd.slug) : rd.slug;
-    // Existe perfil dinámico (GPX), independientemente de si esta vista ES el
-    // perfil (eso solo decide si se enlaza a sí misma, más abajo).
-    const hasDynProfile = hasRenderableElevationProfile(rd);
-    // En la vista de perfil NO se ofrece el botón de perfil (es la propia vista):
-    // se suprime el enlace, pero `hasDynProfile` sigue contando para saber si
-    // hay que etiquetar el asset estático como "Perfil oficial".
-    const dynProfileUrl = (view !== 'perfil' && hasDynProfile)
-      ? (profileSlug ? `${profileBase}${encodeURIComponent(profileSlug)}/` : profileFallback)
+    const routeSlug = isEn ? (rd.slugEn || rd.slug) : rd.slug;
+    const dynProfileUrl = hasRenderableElevationProfile(rd)
+      ? (routeSlug ? `${isEn ? `${enB}/profile/` : '/perfil/'}${encodeURIComponent(routeSlug)}/` : (isEn ? `${enB}/profile/?id=${rd.id}` : `/perfil.html?id=${rd.id}`))
       : null;
-
-    // Mapa interactivo (GPX en R2) sustituye al asset estático `map`, igual que
-    // el perfil dinámico al asset `profile`. En la vista de mapa no se ofrece.
-    const mapBase     = isEn ? `${enB}/route-map/` : '/mapa/';
-    const mapFallback = isEn ? `${enB}/route-map/?id=${rd.id}` : `/mapa.html?id=${rd.id}`;
-    const dynMapUrl = (view !== 'mapa' && rd.routeGpxUrl)
-      ? (profileSlug ? `${mapBase}${encodeURIComponent(profileSlug)}/` : mapFallback)
+    const dynMapUrl = rd.routeGpxUrl
+      ? (routeSlug ? `${isEn ? `${enB}/route-map/` : '/mapa/'}${encodeURIComponent(routeSlug)}/` : (isEn ? `${enB}/route-map/?id=${rd.id}` : `/mapa.html?id=${rd.id}`))
       : null;
+    const bothProfiles = !!(dynProfileUrl && profileAsset);
+    const bothMaps = !!(dynMapUrl && mapAsset);
+    const portsKey = rd.primaryType === 'sterrato'
+      ? (race?.countryCode?.toLowerCase() === 'fr' ? 'ribinou' : 'sterrato')
+      : 'ports';
 
-    const profileAsset = sortedAssets.find(a => a.type === 'profile');
-    const portsAsset   = sortedAssets.find(a => a.type === 'ports');
-    const hasProfile = !!(dynProfileUrl || profileAsset);
-    // Cuando existen AMBOS (perfil interactivo GPX + asset estático), se ofrecen
-    // los dos botones: "Perfil interactivo" (dinámico) y "Perfil oficial"
-    // (asset). Con uno solo, el botón se llama simplemente "Perfil". Se basa
-    // en `hasDynProfile` (no en `dynProfileUrl`) para que en la propia vista
-    // de perfil el estático se siga etiquetando "Perfil oficial" aunque el
-    // interactivo no se enlace a sí mismo.
-    const bothProfiles = !!(hasDynProfile && profileAsset);
-    const dynKey    = 'profileInteractive';
-    const staticKey = 'profile';
-
-    const isSterrato = rd.primaryType === 'sterrato';
-    const isFrance   = race?.countryCode?.toLowerCase() === 'fr';
-
-    // Botón del asset estático de perfil.
-    const staticProfileBtn = (labelKey) => profileAsset
-      ? docLink(profileAsset.url || profileAsset.filePath, _actLabel(labelKey))
-      : '';
-
-    // `dynProfileHtml`: el perfil interactivo (siempre enlace a la página propia).
-    const dynProfileHtml = dynProfileUrl
-      ? `<a class="asset-btn" href="${dynProfileUrl}">${_actLabel(dynKey)}</a>`
-      : '';
-    // `officialProfileHtml`: el asset estático "Perfil oficial" (solo si ambos).
-    const officialProfileHtml = bothProfiles ? staticProfileBtn('profile') : '';
-
-    // `profileHtml` = botón principal en la posición 'profile':
-    //   - ambos → el interactivo (el oficial se inyecta como entrada aparte)
-    //   - solo dinámico → el interactivo (label 'Perfil')
-    //   - solo estático → el asset (label 'Perfil')
-    //   - solo ports (sin perfil) → el asset de puertos ocupa el slot
-    let profileHtml = '';
-    let portsHtml   = '';
-    if (hasDynProfile) {
-      // Interactivo (o vacío en su propia vista, donde solo se ofrece el
-      // estático "Perfil oficial" ya inyectado en `officialProfileHtml`).
-      profileHtml = dynProfileHtml;
-    } else if (profileAsset) {
-      profileHtml = staticProfileBtn(staticKey);
-    } else if (portsAsset) {
-      const effectiveKey = isSterrato ? (isFrance ? 'ribinou' : 'sterrato') : 'ports';
-      profileHtml = docLink(portsAsset.url || portsAsset.filePath, _actLabel(effectiveKey));
-    }
-    // Cuando hay perfil (en 'profile') y además ports, el asset de puertos ocupa
-    // su propio slot 'ports' con su etiqueta de puertos/sterrato/ribinou.
-    if (hasProfile && portsAsset) {
-      const portsKey = isSterrato ? (isFrance ? 'ribinou' : 'sterrato') : 'ports';
-      portsHtml = docLink(portsAsset.url || portsAsset.filePath, _actLabel(portsKey));
-    }
-
-    const mapAsset = sortedAssets.find(a => a.type === 'map');
-    // Igual que con perfiles: si conviven el archivo oficial y el trazado GPX,
-    // se ofrecen ambos, oficial primero e interactivo después.
-    const bothMaps = !!(rd.routeGpxUrl && mapAsset);
-    const dynMapKey = bothMaps ? 'mapInteractive' : 'map';
-    // Sin asset estático de perfil pero con dinámico → inyectar el slot 'profile'.
-    let workingAssets = (dynProfileUrl && !profileAsset)
-      ? [...sortedAssets, { type: 'profile' }].sort(
-          (a, b) => assetOrder.indexOf(a.type) - assetOrder.indexOf(b.type))
-      : sortedAssets;
-    // Mapa dinámico sin asset estático: inyectar la entrada `map` en su orden.
-    if (dynMapUrl && !mapAsset) {
-      workingAssets = [...workingAssets, { type: 'map' }].sort(
-        (a, b) => assetOrder.indexOf(a.type) - assetOrder.indexOf(b.type));
-    }
-
-    routeBtns = workingAssets
-      .map(a => {
-        // Slot 'profile': con ambos perfiles, primero el OFICIAL (asset estático)
-        // y después el INTERACTIVO — siempre tras el rutómetro y antes del mapa.
-        if (a.type === 'profile') return bothProfiles ? `${officialProfileHtml}${profileHtml}` : profileHtml;
-        if (a.type === 'ports')   return hasProfile ? portsHtml : profileHtml;
-        if (a.type === 'map' && dynMapUrl) {
-          const interactive = `<a class="asset-btn" href="${dynMapUrl}">${_actLabel(dynMapKey)}</a>`;
-          return bothMaps ? `${assetBtnHtml(a, 'mapOfficial')}${interactive}` : interactive;
-        }
-        return assetBtnHtml(a);
-      })
-      .filter(Boolean);
+    routeBtns = [
+      hasStartOrder && view !== 'startOrder' ? pageLink(startOrderUrl(rd), 'startOrder') : '',
+      roadbook ? docLink(roadbook, 'roadbook') : '',
+      profileAsset ? docLink(profileAsset, bothProfiles ? 'profileOfficial' : 'profile') : '',
+      dynProfileUrl && view !== 'perfil' ? pageLink(dynProfileUrl, bothProfiles ? 'profileInteractive' : 'profile') : '',
+      mapAsset ? docLink(mapAsset, 'map') : '',
+      dynMapUrl && view !== 'mapa' ? pageLink(dynMapUrl, bothMaps ? 'mapInteractive' : 'map') : '',
+      portsAsset ? docLink(portsAsset, portsKey) : '',
+    ];
   }
 
-  // La guía técnica es el único documento de carrera que se adelanta a la
-  // navegación y a los demás assets: inmediatamente después de la web oficial.
-  const hasTechnicalGuide = (assets || []).some(asset => asset.type === 'technicalGuide' && (asset.url || asset.filePath));
-  const technicalGuideBtn = hasTechnicalGuide ? (routeBtns.shift() || '') : '';
-  const parts = [raceBtn, resultsBtn, websiteBtn, technicalGuideBtn, startlistBtn, ...routeBtns].filter(Boolean);
+  // ── Añadir al calendario — al final, como en las apps: jornada, orden de
+  // salida e inscritos de una prueba de un día (js/stage/ical-modal.js abre
+  // el modal desde `[data-ical-open]`). ──
+  const calendarView = isJornada || view === 'startOrder' || (view === 'inscritos' && isOneDay);
+  const calendarBtn = calendarView && hasCalendarForYear(race?.year) && !!rd?.slug && !rd.isRestDay && !rd.isCancelledDay
+    ? `<button type="button" class="asset-btn" data-ical-open>${_ACT_SVGS.calendar}<span class="asset-btn__label">${t('stage.addToCalendar')}</span></button>`
+    : '';
+  const parts = [raceBtn, resultsBtn, websiteBtn, technicalGuideBtn, startlistBtn, ...routeBtns, calendarBtn].filter(Boolean);
   const all = parts.join('');
-  if (!all) return { bar: '', side: '' };
-  const sideAttr = / data-side-link="[a-z]+"/;
-  const sideCells = parts.filter(part => sideAttr.test(part)).map(part => part.replace(sideAttr, ''));
-  // Sin celdas visibles en escritorio (todas pasan a la columna lateral), la
-  // barra se oculta allí.
-  const sideOnly = parts.every(part => sideAttr.test(part));
+  if (!all) return '';
   const styleAttr = style ? ` style="${style}"` : '';
   const nextLabel = isEn ? 'More actions' : 'Más acciones';
-  const bar = `<div class="asset-links-wrap${standalone ? ' cc-assets-standalone' : ''}${sideOnly ? ' asset-links-wrap--side-only' : ''}"${styleAttr}><div class="asset-links" data-scroll-rail>${all}</div>${arrowHtml('prev', isEn ? 'Previous actions' : 'Acciones anteriores', 'hidden')}${arrowHtml('next', nextLabel, 'hidden')}</div>`;
-  return { bar, side: sideLinksNavHtml(sideCells.join('')) };
+  return `<div class="asset-links-wrap${standalone ? ' cc-assets-standalone' : ''}"${styleAttr}><div class="asset-links" data-scroll-rail>${all}</div>${arrowHtml('prev', isEn ? 'Previous actions' : 'Acciones anteriores', 'hidden')}${arrowHtml('next', nextLabel, 'hidden')}</div>`;
 }
 
 if (typeof document !== 'undefined') {
@@ -1475,15 +1408,22 @@ export function cleanFeminineName(name, activeCat) {
 // Wrapper sobre buildRaceHeader para la vista de jornada: detalle = etapa ·
 // categoría, más la fecha larga y, si procede, el banner de jornada anulada.
 // `stage` sustituye al texto de etapa calculado desde la jornada (resultados,
-// donde la etapa activa puede ser la clasificación final).
-export function buildRaceHero(rd, race, { showCancelledBanner = false, stage: stageText, facts = '' } = {}) {
+// donde la etapa activa puede ser la clasificación final; competición e
+// inscritos, el número de etapas) y `date`, a la fecha de la jornada.
+// Es la cabecera de todas las vistas de una carrera de carretera: las mismas
+// líneas en el mismo orden, para que nada se mueva al pasar de una a otra. Lo
+// propio de una vista va en la columna principal (raceViewHeadHtml). Inscritos
+// prescinde de la categoría (`showCategory: false`) para aligerar la cabecera,
+// como las apps.
+export function buildRaceHero(rd, race, { showCancelledBanner = false, stage: stageText, date, shortDate = '', nameHref, asideHtml = '', showCategory = true, stageHeader = Boolean(rd?.dateKey), facts = '' } = {}) {
   const showFlag = !(race?.hideFlag && !rd.countryCode);
   const stage = stageText !== undefined ? stageText : stageLabel(rd.stageNumber, rd._stageSuffix);
-  const uci = race?.uciCategory || '';
+  const uci = showCategory ? (race?.uciCategory || '') : '';
+  const catName = uciCategoryName(uci);
 
   const cancelledHtml = showCancelledBanner && rd.isCancelledDay
     ? `<div class="jornada-cancelled-banner">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
         ${race?.raceFormat === 'one_day' ? t('race.cancelled') : t('race.stageCancelled')}
       </div>`
     : '';
@@ -1492,18 +1432,38 @@ export function buildRaceHero(rd, race, { showCancelledBanner = false, stage: st
     race,
     countryCode: effectiveCountryCode(rd, race || {}),
     hideFlag: !showFlag,
-    detail: [stage, uciCategoryName(uci)].filter(Boolean).join(' · '),
-    date: rd.dateKey ? formatDateKeyLong(rd.dateKey) : '',
+    stage: stageHeader ? stage : '',
+    category: stageHeader ? catName : '',
+    compStages: stageHeader ? '' : stage,
+    compCategory: stageHeader ? '' : catName,
+    date: date ?? (rd.dateKey ? formatDateKeyLong(rd.dateKey) : ''),
+    shortDate: stageHeader ? '' : shortDate,
+    nameHref,
     extraHtml: cancelledHtml,
+    asideHtml,
     facts,
   });
 }
 
+/** Número de etapas de una vuelta («5 etapas»), para buildRaceHero; '' en una prueba de un día. */
+export function stagesCountText(race, days) {
+  const n = (days || []).filter(day => !day.isRestDay && day.dateKey).length;
+  return race?.raceFormat === 'one_day' || !n ? '' : t(n === 1 ? 'stage.stagesCount_one' : 'stage.stagesCount_other', { n });
+}
+
 /**
- * Cabecera de carrera unificada (web). Misma presentación en jornada,
- * competición, orden de salida e inscritos; la única variación es el
- * `label` (Inscritos / Orden de Salida), la línea de `detail` (etapa,
- * categoría, nº de etapas…), la `date`, las `stats` y la `action`.
+ * Fila propia de una vista de carrera (dorsales, orden de salida), bajo la
+ * barra de pestañas: `label` destacado, `detail`, `stats` y `action` (HTML) a la
+ * derecha. Va aquí y no en la cabecera, que es igual en todas las vistas.
+ */
+export function raceViewHeadHtml({ label, detail = '', stats = '', action = '' }) {
+  const rest = [detail, stats].filter(Boolean).map(text => `${SEP}${sepHtml(text)}`).join('');
+  return `<div class="race-view-head"><p class="race-view-head__text"><strong>${esc(label)}</strong>${rest}</p>${action}</div>`;
+}
+
+/**
+ * Cabecera de carrera unificada (web). En carretera la usa buildRaceHero, igual
+ * en todas las vistas; en ciclocross, la ficha y el torneo.
  *
  * El nombre se muestra TAL CUAL está en la BD (caja normal — la BD ya
  * guarda la grafía canónica: "Strade Bianche", "E3 Saxo Classic"…).
@@ -1514,25 +1474,27 @@ export function buildRaceHero(rd, race, { showCancelledBanner = false, stage: st
  *  - hideFlag      true para ocultar la bandera
  *  - nameHref      si se pasa, el nombre enlaza ahí; por defecto enlaza a la
  *                  competición salvo carreras de un día (one_day)
- *  - label         etiqueta destacada al inicio del subtítulo (p.ej. "Inscritos")
  *  - detail        línea de detalle (partes ya unidas por " · ")
  *  - date          línea de fecha (debajo del subtítulo)
- *  - stats         línea de stats (p.ej. "23 equipos · 189 corredores")
- *  - action        HTML del botón/acción a la derecha (PDF, ver jornada…)
  *  - extraHtml     HTML extra al final (p.ej. banner de carrera anulada)
- *  - facts         datos de carrera de la columna lateral (buildRaceFacts)
+ *  - asideHtml     bloque a la derecha, centrado en vertical (nota de la lista
+ *                  en inscritos, js/startlist/level.js)
+ *  - facts         datos del torneo de ciclocross (cxTournamentFactsHtml)
  */
 export function buildRaceHeader({
   race,
   countryCode,
   hideFlag = false,
   nameHref = undefined,
-  label = '',
+  stage = '',
+  category = '',
+  compStages = '',
+  compCategory = '',
   detail = '',
   date = '',
-  stats = '',
-  action = '',
+  shortDate = '',
   extraHtml = '',
+  asideHtml = '',
   logoHtml: logoOverride = null,
   facts = '',
 } = {}) {
@@ -1563,14 +1525,34 @@ export function buildRaceHeader({
         : `<h1 class="race-header__name">${esc(name)}${female}</h1>`)
     : '';
 
-  // Subtítulo: label destacado + detalle, unidos por " · "
-  // El detalle va en su propio span: en la columna lateral de escritorio se
-  // oculta (la carrera ya aparece descrita por categoría y fechas) y
-  // solo queda la etiqueta («Inscritos», «Orden de salida»).
-  const subParts = (label ? `<span class="race-header__label">${label}</span>` : '')
-    + (detail ? `<span class="race-header__detail">${label ? ' · ' : ''}${esc(detail)}</span>` : '');
-
   const colorVar = r.colorHex ? ` style="--card-color:${r.colorHex}"` : '';
+  // Cuando llegan `stage` o `category` separados (buildRaceHero, CX), se marcan
+  // por separado para que en móvil el nombre vaya con la categoría junto al
+  // logo y la etapa o fecha baje tras un separador, como en las apps; en
+  // escritorio siguen en línea separados por el filete. En Competición e
+  // Inscritos (`compStages` / `compCategory`), escritorio mantiene «N etapas |
+  // categoría» y móvil los ordena como `RaceHeaderCard` de iOS.
+  let subtitleHtml = '';
+  if (stage || category) {
+    const pieces = [];
+    if (stage) pieces.push(`<span class="race-header__stage">${esc(stage)}</span>`);
+    if (category) pieces.push(`<span class="race-header__category">${esc(category)}</span>`);
+    if (detail) pieces.push(`<span class="race-header__detail">${sepHtml(detail)}</span>`);
+    subtitleHtml = `<div class="race-header__subtitle">${pieces.join(' <span class="sep race-header__sub-sep" aria-hidden="true">·</span> ')}</div>`;
+  } else if (compStages || compCategory) {
+    const pieces = [];
+    if (compStages) pieces.push(`<span class="race-header__comp-stages">${esc(compStages)}</span>`);
+    if (compCategory) pieces.push(`<span class="race-header__comp-cat">${esc(compCategory)}</span>`);
+    subtitleHtml = `<div class="race-header__subtitle">${pieces.join(' <span class="sep race-header__comp-sep" aria-hidden="true">·</span> ')}</div>`;
+  } else if (detail) {
+    subtitleHtml = `<div class="race-header__subtitle">${sepHtml(detail)}</div>`;
+  }
+
+  const dateHtml = date
+    ? (shortDate
+        ? `<div class="race-header__date"><span class="race-header__date-long">${date}</span><span class="race-header__date-short">${esc(shortDate)}</span></div>`
+        : `<div class="race-header__date">${date}</div>`)
+    : '';
 
   return `<div class="race-header"${colorVar}>
     <div class="race-header__inner">
@@ -1584,13 +1566,12 @@ export function buildRaceHeader({
         }
         <div class="race-header__text">
           ${nameHtml}
-          ${subParts ? `<div class="race-header__subtitle">${subParts}</div>` : ''}
-          ${date ? `<div class="race-header__date">${date}</div>` : ''}
-          ${stats ? `<div class="race-header__stats">${stats}</div>` : ''}
+          ${subtitleHtml}
+          ${dateHtml}
           ${facts || ''}
         </div>
       </div>
-      ${action || ''}
+      ${asideHtml || ''}
     </div>
     ${extraHtml || ''}
   </div>`;
@@ -1612,7 +1593,7 @@ export function assetModal() {
           <span class="asset-modal__title" id="assetModalTitle"></span>
           <div style="display:flex;align-items:center;gap:0.5rem">
             <a class="asset-modal__external" id="assetModalExternal" target="_blank" rel="noopener">↗ ${getLang() === 'en' ? 'New tab' : 'Nueva pestaña'}</a>
-            <button class="asset-modal__close" onclick="closeAssetModal()"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+            <button class="asset-modal__close" onclick="closeAssetModal()" aria-label="${getLang() === 'en' ? 'Close' : 'Cerrar'}"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
           </div>
         </div>
         <div class="asset-modal__body" id="assetModalBody"></div>

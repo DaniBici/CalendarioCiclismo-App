@@ -344,6 +344,23 @@ export function dateKeyInZone(now = new Date(), timeZone = 'Europe/Madrid') {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
+// HBO Max publica sus directos con semanas de antelación: se leen hasta
+// HBO_LOOKAHEAD_DAYS días. Más allá de NEAR_WINDOW_DAYS días, un evento sin
+// carrera en la base no es un aviso (la carrera puede no estar dada de alta) y
+// un cambio horario grande no se bloquea.
+export const HBO_LOOKAHEAD_DAYS = 45;
+export const NEAR_WINDOW_DAYS = 8;
+
+export function shiftDateKey(dateKey, days) {
+  const date = new Date(`${dateKey}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function beyondNearWindow(dateKey, todayKey) {
+  return Boolean(dateKey) && dateKey > shiftDateKey(todayKey, NEAR_WINDOW_DAYS);
+}
+
 function rtveChannel(value) {
   const folded = fold(value);
   if (folded.includes('teledeporte')) return 'Teledeporte';

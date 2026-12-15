@@ -1,6 +1,7 @@
 package app.calendariociclismo.android.ui.resultsfeed
 
 import androidx.compose.foundation.layout.Arrangement
+import app.calendariociclismo.android.ui.theme.CCLayout
 import java.time.LocalDate
 import app.calendariociclismo.android.ui.theme.CCRadius
 import androidx.compose.runtime.setValue
@@ -130,7 +131,7 @@ private fun CxFeedList(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = AdaptiveLayoutPolicy.feedColumns(maxWidth.value, adaptiveInfo)
         LazyColumn(
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -237,7 +238,7 @@ private fun CxFeedEntryRow(
             overflow = TextOverflow.Ellipsis,
         )
         val tournament = race.tournament?.let { LocaleHolder.t(it.name, it.nameEn?.takeIf { name -> name.isNotBlank() } ?: it.name) }
-        val venue = race.venue?.takeIf { it.isNotBlank() && it != race.name }
+        val venue = CxPresentation.venueLabel(race)
         // Manga n/total como en la tarjeta de Hoy: la sede se recorta antes.
         val roundLabel = CxPresentation.roundLabel(round)
         if (tournament != null || roundLabel != null || venue != null) {
@@ -257,6 +258,7 @@ private fun CxFeedEntryRow(
                     ResultsFeedLogic.cleanWinner(category.winnerName),
                     category.winnerTeam,
                     dim,
+                    tie = category.winnerTie,
                 ),
             )
         }

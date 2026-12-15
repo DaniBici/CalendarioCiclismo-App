@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import {
   HBO_SOURCE_URL, PARSER_VERSION, RTVE_SOURCE_URLS,
   RTVE_LIVES_URL, RTVE_VUELTA_SCHEDULE_URL, RTVE_VUELTA_VIDEOS_URL,
-  contentHash, dateKeyInZone, fold,
+  HBO_LOOKAHEAD_DAYS, beyondNearWindow, contentHash, dateKeyInZone, fold,
   desiredBroadcasts, hboSharedEventVariants, matchObservation, newBroadcastRow, normalizedObservation, placeBroadcasts, hboCatalogEvents, parseHboCatalog,
   parseHboEventStart, parseRtvePlayLives, parseRtveStructuredGuide, rtveDisciplineKey, rtveGuideHasProgramming, rtveRaceHintMatch,
   parseRtveVueltaScheduleArticle, parseRtveVueltaVideos, rtveVueltaExternalEventId,
@@ -28,7 +28,7 @@ import {
 } from './rai.mjs';
 export { collectRai } from './rai.mjs';
 import { collectLequipe, LEQUIPE_GUIDE_URL } from './lequipe.mjs';
-import { PG_CONNECTION_LIMITS } from '../db/env.mjs';
+import { PG_CONNECTION_LIMITS, postgresSsl } from '../db/env.mjs';
 export { collectLequipe } from './lequipe.mjs';
 
 const ROLLBACK_ID = process.argv.find((arg) => arg.startsWith('--rollback='))?.split('=')[1] || null;
@@ -60,7 +60,7 @@ async function fetchHtml(url) {
 export async function collectHbo(fetcher = fetchHtml, now = new Date(), { diagnostics = [] } = {}) {
   const today = dateKeyInZone(now);
   const minDate = new Date(`${today}T00:00:00Z`); minDate.setUTCDate(minDate.getUTCDate() - 1);
-  const maxDate = new Date(`${today}T00:00:00Z`); maxDate.setUTCDate(maxDate.getUTCDate() + 8);
+  const maxDate = new Date(`${today}T00:00:00Z`); maxDate.setUTCDate(maxDate.getUTCDate() + HBO_LOOKAHEAD_DAYS);
   const html = await fetcher(HBO_SOURCE_URL);
   invariant(hboCatalogEvents(html).length > 0,
     'El catálogo de HBO Max no contiene eventos: contrato de página modificado o catálogo vacío');
@@ -77,7 +77,7 @@ export async function collectHbo(fetcher = fetchHtml, now = new Date(), { diagno
   // Una ventana sin ciclismo es el estado normal fuera de temporada; un evento
   // de la ventana sin hora utilizable sí es un fallo de la fuente.
   invariant(observations.length > 0 || catalog.length === 0,
-    'HBO Max no devolvió emisiones utilizables en la ventana -1/+8 días');
+    `HBO Max no devolvió emisiones utilizables en la ventana -1/+${HBO_LOOKAHEAD_DAYS} días`);
   if (catalog.length === 0) diagnostics.push({ source: 'hbo_max', action: 'no_cycling_events', sourceUrl: HBO_SOURCE_URL });
   return observations;
 }
@@ -275,8 +275,7 @@ async function withClient(callback) {
   const { Client } = await import('pg');
   const client = new Client({
     connectionString: process.env.BROADCASTS_DATABASE_URL || process.env.DATABASE_URL,
-    ssl: (process.env.BROADCASTS_DATABASE_URL || process.env.DATABASE_URL)?.includes('localhost')
-      ? undefined : { rejectUnauthorized: false },
+    ssl: postgresSsl(process.env.BROADCASTS_DATABASE_URL || process.env.DATABASE_URL),
     ...PG_CONNECTION_LIMITS,
   });
   await client.connect();
@@ -776,7 +775,10 @@ export async function applyOne(client, observation, match, context) {
     }
     const startedRows = FROZEN_AFTER_START_SOURCES.has(observation.source)
       && current.every((row) => row.startTimeUtc && Date.parse(row.startTimeUtc) <= Date.now());
-    if (!startedRows && current.some((row) => Math.abs(Date.parse(observation.startTimeUtc) - Date.parse(row.startTimeUtc)) > MAX_CHANGE_MS)) {
+    // Un directo de HBO Max a más de NEAR_WINDOW_DAYS días puede moverse más de
+    // tres horas mientras la parrilla se cierra: se acepta.
+    const farHbo = observation.source === 'hbo_max' && beyondNearWindow(observation.dateKey, dateKeyInZone());
+    if (!startedRows && !farHbo && current.some((row) => Math.abs(Date.parse(observation.startTimeUtc) - Date.parse(row.startTimeUtc)) > MAX_CHANGE_MS)) {
       await recordObservation(client, observation, match, 'implausible_change', current, desired);
       await client.query('COMMIT');
       return 'implausible_change';
@@ -991,6 +993,7 @@ export async function run({ client = null, collectors = {} } = {}) {
       }
     }
     const context = await loadContext(db, observations);
+    const todayKey = dateKeyInZone();
     const report = [...diagnostics];
     for (const failure of failures) {
       const normalized = { source: failure.source, failedAt: new Date().toISOString(), message: failure.error.message };
@@ -1067,6 +1070,10 @@ export async function run({ client = null, collectors = {} } = {}) {
         action = match.status === 'matched' ? 'shadow_matched' : match.status;
         await recordObservation(db, observation, match, action);
       }
+      // Un evento lejano de HBO Max sin carrera emparejada no es un aviso: la
+      // carrera puede no estar dada de alta todavía. Se registra igual.
+      if (observation.source === 'hbo_max' && ['unmatched', 'ambiguous'].includes(action)
+        && beyondNearWindow(observation.dateKey, todayKey)) action = 'deferred_unmatched';
       report.push({ source: observation.source, externalEventId: observation.externalEventId,
         title: observation.title, dateKey: observation.dateKey, startTimeUtc: observation.startTimeUtc,
         sourceUrl: observation.sourceUrl, ...(observation.source === 'rai' ? { mediaKind: observation.mediaKind } : {}), match, action });

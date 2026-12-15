@@ -148,7 +148,7 @@ struct WidgetRow: View {
                             if !item.isCX, state != .rest, let icon = widgetStageIcon(item.primaryType) {
                                 Image(systemName: icon).font(.system(size: 8, weight: .medium))
                             }
-                            Text(item.detailLine(at: now, text: text)).lineLimit(1)
+                            wSeparated(item.detailLine(at: now, text: text)).lineLimit(1)
                         }
                         .font(.caption2)
                         .foregroundStyle(Color.wSecondary)
@@ -184,10 +184,10 @@ struct WidgetNextLine: View {
             HStack(spacing: 6) {
                 WidgetFlag(code: next.countryCode, width: 16)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(text.t("Próxima", "Next") + " · " + text.day(next.date, relativeTo: now))
+                    wSeparated(text.t("Próxima", "Next") + " · " + text.day(next.date, relativeTo: now))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color.wTertiary)
-                    Text([next.name, next.stageLabel].compactMap { $0 }.joined(separator: " · "))
+                    wSeparated([next.name, next.stageLabel].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.wPrimary)
                         .lineLimit(1)
@@ -225,4 +225,13 @@ struct WidgetStaleDot: View {
             .frame(width: 6, height: 6)
             .accessibilityHidden(true)
     }
+}
+
+/// Texto con sus « · » dibujados como filetes, como `MetaSeparator` en la app:
+/// el punto medio no se usa para separar datos.
+func wSeparated(_ string: String) -> Text {
+    let parts = string.components(separatedBy: " · ").map { Text(verbatim: $0) }
+    let separator = (Text(verbatim: " ") + Text(Image(systemName: "poweron")) + Text(verbatim: " "))
+        .fontWeight(.ultraLight)
+    return parts.dropFirst().reduce(parts.first ?? Text(verbatim: "")) { $0 + separator + $1 }
 }

@@ -4,12 +4,13 @@
 // a fichas con teamKind 'selection' y selectionScope 'national'. Espejo de
 // `Team.localizedName` (iOS) y `TeamNames.localized` (Android).
 
-// Denominaciones fijas: las que difieren del nombre del sistema y las que
-// cambiaron entre versiones de CLDR. Clave: countryCode o, sin país,
-// selectionCode.
+// Denominaciones fijas: las que difieren del nombre del sistema (Apple llama
+// «China continental» a CN) y las que cambiaron entre versiones de CLDR.
+// Clave: countryCode o, sin país, selectionCode.
 const NAMES_ES = {
   ain: 'Deportistas Individuales Neutrales',
   ci: 'Costa de Marfil',
+  cn: 'China',
   cz: 'República Checa',
   gb: 'Gran Bretaña',
   hk: 'Hong Kong',

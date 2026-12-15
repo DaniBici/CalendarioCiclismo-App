@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { piezasBase } from './base-html.mjs';
-import { RESERVA_ANDROID } from './familia-portada.mjs';
+import { RESERVA_ANDROID } from './reserva-android.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const load = file => import(pathToFileURL(join(ROOT, file)).href);
@@ -18,7 +18,7 @@ const DIRS = {
 export async function crearFamiliaEtapa({ lang, t, headerHtml, pie, huella }) {
   const { perfilHtml, mapaHtml, stagePageNoticeHtml } = await load('js/perfil-mapa-html.js');
   const { ordenSalidaEmptyHtml, ordenSalidaHtml } = await load('js/orden-salida-html.js');
-  const { withRaceTechnicalGuide, jornadaUrl } = await load('js/shared.js');
+  const { withRaceTechnicalGuide, jornadaUrl, mobileTopbarHtml, stageTopbarParts } = await load('js/shared.js');
   const { headerOptions } = await load('tools/site/prerender-jornadas.mjs');
   const etiqueta = lang === 'en' ? 'GMT' : null;
 
@@ -47,10 +47,15 @@ export async function crearFamiliaEtapa({ lang, t, headerHtml, pie, huella }) {
       + ` data-date-key="${attr(rd.dateKey || '')}" data-dias="${attr(t('days.abbr').join())}" data-tz-texto="${attr(t('stage.yourTimezone'))}"`
       + (tipo === 'orden' ? ` data-race-tz="${attr(rd.timezone || '')}" data-lugar="${attr(lugar)}"` : '');
     const head = partes.head.replace('</head>', `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"></head>`);
-    const cabecera = `<header class="site-header" id="siteHeader"${partes.atributosCabecera}>${headerHtml(headerOptions(source, lang))}</header>`;
+    // Barra superior del móvil sin esperar al JS: perfil y mapa con la carrera y la etapa y el acceso a la competición.
+    const topbar = mobileTopbarHtml(tipo === 'orden' ? { title: lang === 'en' ? 'Start order' : 'Orden de salida' } : stageTopbarParts(rd, race));
+    const cabecera = `<header class="site-header" id="siteHeader"${partes.atributosCabecera}>${headerHtml({ ...headerOptions(source, lang), topbar })}</header>`;
     const prePintado = tipo === 'orden' ? activos.etapa.prePintadoOrden : activos.prePintado;
     const pagina = `${head}<body>\n${RESERVA_ANDROID}\n${partes.antes}${cabecera}\n${partes.entre}\n<main${atributos}>\n${html}\n</main>\n`
       + `<script>${prePintado}</script>\n${pie()}\n<script defer src="${activos.clasicos}"></script>\n<script type="module" src="${activos.etapa.isla}"></script>\n</body>\n</html>\n`;
-    return [{ slug: `${tipo}-${slug}`, clave, version, pagina, raceId: rd.raceId, dayId: rd.id, fragmento: null, ruta, datos: entrada.notice ? null : JSON.stringify({ rd, race, assets }) }];
+    // Datos de la página para el gráfico y el mapa; el orden de salida añade sus filas y equipos para el PDF.
+    const extra = tipo === 'orden' ? { entries: entrada.entries, startlistRows: entrada.startlistRows } : {};
+    const datos = entrada.notice ? null : JSON.stringify({ rd, race, assets, ...extra });
+    return [{ slug: `${tipo}-${slug}`, clave, version, pagina, raceId: rd.raceId, dayId: rd.id, fragmento: null, ruta, datos }];
   };
 }

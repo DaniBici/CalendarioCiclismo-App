@@ -7,6 +7,7 @@ import { openSync, writeFileSync, closeSync, lstatSync, readFileSync } from 'nod
 const TARGETS = {
   '/etc/calendario-ciclismo/uci-catalog.env.pending': { role: 'cc_uci_catalog_worker', variable: 'UCI_CATALOG_DATABASE_URL' },
   '/etc/calendario-ciclismo/results.env.pending': { role: 'cc_results_worker', variable: 'DATABASE_URL' },
+  '/etc/calendario-ciclismo/weather.env.pending': { role: 'cc_weather_worker', variable: 'DATABASE_URL' },
 };
 const [host, output] = process.argv.slice(2);
 const target = TARGETS[output];

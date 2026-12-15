@@ -1,5 +1,12 @@
 package app.calendariociclismo.android.ui.cyclocross
 
+import app.calendariociclismo.android.ui.components.CCSectionTopBar
+import app.calendariociclismo.android.ui.search.CCSearchButton
+import app.calendariociclismo.android.ui.components.DetailTopBar
+import app.calendariociclismo.android.ui.components.ThemeToggleButton
+import app.calendariociclismo.android.ui.theme.CCIcons
+import app.calendariociclismo.android.ui.theme.CCLayout
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
@@ -28,7 +35,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import app.calendariociclismo.android.ui.today.HighlightsBannerState
 import app.calendariociclismo.android.ui.today.TodayHighlightsBanner
@@ -69,7 +75,7 @@ import app.calendariociclismo.android.ui.components.rememberTodayTips
 import app.calendariociclismo.android.util.CxAgendaSort
 import app.calendariociclismo.android.util.CxAgendaTV
 import app.calendariociclismo.android.util.RegionDetector
-import app.calendariociclismo.android.util.openExternalUrl
+import app.calendariociclismo.android.util.openBroadcastUrl
 import app.calendariociclismo.android.ui.theme.tvStatusBadgeColor
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Tv
@@ -99,6 +105,7 @@ import app.calendariociclismo.android.ui.components.WaitingResultsIndicator
 import app.calendariociclismo.android.ui.components.*
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
+import app.calendariociclismo.android.ui.adaptive.AdaptiveWidthClass
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.stage.SectionCard
 import app.calendariociclismo.android.ui.navigation.Routes
@@ -127,6 +134,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.calendariociclismo.android.ui.components.MetaSeparator
 
 /** Prueba de la agenda en uno de sus días. */
 private class AgendaRace(val race: CxRace, val date: String) {
@@ -160,7 +168,20 @@ internal fun cxColor(value: String?): Color? = value?.let { runCatching { Color(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CyclocrossScreen(nav: NavController, tournamentId: String? = null, selectedSeason: String? = null, tournamentName: String? = null, tournamentLogo: String? = null, showSettingsShortcut: Boolean = false, roadTodayVisible: Boolean = true, onSelectRoad: (() -> Unit)? = null, highlights: HighlightsBannerState? = null) {
+fun CyclocrossScreen(
+    nav: NavController,
+    tournamentId: String? = null,
+    selectedSeason: String? = null,
+    tournamentName: String? = null,
+    tournamentLogo: String? = null,
+    showSettingsShortcut: Boolean = false,
+    roadTodayVisible: Boolean = true,
+    onSelectRoad: (() -> Unit)? = null,
+    highlights: HighlightsBannerState? = null,
+    isRoadPinned: Boolean = false,
+    onToggleRoadPin: (() -> Unit)? = null,
+    initialDateKey: String? = null,
+) {
     val app = rememberApp()
     val state = remember(tournamentId) { CyclocrossAgendaState(app.cxRepository, tournamentId = tournamentId) }
     val season = state.season
@@ -238,11 +259,17 @@ fun CyclocrossScreen(nav: NavController, tournamentId: String? = null, selectedS
         CxPresentation.tournamentRoundTotal(id, days.flatMap { day -> day.races.map { it.race } }, state.rounds)
     } ?: 0
     LaunchedEffect(tournamentId) {
-        if (tournamentId != null) state.open(selectedSeason ?: season)
-        // Los filtros recordados se leen antes de abrir para elegir el día de apertura.
-        else {
+        if (tournamentId != null) {
+            state.open(selectedSeason ?: season)
+        } else {
+            app.analytics.logScreenView("cyclocross")
             CxAgendaSort.entries.firstOrNull { it.name == app.preferences.snapshotTodaySort("cx") }?.let { state.sort = it }
-            state.open(season, savedDay, app.preferences.snapshotCxRaceFilter())
+            state.open(season, initialDateKey ?: savedDay, app.preferences.snapshotCxRaceFilter())
+        }
+    }
+    LaunchedEffect(initialDateKey) {
+        if (tournamentId == null && initialDateKey != null && state.loaded && initialDateKey != state.dateKey) {
+            state.navigateTo(initialDateKey)
         }
     }
     // Cambios posteriores de los filtros (menú «Filtros»).
@@ -317,6 +344,8 @@ fun CyclocrossScreen(nav: NavController, tournamentId: String? = null, selectedS
     // Mientras Hoy de carretera está oculta, su acceso a Ajustes pasa a esta
     // cabecera, con la misma presentación.
     val settingsButton: @Composable () -> Unit = {
+        CCSearchButton()
+        ThemeToggleButton()
         IconButton(
             onClick = {
                 haptic(Haptics.Event.Navigation)
@@ -325,9 +354,9 @@ fun CyclocrossScreen(nav: NavController, tournamentId: String? = null, selectedS
             modifier = Modifier.size(44.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Settings,
+                imageVector = CCIcons.Settings,
                 contentDescription = LocaleHolder.t("Ajustes", "Settings"),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -342,7 +371,8 @@ fun CyclocrossScreen(nav: NavController, tournamentId: String? = null, selectedS
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .heightIn(min = CCLayout.TopBarHeight)
+                    .padding(horizontal = CCLayout.PageSide),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 todayBrand()
@@ -350,6 +380,8 @@ fun CyclocrossScreen(nav: NavController, tournamentId: String? = null, selectedS
                 HomeDisciplineSwitch(
                     selection = HomeDiscipline.CYCLOCROSS,
                     onSelect = { if (it == HomeDiscipline.ROAD) onSelectRoad() },
+                    isRoadPinned = isRoadPinned,
+                    onToggleRoadPin = onToggleRoadPin,
                 )
                 Spacer(Modifier.width(4.dp))
                 settingsButton()
@@ -357,18 +389,30 @@ fun CyclocrossScreen(nav: NavController, tournamentId: String? = null, selectedS
         } else if (tournamentId == null) {
             // Titular de sección, como en Mercado de Fichajes o Resultados.
             // Sin botón de refresco: la agenda se actualiza al tirar.
-            TopAppBar(title = {
-                if (showSettingsShortcut) {
+            if (showSettingsShortcut) {
+                // Como la cabecera de Hoy: firma a la izquierda y acciones a la derecha.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .heightIn(min = CCLayout.TopBarHeight)
+                        .padding(horizontal = CCLayout.PageSide),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     todayBrand()
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CCHeaderMark()
-                        Text(stringResource(R.string.tab_cyclocross), style = MaterialTheme.typography.titleMedium)
-                    }
+                    Spacer(Modifier.weight(1f))
+                    settingsButton()
                 }
-            }, actions = {
-                if (showSettingsShortcut) settingsButton()
-            })
+            } else {
+                CCSectionTopBar(title = stringResource(R.string.tab_cyclocross))
+            }
+        } else {
+            // Torneo: fila superior con la flecha y su nombre, como la barra de iOS.
+            DetailTopBar(
+                onBack = { nav.popBackStack() },
+                title = tournamentName,
+                modifier = Modifier.statusBarsPadding(),
+            )
         }
     }) { padding ->
         val base = Modifier.padding(padding).consumeWindowInsets(padding)
@@ -377,13 +421,13 @@ fun CyclocrossScreen(nav: NavController, tournamentId: String? = null, selectedS
             // Ciclocross seguidas de las de carretera, con el estado común
             // ([highlights]) que comparte con Ruta.
             if (tournamentId == null) TodayHighlightsBanner(navController = nav, scopes = if (roadTodayVisible) listOf("cx") else listOf("cx", "road"), state = highlights)
-            else CCCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            else CCCard(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
                 // El número de rondas va bajo el nombre, en la columna principal; sin la
                 // temporada, que el torneo ya implica.
                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
                     RaceCompetitionIdentity(tournamentName.orEmpty(), tournamentLogo, null, hideFlag = true,
                         subtitle = if (roundTotal > 1) ({ CxRoundsCount(roundTotal) }) else null,
-                        onBack = { nav.popBackStack() })
+                        onBack = null)
                 }
             }
             // Secciones del torneo con el selector de la ficha de carrera.
@@ -463,6 +507,9 @@ fun CyclocrossScreen(nav: NavController, tournamentId: String? = null, selectedS
                     )
                 }
             }
+            // Filete bajo la fila de la fecha, como en iOS: separa la cabecera fija
+            // de la lista que se desplaza.
+            if (dayBarsVisible) HorizontalDivider(modifier = Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
             if (activeSection == CxTournamentSection.GENERAL) {
                 val data = general
                 PullToRefreshBox(
@@ -664,7 +711,7 @@ private fun CxDayAgenda(
                     }
                     // Cada día empieza arriba.
                     val dayList = remember(dateKey) { LazyListState() }
-                    LazyColumn(modifier = Modifier.fillMaxSize(), state = dayList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyColumn(modifier = Modifier.fillMaxSize(), state = dayList, contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, top = CCLayout.PageTop, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(layoutRows, key = { group -> group.joinToString("|") { it.key } }) { group ->
                             CxRaceRow(group, columns, clock, state.rounds, showTournamentLink = true,
                                 openTournament = openTournament, openRace = openRace)
@@ -791,9 +838,9 @@ internal fun CxCategoryBox(
 private fun CxRaceCard(race: CxRace, date: String, clock: Instant, round: CxRound?, showTournamentLink: Boolean, openTournament: () -> Unit, open: (String?) -> Unit) {
     val english = LocalConfiguration.current.locales[0].language != "es"
     val categories = CyclocrossLogic.categoriesOn(race, date)
-    // Sin documento (Libro de Ruta o Mapa) o sin horarios, la ficha no está
-    // lista: card placeholder de Hoy en Carretera. El toque abre el aviso de
-    // información en vez de navegar.
+    // Sin documento, horarios, inscritos ni clasificaciones, la ficha no tiene
+    // nada que mostrar: card placeholder de Hoy en Carretera. El toque abre el
+    // aviso de información en vez de navegar.
     val openRace = CyclocrossLogic.raceOpen(race)
     var showPlaceholder by remember { mutableStateOf(false) }
     // Prueba sin ningún horario asociado: los indicadores pasan a badges.
@@ -806,26 +853,34 @@ private fun CxRaceCard(race: CxRace, date: String, clock: Instant, round: CxRoun
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 RaceCardIdentity(CxPresentation.logo(race), countryCode = race.countryCode, stackedFlag = true, logoPlaceholder = race.raceClass != "CN", title = {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        // Paridad web: nombre y hamburguesa de torneo en la
-                        // primera línea, torneo · ronda · sede en la segunda y
-                        // la fila de badges (clase, TV, Resumen, Dorsales) en la tercera.
+                        // Paridad web: nombre, clase y hamburguesa de torneo en la
+                        // primera línea y torneo · ronda · sede en la segunda,
+                        // con los badges (TV, Resumen, Dorsales) a su derecha.
                         // Cada línea es única, con puntos suspensivos, para que
                         // todas las tarjetas midan igual.
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(modifier = Modifier.weight(1f, fill = false), text = if (english) race.nameEn?.takeIf { it.isNotBlank() } ?: race.name else race.name, style = CCText.S16, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // La clase califica a la prueba: junto al nombre, antes del acceso al torneo.
+                            CategoryBadge(CxPresentation.raceClass(race.raceClass, english), height = 20.dp)
                             // Hamburguesa compartida con Hoy: acceso directo al torneo.
                             if (showTournamentLink && race.tournament != null) RaceCompetitionButton(LocaleHolder.t("Ver torneo", "View series"), openTournament)
                         }
                         val tournament = if (showTournamentLink) race.tournament else null
-                        CxMetaLine(
-                            tournament = tournament?.let { LocaleHolder.t(it.name, it.nameEn ?: it.name) },
-                            round = CxPresentation.roundLabel(round),
-                            venue = race.venue?.takeIf { it != race.name },
-                            // El torneo (solo en Hoy, con su acceso) y la manga van en negrita;
-                            // en la página de torneo, solo la manga.
-                            emphasize = true,
+                        val onSummary: (() -> Unit)? = if (openRace) { { open("videos") } } else null
+                        val onStartlist: ((String) -> Unit)? = if (openRace) { code -> open("inscritos-$code") } else null
+                        CxMetaRow(
+                            meta = {
+                                CxMetaLine(
+                                    tournament = tournament?.let { LocaleHolder.t(it.name, it.nameEn ?: it.name) },
+                                    round = CxPresentation.roundLabel(round),
+                                    venue = CxPresentation.venueLabel(race),
+                                    // El torneo (solo en Hoy, con su acceso) y la manga van en negrita;
+                                    // en la página de torneo, solo la manga.
+                                    emphasize = true,
+                                )
+                            },
+                            badges = { showLabel -> CxCardBadges(race, date, clock, english, showLabel, onSummary, onStartlist) },
                         )
-                        CxCardBadges(race, date, clock, english, onSummary = if (openRace) { { open("videos") } } else null, onStartlist = if (openRace) { code -> open("inscritos-$code") } else null)
                     }
                 }, details = {
                     val onOpen: (String?) -> Unit = { if (openRace) open(it) else showPlaceholder = true }
@@ -843,14 +898,13 @@ private fun CxRaceCard(race: CxRace, date: String, clock: Instant, round: CxRoun
                         }
                     }
                 })
-                if (openRace) Box(Modifier.align(Alignment.CenterVertically)) { RaceCardChevron() }
             }
         }
     }
     if (showPlaceholder) CxPlaceholderModal(race = race, onDismiss = { showPlaceholder = false })
 }
 
-/** «12 rondas» (cabecera de la página de torneo), en peso normal: la negrita es de la manga «n/total» de cada prueba. */
+/** «12 pruebas» (cabecera de la página de torneo), en peso normal: la negrita es de la manga «n/total» de cada prueba. */
 @Composable
 private fun CxRoundsCount(total: Int) {
     Text(
@@ -862,13 +916,14 @@ private fun CxRoundsCount(total: Int) {
 
 @Composable
 private fun MetaDot(modifier: Modifier = Modifier, style: TextStyle = CCText.S12) {
-    Text("·", modifier = modifier, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    MetaSeparator(modifier, style)
 }
 
 /**
  * Línea secundaria de la tarjeta (torneo · ronda · sede) en una sola línea.
- * La ronda no se recorta; si falta espacio se recorta primero la sede (y se
- * omite cuando apenas cabe) y después el torneo, con puntos suspensivos.
+ * Si no cabe, sale primero la sede (antes se recorta si le quedan al menos
+ * 72 dp), después la ronda, y el primer dato se recorta con puntos
+ * suspensivos; cada dato sale con su separador. Mismo orden que la web e iOS.
  * Compartida con la pestaña Ciclocross de Resultados. `emphasize`: torneo en
  * negrita y color principal, y manga en negrita y gris (Hoy y Últimos
  * resultados); la sede va siempre en peso normal.
@@ -895,24 +950,27 @@ internal fun CxMetaLine(tournament: String?, round: String?, venue: String?, sty
         },
     ) { measurables, constraints ->
         val gap = 5.dp.roundToPx()
-        val minVenue = 32.dp.roundToPx()
+        val minVenue = 72.dp.roundToPx()
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val byId = measurables.associateBy { it.layoutId as String }
-        val dots = parts.drop(1).associate { (id, _) -> id to byId.getValue("d$id").measure(loose) }
-        val roundPlaceable = byId["r"]?.measure(loose)
-        fun extra(id: String): Int = dots[id]?.let { it.width + 2 * gap } ?: 0
-        val fixed = (roundPlaceable?.width ?: 0) + (if (round != null) extra("r") else 0)
-        var available = (constraints.maxWidth - fixed).coerceAtLeast(0)
-        val tournamentPlaceable = byId["t"]?.measure(loose.copy(maxWidth = available))
-        available -= tournamentPlaceable?.width ?: 0
-        val venueSpace = available - (if (venue != null) extra("v") else 0)
-        val venuePlaceable = byId["v"]?.takeIf { venueSpace >= minVenue || (tournament == null && round == null) }
-            ?.measure(loose.copy(maxWidth = venueSpace.coerceAtLeast(0)))
-        val shown = listOfNotNull(
-            tournamentPlaceable?.let { "t" to it },
-            roundPlaceable?.let { "r" to it },
-            venuePlaceable?.let { "v" to it },
-        )
+        val ids = parts.map { it.first }
+        val natural = ids.associateWith { byId.getValue(it).maxIntrinsicWidth(Constraints.Infinity) }
+        val dotWidths = ids.drop(1).associateWith { byId.getValue("d$it").maxIntrinsicWidth(Constraints.Infinity) }
+        fun extra(id: String): Int = dotWidths[id]?.let { it + 2 * gap } ?: 0
+        fun widthOf(shown: List<String>): Int = shown.sumOf { natural.getValue(it) + extra(it) }
+        val max = constraints.maxWidth
+        val withoutVenue = if (ids.size > 1) ids.filter { it != "v" } else ids
+        val venueSpace = max - widthOf(withoutVenue) - extra("v")
+        // Ancho de cada dato mostrado: todo; con la sede recortada si le
+        // quedan al menos 72 dp; sin la sede; o solo el primero, recortado.
+        val widths: Map<String, Int> = when {
+            widthOf(ids) <= max -> natural
+            "v" in ids && ids.first() != "v" && venueSpace >= minOf(minVenue, natural.getValue("v")) -> natural + ("v" to venueSpace)
+            widthOf(withoutVenue) <= max -> withoutVenue.associateWith { natural.getValue(it) }
+            else -> mapOf(ids.first() to max)
+        }
+        val shown = ids.filter { it in widths }.map { id -> id to byId.getValue(id).measure(loose.copy(maxWidth = widths.getValue(id).coerceAtMost(max))) }
+        val dots = shown.drop(1).associate { (id, _) -> id to byId.getValue("d$id").measure(loose) }
         val height = (shown.map { it.second.height } + dots.values.map { it.height }).maxOrNull() ?: 0
         layout(constraints.maxWidth, height) {
             var x = 0
@@ -962,7 +1020,7 @@ internal fun CxCategoryActions(race: CxRace, category: CxCategory, clock: Instan
 }
 
 /**
- * Fila de badges de la tarjeta, como la de Hoy de carretera: clase, TV
+ * Fila de badges de la tarjeta, como la de Hoy de carretera: TV
  * ([CxPresentation.agendaBroadcast]), Resumen
  * ([CxPresentation.agendaVideo]) y Dorsales
  * ([CxPresentation.agendaStartlistCategory], solo en tarjetas que abren la
@@ -971,22 +1029,21 @@ internal fun CxCategoryActions(race: CxRace, category: CxCategory, clock: Instan
  * ampliado), Resumen y Dorsales pierden primero el icono y después el texto.
  */
 @Composable
-private fun CxCardBadges(race: CxRace, date: String, clock: Instant, english: Boolean, onSummary: (() -> Unit)?, onStartlist: ((String) -> Unit)?) {
+private fun CxCardBadges(race: CxRace, date: String, clock: Instant, english: Boolean, showLabel: Boolean, onSummary: (() -> Unit)?, onStartlist: ((String) -> Unit)?) {
     val tv = CxPresentation.agendaBroadcast(race, date, RegionDetector.allowedBroadcastGroups(), clock)
     val hasSummary = onSummary != null && CxPresentation.agendaVideo(race, date, RegionDetector.allowedBroadcastGroups()) != null
     val startlist = onStartlist?.let { CxPresentation.agendaStartlistCategory(race, date, clock) }
     val row: @Composable (showIcon: Boolean, showLabel: Boolean) -> Unit = { showIcon, showLabel ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            CategoryBadge(CxPresentation.raceClass(race.raceClass, english))
             tv?.let { CxAgendaTVBadge(it) }
             if (hasSummary && onSummary != null) RaceActionBadge(
                 label = stringResource(R.string.cx_summary_badge),
-                icon = Icons.Filled.Tv.takeIf { showIcon },
+                icon = CCIcons.Tv.takeIf { showIcon },
                 primaryAction = true,
                 onClick = onSummary,
                 showLabel = showLabel,
                 // Solo con el icono: el de TV solo se confundiría con el badge de emisión.
-                secondIcon = Icons.Filled.FastRewind.takeIf { showIcon && !showLabel },
+                secondIcon = CCIcons.Rewind.takeIf { showIcon && !showLabel },
             )
             if (startlist != null && onStartlist != null) RaceActionBadge(
                 label = stringResource(R.string.today_startlist_badge),
@@ -997,29 +1054,43 @@ private fun CxCardBadges(race: CxRace, date: String, clock: Instant, english: Bo
             )
         }
     }
-    FirstFittingVariant {
-        row(true, true)
-        row(false, true)
-        row(true, false)
-    }
+    row(true, showLabel)
 }
 
 /**
- * Coloca el primer hijo que cabe en el ancho disponible o, si no cabe ninguno,
- * el último. Sin `SubcomposeLayout`, porque la fila de dos tarjetas mide con
- * intrínsecas (`IntrinsicSize.Min`).
+ * Segunda línea de la tarjeta de ciclocross, como la web y iOS: la línea de
+ * datos a la izquierda y los badges a la derecha, sin fila propia, para que
+ * todas las tarjetas midan lo mismo. La fila reserva el alto de una etiqueta
+ * (16 de línea + 6 de relleno vertical) también cuando la tarjeta no lleva
+ * badges: centrados en la línea, no desbordan sobre el nombre ni sobre la
+ * primera fila de categorías. Con 320 dp de ancho o menos (`@container` de la
+ * web), Resumen y Dorsales quedan solo con icono. Sin `SubcomposeLayout`,
+ * porque la fila de dos tarjetas mide con intrínsecas (`IntrinsicSize.Min`).
  */
 @Composable
-private fun FirstFittingVariant(content: @Composable () -> Unit) {
-    Layout(content = content) { measurables, constraints ->
-        val natural = constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity)
-        var chosen: Placeable? = null
-        for (measurable in measurables) {
-            chosen = measurable.measure(natural)
-            if (chosen.width <= constraints.maxWidth) break
-        }
-        layout(minOf(chosen?.width ?: 0, constraints.maxWidth), chosen?.height ?: 0) {
-            chosen?.placeRelative(0, 0)
+private fun CxMetaRow(meta: @Composable () -> Unit, badges: @Composable (showLabel: Boolean) -> Unit) {
+    Layout(
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            Box(Modifier.layoutId("meta")) { meta() }
+            Box(Modifier.layoutId("full")) { badges(true) }
+            Box(Modifier.layoutId("icons")) { badges(false) }
+        },
+    ) { measurables, constraints ->
+        val byId = measurables.associateBy { it.layoutId as String }
+        val loose = constraints.copy(minWidth = 0, minHeight = 0, maxWidth = Constraints.Infinity, maxHeight = Constraints.Infinity)
+        val width = constraints.maxWidth
+        val chosen = byId.getValue(if (width > 320.dp.roundToPx()) "full" else "icons").measure(loose)
+        val gap = if (chosen.width > 0) 8.dp.roundToPx() else 0
+        val metaPlaceable = byId.getValue("meta").measure(constraints.copy(minWidth = 0, maxWidth = (width - chosen.width - gap).coerceAtLeast(0)))
+        // Etiqueta de badge (RaceActionBadge): línea de S12 más 3 dp arriba y
+        // abajo. Se reserva siempre para que el alto no dependa de si la
+        // tarjeta tiene TV, Resumen o Dorsales.
+        val badgeHeight = CCText.S12.lineHeight.toDp().roundToPx() + 6.dp.roundToPx()
+        val height = maxOf(metaPlaceable.height, badgeHeight)
+        layout(width, height) {
+            metaPlaceable.placeRelative(0, (height - metaPlaceable.height) / 2)
+            chosen.placeRelative(width - chosen.width, (height - chosen.height) / 2)
         }
     }
 }
@@ -1042,10 +1113,10 @@ private fun CxAgendaTVBadge(tv: CxAgendaTV) {
         tv.tvStatus == "pending" -> stringResource(R.string.tv_badge_pending)
         else -> tv.firstStartUtc?.let(DateFormatting::formatTimeLocal) ?: stringResource(R.string.tv_badge_tv)
     }
-    val icon = if (hasTV || tv.tvStatus == "pending") Icons.Filled.Tv else Icons.Filled.TvOff
+    val icon = if (hasTV || tv.tvStatus == "pending") CCIcons.Tv else CCIcons.TvOff
     CCBadgeSurface(
         colors = colors,
-        onClick = tv.url?.let { url -> { openExternalUrl(context, url) } },
+        onClick = tv.url?.let { url -> { openBroadcastUrl(context, url) } },
         modifier = Modifier.semantics { contentDescription = listOfNotNull(tv.broadcast?.channel, label).joinToString(", ") },
     ) {
         Icon(icon, contentDescription = null, tint = colors.foreground, modifier = Modifier.size(12.dp))
@@ -1071,7 +1142,7 @@ private fun CxCategorySchedule(phase: CxCategoryCardState, category: CxCategory)
     when (phase) {
         // Copa compacta: misma altura contenida que el horario que acompaña;
         // la acción es la de la columna de categoría.
-        CxCategoryCardState.RESULTS -> Icon(Icons.Outlined.EmojiEvents, contentDescription = stringResource(R.string.cx_results),
+        CxCategoryCardState.RESULTS -> Icon(CCIcons.Trophy, contentDescription = stringResource(R.string.cx_results),
             tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         CxCategoryCardState.AWAITING -> WaitingResultsIndicator()
         CxCategoryCardState.CANCELLED -> CxCancelledCross()

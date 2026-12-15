@@ -2,6 +2,10 @@
 // vista con las plantillas de la página y pone la URL de la vista (js/results/feed-pages.js) sin
 // recargar, trae días anteriores de los archivos por mes y comprueba si hay una versión nueva.
 // Sin lecturas de Supabase.
+// Pantalla de carga de marca si la página tarda: se monta sin marcador y se retira al terminar
+// load y asentar fuentes e imágenes (js/page-loading.js).
+import '../../../js/page-loading.js';
+import { bindSearch } from '../../../js/header-search.js';
 import { bindRankingRows, packCxDays, packFeaturedEntries } from '../../../js/resultados-feed-layout.js';
 import { RESULTS_SEASON_START, previousResultsWindow } from '../../../js/services/result-feed-pagination.js';
 import { roadPinned, setRoadPinned } from '../../../js/services/today-season.js';
@@ -25,6 +29,7 @@ new ResizeObserver(() => {
   raiz.style.setProperty('--site-header-h', `${fija ? cabecera.getBoundingClientRect().height : 0}px`);
 }).observe(cabecera);
 document.getElementById('navAppsBtn')?.addEventListener('click', event => window.openAppsModal?.(event));
+bindSearch(cabecera);
 
 const main = document.getElementById('resultsContent');
 const panel = document.getElementById('resultsFeedPanel');

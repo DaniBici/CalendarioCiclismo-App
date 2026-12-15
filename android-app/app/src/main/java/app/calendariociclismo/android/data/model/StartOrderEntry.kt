@@ -57,4 +57,10 @@ data class StartOrderData(
     val entries: List<StartOrderEntry>,
     /** Equipos con colores efectivos para el año de la carrera. */
     val teams: List<Team> = emptyList(),
+    /** Maillots que se llevan en la jornada, por `riderId` de la fila (filas 'day:<raceDayId>'). */
+    val jerseys: Map<String, JerseyMark> = emptyMap(),
 )
+
+/** Corredor de una fila de inscritos (startlist_riders_resolved). */
+@kotlinx.serialization.Serializable
+data class StartlistRiderRef(val id: String, val globalRiderId: String? = null)

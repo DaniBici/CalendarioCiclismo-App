@@ -1,8 +1,7 @@
 // ─────────────────────────────────────────────────────────────────
-//  PANEL DE ADMINISTRACIÓN — Vista de corredores
+//  PANEL DE ADMINISTRACIÓN — Editor de corredor
 // ─────────────────────────────────────────────────────────────────
 
-import { panelRiderRowHtml } from './editor-ui.js';
 import { supabase, esc } from '../shared.js';
 import { isSelectionTeam } from '../services/team-roster.js';
 import { activeCatalogTeams } from '../services/team-catalog.js';
@@ -15,101 +14,14 @@ import {
   isValidRiderSlug, homonymIdentityKey, planRenameIdentityKeyClash,
 } from '../rider-rename-logic.js';
 import { riderTeamOptionLabel } from '../services/transfer-rider.js';
-import { riderMatchesSearch, riderSearchTokens, withRiderSearch } from '../results/panel-logic.js';
 import { panelState } from './state.js';
-import { showToast } from './helpers.js';
-import { _slRiderFlagPreview } from './startlist-picker.js';
-import { fetchTeams } from './teams.js';
+import { showToast, riderFlagPreview } from './helpers.js';
 import { _refreshOpenRoster } from './team-roster.js';
 import { _mergeRidersSilent, openMergeRiderPicker } from './rider-merge.js';
 
 // ═════════════════════════════════════════════════════════════════
-//  VISTA DE CORREDORES
+//  EDITOR DE CORREDOR (lo abren el mercado de Fichajes y la plantilla del equipo)
 // ═════════════════════════════════════════════════════════════════
-
-let _ridersViewReady = false;
-let _ridersSearchDebounce = null;
-let _ridersSearchRequest = 0;
-
-export async function setupRidersView() {
-  if (_ridersViewReady) return;
-  _ridersViewReady = true;
-
-  const input = document.getElementById('ridersSearch');
-  if (!input) return;
-  document.getElementById('addRiderPanelBtn')?.addEventListener('click', openNewRiderFromRiders);
-  input.addEventListener('input', () => {
-    clearTimeout(_ridersSearchDebounce);
-    _ridersSearchDebounce = setTimeout(() => searchRidersForEditing(input.value), 280);
-  });
-
-  // El editor reutilizado muestra el equipo actual en su selector y los
-  // resultados lo incluyen como contexto para distinguir homónimos.
-  await fetchTeams();
-}
-
-async function searchRidersForEditing(query) {
-  const results = document.getElementById('ridersSearchResults');
-  if (!results) return;
-  const term = (query || '').trim();
-  const requestId = ++_ridersSearchRequest;
-  if (term.length < 3) {
-    results.innerHTML = '';
-    return;
-  }
-
-  const tokens = riderSearchTokens(term);
-  if (!tokens.length) {
-    results.innerHTML = '';
-    return;
-  }
-
-  results.innerHTML = '<div class="u-fs-3 u-c-dim">Buscando…</div>';
-  const cols = 'id, firstName, lastName, otherNames, nationality, birthDate, currentTeamId, contractUntil, verified, source, identityKey';
-  const ridersQuery = table => withRiderSearch(supabase.from(table).select(cols), tokens);
-
-  try {
-    const [menRes, womenRes] = await Promise.all([
-      ridersQuery('riders_men').order('lastName').limit(12),
-      ridersQuery('riders_women').order('lastName').limit(12),
-    ]);
-    if (requestId !== _ridersSearchRequest) return;
-    if (menRes.error) throw menRes.error;
-    if (womenRes.error) throw womenRes.error;
-
-    const rows = [
-      ...(menRes.data || []).map(r => ({ ...r, gender: 'male' })),
-      ...(womenRes.data || []).map(r => ({ ...r, gender: 'female' })),
-    ]
-      .filter(rider => riderMatchesSearch(rider, term))
-      .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, 'es', { sensitivity: 'base' }));
-
-    if (!rows.length) {
-      results.innerHTML = '<div class="u-fs-3 u-c-dim">Sin resultados.</div>';
-      return;
-    }
-
-    results.innerHTML = rows.map((rider, index) => {
-      const team = rider.currentTeamId ? (panelState._teamsCache || []).find(t => t.id === rider.currentTeamId) : null;
-      return panelRiderRowHtml(rider,{index,flagHtml:_slRiderFlagPreview(rider.nationality),teamName:team?.name});
-    }).join('');
-
-    results.querySelectorAll('[data-rider-index]').forEach(button => {
-      button.addEventListener('click', () => {
-        const rider = rows[Number(button.dataset.riderIndex)];
-        if (!rider) return;
-        panelState._ridersGender = rider.gender;
-        panelState._onRiderSavedOnce = null;
-        panelState._ridersAllCache = [rider];
-        openRiderEditor(rider.id, { level: 1, loading: true });
-      });
-    });
-  } catch (err) {
-    if (requestId !== _ridersSearchRequest) return;
-    console.error('[searchRidersForEditing]', err);
-    results.innerHTML = `<div class="u-c-red u-fs-3">Error: ${esc(err.message || String(err))}</div>`;
-  }
-}
 
 let _riderEditorLevel = 2;           // 1 = alta directa; 2 = sobre equipo/movimiento
 
@@ -221,7 +133,7 @@ function wireRiderEditor() {
   document.getElementById('re-nc-apply').addEventListener('click', applyRiderNameChange);
   document.getElementById('re-nationality').addEventListener('input', (e) => {
     const code = e.target.value.trim().toLowerCase();
-    document.getElementById('re-nationality-flag').innerHTML = _slRiderFlagPreview(code);
+    document.getElementById('re-nationality-flag').innerHTML = riderFlagPreview(code);
   });
   // Selector de sexo (solo visible al CREAR): decide la tabla riders_men/women.
   wireGenderToggle('re-gender-male', 're-gender-female', (g) => {
@@ -301,7 +213,7 @@ export function openRiderEditor(riderId, { level = _riderEditorLevel, loading = 
     document.getElementById('re-lastName').value    = rider?.lastName    || '';
     document.getElementById('re-otherNames').value  = rider?.otherNames  || '';
     document.getElementById('re-nationality').value = rider?.nationality || '';
-    document.getElementById('re-nationality-flag').innerHTML = _slRiderFlagPreview(rider?.nationality || '');
+    document.getElementById('re-nationality-flag').innerHTML = riderFlagPreview(rider?.nationality || '');
     document.getElementById('re-birthDate').value   = rider?.birthDate   || '';
     document.getElementById('re-teamId').value      = rider?.currentTeamId || '';
     document.getElementById('re-contractUntil').value = rider?.contractUntil || '';
@@ -333,15 +245,6 @@ export function openRiderEditor(riderId, { level = _riderEditorLevel, loading = 
 export function closeRiderEditor() {
   panelState._editingRiderId = null;
   closeDrawer(_riderEditorLevel);
-}
-
-// Alta independiente desde la cabecera de Corredores. El editor estándar ya
-// incluye sexo y equipo actual, por lo que no necesita una plantilla abierta.
-function openNewRiderFromRiders() {
-  panelState._ridersGender = 'male';
-  panelState._onRiderSavedOnce = null;
-  panelState._ridersAllCache = [];
-  openRiderEditor(null, { level: 1 });
 }
 
 // Cambio de nombre con vigencia (RPC admin_change_rider_name): el nombre actual

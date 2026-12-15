@@ -1,6 +1,7 @@
 package app.calendariociclismo.android.ui.components
 
 import android.content.Context
+import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -22,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import app.calendariociclismo.android.util.openExternalUrl
+import app.calendariociclismo.android.util.openBroadcastUrl
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.data.model.Broadcast
 import app.calendariociclismo.android.ui.theme.CCText
@@ -161,8 +162,8 @@ fun TVBadge(
         isTvLive = showLive,
     )
     val icon = when {
-        hasBroadcasts || tvStatus == "confirmed" || tvStatus == "pending" -> Icons.Filled.Tv
-        else -> Icons.Filled.TvOff
+        hasBroadcasts || tvStatus == "confirmed" || tvStatus == "pending" -> CCIcons.Tv
+        else -> CCIcons.TvOff
     }
 
     // URL a abrir al pulsar: la del broadcast seleccionado.
@@ -170,7 +171,7 @@ fun TVBadge(
 
     CCBadgeSurface(
         colors = colors,
-        onClick = tappableUrl?.let { url -> { openTvUrl(context, url) } },
+        onClick = tappableUrl?.let { url -> { openBroadcastUrl(context, url) } },
         modifier = modifier,
     ) {
         Icon(
@@ -218,11 +219,11 @@ private fun LiveTextChip(
     )
     CCBadgeSurface(
         colors = colors,
-        onClick = liveTextUrl?.takeUnless { it.isEmpty() }?.let { url -> { openTvUrl(context, url) } },
+        onClick = liveTextUrl?.takeUnless { it.isEmpty() }?.let { url -> { openBroadcastUrl(context, url) } },
         modifier = modifier,
     ) {
         Icon(
-            imageVector = Icons.Filled.ChatBubbleOutline,
+            imageVector = CCIcons.Message,
             contentDescription = null,
             tint = colors.foreground,
             modifier = Modifier.size(12.dp),
@@ -289,8 +290,4 @@ private fun buildLabel(
     if (regionBlocked) return null
     if (tvStatus == "confirmed") return stringResource(R.string.tv_badge_tv)
     return null
-}
-
-private fun openTvUrl(context: Context, url: String) {
-    openExternalUrl(context, url)
 }

@@ -42,6 +42,14 @@ location ^~ /a/ {
   add_header Access-Control-Allow-Origin "*" always;
 }
 
+# Banderas (flag-icons 7.2.3 y comunidades autónomas): el set no cambia sin cambiar de versión. Una semana
+# en caché del navegador; después se revalida sin esperar.
+location ^~ /flags/ {
+  add_header Cache-Control "public, max-age=604800, stale-while-revalidate=2592000" always;
+  add_header Access-Control-Allow-Origin "*" always;
+  try_files $uri @base;
+}
+
 # Lecturas públicas: copia de pocos segundos y, ante un fallo, la última buena.
 location ^~ /rest/v1/ {
   limit_req zone=cc_datos burst=120 nodelay;
@@ -77,25 +85,44 @@ location ^~ /functions/v1/ {
   client_max_body_size 64k;
 }
 
+# Próximas es `/` (en enero, con CC_PORTADA=hoy, será Hoy de carretera): sin fechas. Los enlaces antiguos
+# `/?date=AAAA-MM-DD` van a Hoy de carretera.
 location = / {
+  if ($arg_date ~ "^\d{4}-\d{2}-\d{2}$") { return 301 /hoy/carretera/?date=$arg_date; }
   add_header Cache-Control "no-cache" always;
   add_header Access-Control-Allow-Origin "*" always;
-  try_files /f/hoy-es/$hoy_fecha/index.html $portada_es @base;
+  try_files /index.html @base;
 }
 location = /en/ {
+  if ($arg_date ~ "^\d{4}-\d{2}-\d{2}$") { return 301 /en/today/road/?date=$arg_date; }
   add_header Cache-Control "no-cache" always;
   add_header Access-Control-Allow-Origin "*" always;
-  try_files /f/hoy-en/$hoy_fecha/index.html $portada_en @base;
+  try_files /en/index.html @base;
 }
-location = /index-ruta.html {
+# Hoy por defecto (ciclocross en su temporada, carretera después). Con fecha, a Hoy de carretera.
+location = /hoy/ {
+  if ($arg_date ~ "^\d{4}-\d{2}-\d{2}$") { return 301 /hoy/carretera/?date=$arg_date; }
   add_header Cache-Control "no-cache" always;
   add_header Access-Control-Allow-Origin "*" always;
-  try_files /f/hoy-es/$hoy_fecha/index.html $hoy_sin_fecha_es /index-ruta.html @base;
+  try_files /hoy/index.html @base;
 }
-location = /en/index-ruta.html {
+location = /en/today/ {
+  if ($arg_date ~ "^\d{4}-\d{2}-\d{2}$") { return 301 /en/today/road/?date=$arg_date; }
   add_header Cache-Control "no-cache" always;
   add_header Access-Control-Allow-Origin "*" always;
-  try_files /f/hoy-en/$hoy_fecha/index.html $hoy_sin_fecha_en /en/index-ruta.html @base;
+  try_files /en/today/index.html @base;
+}
+# Hoy de carretera: el documento del día con ?date= y, sin fecha, el de hoy; con una fecha sin documento, la
+# página que lee datos.
+location = /hoy/carretera/ {
+  add_header Cache-Control "no-cache" always;
+  add_header Access-Control-Allow-Origin "*" always;
+  try_files /f/hoy-es/$hoy_fecha/index.html $hoy_sin_fecha_es /hoy/carretera/index-ruta.html @base;
+}
+location = /en/today/road/ {
+  add_header Cache-Control "no-cache" always;
+  add_header Access-Control-Allow-Origin "*" always;
+  try_files /f/hoy-en/$hoy_fecha/index.html $hoy_sin_fecha_en /en/today/road/index-ruta.html @base;
 }
 location ~ "^/campeonatos-nacionales-\d{4}\.html$" {
   add_header Cache-Control "no-cache" always;
@@ -147,8 +174,27 @@ location @directorio {
   error_page 404 /404.html;
 }
 
+# Puerta de frescura (tools/publicacion/puerta.mjs): antes de servir una página publicada o sus archivos, el
+# publicador la pinta si aún no lleva el código vigente. Solo actúa con puerta-activa.inc instalado; si el
+# publicador no responde, la página se sirve como está (@sin_puerta).
+location = /__puerta {
+  internal;
+  proxy_pass http://127.0.0.1:8790;
+  proxy_pass_request_body off;
+  proxy_set_header Content-Length "";
+  proxy_set_header X-Original-URI $request_uri;
+  proxy_connect_timeout 1s;
+  proxy_read_timeout 10s;
+}
+location @sin_puerta {
+  add_header Cache-Control "no-cache" always;
+  add_header Access-Control-Allow-Origin "*" always;
+  try_files $uri $uri.html $uri/index.html @base;
+}
+
 # Todo lo publicado se revalida: una página nueva se ve en la siguiente petición.
 location / {
+  include /etc/nginx/cc-publicador/puerta-activa*.inc;
   add_header Cache-Control "no-cache" always;
   add_header Access-Control-Allow-Origin "*" always;
   try_files $uri $uri.html $uri/index.html @base;
@@ -159,8 +205,22 @@ location @base {
   root $sitio_base;
   add_header Cache-Control "no-cache" always;
   add_header Access-Control-Allow-Origin "*" always;
-  try_files $uri $uri.html $uri/index.html =404;
+  try_files $uri $uri.html $uri/index.html @legado;
+}
+
+# Rutas de resultados sin página publicada (la general de una prueba por etapas en curso, una jornada nueva): 404.html las
+# reenviaba con JavaScript y se veía un destello oscuro con el título «Página no encontrada». Mismo destino que 404.html,
+# por redirección del servidor. El resto sigue sirviendo 404.html con estado 404.
+location @legado {
+  add_header Cache-Control "no-cache" always;
+  if ($uri ~* "^/resultados/([^/]+)/etapa-([0-9]+[a-z]?)/?$") { return 302 /resultados.html?slug=$1&stage=$2; }
+  if ($uri ~* "^/resultados/([^/]+)/prologo/?$") { return 302 /resultados.html?slug=$1&stage=0; }
+  if ($uri ~* "^/resultados/([^/]+)/?$") { return 302 /resultados.html?slug=$1; }
+  if ($uri ~* "^/en/results/([^/]+)/stage-([0-9]+[a-z]?)/?$") { return 302 /en/results/?slug=$1&stage=$2; }
+  if ($uri ~* "^/en/results/([^/]+)/prologue/?$") { return 302 /en/results/?slug=$1&stage=0; }
+  if ($uri ~* "^/en/results/([^/]+)/?$") { return 302 /en/results/?slug=$1; }
   error_page 404 /404.html;
+  return 404;
 }
 
 # Apps: enlaces universales con el tipo que exigen.

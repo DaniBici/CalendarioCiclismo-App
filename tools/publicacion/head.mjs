@@ -4,7 +4,7 @@
 // trabajador recibe tras instalar el entorno de navegador.
 const BASE = 'https://calendariociclismo.app';
 const BASE_EN = `${BASE}/en`;
-const IMAGEN = 'https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg';
+const IMAGEN = 'https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg';
 const IMAGEN_ALT = 'Calendario Ciclismo';
 const ROBOTS_INDEX = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 const TIPOS_ES = {
@@ -16,7 +16,7 @@ const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', '
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const TEMA = '<script>!function(){var l=window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>';
+const TEMA = '<script>!function(){var t;try{t=localStorage.getItem("cc-theme")}catch(e){}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>';
 
 const esc = value => (value == null ? '' : String(value)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;'));
@@ -110,17 +110,17 @@ function camposEs(rd, race, dias, ayudas) {
   let titulo;
   let visible;
   if (unDia) {
-    const cola = [ruta, kmTexto].filter(Boolean).join(' · ');
+    const cola = [ruta, kmTexto].filter(Boolean).join(', ');
     titulo = `${nombre}${year ? ` ${year}` : ''}${cola ? `: ${cola}` : ''}${SUFIJO}`;
     visible = `${nombre}${year ? ` ${year}` : ''}`;
   } else if (descanso) {
     titulo = `${nombre} ${year}, ${etiqueta || 'Descanso'}: Jornada de descanso${SUFIJO}`;
-    visible = `${nombre} ${year} · ${etiqueta || 'Descanso'}`;
+    visible = `${nombre} ${year} - ${etiqueta || 'Descanso'}`;
   } else {
     const busqueda = ayudas.raceSearchName(race, nombre);
     const cabeza = (etiqueta ? `${etiqueta} ${ayudas.deArticulo(busqueda)} ${busqueda} ${year}` : `${busqueda} ${year}`).trim();
-    titulo = `${ruta ? `${cabeza}: ${ruta}` : cabeza}${kmTexto ? ` · ${kmTexto}` : ''}${SUFIJO}`;
-    visible = etiqueta ? `${nombre} ${year} · ${etiqueta}` : `${nombre} ${year}`;
+    titulo = `${ruta ? `${cabeza}: ${ruta}` : cabeza}${kmTexto ? `, ${kmTexto}` : ''}${SUFIJO}`;
+    visible = etiqueta ? `${nombre} ${year} - ${etiqueta}` : `${nombre} ${year}`;
     if (ruta && etiqueta) visible = `${visible} - ${ruta}`;
   }
   const rutaTexto = misma && inicio ? `con salida y meta en ${inicio}` : fin ? `con salida en ${inicio} y meta en ${fin}` : '';
@@ -207,12 +207,12 @@ function camposEn(rd, race, dias) {
   if (descanso) {
     titulo = `${base}, ${etiqueta || 'Rest day'}: Rest day`;
   } else if (unDia) {
-    const cola = [ruta, kmTexto].filter(Boolean).join(' · ');
+    const cola = [ruta, kmTexto].filter(Boolean).join(', ');
     titulo = `${base}${cola ? `: ${cola}` : ''}`;
   } else {
     titulo = etiqueta ? `${nombre} - ${etiqueta}`.replace(/[- ]+$/, '').trim() : nombre;
-    if (inicio && fin && inicio !== fin) titulo += ` · ${inicio} › ${fin}`;
-    else if (fin || inicio) titulo += ` · ${fin || inicio}`;
+    if (inicio && fin && inicio !== fin) titulo += `: ${inicio} › ${fin}`;
+    else if (fin || inicio) titulo += `: ${fin || inicio}`;
   }
   let descripcion;
   if (descanso) {
@@ -308,15 +308,14 @@ function cabezaHtml(lang, campos, race, ids, activos, extra) {
 <meta charset="UTF-8">
 ${TEMA}
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="robots" content="${esc(robots(race))}">
 <meta name="apple-itunes-app" content="app-id=6761902611">${publicada ? `<meta name="date" content="${esc(publicada)}">` : ''}${modificada ? `<meta name="last-modified" content="${esc(modificada)}">` : ''}
 <title>${esc(titulo)}</title>
 <meta name="description" content="${esc(descripcion)}">
 <link rel="canonical" href="${esc(canonica)}">
-${alternativas}${activos.conSupabase ? '\n<link rel="preconnect" href="https://bcecwlkynpgovnzhbpah.supabase.co" crossorigin>' : ''}
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+${alternativas}${activos.conSupabase ? '\n<link rel="preconnect" href="https://bcecwlkynpgovnzhbpah.supabase.co" crossorigin>\n<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>' : ''}
 <link rel="preconnect" href="https://assets.calendariociclismo.app">${metaIds}
 <meta property="og:type" content="website">
 <meta property="og:locale" content="${en ? 'en_GB' : 'es_ES'}">

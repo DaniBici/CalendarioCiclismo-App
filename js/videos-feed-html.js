@@ -9,7 +9,10 @@
 // sin vídeos y con una sola emisión de Revive no se despliega: lleva el botón
 // de la emisión («Emisión ↗»); con varias, se despliega con todas (decisión de
 // Dani, 2026-11-11). Sin ganador ni miniatura (D6). Al pie de la desplegada, el
-// enlace a la jornada o a la ficha CX.
+// enlace a la jornada o a la ficha CX. Desde 761 px, como en el iPad, la lista
+// queda a la izquierda y el cuerpo de la tarjeta abierta, con la cabecera de su
+// carrera (`.video-card__head`, oculta en móvil), en un panel a la derecha
+// (css/resultados.css).
 import { esc, jornadaUrl } from './shared.js';
 import { t } from './i18n.js';
 import { cxRacePageUrl } from './cx/presentation.js';
@@ -27,7 +30,7 @@ function cardHtml({ color, leftCol, name, sub, rows, href, goLabel, cx = false, 
   const style = color ? ` style="--card-color:${esc(color)}"` : '';
   // Sin vídeos: la emisión de Revive, sin desplegar.
   if (!rows) {
-    const label = full.channel ? `${t('videos.broadcast')} · ${full.channel}` : t('videos.broadcast');
+    const label = full.channel ? `${t('videos.broadcast')}, ${full.channel}` : t('videos.broadcast');
     return `
       <div class="video-card video-card--static${cx ? ' video-card--cx' : ''}"${style}>
         <div class="feed-row feed-row--videos">
@@ -46,7 +49,10 @@ function cardHtml({ color, leftCol, name, sub, rows, href, goLabel, cx = false, 
             ${sub ? `<span class="feed-row__sub">${sub}</span>` : ''}</span>
           ${CHEVRON_DOWN}
         </summary>
-        <div class="video-card__body"><div class="video-list">${rows}</div><a class="video-card__go" href="${esc(href)}">${esc(goLabel)} ›</a></div>
+        <div class="video-card__body"><div class="video-card__panel">
+          <div class="video-card__head" aria-hidden="true">${leftCol}<span class="feed-row__main"><span class="feed-row__race">${name}</span>${sub ? `<span class="feed-row__sub">${sub}</span>` : ''}</span></div>
+          <div class="video-list">${rows}</div><a class="video-card__go" href="${esc(href)}">${esc(goLabel)} ›</a>
+        </div></div>
       </details>`;
 }
 
@@ -57,7 +63,7 @@ const reviveEntry = (broadcast, title = null) => ({
   embeddable: broadcast.embeddable ?? null, converted: title == null,
 });
 
-function roadCardHtml(entry, isEn, locale) {
+function roadCardHtml(entry, isEn, locale, first) {
   const { race, rd } = entry;
   const { leftCol, name, color } = roadRowHead(race, rd);
   const revive = entry.revive || [];
@@ -67,14 +73,14 @@ function roadCardHtml(entry, isEn, locale) {
   return cardHtml({
     color, leftCol, name,
     sub: roadRowSubHtml(rd, race, { sn: rd.stageNumber, suffix: rd.stageSuffix || '', isEn, locale }),
-    rows: expandable ? videoRowsHtml(all, race, { openFirst: false }) : '',
+    rows: expandable ? videoRowsHtml(all, race, { openFirst: first.take() }) : '',
     full: expandable ? null : cardReviveBroadcast(revive),
     href: `${jornadaUrl(rd)}#videos`,
     goLabel: t(race.raceFormat === 'one_day' ? 'videos.goRace' : 'videos.goStage'),
   });
 }
 
-function cxCardHtml(entry, isEn, rounds) {
+function cxCardHtml(entry, isEn, rounds, first) {
   const lang = isEn ? 'en' : 'es';
   const { logo, flag, name, sub } = cxRowHead(entry.race, isEn, rounds);
   // Vídeos de la ficha CX con la forma y el orden por tipo de carretera;
@@ -87,7 +93,7 @@ function cxCardHtml(entry, isEn, rounds) {
     leftCol: `<span class="feed-row__logo">${logo}${flag}</span>`,
     name: `<span class="feed-row__race-name">${esc(name)}</span>`,
     sub,
-    rows: videos.length || revive.length > 1 ? videoRowsHtml([...videos, ...revive], entry.race, { openFirst: false }) : '',
+    rows: videos.length || revive.length > 1 ? videoRowsHtml([...videos, ...revive], entry.race, { openFirst: first.take() }) : '',
     full: videos.length || revive.length > 1 ? null : entry.revive[0],
     href: cxRacePageUrl(entry.race, lang, 'videos'),
     goLabel: t('videos.goCx'),
@@ -96,8 +102,14 @@ function cxCardHtml(entry, isEn, rounds) {
 
 /** Días de videoFeedDays(): cabecera y tarjetas en una sola columna centrada, como en las apps. */
 export function videoDaysHtml(days, { isEn, locale, rounds = null }) {
+  // La primera tarjeta desplegable trae su primer vídeo abierto, con la
+  // miniatura: la tarjeta sigue plegada en el HTML (en móvil no cambia nada) y,
+  // desde 761 px, el script en línea de videos/index.html la abre antes de
+  // pintar, así que el panel sale completo a la primera.
+  let pending = true;
+  const first = { take: () => { const value = pending; pending = false; return value; } };
   return days.map(day => `<div class="feed-day feed-day--videos"><div class="feed-day__hdr">${esc(dayHeaderText(day.date, locale))}</div>${day.entries.map(entry =>
-    entry.discipline === 'cx' ? cxCardHtml(entry, isEn, rounds) : roadCardHtml(entry, isEn, locale)).join('')}</div>`).join('');
+    entry.discipline === 'cx' ? cxCardHtml(entry, isEn, rounds, first) : roadCardHtml(entry, isEn, locale, first)).join('')}</div>`).join('');
 }
 
 /**

@@ -99,10 +99,10 @@
   cursor: pointer;
   color: inherit;
   text-decoration: none;
-  transition: background 0.15s ease;
+  transition: background var(--dur-fast) ease;
 }
-.tr-row--link:hover {
-  background: var(--bg-card-hover);
+@media (hover: hover) and (pointer: fine) {
+  .tr-row--link:hover { background: var(--card-hover); box-shadow: var(--card-hover-shadow); }
 }
 
 /* En el feed: el nombre del corredor va en negrita y la flecha (→) lo separa
@@ -198,7 +198,7 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
   border: none;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 /* Divisiones y Fichajes | Renovaciones: un solo control segmentado, con filetes
    interiores y sin contorno. «Filtros» conserva su botón propio. */
@@ -210,8 +210,8 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
 .tr-move .team-stripes { margin-left: 0.15rem; }
 
 .tr-div-btn--active {
-  background: color-mix(in srgb, var(--accent) 15%, var(--bg));
-  color: var(--accent-text, var(--accent));
+  background: var(--segment-active-bg);
+  color: var(--accent-text);
   font-weight: 700;
 }
 
@@ -223,7 +223,10 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
   border:0; border-radius: var(--radius); box-shadow: var(--card-shadow);
   font: 600 var(--fs-3)/1.35 var(--font-body); cursor:pointer; text-decoration:none;
 }
-.tr-team-card:hover { background:var(--bg-card-hover); }
+/* Solo con ratón y sin el color del fondo en claro, como .race-card (app.css). */
+@media (hover: hover) and (pointer: fine) {
+  .tr-team-card:hover { background:var(--card-hover); box-shadow:var(--card-hover-shadow); }
+}
 .tr-team-card__name { overflow-wrap:anywhere; }
 .tr-team-card__label { min-width:0; }
 .tr-team-card__label .tr-chip { margin:4px 0 0; font-size: var(--fs-1); }
@@ -270,11 +273,21 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
 .tr-team-header__top { display:flex; align-items:baseline; gap:12px; }
 .tr-team-header__top .tr-team-header__name { flex:1 1 auto; min-width:0; }
 .tr-team-header__cat { margin-left:auto; flex:none; white-space:nowrap; }
-.tr-team-header__facts { display:flex; align-items:center; flex-wrap:wrap; gap:2px 6px; }
+.tr-team-header__facts { display:flex; align-items:center; flex-wrap:wrap; gap:2px 6px; font-size: var(--fs-2); }
 .tr-team-header__sep { color:var(--text-muted); }
+.tr-team-header .meta-sep { background: currentColor; opacity: 0.55; }
+.tr-team-header__cat-short { display: none; }
 @media (max-width:760px) {
-  .tr-team-header__top { flex-direction:column; align-items:flex-start; gap:4px; }
-  .tr-team-header__cat { margin-left:0; }
+  .tr-team-header__cat-long { display: none; }
+  .tr-team-header__cat-short { display: inline; }
+}
+@media (max-width:600px) {
+  /* En vista de equipo móvil, la barra superior lleva volver y el título del
+     mercado (como iOS); se oculta el H1 general y la tarjeta arranca a 8 px. */
+  #transfersContent:has(#trTeamView:not([hidden])) .tr-heading { display:none; }
+  .tr-main:has(#trTeamView:not([hidden])) { padding-top:8px; }
+  .tr-main:has(#trTeamView:not([hidden])) .tr-team-header { margin-top:0; }
+  .tr-main:has(#trTeamView:not([hidden])) .tr-team-sections { padding-top:12px; gap:12px; }
 }
 .tr-team-header__name { font-size: var(--fs-5); overflow-wrap:anywhere; }
 .tr-team-header__cat { color:inherit; font-weight:600; }
@@ -302,7 +315,9 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
 .tr-feed-column--active { display:block; }
 .tr-feed-title { display:none; align-items:center; min-height:48px; margin:0; padding:10px 12px; border-bottom:1px solid var(--border); color:var(--text); font: 600 var(--fs-4) var(--font-display); }
 .tr-feed-column .tr-row { margin:0; padding:8px 12px; background:none; box-shadow:none; border-radius:0; border-bottom:1px solid var(--border); }
-.tr-feed-column .tr-row--link:hover { background:var(--hover-bg); }
+@media (hover: hover) and (pointer: fine) {
+  .tr-feed-column .tr-row--link:hover { background:var(--hover-bg); box-shadow:none; }
+}
 .tr-feed-list { margin-bottom:-1px; }
 /* Filas de reserva de la página publicada y lo que oculta su script previo. */
 .tr-feed-column [hidden] { display:none; }
@@ -337,7 +352,10 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
    una columna va junto a Fichajes | Renovaciones; desde 761 px, donde esos
    botones no se ven, a la derecha del título. */
 .tr-feed-bar { display:flex; align-items:center; gap:0.4rem; margin-bottom:0.75rem; }
+.tr-feed-bar .tr-filter-slot { margin-left: auto; }
 .tr-feed-bar .tr-div-btns { margin-bottom:0; }
+/* Fichajes | Renovaciones a la altura de «Filtros». */
+.tr-feed-bar .tr-div-btn { min-height: var(--control-h); }
 @media (min-width:761px) {
   #transfersContent { position:relative; }
   .tr-feed-bar { margin-bottom:0; }
@@ -411,3 +429,28 @@ html.light {
 .filter-menu-btn.tr-div-btn, .tr-div-btns:is(#trDivBtns, #trFeedBtns) { box-shadow: var(--card-shadow); }
 /* Cabecera de equipo con sus colores: todo el texto hereda el de la cabecera. */
 .tr-team-header .tr-team-country, .tr-team-header__sep { color: inherit; opacity: 0.85; }
+/* Fichajes | Renovaciones y divisiones: como el conmutador de la web
+   (`.discipline-switch`, css/app.css): pieza en la superficie de tarjeta y la
+   opción activa con el acento, en todos los anchos. */
+.tr-div-btns:is(#trDivBtns, #trFeedBtns) { gap: 2px; padding: 2px; border-radius: var(--radius-pill); overflow: visible; box-shadow: var(--card-shadow); background: var(--bg-card); }
+.tr-div-btns:is(#trDivBtns, #trFeedBtns) .tr-div-btn { border-radius: var(--radius-pill); background: none; color: var(--text-muted); }
+.tr-div-btns:is(#trDivBtns, #trFeedBtns) .tr-div-btn + .tr-div-btn { border-left: 0; }
+.tr-div-btns:is(#trDivBtns, #trFeedBtns) .tr-div-btn--active { background: var(--segment-active-bg); color: var(--accent-text); font-weight: 700; }
+
+/* ── Vista de equipo como en las apps ─────────────────────────────
+   Desde 761 px la cabecera va en una línea: nombre, país y ciclistas, y la
+   división corta con la temporada a la derecha («WT · 2027»). En todos los
+   anchos, las filas de cada lista van seguidas dentro de una sola tarjeta,
+   separadas por un divisor, en lugar de tarjetas sueltas. */
+@media (min-width:761px) {
+  #trTeamView .tr-team-header__text { flex-direction:row; align-items:baseline; gap:12px; }
+  #trTeamView .tr-team-header__top { display:contents; }
+  #trTeamView .tr-team-header__name { flex:0 1 auto; }
+  #trTeamView .tr-team-header__facts { flex:1 1 auto; min-width:0; flex-wrap:nowrap; white-space:nowrap; overflow:hidden; }
+  #trTeamView .tr-team-header__cat { order:3; }
+  #trTeamView .tr-team-header__cat-long { display:none; }
+  #trTeamView .tr-team-header__cat-short { display:inline; }
+}
+#trTeamView :is(div,ul):has(> .tr-row) { overflow:hidden; border-radius:var(--radius); background:var(--bg-card); box-shadow:var(--card-shadow); }
+#trTeamView :is(div,ul):has(> .tr-row) > .tr-row { margin:0; border-radius:0; box-shadow:none; }
+#trTeamView :is(div,ul):has(> .tr-row) > .tr-row + .tr-row { border-top:1px solid var(--border); }

@@ -1,5 +1,5 @@
 export function agendaCardIsFeatured(sortMode, isFeatured) {
-  return sortMode === 'category' && isFeatured === true;
+  return (sortMode === 'category' || sortMode === 'level') && isFeatured === true;
 }
 
 export function agendaMetaState(state, { start = null, finish = null, lang = 'es', isTimeTrial = false } = {}) {

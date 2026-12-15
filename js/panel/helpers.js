@@ -2,8 +2,12 @@
 //  PANEL DE ADMINISTRACIÓN — Utilidades comunes: toast, formateo de fechas y slugs
 // ─────────────────────────────────────────────────────────────────
 
-import { UCI_ORDER } from '../shared.js';
-import { panelState } from './state.js';
+import { UCI_ORDER, countryFlag } from '../shared.js';
+
+// ── Bandera del corredor (hueco fijo si no tiene país) ──
+export function riderFlagPreview(code) {
+  return code ? countryFlag(code) : '<span class="flag-placeholder"></span>';
+}
 
 // ── Números ───────────────────────────────────────────────────────
 // es-ES solo agrupa desde 10.000; el panel separa los millares siempre.
@@ -23,15 +27,6 @@ export function toSlug(str) {
     .replace(/-{2,}/g, '-')        // guiones dobles → uno
     .slice(0, 80);
 }
-export function validateSlug(val) {
-  if (!val) return null; // vacío = permitido (sin slug)
-  if (!/^[a-z0-9-]+$/.test(val)) return 'Solo letras minúsculas, números y guiones.';
-  if (val.startsWith('-') || val.endsWith('-')) return 'No puede empezar ni terminar con guión.';
-  if (val.length > 80) return 'Máximo 80 caracteres.';
-  return null;
-}
-
-// ── Estado global ─────────────────────────────────────────────────
 // ── Toast ────────────────────────────────────────────────────────
 export function showToast(msg, type = 'error', duration = 4000) {
   const container = document.getElementById('toastContainer');
@@ -49,21 +44,6 @@ export function showToast(msg, type = 'error', duration = 4000) {
 export const loadedRaceYears    = new Set();
 export const loadingRaceYears   = new Map();
 
-export function setRaceDaySaveInFlight(inFlight) {
-  panelState._raceDaySaveInFlight = inFlight;
-  document.querySelectorAll('#ed-draft, #ed-publish').forEach(btn => {
-    btn.disabled = inFlight;
-    btn.setAttribute('aria-busy', String(inFlight));
-    if (inFlight) {
-      btn.dataset.idleText = btn.textContent;
-      btn.textContent = 'Guardando…';
-    } else if (btn.dataset.idleText) {
-      btn.textContent = btn.dataset.idleText;
-      delete btn.dataset.idleText;
-    }
-  });
-}
-
 // ── Helpers ───────────────────────────────────────────────────────
 
 export function formatDateTime(ts) {
@@ -73,20 +53,6 @@ export function formatDateTime(ts) {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid'
   });
-}
-
-// Convierte "HH:MM" + dateKey a ISO string UTC
-export function toTimestamp(dateKey, timeStr) {
-  if (!timeStr) return null;
-  const [h, m] = timeStr.split(':').map(Number);
-  const [y, mo, d] = dateKey.split('-').map(Number);
-  // Crear en hora de Madrid (UTC+1/+2) — usamos el offset del momento
-  const dt = new Date(y, mo - 1, d, h, m, 0);
-  // Si la hora introducida es "pasada medianoche" (ej. 00:49), la conversión
-  // a UTC puede caer un día antes del dateKey. En ese caso la hora pertenece
-  // al día siguiente: sumamos un día para que el timestamp UTC sea coherente.
-  if (dt.getTime() < Date.UTC(y, mo - 1, d)) dt.setDate(dt.getDate() + 1);
-  return dt.toISOString();
 }
 
 export function uciRankSimple(cat) { return UCI_ORDER[cat] ?? 99; }

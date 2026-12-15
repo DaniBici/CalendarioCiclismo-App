@@ -29,7 +29,7 @@ struct PlaceholderModalOverlay: ViewModifier {
         let rd = item.raceDay
         let detail: String
         if let rd, !rd.stageLabel.isEmpty {
-            detail = "\(rd.stageLabel) · \(DateFormatting.formatDateLong(rd.dateKey))"
+            detail = "\(rd.stageLabel), \(DateFormatting.formatDateLong(rd.dateKey))"
         } else if let rd {
             detail = DateFormatting.formatDateLong(rd.dateKey)
         } else {
@@ -64,9 +64,10 @@ struct PlaceholderModalItem: Identifiable {
     }
 }
 
-/// Alerta de placeholder para carreras CX: la ficha no tiene la carga mínima
-/// (Libro de Ruta o Mapa, y horarios) o la prueba está cancelada. Mismo
-/// mensaje que en Hoy en Carretera y en el modal de Android.
+/// Alerta de placeholder para carreras CX: la ficha no tiene nada que mostrar
+/// (ni documento, ni horarios, ni inscritos, ni clasificaciones) o la prueba
+/// está cancelada. Mismo mensaje que en Hoy en Carretera y en el modal de
+/// Android.
 private struct CxPlaceholderModalOverlay: ViewModifier {
     @Binding var race: CxRace?
     func body(content: Content) -> some View {

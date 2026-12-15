@@ -1,12 +1,9 @@
 // ─────────────────────────────────────────────────────────────────
-//  PANEL DE ADMINISTRACIÓN — Vista de equipos
+//  PANEL DE ADMINISTRACIÓN — Editor de equipo
 // ─────────────────────────────────────────────────────────────────
 
-import { panelTeamRowHtml, panelTeamCatalogHtml } from './editor-ui.js';
 import { supabase, countryFlag, esc } from '../shared.js';
-import {
-  activeCatalogTeams, teamListYearOptions, teamsForSeasonList,
-} from '../services/team-catalog.js';
+import { activeCatalogTeams } from '../services/team-catalog.js';
 import { openDrawer, closeDrawer } from '../components/drawer.js';
 import { confirmDialog } from '../components/dialog.js';
 import { genderToggleHtml } from '../components/gender-toggle.js';
@@ -14,18 +11,16 @@ import { automaticTeamHeaderText } from '../team-appearance.js';
 import { loadCompleteStartlistCatalog } from '../startlist/import.js';
 import { panelState } from './state.js';
 import { CURRENT_TEAM_SEASON, MARKET_SEASON } from './constants.js';
-import { showToast, panelIconSvg } from './helpers.js';
-import { _slRiderFlagPreview } from './startlist-picker.js';
+import { showToast, panelIconSvg, riderFlagPreview } from './helpers.js';
 import {
   _syncRosterVisibility, _syncSeason27Visibility, discontinueTeamSeason27,
   setupRosterPanel, setupSeason27Panel,
 } from './team-roster.js';
 
 // ═════════════════════════════════════════════════════════════════
-//  VISTA DE EQUIPOS (teams)
+//  EDITOR DE EQUIPO (lo abre el mercado de Fichajes)
 // ═════════════════════════════════════════════════════════════════
 
-let _teamsViewReady = false;
 let _teamColorsExplicitlySet = false; // false = colores no tocados → guardar null
 
 export const DEFAULT_TEAM = {
@@ -38,8 +33,6 @@ export const DEFAULT_TEAM = {
 };
 
 let _teamsLoading = null;
-let _teamSeasonYears = new Map();
-let _teamSeasonYearsLoading = null;
 const _teamSeasonsByYear = new Map();
 const _teamSeasonsByYearLoading = new Map();
 export async function fetchTeams({ force = false } = {}) {
@@ -54,26 +47,6 @@ export async function fetchTeams({ force = false } = {}) {
     .catch(error => { console.error('[teams] fetch', error); return []; })
     .finally(() => { _teamsLoading = null; });
   return _teamsLoading;
-}
-
-export async function fetchTeamSeasonYears({ force = false } = {}) {
-  if (_teamSeasonYears.size && !force) return _teamSeasonYears;
-  if (_teamSeasonYearsLoading) return _teamSeasonYearsLoading;
-  _teamSeasonYearsLoading = loadCompleteStartlistCatalog((from, to, count) => supabase.from('team_seasons')
-    .select('teamId,year', count ? { count: 'exact' } : {}).order('year').range(from, to))
-    .then(rows => {
-      const years = new Map();
-      rows.forEach(row => {
-        const list = years.get(row.teamId) || [];
-        list.push(row.year);
-        years.set(row.teamId, list);
-      });
-      _teamSeasonYears = years;
-      return years;
-    })
-    .catch(error => { console.error('[team_seasons] fetch', error); return _teamSeasonYears; })
-    .finally(() => { _teamSeasonYearsLoading = null; });
-  return _teamSeasonYearsLoading;
 }
 
 export async function fetchTeamSeasonsForYear(year, { force = false } = {}) {
@@ -97,23 +70,6 @@ export async function fetchTeamSeasonsForYear(year, { force = false } = {}) {
     .finally(() => { _teamSeasonsByYearLoading.delete(normalizedYear); });
   _teamSeasonsByYearLoading.set(normalizedYear, request);
   return request;
-}
-
-export function populateTeamsYearSelect() {
-  const select = document.getElementById('teamsYearSelect');
-  if (!select) return;
-  const existingYears = [..._teamSeasonYears.values()].flat();
-  const options = teamListYearOptions(existingYears, {
-    currentYear: CURRENT_TEAM_SEASON,
-    marketYear: MARKET_SEASON,
-  });
-  if (!options.includes(panelState._teamsListYear)) panelState._teamsListYear = options.includes(CURRENT_TEAM_SEASON)
-    ? CURRENT_TEAM_SEASON
-    : options[0];
-  select.innerHTML = options.map(year => `<option value="${year}">${year}</option>`).join('');
-  select.value = String(panelState._teamsListYear);
-  const label = document.getElementById('teamsListYearLabel');
-  if (label) label.textContent = String(panelState._teamsListYear);
 }
 
 function _populateParentTeamSelect(selectedId) {
@@ -176,117 +132,6 @@ function renderTeamSpecialEditionsPanel(teamId) {
       seasonYear: panelState._editingTeamSeasonYear,
     }));
   });
-}
-
-export async function setupTeamsView() {
-  if (!_teamsViewReady) {
-    _teamsViewReady = true;
-    // Enlazar listeners de forma resiliente: si un nodo falta (p. ej. HTML
-    // de app.html cacheado por el navegador y desfasado respecto a js/panel/),
-    // un único elemento ausente NO debe abortar todo setupTeamsView y dejar la
-    // lista de equipos sin cargar. Avisamos por consola y seguimos.
-    const bind = (id, event, handler) => {
-      const el = document.getElementById(id);
-      if (el) el.addEventListener(event, handler);
-      else console.warn(`[setupTeamsView] #${id} no existe en el DOM — listener omitido (¿app.html cacheado?)`);
-    };
-    bind('addTeamPanelBtn', 'click', () => openTeamEditor(null, { seasonYear: panelState._teamsListYear }));
-    bind('teamsSearch', 'input', () => renderTeamsList());
-    bind('teamsYearSelect', 'change', async event => {
-      panelState._teamsListYear = Number(event.target.value) || CURRENT_TEAM_SEASON;
-      _teamsCatSelected = null;
-      const label = document.getElementById('teamsListYearLabel');
-      if (label) label.textContent = String(panelState._teamsListYear);
-      const list = document.getElementById('teamsList');
-      if (list) list.innerHTML = '<div class="u-fs-3 u-c-dim">Cargando…</div>';
-      await fetchTeamSeasonsForYear(panelState._teamsListYear);
-      renderTeamsList();
-    });
-    // Los listeners del editor de equipo (form, colores, specialEdition,
-    // categoría→género, editTeamColorsBtn, roster) se cablean por apertura en
-    // wireTeamEditor() — el editor se renderiza en el drawer.
-  }
-  await Promise.all([fetchTeams({ force: true }), fetchTeamSeasonYears({ force: true })]);
-  populateTeamsYearSelect();
-  await fetchTeamSeasonsForYear(panelState._teamsListYear, { force: true });
-  renderTeamsList();
-}
-
-const TEAM_CATEGORIES = [
-  { key: 'WT',    label: 'WorldTour masculino',      gender: 'male'   },
-  { key: 'WWT',   label: 'WorldTour femenino',       gender: 'female' },
-  { key: 'PT',    label: 'ProTeam masculino',         gender: 'male'   },
-  { key: 'PRW',   label: 'ProTeam femenino',          gender: 'female' },
-  { key: 'CT',    label: 'Continental masculino',     gender: 'male'   },
-  { key: 'CTW',   label: 'Continental femenino',      gender: 'female' },
-  { key: 'NTM',   label: 'Selecciones masculinas',     gender: 'male'   },
-  { key: 'NTW',   label: 'Selecciones femeninas',      gender: 'female' },
-  { key: 'CLUBM', label: 'Club masculino',            gender: 'male'   },
-  { key: 'CLUBW', label: 'Club femenino',             gender: 'female' },
-];
-
-// Categoría de equipos seleccionada en la cuadrícula (null = mostrar cuadrícula).
-// Claves: las de TEAM_CATEGORIES, más '__none__' (sin categoría).
-let _teamsCatSelected = null;
-
-export function renderTeamsList() {
-  const container = document.getElementById('teamsList');
-  const q = (document.getElementById('teamsSearch').value || '').toLowerCase().trim();
-  const completeCatalog = panelState._teamsCache || [];
-  const seasonRows = _teamSeasonsByYear.get(panelState._teamsListYear) || [];
-  const allTeams = teamsForSeasonList(completeCatalog, seasonRows);
-  const filtered = allTeams.filter(t =>
-    !q || (t.name || '').toLowerCase().includes(q) || ((t.nameAliases || '').toLowerCase().includes(q)) ||
-      ((t.matrixName || '').toLowerCase().includes(q))
-  );
-
-  if (filtered.length === 0) {
-    container.innerHTML = `<div class="u-fs-3 u-c-dim">
-      ${allTeams.length === 0 ? `No hay equipos en la temporada ${panelState._teamsListYear}.` : 'Sin resultados.'}
-    </div>`;
-    return;
-  }
-
-  const total = allTeams.length;
-
-  const renderTeamRow=t=>panelTeamRowHtml(t);
-
-  // Agrupar equipos base por categoría
-  const byCategory = {};
-  const uncategorized = [];
-  for (const t of filtered) {
-    if (t.category) {
-      if (!byCategory[t.category]) byCategory[t.category] = [];
-      byCategory[t.category].push(t);
-    } else {
-      uncategorized.push(t);
-    }
-  }
-
-  // Definición ordenada de las categorías que existen (con su listado).
-  const sections = [];
-  for (const { key, label } of TEAM_CATEGORIES) {
-    if (byCategory[key]?.length) sections.push({ key, label, items: byCategory[key] });
-  }
-  if (uncategorized.length) sections.push({ key: '__none__', label: 'Sin categoría', items: uncategorized });
-
-  const wireRows = () => {
-    container.querySelectorAll('[data-team-id]').forEach(el => {
-      el.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
-        openTeamEditor(el.dataset.teamId, { seasonYear: panelState._teamsListYear });
-      });
-    });
-    container.querySelectorAll('[data-edit-team-id]').forEach(btn => {
-      btn.addEventListener('click', () => openTeamEditor(btn.dataset.editTeamId, { seasonYear: panelState._teamsListYear }));
-    });
-  };
-
-  const catalog=panelTeamCatalogHtml({sections,selectedCategory:_teamsCatSelected,search:q,total,filteredRows:filtered,rowHtml:renderTeamRow});
-  _teamsCatSelected=catalog.selectedCategory;container.innerHTML=catalog.html;
-  container.querySelectorAll('[data-team-category]').forEach(button=>button.onclick=()=>{_teamsCatSelected=button.dataset.teamCategory;renderTeamsList();});
-  container.querySelector('.cat-back__btn')?.addEventListener('click',()=>{_teamsCatSelected=null;renderTeamsList();});
-  wireRows();
 }
 
 function setColorPair(key, value) {
@@ -365,11 +210,11 @@ function readTeamSeasonFromForm(team) {
 }
 
 // Bandera SVG (flag-icons), igual que el resto de la web (countryFlag → <img>).
-// Reutiliza _slRiderFlagPreview para que tenga el mismo tamaño y placeholder que
+// Reutiliza riderFlagPreview para que tenga el mismo tamaño y placeholder que
 // la bandera de nacionalidad del corredor.
 function refreshTeamCountryFlag() {
   const cc = (document.getElementById('te-countryCode').value || '').trim().toLowerCase();
-  document.getElementById('te-countryFlag').innerHTML = _slRiderFlagPreview(cc);
+  document.getElementById('te-countryFlag').innerHTML = riderFlagPreview(cc);
 }
 
 function refreshTeamPreview() {
@@ -903,11 +748,7 @@ async function saveTeam() {
       fetchTeams({ force: true }),
       fetchTeamSeasonsForYear(panelState._editingTeamSeasonYear, { force: true }),
     ];
-    if (panelState._teamsListYear !== panelState._editingTeamSeasonYear) {
-      refreshes.push(fetchTeamSeasonsForYear(panelState._teamsListYear, { force: true }));
-    }
     await Promise.all(refreshes);
-    if (document.getElementById('teamsList')) renderTeamsList();
     status.textContent = 'Guardado.';
     showToast(panelState._editingTeamIsSeason ? `Temporada ${panelState._editingTeamSeasonYear} guardada` : 'Equipo guardado', 'success');
 
@@ -943,9 +784,8 @@ async function deleteTeam() {
     if (error) throw error;
     await Promise.all([
       fetchTeams({ force: true }),
-      fetchTeamSeasonsForYear(panelState._teamsListYear, { force: true }),
+      fetchTeamSeasonsForYear(panelState._editingTeamSeasonYear, { force: true }),
     ]);
-    renderTeamsList();
     if (returnToParentId && (panelState._teamsCache || []).some(team => team.id === returnToParentId)) {
       openTeamEditor(returnToParentId, { seasonYear: panelState._editingTeamSeasonYear });
     } else {

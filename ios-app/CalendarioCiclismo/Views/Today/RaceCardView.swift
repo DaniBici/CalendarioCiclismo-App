@@ -51,6 +51,7 @@ struct RaceCardView: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
     @State private var premium = PremiumService.shared
 
     private var race: Race? { item.race }
@@ -87,7 +88,7 @@ struct RaceCardView: View {
     /// se omiten; la etapa y la distancia van en el color de texto principal y
     /// seminegrita, como `.race-card__stage` y `.race-card__km` de la web.
     private var metricsText: Text? {
-        let separator = Text(" · ")
+        let separator = MetaSeparator.text
         var result: Text? = nil
         func append(_ part: Text) {
             result = result.map { $0 + separator + part } ?? part
@@ -95,6 +96,13 @@ struct RaceCardView: View {
         if !rd.stageLabel.isEmpty {
             let label = isFinalStage ? "\(rd.stageLabel) (Final)" : rd.stageLabel
             append(Text(label).fontWeight(.semibold).foregroundStyle(Color.primary))
+        }
+        // Tipo (CRI, CRE, cronoescalada) en texto de color tras la etapa.
+        if showsStageType, let type = StageTypeText.text(
+            primaryType: rd.primaryType, secondaryType: rd.secondaryType,
+            countryCode: rd.countryCode ?? race?.countryCode, highContrast: showButtonShapes
+        ) {
+            append(type)
         }
         if let dist = rd.distanceFormatted, !dist.isEmpty {
             append(Text(dist).fontWeight(.semibold).foregroundStyle(Color.primary))
@@ -150,10 +158,8 @@ struct RaceCardView: View {
     /// jornada no ha terminado ni espera resultados (paridad con la web).
     private var showsLinkBadges: Bool { !isFinishedMode && !isWaitingForResults }
 
-    /// Tipo de etapa: CRI/CRE y cronoescalada siempre; el resto solo sin
-    /// miniperfil (la silueta ya comunica el carácter de la etapa).
-    /// Etiqueta de tipo solo en contrarreloj (CRI, CRE y cronoescalada), como
-    /// la web: el resto de tipos no lleva etiqueta, haya o no miniperfil.
+    /// Tipo de etapa solo en contrarreloj (CRI, CRE y cronoescalada), como la
+    /// web: el resto de tipos no se rotula, haya o no miniperfil.
     private var showsStageType: Bool {
         !rd.isCancelledDay && (isTimeTrial || rd.secondaryType == "chrono_climb")
     }
@@ -399,7 +405,7 @@ struct RaceCardView: View {
                 Text(verbatim: "Ag")
                     .ccFont(.s13)
                     .lineLimit(1)
-                Label { Text(verbatim: "Ag") } icon: { Image(systemName: "moon.zzz") }
+                Label { Text(verbatim: "Ag") } icon: { Image(ccSymbol: "moon.zzz") }
                     .ccFont(.s13, weight: .semibold)
                     .lineLimit(1)
             }
@@ -443,8 +449,15 @@ struct RaceCardView: View {
             Text(displayRaceName)
                 .ccFont(.s16, weight: .medium)
                 .foregroundStyle(.primary)
-                .lineLimit(1)
+                // Una línea con «…»; con letra de accesibilidad, el nombre entero.
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                 .truncationMode(.tail)
+
+            // La categoría califica a la carrera: junto al nombre, antes del
+            // acceso a la competición (paridad con la web).
+            CategoryBadge(category: race?.uciCategory, height: 20)
+                .fixedSize()
+                .layoutPriority(1)
 
             competitionButton
                 .layoutPriority(1)
@@ -452,7 +465,7 @@ struct RaceCardView: View {
             if showFemaleIndicator {
                 Text("♀")
                     .ccFont(.s13)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
                     .layoutPriority(1)
                     .accessibilityLabel(LocaleService.t("Carrera femenina", "Women's race"))
             }
@@ -468,11 +481,9 @@ struct RaceCardView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 nameRow
-                Label(LocaleService.t("Descanso", "Rest day"), systemImage: "moon.zzz")
+                Label(LocaleService.t("Descanso", "Rest day"), ccSymbol: "moon.zzz")
                     .ccFont(.s13, weight: .semibold)
-                    .foregroundStyle(.secondary)
-                CategoryBadge(category: race?.uciCategory)
-                    .padding(.top, 4)
+                    .foregroundStyle(AppTheme.textMuted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -493,7 +504,7 @@ struct RaceCardView: View {
                     if let metrics = metricsText {
                         metrics
                             .ccFont(.s13)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                             .lineLimit(1)
                     }
                 }
@@ -515,15 +526,13 @@ struct RaceCardView: View {
         }
     }
 
-    /// Etiquetas en el orden de la web: Categoría → Cancelada → Tipo → TV →
-    /// Dorsales → Orden de salida.
+    /// Etiquetas de estado en el orden de la web: Cancelada → TV → Dorsales →
+    /// Orden de salida. La categoría va junto al nombre y el tipo, en la
+    /// línea de datos.
     @ViewBuilder
     private var badges: some View {
-        CategoryBadge(category: race?.uciCategory)
         if rd.isCancelledDay {
             cancelledDayBadge
-        } else if showsStageType {
-            StageTypeBadge(primaryType: rd.primaryType, secondaryType: rd.secondaryType, countryCode: rd.countryCode ?? race?.countryCode)
         }
         if showsLinkBadges {
             // Una jornada cancelada no se emite: ni TV ni Live texto
@@ -592,7 +601,7 @@ struct RaceCardView: View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(label)
                 .ccFont(.s12)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
             Text(value)
                 .ccFont(isPhone ? .s14 : .s16, weight: .semibold)
                 .monospacedDigit()
@@ -600,7 +609,7 @@ struct RaceCardView: View {
             if let day {
                 Text("(\(day))")
                     .ccFont(.s12)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
             }
         }
         .fixedSize()
@@ -637,12 +646,12 @@ struct RaceCardView: View {
 
     private func finishedIcon(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(label, systemImage: symbol)
+            Label(label, ccSymbol: symbol)
                 .labelStyle(.iconOnly)
-                .font(.system(size: isPhone ? 17 : 20))
-                .foregroundStyle(.secondary)
+                .font(.cc(isPhone ? 17 : 20))
+                .foregroundStyle(AppTheme.textMuted)
                 .frame(width: 36, height: 40, alignment: .top)
-                .contentShape(Rectangle())
+                .minimumHitArea(CGSize(width: 36, height: 40))
         }
         .buttonStyle(.plain)
     }
@@ -660,7 +669,7 @@ struct RaceCardView: View {
             if let metrics = metricsText {
                 metrics
                     .ccFont(.s13)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
             }
 
             trailingColumn
@@ -674,13 +683,15 @@ struct RaceCardView: View {
 /// web): glifo atenuado sobre la superficie neutra, radio 4.
 struct RaceCompetitionLabel: View {
     var body: some View {
-        Image(systemName: "line.3.horizontal")
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.secondary)
+        // Lista de jornadas encadenadas, el mismo dibujo que la web.
+        Image("CompetitionMilestones")
+            .resizable()
+            .frame(width: 12, height: 12)
+            .foregroundStyle(AppTheme.textMuted)
             .frame(width: 20, height: 20)
             .background(AppTheme.neutralFill)
             .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
-            .contentShape(Rectangle())
+            .minimumHitArea(CGSize(width: 20, height: 20))
     }
 }
 
@@ -689,7 +700,6 @@ struct RaceCompetitionIdentity: View {
     let logoUrl: String?
     let countryCode: String?
     var hideFlag = false
-    var originalName: String? = nil
     /// Línea bajo el nombre, en la columna principal junto al logo: número de
     /// rondas de un torneo de ciclocross; categoría, etapas y fechas de una
     /// competición de carretera.
@@ -708,9 +718,9 @@ struct RaceCompetitionIdentity: View {
     /// al nombre ni lo desplaza. El símbolo va en color secundario, como en Hoy, Últimos
     /// resultados, Android y la web.
     private var nameText: Text {
-        let title = Text(name).font(.title3).fontWeight(.bold)
+        let title = Text(name).font(.cc(.title3)).fontWeight(.bold)
         guard showFemale else { return title }
-        return title + Text(" ♀").font(.subheadline).foregroundStyle(.secondary)
+        return title + Text(" ♀").font(.cc(.subheadline)).foregroundStyle(AppTheme.textMuted)
     }
     var body: some View {
         // Logo y bandera arriba aunque el nombre ocupe varias líneas, como en
@@ -726,8 +736,8 @@ struct RaceCompetitionIdentity: View {
             VStack(alignment: .leading, spacing: 4) {
                 nameText.lineLimit(3).truncationMode(.tail)
                     .accessibilityLabel(showFemale ? "\(name), \(LocaleService.t("carrera femenina", "women's race"))" : name)
-                if let originalName { Text(originalName).font(.subheadline).foregroundStyle(.secondary) }
-                if let detail { detail.font(.subheadline).foregroundStyle(.secondary) }
+                    .accessibilityAddTraits(.isHeader)
+                if let detail { detail.font(.cc(.subheadline)).foregroundStyle(AppTheme.textMuted) }
             }
             .frame(minHeight: leadingColumnHeight, alignment: .leading)
             Spacer()

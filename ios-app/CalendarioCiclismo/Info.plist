@@ -63,7 +63,10 @@
 	<string>$(SUPABASE_URL)</string>
 	<key>UIAppFonts</key>
 	<array>
-		<string>GoogleSans-Medium.ttf</string>
+		<string>CronometroSans-Regular.ttf</string>
+		<string>CronometroSans-Medium.ttf</string>
+		<string>CronometroSans-SemiBold.ttf</string>
+		<string>CronometroSans-Bold.ttf</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>
@@ -75,6 +78,8 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>

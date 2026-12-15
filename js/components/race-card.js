@@ -41,9 +41,11 @@ export function cardLogoHtml(logoUrl, flag, hideFlag, placeholder = false) {
   return hideFlag ? '' : `<div class="race-card__flag">${flag}</div>`;
 }
 
-// Acceso a la competición o al torneo junto al nombre.
+// Acceso a la competición o al torneo junto al nombre: lista de jornadas
+// encadenadas.
+const OVERVIEW_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.4 5v14" stroke="currentColor" stroke-width="2"/><circle cx="4.4" cy="5" r="2.6" fill="currentColor"/><circle cx="4.4" cy="12" r="2.6" fill="currentColor"/><circle cx="4.4" cy="19" r="2.6" fill="currentColor"/><path d="M11 5h10M11 12h10M11 19h10" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>';
 export function overviewButtonHtml(href, label) {
-  return `<a class="race-card__overview-btn" href="${href}" aria-label="${label}" onclick="event.stopPropagation()"><span aria-hidden="true">☰</span></a>`;
+  return `<a class="race-card__overview-btn" href="${href}" aria-label="${label}" onclick="event.stopPropagation()">${OVERVIEW_ICON}</a>`;
 }
 
 // Zonas de la tarjeta. Todo es HTML: el llamador escapa lo que proceda.

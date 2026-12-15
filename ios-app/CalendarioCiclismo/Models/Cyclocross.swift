@@ -142,6 +142,8 @@ struct CxCategory: Codable, Sendable, Identifiable {
     let isCancelled: Bool
     let resultsStatus: String
     let winnerName: String?
+    /// Empate en la primera plaza: `winnerName` lleva los nombres unidos por « / ».
+    var winnerTie: String? = nil
     let durationFormat: String?
     let durationRuleVersion: String?
     let durationMinutes: Int?
@@ -154,6 +156,7 @@ struct CxCategory: Codable, Sendable, Identifiable {
     /// Equipo del ganador: el de la fila rank 1 del ganador publicado o, sin
     /// ella, el de la primera con equipo. Espejo de `resolveCxWinnerTeams` web.
     var winnerTeam: String? {
+        if winnerTie != nil { return nil }
         let rows = (cx_results ?? []).filter { !($0.teamName ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
         let row = rows.first { $0.riderDisplay == winnerName } ?? rows.first
         return row?.teamName?.trimmingCharacters(in: .whitespaces)
@@ -208,11 +211,14 @@ struct CxRace: Codable, Sendable, Identifiable {
     /// `confirmed_time`, `confirmed_notime`, `pending`, `none` o
     /// `unavailable_es`. Nil sin información y en cachés anteriores.
     var tvStatus: String? = nil
+    /// Sede en inglés (Amberes → Antwerpen); nil si coincide con `venue` y en
+    /// cachés anteriores. Se muestra con `CyclocrossPresentation.venue`.
+    var venueEn: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, nameEn, slug, slugEn, seasonKey, dateKey, endDateKey
         case raceClass = "class"
-        case countryCode, venue, tournamentId, colorHex, logoUrl, websiteUrl, timezone, isCancelled, tvStatus
+        case countryCode, venue, venueEn, tournamentId, colorHex, logoUrl, websiteUrl, timezone, isCancelled, tvStatus
         case assets
         case tournament = "cx_tournaments"
         case categories = "cx_race_categories"
@@ -283,6 +289,7 @@ struct CxResult: Codable, Sendable, Identifiable {
     let timeSeconds: Int64?
     let bonusSeconds: Int?
     let irm: String?
+    var rankTie: String? = nil
     let sortOrder: Int
 }
 

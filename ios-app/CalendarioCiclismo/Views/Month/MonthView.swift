@@ -6,10 +6,6 @@ struct MonthView: View {
     /// Acción del toggle Mes↔Temporada (solo cuando se renderiza dentro de
     /// `CalendarTabView`, apps 3.1). nil = sin botón de alternar.
     var switchAction: (() -> Void)? = nil
-    var embedded = false
-    /// Enlace con Temporada en la maqueta ancha: año y filtro llegan de
-    /// Temporada, sin selectores propios; el mes se comparte.
-    var link: CalendarLink? = nil
     @State private var viewModel = MonthViewModel()
     @State private var currentMonthIndex: Int = DateFormatting.calendarStart().month - 1
     @State private var placeholderItem: PlaceholderModalItem?
@@ -18,7 +14,6 @@ struct MonthView: View {
     @State private var scrollToTodayTrigger = 0
     /// Mes al que salta el botón Hoy cuando además cambia el año.
     @State private var pendingMonthIndex: Int?
-    @State private var followsLinkedMonth = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Ancho de la página del mes: decide las dos columnas de carreras.
@@ -28,34 +23,7 @@ struct MonthView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if embedded {
-                HStack(spacing: 10) {
-                    Text(localeService.t("Agenda", "Agenda"))
-                        .ccFont(.s16, weight: .semibold)
-                    Spacer()
-                    if link == nil, viewModel.availableYears.count > 1 {
-                        Menu {
-                            Picker(localeService.t("Año", "Year"), selection: $viewModel.year) {
-                                ForEach(viewModel.availableYears, id: \.self) { year in
-                                    Text(String(year)).tag(year)
-                                }
-                            }
-                        } label: {
-                            Label(String(viewModel.year), systemImage: "calendar")
-                                .ccFont(.s13, weight: .semibold)
-                        }
-                    }
-                    if link == nil { filtersMenu }
-                    Button(localeService.t("Hoy", "Today")) { goToCurrentMonth() }
-                        .ccFont(.s13, weight: .semibold)
-                }
-                .padding(.horizontal)
-                .frame(minHeight: 44)
-            }
-            // Pills de mes: en la maqueta ancha las lleva Temporada.
-            if link == nil {
-                monthPills
-            }
+            monthPills
 
             if viewModel.isFromCache {
                 OfflineBanner(ageLabel: viewModel.cacheAgeLabel)
@@ -75,7 +43,8 @@ struct MonthView: View {
                         Task { await viewModel.loadMonth(force: true) }
                     } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "arrow.clockwise")
+                            Image(ccSymbol: "arrow.clockwise")
+                                .accessibilityHidden(true)
                             Text(localeService.t("Reintentar", "Retry"))
                         }
                         .ccFont(.s14, weight: .medium)
@@ -114,9 +83,10 @@ struct MonthView: View {
         }
         // Sin título, como Temporada: los botones de la barra no le dejan sitio.
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .toolbar {
-            if !embedded, viewModel.availableYears.count > 1 {
-                ToolbarItem(placement: .topBarLeading) {
+            if viewModel.availableYears.count > 1 {
+                CCToolbarItem(placement: .topBarLeading) {
                     Menu {
                         Picker(localeService.t("Año", "Year"), selection: $viewModel.year) {
                             ForEach(viewModel.availableYears, id: \.self) { year in
@@ -126,22 +96,22 @@ struct MonthView: View {
                     } label: {
                         CalendarSelectorLabel(icon: "calendar", label: String(viewModel.year))
                     }
-                    .accessibilityLabel("Año \(viewModel.year)")
-                    .accessibilityHint("Pulsa dos veces para cambiar de año")
+                    .accessibilityLabel("\(LocaleService.t("Año", "Year")) \(viewModel.year)")
+                    .accessibilityHint(LocaleService.t("Cambia de año", "Changes the year"))
                     .accessibilityIdentifier(AccessibilityID.yearPicker)
-                    .accessibilityInputLabels(["Año", "Cambiar año", "Selector de año"])
+                    .accessibilityInputLabels(LocaleService.t("Año|Cambiar año", "Year|Change year").components(separatedBy: "|"))
                 }
             }
-            if !embedded {
-            ToolbarItem(placement: .topBarTrailing) {
+            CCToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 12) {
+                    SearchButton()
                     Button(localeService.t("Hoy", "Today")) {
                         goToCurrentMonth()
                     }
                     .ccFont(.s14)
-                    .accessibilityHint("Navega al mes actual")
+                    .accessibilityHint(LocaleService.t("Va al mes actual", "Goes to the current month"))
                     .accessibilityIdentifier(AccessibilityID.todayButton)
-                    .accessibilityInputLabels(["Hoy", "Ir a hoy", "Mes actual"])
+                    .accessibilityInputLabels(LocaleService.t("Hoy|Mes actual", "Today|Current month").components(separatedBy: "|"))
 
                     filtersMenu
 
@@ -151,12 +121,11 @@ struct MonthView: View {
                             Haptics.play(.navigation)
                             switchAction()
                         } label: {
-                            Image(systemName: "list.bullet.rectangle")
+                            Image(ccSymbol: "list.bullet.rectangle")
                         }
                         .accessibilityLabel(localeService.t("Cambiar a vista de temporada", "Switch to season view"))
                     }
                 }
-            }
             }
         }
         .placeholderModal(item: $placeholderItem)
@@ -169,33 +138,9 @@ struct MonthView: View {
         .onChange(of: currentMonthIndex) { _, newValue in
             viewModel.month = newValue + 1
             Task { await viewModel.loadMonth() }
-            // El mes que llega de Temporada ya vibró allí.
-            if followsLinkedMonth {
-                followsLinkedMonth = false
-            } else {
-                Haptics.play(.navigation)
-            }
-            link?.month = newValue + 1
-        }
-        .onChange(of: link?.year) { _, newValue in
-            if let newValue, newValue != viewModel.year { viewModel.year = newValue }
-        }
-        .onChange(of: link?.month) { _, newValue in
-            guard let newValue, newValue != currentMonthIndex + 1 else { return }
-            followsLinkedMonth = true
-            currentMonthIndex = newValue - 1
+            Haptics.play(.navigation)
         }
         .task {
-            if let link {
-                currentMonthIndex = link.month - 1
-                viewModel.month = link.month
-                // Con otro año impuesto, la carga la hace onChange(of: year).
-                if link.year != viewModel.year {
-                    pendingMonthIndex = link.month - 1
-                    viewModel.year = link.year
-                    return
-                }
-            }
             await viewModel.loadMonth()
         }
         .onChange(of: network.isOnline) { _, isOnline in
@@ -239,7 +184,7 @@ struct MonthView: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                         .id(idx)
-                        .accessibilityLabel("Ir a \(DateFormatting.shortMonthName(idx + 1))")
+                        .accessibilityLabel(DateFormatting.shortMonthName(idx + 1))
                         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                     }
                 }
@@ -248,7 +193,7 @@ struct MonthView: View {
                 .padding(.bottom, 4)
             }
             .onChange(of: currentMonthIndex) { _, newValue in
-                withAnimation {
+                withAnimation(reduceMotion ? nil : .default) {
                     pillProxy.scrollTo(newValue, anchor: .center)
                 }
             }
@@ -273,15 +218,13 @@ struct MonthView: View {
         scrollToTodayTrigger += 1
         currentMonthIndex = todayMonth - 1
         viewModel.month = todayMonth
-        link?.year = todayYear
-        link?.month = todayMonth
     }
 
     /// «Filtros» con el símbolo de Fichajes, relleno con algún filtro: nivel y
     /// género, compartidos con Hoy y Temporada (`RaceFilterStore`).
     private var filtersMenu: some View {
         RoadFiltersMenu { isActive in
-            Image(systemName: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            Image(ccSymbol: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
         }
         .accessibilityIdentifier(AccessibilityID.categoryFilters)
     }
@@ -440,7 +383,7 @@ private struct MonthScheduleDaySection: View {
                 Text("\(day)")
                     .ccFont(.s14, weight: isToday ? .bold : .semibold)
                     .foregroundStyle(isToday ? AppTheme.onAccent : AppTheme.textMuted)
-                    .frame(width: 34, height: 34)
+                    .frame(minWidth: 34, minHeight: 34)
                     .background {
                         if isToday {
                             Circle().fill(Color.accentColor)
@@ -520,7 +463,7 @@ private struct MonthScheduleDaySection: View {
                 MonthScheduleRaceRow(raceDay: rd, raceMap: raceMap, femaleOnly: femaleOnly)
             }
             .buttonStyle(CalendarPressStyle(cornerRadius: AppTheme.Radius.surface))
-            .accessibilityHint("Sin información detallada, pulsa dos veces para ver más")
+            .accessibilityHint(LocaleService.t("Sin información detallada; muestra lo disponible", "No detailed information; shows what is available"))
             .accessibilityIdentifier(AccessibilityID.raceCard(rd.id))
         } else {
             NavigationLink(value: rd) {
@@ -530,7 +473,7 @@ private struct MonthScheduleDaySection: View {
             .simultaneousGesture(TapGesture().onEnded {
                 Haptics.play(.navigation)
             })
-            .accessibilityHint("Pulsa dos veces para ver el detalle de la jornada")
+            .accessibilityHint(LocaleService.t("Muestra el detalle de la jornada", "Shows the day detail"))
             .accessibilityIdentifier(AccessibilityID.raceCard(rd.id))
         }
     }
@@ -555,8 +498,8 @@ private struct MonthChampionshipsRow: View {
 
                 Spacer(minLength: 0)
 
-                Image(systemName: "chevron.right")
-                    .font(.caption)
+                Image(ccSymbol: "chevron.right")
+                    .font(.cc(.caption))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
@@ -566,7 +509,7 @@ private struct MonthChampionshipsRow: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ChampionshipsConfig.title)
-        .accessibilityHint(LocaleService.t("Pulsa dos veces para ver los campeonatos nacionales", "Double tap to see the national championships"))
+        .accessibilityHint(LocaleService.t("Muestra los campeonatos nacionales", "Shows the national championships"))
     }
 }
 
@@ -578,6 +521,7 @@ private struct MonthScheduleRaceRow: View {
     let raceDay: RaceDay
     let raceMap: [String: Race]
     let femaleOnly: Bool
+    @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
 
     private var race: Race? {
         raceDay.raceId.flatMap { raceMap[$0] }
@@ -610,6 +554,22 @@ private struct MonthScheduleRaceRow: View {
         return primary
     }
 
+    /// Etapa (seminegrita), tipo CRI/CRE (texto de color) y recorrido, unidos
+    /// por el filete, como la segunda línea de Mes en la web.
+    private var dataLine: Text? {
+        var parts: [Text] = []
+        if !raceDay.stageLabelShort.isEmpty {
+            parts.append(Text(raceDay.stageLabelShort).fontWeight(.semibold))
+        }
+        if let type = StageTypeText.text(primaryType: timeTrialType, secondaryType: nil, highContrast: showButtonShapes) {
+            parts.append(type)
+        }
+        if race?.isOneDay != true, let route = raceDay.routeDescription {
+            parts.append(Text(route))
+        }
+        return MetaSeparator.joined(parts)
+    }
+
     var body: some View {
         CCCard {
             HStack(spacing: 10) {
@@ -634,20 +594,8 @@ private struct MonthScheduleRaceRow: View {
                             CategoryBadge(category: race?.uciCategory)
                                 .fixedSize()
 
-                            if let timeTrialType {
-                                StageTypeBadge(primaryType: timeTrialType, secondaryType: nil)
-                                    .fixedSize()
-                            }
-
-                            if !raceDay.stageLabelShort.isEmpty {
-                                Text(raceDay.stageLabelShort)
-                                    .ccFont(.s12, weight: .semibold)
-                                    .foregroundStyle(AppTheme.textMuted)
-                                    .fixedSize()
-                            }
-
-                            if race?.isOneDay != true, let route = raceDay.routeDescription {
-                                Text(route)
+                            if let line = dataLine {
+                                line
                                     .ccFont(.s12)
                                     .foregroundStyle(AppTheme.textMuted)
                                     .lineLimit(1)
@@ -656,8 +604,8 @@ private struct MonthScheduleRaceRow: View {
                     }
                 }
 
-                Image(systemName: "chevron.right")
-                    .font(.caption)
+                Image(ccSymbol: "chevron.right")
+                    .font(.cc(.caption))
                     .foregroundStyle(.tertiary)
                     .opacity(dimsDecoration ? 0.65 : 1)
                     .accessibilityHidden(true)
@@ -681,9 +629,9 @@ private struct MonthScheduleRaceRow: View {
         let female = Text(showFemaleIndicator ? " ♀" : "").foregroundStyle(AppTheme.green)
         let note: Text
         if raceDay.isRestDay {
-            note = Text("  · \(LocaleService.t("Descanso", "Rest day"))").foregroundStyle(AppTheme.textMuted)
+            note = MetaSeparator.text + Text(LocaleService.t("Descanso", "Rest day")).foregroundStyle(AppTheme.textMuted)
         } else if raceDay.isCancelledDay {
-            note = Text("  · \(LocaleService.t("Cancelada", "Cancelled"))").foregroundStyle(AppTheme.red)
+            note = MetaSeparator.text + Text(LocaleService.t("Cancelada", "Cancelled")).foregroundStyle(AppTheme.red)
         } else {
             note = Text("")
         }

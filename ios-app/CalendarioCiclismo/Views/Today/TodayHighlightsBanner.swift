@@ -139,8 +139,8 @@ struct TodayHighlightsBanner: View {
                 .accessibilityLabel("\(item.title), \(item.detail)")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(LocaleService.t(
-                    "Pulsa dos veces para abrir este destacado",
-                    "Double-tap to open this highlight"
+                    "Abre este destacado",
+                    "Opens this highlight"
                 ))
                 .accessibilityAction { tapSlide(item) }
                 .id(currentIndex)
@@ -153,21 +153,14 @@ struct TodayHighlightsBanner: View {
         Rectangle().fill(AppTheme.cardBackground)
     }
 
-    /// Color de marca de la carrera actual, si está definido y es parseable.
-    private var currentAccentColor: Color? {
-        let item = viewModel.items[safe: currentIndex] ?? viewModel.items.first
-        guard let hex = item?.accentHex, let color = Color(fromHex: hex) else { return nil }
-        return color
-    }
-
     private func bannerArrow(forward: Bool) -> some View {
         Button {
             stopAdvance()
             advance(forward: forward)
         } label: {
-            Image(systemName: forward ? "chevron.right" : "chevron.left")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color.secondary)
+            Image(ccSymbol: forward ? "chevron.right" : "chevron.left")
+                .font(.cc(14, weight: .semibold))
+                .foregroundStyle(AppTheme.textMuted)
                 .frame(width: 44, height: 44)
                 // La flecha forma parte de la superficie del cintillo.
                 .background(cardSurface)
@@ -190,30 +183,33 @@ struct TodayHighlightsBanner: View {
             if item.isChampionships {
                 // Mismo logo que la fila de Campeonatos de Mes/Temporada: el globo
                 // terráqueo Europa/África (asset `GlobeEuropeAfrica`, Twemoji 1F30D
-                // monocromo) teñido con el color de marca del slide, en lugar del
-                // antiguo `flag.checkered` de sistema.
+                // monocromo) teñido con el acento de la app, en lugar del antiguo
+                // `flag.checkered` de sistema.
                 Image("GlobeEuropeAfrica")
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
                     .padding(3)
-                    .foregroundStyle(currentAccentColor ?? Color.accentColor)
+                    .foregroundStyle(AppTheme.accent)
                     .frame(width: logoSide, height: logoSide)
             } else if item.isTransfers {
                 // Mismo icono que la pestaña Fichajes (flechas de intercambio).
-                Image(systemName: "arrow.left.arrow.right")
+                Image(ccSymbol: "arrow.left.arrow.right")
                     .resizable()
                     .scaledToFit()
                     .padding(6)
-                    .foregroundStyle(currentAccentColor ?? Color.accentColor)
+                    .foregroundStyle(AppTheme.accent)
                     .frame(width: logoSide, height: logoSide)
+            } else if item.isFeaturedTeams {
+                FeaturedTeamsIcon()
+                    .frame(width: 40, height: 40)
             } else if item.isSeason {
                 // Mismo icono que la pestaña Calendario.
-                Image(systemName: "calendar")
+                Image(ccSymbol: "calendar")
                     .resizable()
                     .scaledToFit()
                     .padding(6)
-                    .foregroundStyle(currentAccentColor ?? Color.accentColor)
+                    .foregroundStyle(AppTheme.accent)
                     .frame(width: logoSide, height: logoSide)
             } else if item.cxRace != nil || item.cxTournament != nil {
                 RaceLogo(item.logoUrl, size: logoSide)
@@ -240,11 +236,11 @@ struct TodayHighlightsBanner: View {
                 HStack(spacing: 5) {
                     Text(item.detail)
                         .ccFont(.s13)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                         .lineLimit(1)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary.opacity(0.55))
+                    Image(ccSymbol: "chevron.right")
+                        .font(.cc(10, weight: .semibold))
+                        .foregroundStyle(AppTheme.textMuted.opacity(0.55))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -276,7 +272,7 @@ struct TodayHighlightsBanner: View {
         case .championships:       onTapChampionships?()
         // Fichajes vive como TAB propio (4.0): se conmuta la pestaña vía el
         // mismo canal que los deep links en vez de empujar al stack de Hoy.
-        case .transfers:
+        case .transfers, .featuredTeams:
             NotificationManager.shared.pendingDeepLink = .tab(2)
         // Calendario también es pestaña propia: abre Temporada en el año indicado.
         case .season(let year):
@@ -324,20 +320,37 @@ struct TodayHighlightsBanner: View {
     }
 }
 
-// MARK: - Helpers
+// MARK: - Equipos destacados
 
-private extension Color {
-    init?(fromHex hex: String) {
-        let h = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-        guard h.count == 6 else { return nil }
-        var rgb: UInt64 = 0
-        guard Scanner(string: h).scanHexInt64(&rgb) else { return nil }
-        let r = Double((rgb >> 16) & 0xFF) / 255.0
-        let g = Double((rgb >> 8) & 0xFF) / 255.0
-        let b = Double(rgb & 0xFF) / 255.0
-        self.init(red: r, green: g, blue: b)
+/// Logos de UAE, Lease a Bike, Movistar y Lidl-Trek en rejilla 2 × 2. UAE y
+/// Lease a Bike llevan una variante para la vista oscura. La web y Android
+/// llevan los mismos archivos (`flags/equipos-destacados/`).
+private struct FeaturedTeamsIcon: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var logos: [String] {
+        let dark = colorScheme == .dark
+        return [dark ? "EquipoUAEOscuro" : "EquipoUAE", dark ? "EquipoLeaseABikeOscuro" : "EquipoLeaseABike", "EquipoMovistar", "EquipoLidlTrek"]
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 4) {
+                    ForEach(0..<2, id: \.self) { column in
+                        Image(logos[row * 2 + column])
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
+
+// MARK: - Helpers
 
 private extension Array {
     subscript(safe index: Int) -> Element? {

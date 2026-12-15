@@ -328,7 +328,8 @@ struct RaceDay: Codable, Identifiable, Hashable {
     /// un dispositivo en inglés con la app en ES debe ver el punto del contenido.
     var elevationGainFormatted: String? {
         guard let gain = elevationProfile?.elevationGain else { return nil }
-        let rounded = (gain / 10) * 10
+        // Redondeo a la decena más próxima, como la web.
+        let rounded = Int((Double(gain) / 10).rounded()) * 10
         let sep = LocaleService.shouldShowEnglishContent ? "," : "."
         // Agrupar en miles desde la derecha ("2500" → "2.500"), como Android.
         let digits = String(rounded)

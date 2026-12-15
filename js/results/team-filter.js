@@ -1,3 +1,5 @@
+import { applyRelegationFilter } from './relegations.js';
+
 // Filtro por equipo de una clasificación: muestra u oculta filas y recalcula la columna de
 // tiempo sobre las visibles. El 1º visible de cada grupo de tiempo muestra su diferencia real
 // (data-gap) y los siguientes con la misma, m.t.: filtrar puede dejar a un corredor como
@@ -30,6 +32,7 @@ export function applyTeamFilter(tableWrap, teamFilter, { isEn, onClear }) {
     empty.querySelector('button').onclick = onClear;
     tableWrap.append(empty);
   }
+  applyRelegationFilter(tableWrap, teamFilter);
 }
 
 // Botón «✕» del filtro de equipos: quita el equipo elegido y avisa como si se hubiera

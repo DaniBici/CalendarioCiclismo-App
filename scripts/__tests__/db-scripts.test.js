@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { databaseUrl } from '../db/env.mjs';
+import { databaseUrl, postgresSsl } from '../db/env.mjs';
 import { checkMigrationSql } from '../db/apply-migration.mjs';
 import { hasTransactionControl } from '../db/sql.mjs';
 import { upsertEnv } from '../db/provision-agent-role.mjs';
 
 describe('scripts/db', () => {
+  it('verifica el certificado de toda base remota, aunque la URL contenga «localhost»', () => {
+    const ssl = postgresSsl('postgres://rol:localhost@db.example.com:5432/postgres');
+    expect(ssl.rejectUnauthorized).toBe(true);
+    expect(ssl.ca).toContain('BEGIN CERTIFICATE');
+    expect(postgresSsl('postgres://rol:x@localhost:5432/postgres')).toBeUndefined();
+  });
+
   it('prefiere AGENT_DATABASE_URL y en el VPS usa DATABASE_URL', () => {
     expect(databaseUrl({ AGENT_DATABASE_URL: 'agente', DATABASE_URL: 'admin' })).toBe('agente');
     expect(databaseUrl({ DATABASE_URL: 'worker' })).toBe('worker');

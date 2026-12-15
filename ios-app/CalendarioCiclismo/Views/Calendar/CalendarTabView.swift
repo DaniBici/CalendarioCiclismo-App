@@ -12,56 +12,33 @@ private enum CalendarSelection: Identifiable, Hashable {
     }
 }
 
-/// Año y mes compartidos por Temporada y la agenda en la maqueta ancha.
-/// Temporada tiene el selector de año; el mes se mueve desde cualquiera de las
-/// dos vistas. Los filtros los comparten todas por `RaceFilterStore`.
-@Observable
-final class CalendarLink {
-    var year = DateFormatting.calendarStart().year
-    /// Mes visible de 1 a 12. «Todos» de Temporada no lo modifica.
-    var month = DateFormatting.calendarStart().month
-}
-
-/// Pestaña Calendario. En ancho compacto conserva la alternancia Mes/Temporada
-/// y, sin subvista guardada, abre en Temporada; en tamaño regular amplio
-/// presenta ambas superficies dentro del mismo NavigationStack, de modo que
-/// cualquier destino sustituya el conjunto: Temporada en la columna ancha y la
-/// agenda en la estrecha, enlazadas por `CalendarLink`.
+/// Pestaña Calendario: alternancia Mes/Temporada y, sin subvista guardada,
+/// Temporada. En iPad igual que en el iPhone y que la web: una vista cada vez
+/// (decisión de Dani, 2026-12-08), con sus diseños anchos.
 struct CalendarTabView: View {
     @AppStorage("calendar_subview") private var sub: String = "season"
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selection: CalendarSelection?
-    @State private var link = CalendarLink()
 
     var body: some View {
-        GeometryReader { proxy in
-            if AdaptiveLayoutPolicy.usesWideDetail(
-                width: proxy.size.width,
-                isRegular: horizontalSizeClass == .regular
-            ) {
-                wideCalendar
-            } else {
-                compactCalendar
+        calendar
+            .navigationBarTitleDisplayMode(.inline)
+            .background(AppTheme.background.ignoresSafeArea())
+            .navigationDestination(for: RaceDay.self) { raceDay in
+                StageDetailView(raceDayId: raceDay.id, raceIdHint: raceDay.raceId)
             }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .background(AppTheme.background.ignoresSafeArea())
-        .navigationDestination(for: RaceDay.self) { raceDay in
-            StageDetailView(raceDayId: raceDay.id, raceIdHint: raceDay.raceId)
-        }
-        .navigationDestination(for: ChampionshipsRoute.self) { _ in
-            ChampionshipsView()
-        }
-        .navigationDestination(item: $selection) { destination in
-            switch destination {
-            case .stage(let id): StageDetailView(raceDayId: id)
-            case .race(let race): RaceDetailView(raceId: race.id, initialRace: race)
+            .navigationDestination(for: ChampionshipsRoute.self) { _ in
+                ChampionshipsView()
             }
-        }
+            .navigationDestination(item: $selection) { destination in
+                switch destination {
+                case .stage(let id): StageDetailView(raceDayId: id)
+                case .race(let race): RaceDetailView(raceId: race.id, initialRace: race)
+                }
+            }
     }
 
     @ViewBuilder
-    private var compactCalendar: some View {
+    private var calendar: some View {
         if sub == "season" {
             SeasonView(
                 switchAction: { sub = "month" },
@@ -70,24 +47,6 @@ struct CalendarTabView: View {
             )
         } else {
             MonthView(switchAction: { sub = "season" })
-        }
-    }
-
-    @ViewBuilder
-    private var wideCalendar: some View {
-        GeometryReader { proxy in
-            HStack(spacing: 0) {
-                SeasonView(
-                    embedded: true,
-                    onOpenStage: { selection = .stage($0) },
-                    onOpenRace: { selection = .race($0) },
-                    link: link
-                )
-                    .frame(width: proxy.size.width * 0.62)
-                Divider()
-                MonthView(embedded: true, link: link)
-                    .frame(maxWidth: .infinity)
-            }
         }
     }
 }
@@ -125,7 +84,7 @@ struct CalendarFilterChipLabel: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(isActive ? Color.accentColor.opacity(0.15) : AppTheme.cardBackground)
-            .foregroundStyle(isActive ? Color.accentColor : AppTheme.textMuted)
+            .foregroundStyle(isActive ? AppTheme.accentText : AppTheme.textMuted)
             .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
     }
 }
@@ -142,7 +101,7 @@ struct CalendarMonthChipLabel: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(isSelected ? Color.accentColor.opacity(0.15) : Color.clear)
-            .foregroundStyle(isSelected ? Color.accentColor : AppTheme.textPrimary)
+            .foregroundStyle(isSelected ? AppTheme.accentText : AppTheme.textPrimary)
             .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
     }
 }
@@ -156,7 +115,7 @@ struct CalendarSelectorLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: icon)
+            Image(ccSymbol: icon)
             Text(label)
                 .lineLimit(1)
         }

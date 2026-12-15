@@ -6,31 +6,3 @@ export function activeCatalogTeams(teams) {
   return (teams || []).filter(team => !isHistoricalCatalogTeam(team));
 }
 
-export function teamsForSeasonList(teams, seasons) {
-  const matrixById = new Map((teams || []).map(team => [team.id, team]));
-  return (seasons || []).flatMap(season => {
-    const matrix = matrixById.get(season?.teamId);
-    if (!matrix || matrix.specialEdition) return [];
-    return [{
-      ...matrix,
-      ...season,
-      id: matrix.id,
-      teamId: matrix.id,
-      seasonYear: Number(season.year),
-      matrixName: matrix.name,
-      specialEdition: false,
-      historicalCatalogOnly: matrix.historicalCatalogOnly === true,
-    }];
-  });
-}
-
-export function teamListYearOptions(years, { currentYear, marketYear, minYear = 2026 } = {}) {
-  const latestYear = Math.max(Number(currentYear), Number(marketYear));
-  const operationalYears = Number.isInteger(latestYear) && latestYear >= minYear
-    ? Array.from({ length: latestYear - minYear + 1 }, (_, index) => latestYear - index)
-    : [];
-  return [...new Set([...(years || []), ...operationalYears]
-    .map(Number)
-    .filter(year => Number.isInteger(year) && year >= minYear && year <= 2100))]
-    .sort((a, b) => b - a);
-}

@@ -10,10 +10,11 @@ import {
 } from '../results/panel-logic.js';
 import { panelState } from './state.js';
 import { showToast, panelIconSvg } from './helpers.js';
-import { buildResolvedRiderMapForRace } from './start-order.js';
+import { buildResolvedRiderMapForRace } from './resolved-riders.js';
 import { setupUciResultsSection, UCI_CLASS_LABELS, UCI_EDITABLE_IRM_CODES } from './results.js';
 import { _ruOpenRiderMatchPicker, _ruOpenTeamPicker } from './results-pickers.js';
 import { fetchTeams } from './teams.js';
+import { acceptsRelegations, mountRelegations } from './results-relegations.js';
 
 // ── Crear una clasificación A MANO ────────────────────────────────────────
 // Para pruebas sin fuente automática (CN, carreras pequeñas) o para añadir un
@@ -205,7 +206,11 @@ export async function openUciClassEditor(st, rd, race) {
     const nameValue = isTeamsClass ? (r.riderDisplay ?? '') : (resolvedName || r.riderDisplay || '');
     return `<tr class="ru-row" draggable="true" data-gid="${esc(r.globalRiderId || '')}" data-team-id="${esc(r.teamId || '')}" data-rv="${esc(r.resultValue ?? '')}">
     <td class="ru-td-drag"><span class="ru-drag-handle" title="Arrastra para reordenar">⠿</span></td>
-    <td class="ru-td-rank"><input class="ru-in ru-rank" data-ru-field="rank" type="number" min="0" value="${r.rank ?? ''}" placeholder="#"></td>
+    <td class="ru-td-rank"><input class="ru-in ru-rank" data-ru-field="rank" type="number" min="0" value="${r.rank ?? ''}" placeholder="#">
+      <select class="ru-in ru-tie" data-ru-field="tie" title="Empate de puesto: ex aequo (puesto con «=») o foto-finish (FF en lugar del puesto)" hidden>
+        <option value="" ${r.rankTie === 'photo_finish' ? '' : 'selected'}>Ex aeq.</option>
+        <option value="photo_finish" ${r.rankTie === 'photo_finish' ? 'selected' : ''}>FF</option>
+      </select></td>
     <td class="ru-td-bib"><input class="ru-in ru-bib" data-ru-field="bib" type="text" inputmode="numeric" value="${esc(r.bib ?? '')}" title="Dorsal (casa el corredor por la startlist al teclearlo)"></td>
     <td class="ru-td-name">
       <div class="ru-name-row">
@@ -236,6 +241,7 @@ export async function openUciClassEditor(st, rd, race) {
       <span class="u-grow"></span>
       <button type="button" class="btn btn--primary ru-save u-fs-2">Guardar</button>
     </div>
+    <div id="ruRelegations"></div>
     <table class="ru-edit-table">
       <thead><tr>
         <th class="u-w-160"></th>
@@ -257,6 +263,41 @@ export async function openUciClassEditor(st, rd, race) {
     </div>`;
 
   const tbody = h.body.querySelector('#ruRows');
+  // Empate: el selector solo aparece en las filas cuyo puesto se repite; una
+  // pareja sin elegir se guarda sin marca y se lee como ex aequo.
+  const refreshTies = () => {
+    const trs = [...tbody.querySelectorAll('tr')];
+    const counts = new Map();
+    trs.forEach((tr) => {
+      const v = parseInt(tr.querySelector('.ru-rank')?.value, 10);
+      if (Number.isFinite(v) && v > 0 && !tr.querySelector('.ru-irm')?.value) counts.set(v, (counts.get(v) || 0) + 1);
+    });
+    trs.forEach((tr) => {
+      const sel = tr.querySelector('.ru-tie');
+      if (!sel) return;
+      const v = parseInt(tr.querySelector('.ru-rank')?.value, 10);
+      const tied = counts.get(v) > 1;
+      sel.hidden = !tied;
+      if (!tied) sel.value = '';
+    });
+  };
+  new MutationObserver(refreshTies).observe(tbody, { childList: true });
+  tbody.addEventListener('input', (e) => { if (e.target.classList.contains('ru-rank')) refreshTies(); });
+  tbody.addEventListener('change', (e) => {
+    if (e.target.classList.contains('ru-irm')) { refreshTies(); return; }
+    if (!e.target.classList.contains('ru-tie')) return;
+    const rank = e.target.closest('tr').querySelector('.ru-rank').value;
+    tbody.querySelectorAll('tr').forEach((tr) => {
+      if (tr.querySelector('.ru-rank')?.value === rank) { const sel = tr.querySelector('.ru-tie'); if (sel) sel.value = e.target.value; }
+    });
+  });
+  refreshTies();
+  // Relegaciones (etapa o clásica): anotación aparte que no toca estas filas.
+  const relegationsSlot = h.body.querySelector('#ruRelegations');
+  if (acceptsRelegations(st, race)) {
+    mountRelegations(relegationsSlot, st, rd, race, rows,
+      r => resolvedOf(r.bib, r.globalRiderId)?.name || r.riderDisplay || r.globalRiderId).catch(console.error);
+  }
   const startlistRiders = Object.values(riderMap);
   const bibOf = (tr) => tr.querySelector('.ru-bib')?.value || '';
   const appendResultRow = () => {
@@ -433,6 +474,8 @@ export async function openUciClassEditor(st, rd, race) {
         gapText,
         points: intOf('.ru-pts'),
         irm,
+        rankTie: rank != null && tr.querySelector('.ru-tie') && !tr.querySelector('.ru-tie').hidden
+          ? (tr.querySelector('.ru-tie').value || null) : null,
         sortOrder: records.length,
       });
     }
@@ -450,10 +493,13 @@ export async function openUciClassEditor(st, rd, race) {
         if (insErr) throw insErr;
       }
       // 2) Cabecera coherente con lo editado (rowCount/winnerName son el resumen).
+      const nameOf = (w) => resolvedOf(w.bib, w.globalRiderId)?.name || (w.riderDisplay !== '—' ? w.riderDisplay : null);
       const winner = records.find(r => r.rank === 1);
-      const winnerName = winner
-        ? (resolvedOf(winner.bib, winner.globalRiderId)?.name || (winner.riderDisplay !== '—' ? winner.riderDisplay : null))
-        : null;
+      // Empate en la primera plaza (dos filas): los dos nombres en la cabecera.
+      const firsts = isTeamsClass ? [] : records.filter(r => r.rank === 1 && !r.irm);
+      const winnerName = firsts.length === 2 && firsts.every(nameOf)
+        ? firsts.map(nameOf).join(' / ')
+        : (winner ? nameOf(winner) : null);
       const { error: updErr } = await supabase.from('race_uci_stages')
         .update({ rowCount: records.length, winnerName }).eq('id', st.id);
       if (updErr) throw updErr;

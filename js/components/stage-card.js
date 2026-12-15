@@ -11,7 +11,7 @@ import { cardVideoActions } from '../services/stage-videos.js';
 import { menuButtonHtml } from './menu-button.js';
 import { buildElevationSparkline } from '../stage/elevation-profile.js';
 
-const timerIconHtml = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><line x1="10" y1="2" x2="14" y2="2"/><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 15 13"/></svg>';
+const timerIconHtml = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><line x1="10" y1="2" x2="14" y2="2"/><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 15 13"/></svg>';
 
 export function noExtraInfoMessage(dateKey) {
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -36,18 +36,19 @@ export function formatStageMetrics(rd, isEn = getLang() === 'en') {
 // .race-card__metrics con su separador inicial, que el CSS oculta cuando la
 // ruta desaparece (Hoy en móvil) o cuando las cifras pasan a otra línea
 // (destacadas).
-export function stageSubHtml({ stage, route, km, elev }) {
+export function stageSubHtml({ stage, type, route, km, elev }) {
   const sep = cls => `<span class="race-card__sep${cls ? ` ${cls}` : ''}">·</span>`;
-  const stagePart = stage ? `<span class="race-card__stage">${stage}</span>` : '';
+  // Etapa y tipo de etapa (texto de color) encabezan la línea.
+  const head = [stage && `<span class="race-card__stage">${stage}</span>`, type].filter(Boolean).join(sep());
   const routeWrap = route
-    ? `<span class="race-card__route-wrap">${stagePart ? sep('race-card__sep--in-route') : ''}<span class="race-card__route">${route}</span></span>`
+    ? `<span class="race-card__route-wrap">${head ? sep('race-card__sep--in-route') : ''}<span class="race-card__route">${route}</span></span>`
     : '';
   const values = [km && `<span class="race-card__km">${km}</span>`, elev && `<span class="race-card__elev">${elev}</span>`]
     .filter(Boolean).join(sep());
-  if (!values) return stagePart + routeWrap;
-  const lead = stagePart ? sep('race-card__sep--lead')
+  if (!values) return head + routeWrap;
+  const lead = head ? sep('race-card__sep--lead')
     : routeWrap ? sep('race-card__sep--lead race-card__sep--after-route') : '';
-  return `${stagePart}${routeWrap}<span class="race-card__metrics">${lead}${values}</span>`;
+  return `${head}${routeWrap}<span class="race-card__metrics">${lead}${values}</span>`;
 }
 
 // La jornada abre su página si tiene perfil visible o documentos.
@@ -71,7 +72,7 @@ export function scheduleHtml(metaState, startTU, finishTU) {
   const tu = metaState.time === 'finish' ? finishTU : startTU;
   const tip = tu?.tooltip;
   const finishClass = metaState.time === 'finish' ? ' race-card__schedule--finish' : '';
-  const title = tip ? ` title="${getLang() === 'en' ? 'Madrid time' : 'Hora Madrid'} · ${esc(tip)}"` : '';
+  const title = tip ? ` title="${getLang() === 'en' ? 'Madrid time' : 'Hora Madrid'}, ${esc(tip)}"` : '';
   // Hora en otra fecha que la jornada: el día, debajo de la hora.
   const day = tu?.day ? `<span class="race-card__schedule-day">(${esc(tu.day)})</span>` : '';
   return `<div class="race-card__schedule${finishClass}"${title}><span>${metaState.label}</span><strong>${metaState.value}</strong>${day}</div>`;

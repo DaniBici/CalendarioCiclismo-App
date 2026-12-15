@@ -422,6 +422,66 @@ No 35 – Cristopher Vargas – AERONAVAL – POLICIA NACIONAL – UCI ID 100822
     ]);
   });
 
+  it('lee los fuera de control y los retirados de la Vuelta a Costa Rica sin tomarlos por puestos', () => {
+    // Etapa 2 (12-12-2026): tras la tabla, OTL con dorsal, UCI-ID, tiempo y diferencia, y DNF sin categoría.
+    const costaRica = `CLASIFICACION SEGUNDA ETAPA MUNICIPALIDAD DE CAÑAS-SANTA TERESA
+Fecha                : 12/12/26
+Cls     Dor UCI-ID       Apellido,Nombre      Categ Nac Equipo                       Tiempos Diferen Bonif
+-----------------------------------------------------------------------------------------------------------
+  1      41 10050204655 AGUIRRE,Tomas         ELITE MEX TRANSPORTES LAIN             04:32:47          -10
+  2      84 10125729259 PANJOJ,Nelson Adonia ELITE GUA ECA ELECTRICIDAD-SEG BANT 04:32:59           12-06
+
+Corredores clasificados : 2
+
+                               CORREDORES FUERA DEL LIMITE DE CLASIFICACION/OTL
+   --------------------------------------------------------------------------------------------------------
+
+ 144 10154286362   CHAVES,Jose Mario   SUB23   CRC   SELECCIÓN NACIONAL COSTA    05:42:15   1:09:28
+  57 10175687289   WILLIAM,Andrew      SUB23   USA   MOMENTUM RACING             05:55:42   1:22:55
+
+                                  CORREDORES FUERA RETIRADOS EN LA ETAPA/DNF
+   --------------------------------------------------------------------------------------------------------
+  82 10009037855 TOC XON                 Gerson               GUA
+ 156 10076881574 JAEN                    Victor               PAN
+
+                                        CLASIFICACION DE LA ETAPA SUB23
+`;
+    const rows = parsePdfText('60-vuelta-costa-rica-telecable-2026', 2, costaRica, null, 2026, '2026-12-12')
+      .stage.classifications.find((item) => item.classKind === 'stage').rows;
+    expect(rows.map(({ bib, rank, irm, teamName }) => [bib, rank, irm, teamName])).toEqual([
+      ['41', 1, null, 'TRANSPORTES LAIN'], ['84', 2, null, 'ECA ELECTRICIDAD-SEG BANT'],
+      ['144', null, 'OTL', 'SELECCIÓN NACIONAL COSTA'], ['57', null, 'OTL', 'MOMENTUM RACING'],
+      ['82', null, 'DNF', null], ['156', null, 'DNF', null],
+    ]);
+  });
+
+  it('lee los que no tomaron la partida sin el sufijo /DNS de la Vuelta a Costa Rica', () => {
+    // Etapa 3 (13-12-2026): la cabecera DNS va sin `/DNS` y las filas, sin categoría.
+    const costaRicaDns = `CLASIFICACION TERCERA ETAPA JICARAL-PALMARES
+Fecha                : 13/12/26
+Cls     Dor UCI-ID       Apellido,Nombre      Categ Nac Equipo                       Tiempos Diferen Bonif
+-----------------------------------------------------------------------------------------------------------
+  1       1 10114494639 OSES,Luis Daniel      ELITE CRC COLONO BIKE STATION KOLBI  04:46:42
+  2       3 10082036419 GRANADOS,Alejandro    SUB23 CRC COLONO BIKE STATION KOLBI  mt.
+
+Corredores clasificados : 2
+
+                                     CORREDORES QUE NO TOMARON LA PARTIDA
+--------------------------------------------------------------------------------------------------------
+
+ 34 10022709704 WILLEMSEN              Mees                    NED
+142 10116527902 MENESES ALVARADO       Sebastian De Jesus      CRC
+
+                                         CLASIFICACION DE LA ETAPA SUB23
+`;
+    const rows = parsePdfText('60-vuelta-costa-rica-telecable-2026', 3, costaRicaDns, null, 2026, '2026-12-13')
+      .stage.classifications.find((item) => item.classKind === 'stage').rows;
+    expect(rows.map(({ bib, rank, irm, teamName }) => [bib, rank, irm, teamName])).toEqual([
+      ['1', 1, null, 'COLONO BIKE STATION KOLBI'], ['3', 2, null, 'COLONO BIKE STATION KOLBI'],
+      ['34', null, 'DNS', null], ['142', null, 'DNS', null],
+    ]);
+  });
+
   it('propaga como error un PDF descubierto que no produce ninguna etapa', () => {
     expect(() => assertSelectedPdfsParsed(1, 0, 1)).toThrow('No se pudo interpretar ninguno');
     expect(() => assertSelectedPdfsParsed(0, 0, 0)).not.toThrow();

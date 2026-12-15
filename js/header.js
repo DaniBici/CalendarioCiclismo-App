@@ -21,8 +21,9 @@
 // Overlay de carga a pantalla completa: importarlo aquí lo activa en TODAS
 // las páginas (también las generadas). Se auto-inicializa al cargarse.
 import './page-loading.js';
-import { STRINGS, PRIMARY_ICONS, headerHtml, PRIMARY_NAV_ITEMS, footerBrandHtml, designCreditHtml } from './header-html.js';
+import { STRINGS, PRIMARY_ICONS, headerHtml, FOOTER_SECTION_ITEMS, footerBrandHtml, designCreditHtml } from './header-html.js';
 import { headerBack } from './header-back.js';
+import { bindSearch } from './header-search.js';
 
 function detectLang() {
   const p = window.location.pathname;
@@ -31,7 +32,12 @@ function detectLang() {
 
 function detectActive() {
   const p = window.location.pathname;
+  // Próximas (`/`, `/ciclocross/`, `/carretera/`, `/proximas/…` y sus equivalentes en inglés).
+  if (document.getElementById('proxContent')) return 'upcoming';
+  // Próximas de ciclocross (/ciclocross/) no es Hoy; sus fichas y torneos sí cuelgan de Hoy.
+  if (/^\/(ciclocross|en\/cyclocross)\/?$/.test(p)) return null;
   if (p.startsWith('/ciclocross') || p.startsWith('/en/cyclocross')) return 'today';
+  if (p.startsWith('/hoy') || p.startsWith('/en/today')) return 'today';
   // Mes y Temporada se fusionaron en Calendario (2026-06-12); las rutas
   // antiguas siguen mapeando aquí mientras viven como shells de redirección.
   if (p.includes('/calendario') || p.includes('/en/calendar') ||
@@ -41,7 +47,6 @@ function detectActive() {
   if (p.startsWith('/resultados') || p.startsWith('/en/results')) return 'results';
   if (p.startsWith('/fichajes') || p.startsWith('/en/transfers')) return 'transfers';
   if (p.startsWith('/videos') || p.startsWith('/en/videos')) return 'videos';
-  if (p === '/' || p === '/index.html' || p === '/en/' || p === '/en' || p === '/en/index.html') return 'today';
   return null;
 }
 
@@ -112,7 +117,7 @@ function buildFooterNav(s) {
     `<a class="footer-link footer-link--icon" href="${s.termsHref}">${PRIMARY_ICONS.terms}<span>${s.termsText}</span></a>`);
   bindFooterApps(actions);
 
-  const sections = PRIMARY_NAV_ITEMS.map(key =>
+  const sections = FOOTER_SECTION_ITEMS.map(key =>
     `<li><a class="footer-link footer-link--icon" href="${s[key].href}">${PRIMARY_ICONS[key]}<span>${s[key].text}</span></a></li>`).join('');
   const top = document.createElement('div');
   top.className = 'site-footer__top';
@@ -173,4 +178,7 @@ function buildHeader(el) {
 window.ccHeaderBack = cfg => headerBack(cfg, detectLang());
 
 const _el = document.getElementById('siteHeader');
-if (_el) buildHeader(_el);
+if (_el) {
+  buildHeader(_el);
+  bindSearch(_el);
+}

@@ -3,7 +3,7 @@ import {cxIsHidden} from '../services/cx-data.js';
 import {flagIconUrl} from '../flag-url.js';
 import {teamStripes} from '../team-appearance.js';
 import {t} from '../i18n.js';
-import {cxEsc as esc,cxRankSort,cxStandingValueCells,cxStandingsBreakdown,cxRaceName,cxRaceUrl} from './presentation.js';
+import {cxEsc as esc,cxRiderHeader,cxRankSort,cxStandingValueCells,cxStandingsBreakdown,cxRaceName,cxRaceUrl} from './presentation.js';
 
 // Bandera sin estilo en línea (tamaño y recorte en `.so-flag > img`,
 // css/app.css) y diferida: las categorías ocultas no la piden.
@@ -28,11 +28,11 @@ export function cxStandingsTableHtml({rows,state,mode,lang='es',locale='es-ES',t
     return `<th class="so-th cx-th--round">${round.href?`<a href="${esc(round.href)}"${title}>${label}</a>`:`<span${title}>${label}</span>`}</th>`;
   };
   const dropped=esc(t('cx.droppedResult'));
-  const head=`<tr><th class="so-th res-th--rank">#</th><th class="so-th res-th--rider">${t('cx.rider')}</th>${hasTeam?`<th class="so-th res-th--team">${t('cx.team')}</th>`:''}<th class="so-th res-th--result">${esc(mode==='time'?t('cx.time'):t('cx.points'))}</th>${rounds.map(roundTh).join('')}</tr>`;
+  const head=`<tr><th class="so-th res-th--rank">#</th><th class="so-th res-th--rider">${esc(cxRiderHeader(sorted))}</th>${hasTeam?`<th class="so-th res-th--team">${t('cx.team')}</th>`:''}<th class="so-th res-th--result">${esc(mode==='time'?t('cx.time'):t('cx.points'))}</th>${rounds.map(roundTh).join('')}</tr>`;
   const body=sorted.map(row=>{
     const team=findMatchingTeam(row.teamName,teamList),stripes=team?teamStripes(team):'',value=values.get(row);
     const cells=breakdown?breakdown.cells(row).map(cell=>`<td class="so-td cx-td--round">${cell.dropped?`<s class="cx-round-dropped" title="${dropped}">${esc(cell.text)}</s>`:esc(cell.text)}</td>`).join(''):'';
-    return `<tr class="so-row"><td class="so-td res-td--rank">${esc(row.rank)}</td><td class="so-td res-td--rider"><span class="so-flag">${soFlag(row.isoCode2)}</span><span class="res-rider-main"><span class="res-rider-name">${esc(row.riderDisplay)}</span>${row.teamName?`<span class="res-rider-team">${stripes}${esc(row.teamName)}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team">${row.teamName?`<span class="res-team-cell">${stripes}${esc(row.teamName)}</span>`:''}</td>`:''}<td class="so-td res-td--result"><span class="${value.cls}">${esc(value.text)}</span></td>${cells}</tr>`;
+    return `<tr class="so-row"><td class="so-td res-td--rank">${esc(row.rank)}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(row.isoCode2)}</span><span class="res-rider-main"><span class="res-rider-name" translate="no">${esc(row.riderDisplay)}</span>${row.teamName?`<span class="res-rider-team" translate="no">${stripes}${esc(row.teamName)}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${row.teamName?`<span class="res-team-cell" translate="no">${stripes}${esc(row.teamName)}</span>`:''}</td>`:''}<td class="so-td res-td--result"><span class="${value.cls}">${esc(value.text)}</span></td>${cells}</tr>`;
   }).join('');
   const table=`<table class="so-table res-table cx-standings-table${breakdown?' cx-standings-table--rounds':''}"><thead>${head}</thead><tbody>${body}</tbody></table>`;
   if(!breakdown)return `<div class="res-table-wrap">${table}</div>`;
@@ -77,7 +77,7 @@ export function cxWireStandingsScroll(root) {
       if(scroller.clientWidth){fitTeam();fitHead();}
       syncScroll();
     };
-    next.addEventListener('click',()=>scroller.scrollBy({left:scroller.clientWidth*.6,behavior:'smooth'}));
+    next.addEventListener('click',()=>scroller.scrollBy({left:scroller.clientWidth*.6,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}));
     scroller.addEventListener('scroll',syncScroll,{passive:true});
     if(typeof ResizeObserver!=='undefined') {
       new ResizeObserver(sync).observe(scroller);

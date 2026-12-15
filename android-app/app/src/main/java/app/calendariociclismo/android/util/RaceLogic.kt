@@ -297,7 +297,7 @@ object RaceLogic {
         }
         val pLabel = typeLabel(context, primary)
         if (primary == "itt" || primary == "ttt") return pLabel
-        return if (!secondary.isNullOrEmpty()) "$pLabel · ${typeLabel(context, secondary)}" else pLabel
+        return if (!secondary.isNullOrEmpty()) "$pLabel, ${typeLabel(context, secondary)}" else pLabel
     }
 
     // ── Rankings UCI ────────────────────────────────────────────
@@ -337,9 +337,11 @@ object RaceLogic {
         if (uci.isNullOrEmpty()) return ""
         val names = if (english) mapOf(
             "CC" to "Continental Championships", "WC" to "World Championships", "NC" to "National Championships",
+            "JO" to "Olympic Games", "JC" to "Continental Games", "JR" to "Regional Games",
             "UWT" to "UCI WorldTour", "WWT" to "UCI Women\u2019s WorldTour", "Pro" to "UCI ProSeries",
         ) else mapOf(
             "CC" to "Campeonato continental", "WC" to "Campeonato del mundo", "NC" to "Campeonato nacional",
+            "JO" to "Juegos Olímpicos", "JC" to "Juegos continentales", "JR" to "Juegos regionales",
             "UWT" to "UCI WorldTour", "WWT" to "UCI Women\u2019s WorldTour", "Pro" to "UCI ProSeries",
         )
         names[uci]?.let { return it }
@@ -427,6 +429,22 @@ object RaceLogic {
         if (sfx != 0) return@Comparator sfx
 
         (rA?.name ?: "").compareTo(rB?.name ?: "")
+    }
+
+    /**
+     * Comparator por nivel: cola al final → `levelSortIndex` de mayor a menor
+     * (nulo, al final) → [byCategory]. La clave la calcula la base para cada
+     * carrera de carretera; la app no la deduce.
+     */
+    val byLevel: Comparator<EnrichedRaceDay> = Comparator { a, b ->
+        val phA = if (isAgendaTail(a)) 1 else 0
+        val phB = if (isAgendaTail(b)) 1 else 0
+        if (phA != phB) return@Comparator phA.compareTo(phB)
+
+        val lA = a.race?.levelSortIndex; val lB = b.race?.levelSortIndex
+        if ((lA == null) != (lB == null)) return@Comparator if (lA != null) -1 else 1
+        if (lA != null && lB != null && lA != lB) return@Comparator lB.compareTo(lA)
+        byCategory.compare(a, b)
     }
 
     fun earliestTvSeconds(item: EnrichedRaceDay): Double? {

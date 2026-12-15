@@ -130,11 +130,14 @@ struct RaceUciResultRow: Codable, Hashable {
     /// las centésimas del reparto de una CRE o de un ex-aequo.
     let uciPoints: Double?
     let irm: String?                 // DNF | DNS | OTL | DSQ
+    /// Lectura de un empate de puesto: `ex_aequo` o `photo_finish`. nil con
+    /// puesto repetido (pareja) se lee como ex aequo.
+    let rankTie: String?
     let sortOrder: Int
 
     private enum CodingKeys: String, CodingKey {
         case stageRef, raceId, rank, rankText, bib, riderDisplay, globalRiderId
-        case teamId, resultValue, timeText, gapText, points, uciPoints, irm, sortOrder
+        case teamId, resultValue, timeText, gapText, points, uciPoints, irm, rankTie, sortOrder
     }
 
     init(from decoder: Decoder) throws {
@@ -153,6 +156,7 @@ struct RaceUciResultRow: Codable, Hashable {
         points = try c.decodeIfPresent(Int.self, forKey: .points)
         uciPoints = try c.decodeIfPresent(Double.self, forKey: .uciPoints)
         irm = try c.decodeIfPresent(String.self, forKey: .irm)
+        rankTie = try c.decodeIfPresent(String.self, forKey: .rankTie)
         sortOrder = try c.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
     }
 
@@ -161,7 +165,7 @@ struct RaceUciResultRow: Codable, Hashable {
         bib: String? = nil, riderDisplay: String? = nil, globalRiderId: String? = nil,
         teamId: String? = nil,
         resultValue: String? = nil, timeText: String? = nil, gapText: String? = nil,
-        points: Int? = nil, uciPoints: Double? = nil, irm: String? = nil, sortOrder: Int = 0
+        points: Int? = nil, uciPoints: Double? = nil, irm: String? = nil, rankTie: String? = nil, sortOrder: Int = 0
     ) {
         self.stageRef = stageRef
         self.raceId = raceId
@@ -177,11 +181,42 @@ struct RaceUciResultRow: Codable, Hashable {
         self.points = points
         self.uciPoints = uciPoints
         self.irm = irm
+        self.rankTie = rankTie
         self.sortOrder = sortOrder
     }
 
     /// Dorsal numérico (la UCI puede traer bibs de equipo no numéricos en CRE).
     var dorsalInt: Int? { bib.flatMap { Int($0) } }
+}
+
+/// Relegación anotada a mano — fila de `race_result_relegations`. La
+/// clasificación oficial ya trae al corredor en su puesto final; la anotación
+/// solo añade el puesto con el que cruzó la meta (`fromRank`). Se empareja con
+/// la clasificación visible por `classKind` + `stageNumber` (nil en una
+/// clásica), no por `stageRef`, que cambia al llegar la oficial.
+struct RaceResultRelegation: Codable, Hashable, Identifiable {
+    let id: String
+    let raceId: String
+    let stageNumber: Int?
+    let classKind: String            // stage (etapa de vuelta) | gc (clásica)
+    let globalRiderId: String?
+    let bib: String?
+    let fromRank: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case id, raceId, stageNumber, classKind, globalRiderId, bib, fromRank
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        raceId = try c.decode(String.self, forKey: .raceId)
+        stageNumber = try c.decodeIfPresent(Int.self, forKey: .stageNumber)
+        classKind = try c.decodeIfPresent(String.self, forKey: .classKind) ?? "stage"
+        globalRiderId = try c.decodeIfPresent(String.self, forKey: .globalRiderId)
+        bib = try c.decodeIfPresent(String.self, forKey: .bib)
+        fromRank = try c.decode(Int.self, forKey: .fromRank)
+    }
 }
 
 /// Vista `startlist_riders_resolved`: nombre/país canónicos desde
@@ -250,6 +285,8 @@ struct UciResultsData {
     var sectoredStageNumbers: Set<Int> = []
     var classificationConfig: [RaceClassificationConfig] = []
     var assets: [Asset] = []
+    /// Maillots de líder y de campeón de cada tabla (RPC race_jerseys).
+    var jerseys = RaceJerseys()
     /// Momento en que se descargaron la ficha, la startlist y el inventario.
     /// El refresco periódico solo los reutiliza durante un tiempo acotado.
     var staticFetchedAt: Date = .distantPast

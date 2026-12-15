@@ -35,8 +35,8 @@
   --orange:        #ffb77c;
 
   --header-text:   #f2f3f5;
-  --font-display: 'Google Sans', 'Roboto', sans-serif;
-  --font-body:    'Google Sans', 'Roboto', sans-serif;
+  --font-display: 'Cronometro Sans', 'Google Sans', 'Roboto', sans-serif;
+  --font-body:    'Cronometro Sans', 'Google Sans', 'Roboto', sans-serif;
 
   /* Escala de radios: 4 px para controles y etiquetas, 8 px para superficies;
      50 % solo en elementos circulares. Los alias heredados (pill, soft, btn,
@@ -47,6 +47,9 @@
   --radius-btn:  var(--radius-sm);
   --radius-pill: var(--radius-sm);
   --radius-soft: var(--radius);
+  /* Hueco único entre tarjetas, entre filas de botones y entre una fila y la
+     tarjeta siguiente, en todas las vistas y anchos. */
+  --gap-block:   12px;
   /* Escala tipográfica: siete tamaños. Ninguna regla fija otro valor. */
   --fs-1: 0.75rem;     /* 12 px: etiquetas y metadatos */
   --fs-2: 0.8125rem;   /* 13 px: texto secundario */
@@ -59,7 +62,27 @@
   --hover-bg: color-mix(in srgb, var(--text) 8%, transparent);
   --badge-neutral-bg: color-mix(in srgb, var(--text) 8%, transparent);
   --badge-neutral-hover: color-mix(in srgb, var(--text) 14%, transparent);
-  --transition:  0.15s ease;
+  /* Duraciones: rápida para hover y cambios de color; media para menús,
+     avisos y fundidos de página. Los bucles (pulsos, giros) llevan la suya. */
+  --dur-fast:    0.15s;
+  --dur:         0.2s;
+  --transition:  var(--dur-fast) ease;
+  /* Capas, de abajo arriba. Los valores pequeños (1-22) son locales a su
+     componente y no entran en la escala. */
+  --z-sticky:     50;    /* filtros y cabeceras fijas de página */
+  --z-dropdown:   60;    /* desplegables sobre las cabeceras fijas */
+  --z-sticky-top: 90;    /* barra de Hoy, cabecera de carrera, banner de Android */
+  --z-loading:    95;    /* telón de carga */
+  --z-header:     100;   /* cabecera global */
+  --z-nav:        150;   /* barra de navegación inferior */
+  --z-consent:    300;   /* aviso de cookies */
+  --z-boot:       799;   /* fondo mientras arranca page-loading.js */
+  --z-tooltip:    1000;  /* avisos flotantes y enlace de salto */
+  --z-overlay:    1200;  /* fichas de corredor y mapa ampliado */
+  --z-top:        9999;  /* ayuda de carreras sin ficha */
+  /* Sombras flotantes: menús y fichas sobre tarjetas; ventanas modales. */
+  --popover-shadow: var(--card-shadow), 0 8px 24px rgba(0,0,0,0.25);
+  --modal-shadow:   0 24px 64px rgba(0,0,0,0.5);
   /* ── Capa visual sobria (docs/plans/capa-visual-sobria.md) ───────
      Tokens añadidos en la pasada 2; aún sin consumidores: las pasadas
      siguientes los usan al rehacer cada familia de pantallas. */
@@ -77,6 +100,11 @@
   --selected-border: var(--inverse-border);
   /* Firma de marca: logo y estado activo del menú, en ningún otro sitio. */
   --brand:          #b7f34a;
+  /* Nota de la lista de salida (js/startlist/level.js), igual en claro y en
+     oscuro. La letra de B es oscura: el blanco sobre ámbar no llega a 3:1. */
+  --level-s-bg: #b3261e; --level-a-bg: #e8590c; --level-b-bg: #f08c00; --level-c-bg: #2b8a3e;
+  --level-d-bg: #1971c2; --level-e-bg: #5f3dc4; --level-f-bg: #6c737d;
+  --level-text: #ffffff; --level-b-text: #1f1f1f;
   --brand-text:     var(--brand);
   /* Alturas de control: tres niveles en toda la web. */
   --control-h-sm:   24px;
@@ -87,6 +115,9 @@
      (radio 8 → desenfoque 16px, y = 3). En oscuro la tarjeta se separa por el
      tono de su superficie; la sombra sube al 50 % para verse sobre el fondo. */
   --card-shadow: 0 3px 16px rgba(0,0,0,0.5);
+  /* Ficha de carrera o de equipo con el ratón encima. */
+  --card-hover: var(--bg-card-hover);
+  --card-hover-shadow: var(--card-shadow);
   --rail-bg: transparent;
   --rail-shadow: none;
 
@@ -156,15 +187,17 @@ html.light {
   --accent-text:   #1560bd;
   --accent-dim:    rgba(26,115,232,0.10);
   --btn-primary-text: #fff;
-  --red:           #c5221f;
+  --red:           #b3261e;
   --green:         #137333;
   --blue:          #1565c0;
-  --orange:        #e37400;
+  --orange:        #954c00;
 
   --header-text:   #1f1f1f;
   --bg-header:     #edf1f6;
   /* En claro, la misma sombra que ccCardShadow() en iOS: negro 6 %. */
   --card-shadow: 0 3px 16px rgba(0,0,0,0.06);
+  --card-hover: var(--bg-card);
+  --card-hover-shadow: 0 4px 20px rgba(0,0,0,0.16);
   --rail-bg: var(--bg-card);
   --rail-shadow: var(--card-shadow);
   --bg-tint:       #e8f1ff;
@@ -231,14 +264,16 @@ html.light {
     --accent-text:   #1560bd;
     --accent-dim:    rgba(26,115,232,0.10);
     --btn-primary-text: #fff;
-    --red:           #c5221f;
+    --red:           #b3261e;
     --green:         #137333;
     --blue:          #1565c0;
-    --orange:        #e37400;
+    --orange:        #954c00;
 
     --header-text:   #1f1f1f;
     --bg-header:     #edf1f6;
     --card-shadow:   0 3px 16px rgba(0,0,0,0.06);
+    --card-hover: var(--bg-card);
+    --card-hover-shadow: 0 4px 20px rgba(0,0,0,0.16);
     --rail-bg:       var(--bg-card);
     --rail-shadow:   var(--card-shadow);
     --bg-tint:       #e8f1ff;

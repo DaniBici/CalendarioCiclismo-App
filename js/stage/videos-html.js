@@ -5,6 +5,7 @@
 import { esc } from '../shared.js';
 import { t, getLang } from '../i18n.js';
 import { extractYouTubeId, getBroadcastEmbed } from '../broadcast-embed.js';
+import { videoFacadeHtml } from '../video-facade.js';
 
 /** Rótulo del vídeo: las emisiones convertidas, según el formato de la carrera. */
 export function videoEntryTitle(entry, race, lang = getLang()) {
@@ -44,9 +45,9 @@ export function videoEmbedSrc(entry) {
   return embed.src;
 }
 
-// Mismos atributos que el reproductor que crea js/stage/videos-panel.js.
+// Miniatura con botón (js/video-facade.js): el reproductor se crea al pulsarla.
 export function videoFrameHtml(src, title) {
-  return `<iframe class="video-frame" src="${esc(src)}" title="${esc(title)}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+  return videoFacadeHtml(src, title, { label: `${t('stage.watch')}: ${title}` });
 }
 
 const textHtml = (title, channel) => `<span class="video-row__text"><span class="video-row__title">${esc(title)}</span>${channel ? `<span class="video-row__channel">${esc(channel)}</span>` : ''}</span>`;
@@ -58,8 +59,8 @@ function externalRowHtml(entry, title, region) {
 /**
  * Filas del acordeón de vídeos, en el orden de la regla común. Insertables en
  * acordeón exclusivo (<details name>): el primero nace abierto con su
- * reproductor, sin arrancar; el resto lo crea js/stage/videos-panel.js al
- * abrir. Externos: fila con «<plataforma> ↗». `withRegion`: cada fila
+ * miniatura; el resto la crea js/stage/videos-panel.js al abrir. El reproductor
+ * solo se carga al pulsar la miniatura. Externos: fila con «<plataforma> ↗». `withRegion`: cada fila
  * restringida lleva su grupo (data-country) para que el navegador oculte las
  * que el visitante no ve (applyVideoRegion); el HTML no depende de la región.
  * `openFirst: false`: ninguna nace abierta ni con reproductor (tarjetas de la
@@ -72,7 +73,7 @@ export function videoRowsHtml(entries, race, { withRegion = false, openFirst = t
     const src = videoEmbedSrc(entry);
     const region = withRegion && entry.country && entry.country !== 'ALL' ? ` data-country="${esc(entry.country)}"` : '';
     if (!src) return externalRowHtml(entry, title, region);
-    const frameTitle = entry.channel ? `${title} · ${entry.channel}` : title;
+    const frameTitle = entry.channel ? `${title}, ${entry.channel}` : title;
     const open = first;
     first = false;
     return `<details class="video-fold" name="videos-jornada" data-src="${esc(src)}" data-title="${esc(frameTitle)}" data-kind="${esc(entry.kind)}"${region}${open ? ' open' : ''}>`

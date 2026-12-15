@@ -1,6 +1,7 @@
 package app.calendariociclismo.android.ui.navigation
 
 import androidx.compose.material.icons.outlined.SmartDisplay
+import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.videos.VideosFeedScreen
 import android.app.Activity
 import androidx.activity.compose.BackHandler
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,11 +51,14 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import android.content.res.Configuration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import app.calendariociclismo.android.R
@@ -76,6 +81,7 @@ import app.calendariociclismo.android.ui.settings.SettingsScreen
 
 import app.calendariociclismo.android.ui.stage.StageScreen
 import app.calendariociclismo.android.ui.stage.ElevationProfileScreen
+import app.calendariociclismo.android.ui.stage.ClimbScreen
 import app.calendariociclismo.android.ui.map.RouteMapScreen
 import app.calendariociclismo.android.ui.results.ResultsScreen
 import app.calendariociclismo.android.ui.startlist.StartlistScreen
@@ -83,16 +89,38 @@ import app.calendariociclismo.android.ui.startorder.StartOrderScreen
 import app.calendariociclismo.android.ui.transfers.TransfersScreen
 import app.calendariociclismo.android.ui.transfers.TransfersTeamScreen
 import app.calendariociclismo.android.ui.rememberApp
+import app.calendariociclismo.android.ui.search.LocalOpenSearch
+import app.calendariociclismo.android.ui.search.SearchSheet
 import app.calendariociclismo.android.ui.today.HighlightsBannerState
 import app.calendariociclismo.android.ui.today.TodayScreen
+import app.calendariociclismo.android.ui.upcoming.UpcomingScreen
+import app.calendariociclismo.android.ui.components.HomeDiscipline
 import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.RoadTodayAvailability
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.rememberCoroutineScope
 import app.calendariociclismo.android.util.rememberHaptics
 import com.google.android.play.core.review.ReviewManagerFactory
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
+
+/**
+ * Enlace interno para fijar la disciplina de Hoy y Próximas desde un deep link
+ * o App Link antes de navegar a su pestaña. Mismo patrón que
+ * `TransfersDeepLink`.
+ */
+object HomeDeepLink {
+    data class Request(val road: Boolean? = null, val nonce: Long = System.nanoTime())
+    private val _pending = MutableStateFlow<Request?>(null)
+    val pending: StateFlow<Request?> = _pending
+    fun open(road: Boolean? = null) { _pending.value = Request(road) }
+    fun consume() { _pending.value = null }
+}
 
 /**
  * Navegación principal adaptativa: barra inferior en móvil y rail en ventanas
@@ -109,28 +137,50 @@ fun AppNavHost(navController: NavHostController) {
     val isSubscribed by app.premium.isSubscribed.collectAsState()
     val legacyPremiumActive by app.premium.isLegacyPremiumActive.collectAsState()
     var showContributionPrompt by remember { mutableStateOf(false) }
-    // Temporada de carretera (fuera del periodo de Ciclocross de [RoadTodayAvailability]): Hoy
-    // abre en Ruta; antes, en Ciclocross. Se evalúa al arrancar y al volver a
-    // primer plano.
+    val scope = rememberCoroutineScope()
+    val initialRoadPinned = remember { runBlocking { app.preferences.snapshotIsRoadPinned() } }
+    val isRoadPinned by app.preferences.isRoadPinned.collectAsState(initial = initialRoadPinned)
+    // Temporada de carretera (fuera del periodo de Ciclocross de [RoadTodayAvailability]):
+    // abre en Ruta; si Ruta está fijada con la chincheta, también abre en Ruta.
     var todayVisible by remember { mutableStateOf(RoadTodayAvailability.isVisible()) }
-    // La pestaña Hoy alterna la agenda de Ciclocross y Hoy de carretera con el
-    // conmutador «CX | Ruta» todo el año (D1). No se conserva entre aperturas.
-    var showsRoadToday by rememberSaveable { mutableStateOf(todayVisible) }
+    // Sin Ciclocross (del primer lunes de marzo al tercer lunes de agosto), la
+    // primera pestaña muestra siempre carretera, sin conmutador.
+    var cyclocrossAvailable by remember { mutableStateOf(RoadTodayAvailability.isCyclocrossAvailable()) }
+    // Disciplina compartida por Próximas y Hoy.
+    var showsRoadToday by rememberSaveable { mutableStateOf(todayVisible || !cyclocrossAvailable || initialRoadPinned) }
+    // Fecha concreta al entrar en Hoy desde la línea de pruebas agrupadas de Próximas.
+    var pendingTodayDateKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // Cintillo común (Ciclocross y carretera): un único estado para Hoy y
+    // Próximas, de modo que cambiar de pestaña no lo recarga ni reinicia el
+    // carrusel.
+    val homeHighlights = remember { HighlightsBannerState(listOf("cx", "road")) }
+
+    val homeRequest by HomeDeepLink.pending.collectAsState()
+    LaunchedEffect(homeRequest) {
+        val req = homeRequest ?: return@LaunchedEffect
+        if (req.road != null) showsRoadToday = req.road
+        pendingTodayDateKey = null
+        HomeDeepLink.consume()
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            cyclocrossAvailable = RoadTodayAvailability.isCyclocrossAvailable()
             val visible = RoadTodayAvailability.isVisible()
             if (visible != todayVisible) {
                 todayVisible = visible
-                showsRoadToday = visible
+                if (visible || !cyclocrossAvailable || isRoadPinned) showsRoadToday = true
+            } else if (!cyclocrossAvailable) {
+                showsRoadToday = true
             }
         }
     }
     val mainTabs = Routes.MAIN_TABS
     val homeRoute = Routes.HOME
     // El destino inicial se fija al crear el grafo: cambiarlo reiniciaría la
-    // pila de navegación al reanudar.
-    val startRoute = remember { homeRoute }
+    // pila de navegación al reanudar. Próximas hasta el primer lunes de 2027.
+    val startRoute = remember { Routes.initialTab() }
     // La pestaña Ciclocross se rotula Hoy, con su icono: alberga la agenda de
     // Ciclocross y, desde el conmutador, Hoy de carretera.
     val tabs = mainTabs.map { route ->
@@ -147,15 +197,21 @@ fun AppNavHost(navController: NavHostController) {
 
         val screenName = when {
             currentRoute == Routes.TODAY -> return@LaunchedEffect
+            // Hoy registra `today` o `cyclocross` y Próximas, `upcoming` o
+            // `upcoming_cx`, desde su pantalla activa.
+            currentRoute == Routes.CYCLOCROSS -> return@LaunchedEffect
+            currentRoute == Routes.UPCOMING -> return@LaunchedEffect
             currentRoute == Routes.RESULTS_FEED -> return@LaunchedEffect
             // Vídeos registra `videos` o `videos_cx` según la disciplina.
             currentRoute == Routes.VIDEOS -> return@LaunchedEffect
             currentRoute == Routes.CALENDAR -> return@LaunchedEffect
-            currentRoute == Routes.TRANSFERS -> return@LaunchedEffect
+            currentRoute == Routes.TRANSFERS_HIGHLIGHT -> return@LaunchedEffect
             currentRoute == Routes.SETTINGS -> "settings"
             currentRoute.startsWith("race/") -> return@LaunchedEffect
             currentRoute.startsWith("stage/") -> return@LaunchedEffect
             currentRoute.startsWith("elevation_profile/") -> return@LaunchedEffect
+            // La ficha de puerto loggea "climb_detail" desde su pantalla.
+            currentRoute.startsWith("climb/") -> return@LaunchedEffect
             // El mapa del recorrido loggea "route_map" desde su pantalla.
             currentRoute.startsWith("route_map/") -> return@LaunchedEffect
             // La ficha de corredor loggea "rider_profile" desde su pantalla.
@@ -175,16 +231,16 @@ fun AppNavHost(navController: NavHostController) {
         val route = currentRoute ?: return@LaunchedEffect
         val contentRoute = route in mainTabs || route.startsWith("race/") ||
             route.startsWith("stage/") || route.startsWith("elevation_profile/") ||
-            route.startsWith("route_map/") || route.startsWith("startlist/") ||
+            route.startsWith("climb/") || route.startsWith("route_map/") || route.startsWith("startlist/") ||
             route.startsWith("start_order/") || route.startsWith("results/") ||
             route.startsWith("transfers_team/")
         if (!contentRoute) return@LaunchedEffect
         val meaningfulAction = route.startsWith("race/") || route.startsWith("stage/") ||
-            route.startsWith("elevation_profile/") || route.startsWith("route_map/") ||
-            route.startsWith("startlist/") || route.startsWith("start_order/") ||
+            route.startsWith("elevation_profile/") || route.startsWith("climb/") ||
+            route.startsWith("route_map/") || route.startsWith("startlist/") || route.startsWith("start_order/") ||
             route.startsWith("results/") || route.startsWith("transfers_team/")
         if (app.preferences.recordContributionContentView(
-                route == homeRoute,
+                route == startRoute,
                 isSubscribed || legacyPremiumActive,
                 meaningfulAction,
             )
@@ -192,7 +248,7 @@ fun AppNavHost(navController: NavHostController) {
             showContributionPrompt = true
             app.analytics.logEvent("contribution_prompt_view")
         }
-        if (app.preferences.recordReviewContentView(route == homeRoute, meaningfulAction)) {
+        if (app.preferences.recordReviewContentView(route == startRoute, meaningfulAction)) {
             val activity = context as? Activity ?: return@LaunchedEffect
             app.preferences.markReviewRequested()
             runCatching {
@@ -207,6 +263,8 @@ fun AppNavHost(navController: NavHostController) {
         }
     }
 
+    // Buscador: hoja sobre la pestaña en curso, abierta desde la lupa de cada cabecera.
+    var showSearch by rememberSaveable { mutableStateOf(false) }
     val showPrimaryNavigation = currentRoute in mainTabs
     val navigationSuiteState = rememberNavigationSuiteScaffoldState()
     val tabLabels = tabs.map { stringResource(it.labelRes) }
@@ -241,7 +299,11 @@ fun AppNavHost(navController: NavHostController) {
         navigationBarContainerColor = colors.surface,
         navigationRailContainerColor = colors.surface,
     )
-    val layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
+    // En horizontal, también en el móvil, el carril lateral a la izquierda: la
+    // barra inferior se comería la poca altura disponible.
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val layoutType = if (isLandscape) NavigationSuiteType.NavigationRail
+        else NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
     val bottomBar = layoutType == NavigationSuiteType.NavigationBar
     fun isSelected(tab: TabItem) = currentRoute == tab.route ||
         (currentRoute != null && tab.route == currentRoute.split("/").firstOrNull())
@@ -259,23 +321,30 @@ fun AppNavHost(navController: NavHostController) {
         Icon(
             painter = tab.iconResource?.let { painterResource(it) }
                 ?: rememberVectorPainter(requireNotNull(tab.icon)),
-            contentDescription = label,
+            // La etiqueta visible ya nombra la pestaña: sin repetirla.
+            contentDescription = null,
+            // 27 dp: el tamaño con que iOS pinta los mismos iconos en su barra.
             modifier = Modifier.size(
-                width = if (tab.iconResource == R.drawable.ic_cyclocross) 36.dp else 24.dp,
-                height = 24.dp,
+                width = if (tab.iconResource == R.drawable.ic_cyclocross) 40.dp else 27.dp,
+                height = 27.dp,
             ),
         )
     }
-    val tabLabel: @Composable (String, Boolean) -> Unit = { label, selected ->
+    val tabLabel: @Composable (String, Boolean) -> Unit = { label, _ ->
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            // 10 sp Medium, igual que los rótulos de la barra inferior en iOS.
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Medium,
+            ),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip,
         )
     }
+    CompositionLocalProvider(LocalOpenSearch provides { showSearch = true }) {
     NavigationSuiteScaffold(
         state = navigationSuiteState,
         // En móvil la barra inferior se dibuja aquí debajo (ancho acotado por
@@ -310,18 +379,22 @@ fun AppNavHost(navController: NavHostController) {
                 composable(Routes.CALENDAR) { CalendarScreen(navController) }
                 composable(Routes.VIDEOS) { VideosFeedScreen(navController) }
                 composable(Routes.CYCLOCROSS) {
-                    val showsRoad = showsRoadToday
-                    // Atrás desde Hoy de carretera vuelve a la agenda de Ciclocross.
-                    BackHandler(enabled = showsRoad) { showsRoadToday = false }
-                    // Cada vista conserva su estado guardado al alternar.
+                    val showsRoad = showsRoadToday || !cyclocrossAvailable
+                    val onToggleRoadPin: () -> Unit = {
+                        scope.launch { app.preferences.setRoadPinned(!isRoadPinned) }
+                    }
+                    // Cada disciplina conserva su estado guardado al alternar.
                     val disciplineStates = rememberSaveableStateHolder()
-                    // Cintillo común (Ciclocross y carretera): un único estado
-                    // para las dos vistas, de modo que alternar no lo recarga
-                    // ni reinicia el carrusel.
-                    val homeHighlights = remember { HighlightsBannerState(listOf("cx", "road")) }
                     disciplineStates.SaveableStateProvider(if (showsRoad) "road" else "cyclocross") {
                         if (showsRoad) {
-                            TodayScreen(navController, onSelectCyclocross = { showsRoadToday = false }, highlights = homeHighlights)
+                            TodayScreen(
+                                navController,
+                                onSelectCyclocross = if (cyclocrossAvailable) ({ showsRoadToday = false }) else null,
+                                highlights = homeHighlights,
+                                isRoadPinned = isRoadPinned,
+                                onToggleRoadPin = onToggleRoadPin,
+                                initialDateKey = pendingTodayDateKey,
+                            )
                         } else {
                             CyclocrossScreen(
                                 navController,
@@ -329,9 +402,37 @@ fun AppNavHost(navController: NavHostController) {
                                 roadTodayVisible = false,
                                 onSelectRoad = { showsRoadToday = true },
                                 highlights = homeHighlights,
+                                isRoadPinned = isRoadPinned,
+                                onToggleRoadPin = onToggleRoadPin,
+                                initialDateKey = pendingTodayDateKey,
                             )
                         }
                     }
+                }
+                composable(Routes.UPCOMING) {
+                    val showsRoad = showsRoadToday || !cyclocrossAvailable
+                    fun openTab(route: String) {
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                    UpcomingScreen(
+                        navController = navController,
+                        discipline = if (showsRoad) HomeDiscipline.ROAD else HomeDiscipline.CYCLOCROSS,
+                        showsDisciplineSwitch = cyclocrossAvailable,
+                        isRoadPinned = isRoadPinned,
+                        onSelectDiscipline = { showsRoadToday = it == HomeDiscipline.ROAD },
+                        onToggleRoadPin = { scope.launch { app.preferences.setRoadPinned(!isRoadPinned) } },
+                        onSelectToday = { dateKey ->
+                            pendingTodayDateKey = dateKey
+                            openTab(Routes.CYCLOCROSS)
+                        },
+                        onOpenCalendar = { openTab(Routes.CALENDAR) },
+                        onOpenResults = { openTab(Routes.RESULTS_FEED) },
+                        highlights = homeHighlights,
+                    )
                 }
                 composable(Routes.CX_TOURNAMENT, arguments = listOf(
                     navArgument("tournamentId") { type = NavType.StringType },
@@ -344,7 +445,6 @@ fun AppNavHost(navController: NavHostController) {
                     navArgument("category") { type = NavType.StringType; nullable = true; defaultValue = null },
                     navArgument("title") { type = NavType.StringType; nullable = true; defaultValue = null },
                 )) { entry -> CxRaceScreen(navController, entry.arguments?.getString("raceId").orEmpty(), entry.arguments?.getString("category"), entry.arguments?.getString("title")) }
-                composable(Routes.TRANSFERS) { TransfersScreen(navController, showBackArrow = false) }
                 composable(Routes.TRANSFERS_HIGHLIGHT) { TransfersScreen(navController, showBackArrow = true) }
                 composable(Routes.SETTINGS) { SettingsScreen(navController) }
 
@@ -391,6 +491,20 @@ fun AppNavHost(navController: NavHostController) {
                 ) { entry ->
                     ElevationProfileScreen(
                         rdId = entry.arguments?.getString("rdId").orEmpty(),
+                        navController = navController,
+                    )
+                }
+
+                composable(
+                    route = Routes.CLIMB,
+                    arguments = listOf(
+                        navArgument("rdId") { type = NavType.StringType },
+                        navArgument("index") { type = NavType.IntType },
+                    ),
+                ) { entry ->
+                    ClimbScreen(
+                        rdId = entry.arguments?.getString("rdId").orEmpty(),
+                        index = entry.arguments?.getInt("index") ?: 0,
                         navController = navController,
                     )
                 }
@@ -492,6 +606,9 @@ fun AppNavHost(navController: NavHostController) {
             }
         }
     }
+    }
+
+    if (showSearch) SearchSheet(navController) { showSearch = false }
 
     if (showContributionPrompt) {
         AlertDialog(
@@ -534,13 +651,13 @@ private data class TabItem(
 private val BottomBarItemMaxWidth = 80.dp
 
 private val allTabs = listOf(
-    TabItem(Routes.TODAY, R.string.tab_today, Icons.Filled.CalendarToday),
-    TabItem(Routes.RESULTS_FEED, R.string.tab_results, Icons.Filled.EmojiEvents),
-    TabItem(Routes.VIDEOS, R.string.tab_videos, Icons.Outlined.SmartDisplay),
-    TabItem(Routes.TRANSFERS, R.string.tab_transfers, Icons.Filled.SyncAlt),
+    TabItem(Routes.TODAY, R.string.tab_today, CCIcons.TabToday),
+    TabItem(Routes.RESULTS_FEED, R.string.tab_results, CCIcons.Trophy),
+    TabItem(Routes.VIDEOS, R.string.tab_videos, CCIcons.TabVideos),
+    TabItem(Routes.UPCOMING, R.string.tab_upcoming, CCIcons.TabUpcoming),
     TabItem(Routes.CYCLOCROSS, R.string.tab_cyclocross, iconResource = R.drawable.ic_cyclocross),
-    TabItem(Routes.CALENDAR, R.string.tab_calendar, Icons.Filled.CalendarMonth),
+    TabItem(Routes.CALENDAR, R.string.tab_calendar, CCIcons.Calendar),
 )
 
 /** Pestaña Ciclocross rotulada Hoy mientras Hoy de carretera está oculta. */
-private val HomeTab = TabItem(Routes.CYCLOCROSS, R.string.tab_today, Icons.Filled.CalendarToday)
+private val HomeTab = TabItem(Routes.CYCLOCROSS, R.string.tab_today, CCIcons.TabToday)

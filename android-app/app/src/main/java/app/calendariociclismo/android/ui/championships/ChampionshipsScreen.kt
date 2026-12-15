@@ -1,5 +1,11 @@
 package app.calendariociclismo.android.ui.championships
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import app.calendariociclismo.android.ui.components.DetailTopBar
+import androidx.compose.ui.semantics.heading
+import app.calendariociclismo.android.ui.theme.CCIcons
+import app.calendariociclismo.android.ui.components.MetaText
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.isSystemInDarkTheme
 import app.calendariociclismo.android.ui.theme.CCColors
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -87,16 +93,10 @@ import java.util.Locale
 fun ChampionshipsScreen(navController: NavController) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("${stringResource(R.string.champ_title)} ${ChampionshipsConfig.YEAR}") },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
+            DetailTopBar(
+                onBack = { navController.popBackStack() },
+                title = "${stringResource(R.string.champ_title)} ${ChampionshipsConfig.YEAR}",
+                modifier = Modifier.statusBarsPadding(),
             )
         },
     ) { padding ->
@@ -155,7 +155,7 @@ private fun ChampionshipsGrid(
                             text = "${stringResource(R.string.champ_title)} ${ChampionshipsConfig.YEAR}",
                             style = CCText.S20,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(vertical = 4.dp),
+                            modifier = Modifier.padding(vertical = 4.dp).semantics { heading() },
                         )
                     }
                 }
@@ -226,15 +226,16 @@ private fun CountryCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CountryFlag(countryCode = country.countryCode, countryName = countryName)
+                CountryFlag(countryCode = country.countryCode)
                 Text(
                     text = countryName,
+                    modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 country.hostCity?.takeIf { it.isNotEmpty() }?.let { sede ->
-                    Text(
-                        text = "· $sede",
+                    MetaText(
+                        text = " · $sede",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -311,7 +312,7 @@ private fun EventCell(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = slot.shortLabel(),
+                text = stringResource(slot.labelRes),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -331,8 +332,8 @@ private fun EventCell(
             showResults && item.race != null ->
                 TrophyBadge { navController.navigate(Routes.results(item.race!!.id, rd.stageNumber)) }
             concluded -> Icon(
-                imageVector = Icons.Filled.Flag,
-                contentDescription = null,
+                imageVector = CCIcons.Flag,
+                contentDescription = LocaleHolder.t("Concluida", "Concluded"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(12.dp),
             )
@@ -344,7 +345,7 @@ private fun EventCell(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.SportsScore,
+                        imageVector = CCIcons.Flag,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(11.dp),
@@ -388,20 +389,21 @@ private fun TvBadge(broadcasts: List<Broadcast>) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.Outlined.Tv,
+            imageVector = CCIcons.Tv,
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size(11.dp),
         )
+        val isLive = state is RaceLogic.ChampionshipTvState.Live
         val label = when (val s = state) {
-            is RaceLogic.ChampionshipTvState.Live -> "Live"
+            is RaceLogic.ChampionshipTvState.Live -> stringResource(R.string.tv_badge_live)
             is RaceLogic.ChampionshipTvState.Time -> s.display
             is RaceLogic.ChampionshipTvState.Label -> "TV"
         }
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (label == "Live") FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (isLive) FontWeight.SemiBold else FontWeight.Normal,
             color = tint,
         )
     }
@@ -418,7 +420,7 @@ private fun TrophyBadge(onClick: () -> Unit) {
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Icon(
-            imageVector = Icons.Filled.EmojiEvents,
+            imageVector = CCIcons.Trophy,
             contentDescription = stringResource(R.string.results_cta),
             modifier = Modifier
                 .padding(horizontal = 6.dp, vertical = 3.dp)

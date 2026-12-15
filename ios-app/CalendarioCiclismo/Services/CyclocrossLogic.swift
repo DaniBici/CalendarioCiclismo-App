@@ -129,11 +129,14 @@ enum CyclocrossLogic {
         } ?? false
     }
 
-    /// La ficha se abre desde el calendario con la carga mínima completa (un
-    /// documento y algún horario) o si alguna de las pruebas ya publicó sus
-    /// clasificaciones.
+    /// La ficha se abre desde Hoy, Próximas y los torneos en cuanto tiene algo
+    /// que mostrar: un documento, algún horario, inscritos en alguna de las
+    /// pruebas o clasificaciones publicadas. Solo una prueba sin nada es
+    /// placeholder.
     static func raceOpen(_ race: CxRace) -> Bool {
-        hasDocuments(race) && race.categories.contains { $0.startTimeUtc != nil } || hasClassifications(race)
+        hasDocuments(race)
+            || race.categories.contains { $0.startTimeUtc != nil || $0.startlistImportedAt != nil }
+            || hasClassifications(race)
     }
 
     /// Estados de `resultsStatus` con clasificación publicada.

@@ -11,7 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { installBrowserEnv } from '../site/prerender-jornadas.mjs';
 import { PRIMARY_ICONS, PRIMARY_NAV_ITEMS, STRINGS, footerBrandHtml, headerHtml, footerHtml } from '../../js/header-html.js';
-import { buildInhouseResultsMatcher, hasCalendarForYear } from '../../js/services/races.js';
+import { buildInhouseResultsMatcher } from '../../js/services/races.js';
 import { isNearToday } from '../../js/services/refresh-window.js';
 import { stageMediaState } from '../../js/services/stage-videos.js';
 import { htmlFingerprint } from '../../js/html-fingerprint.js';
@@ -26,7 +26,7 @@ installBrowserEnv(lang);
 const load = file => import(pathToFileURL(join(ROOT, file)).href);
 const { initI18n, t } = await load('js/i18n.js');
 const { raceUrl, filterBroadcastsByRegion, withRaceTechnicalGuide, broadcastRegionBadgeLabel,
-  articuloNombre, conArticulo, deArticulo, originalNameDistinto, raceSearchName } = await load('js/shared.js');
+  articuloNombre, conArticulo, deArticulo, originalNameDistinto, raceSearchName, raceName, mobileTopbarHtml, stageTopbarParts } = await load('js/shared.js');
 const AYUDAS = { articuloNombre, conArticulo, deArticulo, originalNameDistinto, raceSearchName };
 const { jornadaHtml } = await load('js/jornada-html.js');
 const { prepareStartlistData } = await load('js/startlist/data.js');
@@ -122,22 +122,15 @@ function variantesTv(input, assets, matcher, base) {
   return salida;
 }
 
-function barraAcciones(rd, race) {
-  const CAL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
-  const FLAG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>';
-  const suscribir = hasCalendarForYear(race?.year) && !!rd.slug && !rd.isRestDay && !rd.isCancelledDay;
-  return `<div id="icalBar" class="ical-bar">${suscribir ? `<button type="button" class="btn-ical" id="icalOpenBtn">${CAL} ${t('stage.addToCalendar')}</button>` : ''}<button type="button" class="btn-ical btn-ical--report" id="reportBarBtn">${FLAG} ${t('stage.reportChanges')}</button></div>`;
-}
-
 // Pie común (js/header-html.js): el mismo que monta el navegador y que usan los prerender.
 function pie() {
   return footerHtml(lang);
 }
 
 // Página con el JS actual: mismo marcado que los prerender del build.
-function paginaHibrida({ head, container, atributos = '', html, familia }) {
+function paginaHibrida({ head, container, atributos = '', html, familia, topbar = '' }) {
   const shell = ACTIVOS.hibrido[familia];
-  const cabecera = `<header class="site-header" id="siteHeader" data-back>${headerHtml({ lang, hasBack: true, active: null })}</header>${shell.scriptCabecera}`;
+  const cabecera = `<header class="site-header" id="siteHeader" data-back>${headerHtml({ lang, hasBack: true, active: null, topbar })}</header>${shell.scriptCabecera}`;
   return `${head}<body>\n${cabecera}\n<main id="${container}"${atributos} data-prerendered="${htmlFingerprint(html)}">\n${html}\n</main>\n`
     + `${pie()}\n${shell.scriptsPie}\n</body>\n</html>\n`;
 }
@@ -162,7 +155,7 @@ function componerInscritos(item) {
   const { tema, fuente, inscritos } = ACTIVOS;
   const head = cabezaInscritos(lang, input.race, input.recuentos, { tema, fuente, css: inscritos.css, conSupabase: false }, AYUDAS,
     `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"><link rel="modulepreload" fetchpriority="low" href="${inscritos.isla}">`);
-  const cabecera = `<header class="site-header" id="siteHeader" data-back>${headerHtml({ lang, hasBack: true, active: null })}</header>`;
+  const cabecera = `<header class="site-header" id="siteHeader" data-back>${headerHtml({ lang, hasBack: true, active: null, topbar: mobileTopbarHtml({ title: raceName(input.race) }) })}</header>`;
   const atributos = `id="${lang === 'en' ? 'startlistContent' : 'inscritosContent'}" data-clave="${attr(clave)}" data-sondeo="${sondeo ? 1 : 0}" data-volver="${attr(raceUrl(input.race))}"`;
   return {
     slug, clave, version, raceId: input.race.id, dayId: input.race.id,
@@ -188,18 +181,20 @@ function componer(item, activos) {
     input.siblings, input.hasStartlist, input.broadcasts, matcher,
     { timeZoneLabel: etiqueta, videos: filterBroadcastsByRegion(input.videos || []), allVideos: input.videos || [] });
   const clave = `${lang}/${slug}`;
+  // Barra superior del móvil (título y acceso a la competición), sin esperar al JS.
+  const topbar = mobileTopbarHtml(stageTopbarParts(input.rd, input.race));
   if (activos.modoJornada === 'hibrido') {
     const head = cabezaJornada(lang, input.rd, input.race, input.diasCarrera, activosHibridos('jornada'), AYUDAS, etiquetasHibridas('jornada'));
     return {
       slug, clave, version: htmlFingerprint(html), raceId: input.rd.raceId, dayId: input.rd.id,
-      pagina: paginaHibrida({ head, container: 'jornadaContent', atributos: ` style="--card-color:${attr(input.race.colorHex || '#888')}"`, html, familia: 'jornada' }),
+      pagina: paginaHibrida({ head, container: 'jornadaContent', atributos: ` style="--card-color:${attr(input.race.colorHex || '#888')}"`, html, familia: 'jornada', topbar }),
       fragmento: null, datos: null,
     };
   }
   const variantes = variantesTv(input, assets, matcher, html);
   const version = huella(html + variantes);
 
-  const cabecera = `<header class="site-header" id="siteHeader" data-back>${headerHtml({ lang, hasBack: true, active: null }).replace('href="#main"', 'href="#jornadaContent"')}</header>`;
+  const cabecera = `<header class="site-header" id="siteHeader" data-back>${headerHtml({ lang, hasBack: true, active: null, topbar }).replace('href="#main"', 'href="#jornadaContent"')}</header>`;
   const atributos = `id="jornadaContent" tabindex="-1" style="--card-color:${attr(input.race.colorHex || '#888')}" data-date-key="${attr(input.rd.dateKey || '')}"`
     + ` data-tz="${zona}" data-dias="${attr(t('days.abbr').join())}" data-tz-texto="${attr(t('stage.yourTimezone'))}"`
     + ` data-tv-todas="${attr(t('tv.filterAll'))}" data-tv-mias="${attr(t('tv.filterMine'))}"`
@@ -208,7 +203,7 @@ function componer(item, activos) {
   const head = cabezaJornada(lang, input.rd, input.race, input.diasCarrera, activos, AYUDAS,
     `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"><link rel="modulepreload" fetchpriority="low" href="${activos.isla}">`);
 
-  const pagina = `${head}<body>\n${RESERVA_ANDROID}\n${cabecera}\n<main ${atributos}>\n${html}\n</main>\n${variantes}${barraAcciones(input.rd, input.race)}\n`
+  const pagina = `${head}<body>\n${RESERVA_ANDROID}\n${cabecera}\n<main ${atributos}>\n${html}\n</main>\n${variantes}\n`
     + `<script>${activos.prePintado}</script>\n${pie()}\n`
     + `<script defer src="${activos.clasicos}"></script>\n<script type="module" src="${activos.isla}"></script>\n</body>\n</html>\n`;
 

@@ -1,7 +1,7 @@
 // Activos con hash del prototipo: isla y sus trozos, CSS y fuentes, scripts
 // clásicos y el script en línea previo al primer pintado.
 import { build, transform } from 'esbuild';
-import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { shellCalendario } from './familia-calendario.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+// Los activos de despliegues anteriores se conservan este tiempo para las pestañas abiertas con el HTML
+// anterior, que aún pueden pedir sus módulos diferidos. Pasado ese plazo, se borran.
+const GRACIA_ACTIVOS_MS = 2 * 86_400_000;
 const ROOT = resolve(HERE, '../..');
 const hash = contenido => createHash('sha1').update(contenido).digest('hex').slice(0, 10);
 
@@ -98,7 +101,7 @@ const sinFuentePrincipal = {
   name: 'sin-fuente-principal',
   setup(b) {
     b.onLoad({ filter: /css\/fonts\.css$/ }, args => ({
-      contents: readFileSync(args.path, 'utf8').replace(/@font-face\s*\{[^}]*google-sans-latin(?:-ext)?\.woff2[^}]*\}\s*/g, ''),
+      contents: readFileSync(args.path, 'utf8').replace(/@font-face\s*\{[^}]*cronometro-sans-latin(?:-ext)?\.woff2[^}]*\}\s*/g, ''),
       loader: 'css', resolveDir: dirname(args.path),
     }));
   },
@@ -183,8 +186,8 @@ const lecturasPublicadas = {
   },
 };
 
-// js/jornada.js sin arranque ni filtro de TV (lo lleva la isla), con los diálogos
-// exportados; el resto se elimina por no usarse.
+// js/jornada.js sin arranque ni filtro de TV (lo lleva la isla), con el diálogo
+// de calendario exportado; el resto se elimina por no usarse.
 const jornadaSinArranque = {
   name: 'jornada-sin-arranque',
   setup(b) {
@@ -192,7 +195,7 @@ const jornadaSinArranque = {
       let source = readFileSync(args.path, 'utf8');
       const fin = source.lastIndexOf('init();');
       if (fin < 0) throw new Error('js/jornada.js sin init() final');
-      source = `${source.slice(0, fin)}\nexport { setupReportModal, setupIcalModal };\n`;
+      source = `${source.slice(0, fin)}\nexport { setupIcalModal };\n`;
       const filtro = "document.addEventListener('click', e => {\n  const tvBtn";
       if (!source.includes(filtro)) throw new Error('js/jornada.js sin el filtro de TV esperado');
       source = source.replace(filtro, "if (false) document.addEventListener('click', e => {\n  const tvBtn");
@@ -243,8 +246,8 @@ function shellPublicada(html) {
 function shellPortada(html, activos, { home, lang }) {
   const inicio = html.indexOf('<body');
   if (inicio < 0) throw new Error('Portada publicada sin <body>');
-  const destinoRuta = lang === 'en' ? '/en/index-ruta.html' : '/index-ruta.html';
-  // Hoy de carretera sigue en la página de hoy: con fecha o con Carretera fijada.
+  const destinoRuta = lang === 'en' ? '/en/today/road/' : '/hoy/carretera/';
+  // Hoy de carretera tiene su página: con fecha o con Carretera fijada, la de Hoy por defecto lleva a ella.
   const ruta = home ? `<script>!function(){try{var s=new URLSearchParams(location.search);if(s.has('date')||localStorage.getItem('cc_default_discipline')==='road')location.replace('${destinoRuta}'+location.search)}catch(e){}}()</script>` : '';
   let enlaces = false;
   const head = html.slice(0, inicio)
@@ -287,9 +290,10 @@ function shellResultados(html, activos) {
 export async function construirActivos(salida, config, publicadas) {
   const dir = join(salida, 'a');
   mkdirSync(dir, { recursive: true });
+  const inicio = Date.now();
 
   const isla = await build({
-    entryPoints: { isla: join(HERE, 'cliente/isla-jornada.js'), 'isla-portada': join(HERE, 'cliente/isla-portada.js'), 'isla-resultados': join(HERE, 'cliente/isla-resultados.js'), 'isla-calendario': join(HERE, 'cliente/isla-calendario.js'), 'isla-carrera': join(HERE, 'cliente/isla-carrera.js'), 'isla-inscritos': join(HERE, 'cliente/isla-inscritos.js'), 'isla-etapa': join(HERE, 'cliente/isla-etapa.js') },
+    entryPoints: { isla: join(HERE, 'cliente/isla-jornada.js'), 'isla-portada': join(HERE, 'cliente/isla-portada.js'), 'isla-proximas': join(HERE, 'cliente/isla-proximas.js'), 'isla-resultados': join(HERE, 'cliente/isla-resultados.js'), 'isla-calendario': join(HERE, 'cliente/isla-calendario.js'), 'isla-carrera': join(HERE, 'cliente/isla-carrera.js'), 'isla-inscritos': join(HERE, 'cliente/isla-inscritos.js'), 'isla-etapa': join(HERE, 'cliente/isla-etapa.js') },
     outdir: dir, bundle: true, splitting: true, format: 'esm', minify: true, target: 'es2022',
     entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', legalComments: 'none', metafile: true,
     plugins: [sinSupabase, jornadaSinArranque, agendaPublicada, calendarioPublicado], logLevel: 'warning',
@@ -311,6 +315,7 @@ export async function construirActivos(salida, config, publicadas) {
   const salidaDatos = fuente => `/a/${relative(dir, Object.entries(islasDatos.metafile.outputs).find(([, meta]) => meta.entryPoint?.endsWith(fuente))[0])}`;
   const entrada = salidaDe('cliente/isla-jornada.js');
   const entradaPortada = salidaDe('cliente/isla-portada.js');
+  const entradaProximas = salidaDe('cliente/isla-proximas.js');
   const entradaResultados = salidaDe('cliente/isla-resultados.js');
   const entradaCalendario = salidaDe('cliente/isla-calendario.js');
   const entradaCarrera = salidaDe('cliente/isla-carrera.js');
@@ -334,7 +339,8 @@ export async function construirActivos(salida, config, publicadas) {
 
   const clasicos = await clasico(['js/cookie-consent.js', 'js/analytics.js', 'js/apps-modal.js', 'js/lang-switch.js']
     .reduce((acc, file) => `${acc}\n;${readFileSync(join(ROOT, file), 'utf8')}`, config));
-  // Sin cortina: el HTML ya es definitivo y page-loading.js, que la retira, no se carga.
+  // Sin cortina: el HTML ya es definitivo y la capa se monta después, solo si la
+  // navegación supera REVEAL_MS sin haber pintado contenido.
   const temaFuente = readFileSync(join(ROOT, 'js/theme.js'), 'utf8');
   const sinCortina = temaFuente.replace("document.documentElement.classList.add('cc-booting');", '');
   if (sinCortina === temaFuente) throw new Error('js/theme.js sin la cortina esperada');
@@ -378,11 +384,11 @@ export async function construirActivos(salida, config, publicadas) {
   // ni se mueve el texto al llegar. Es una sola hoja para toda la web: se descarga una vez.
   const fuentes = readFileSync(join(ROOT, 'css/fonts.css'), 'utf8');
   const hojaFuente = escribirConHash(dir, 'fuente', 'css', ['latin', 'latin-ext'].map(subconjunto => {
-    const bloque = fuentes.match(new RegExp(`@font-face\\s*\\{[^}]*google-sans-${subconjunto}\\.woff2[^}]*\\}`))?.[0];
-    if (!bloque) throw new Error(`css/fonts.css sin google-sans-${subconjunto}`);
+    const bloque = fuentes.match(new RegExp(`@font-face\\s*\\{[^}]*cronometro-sans-${subconjunto}\\.woff2[^}]*\\}`))?.[0];
+    if (!bloque) throw new Error(`css/fonts.css sin cronometro-sans-${subconjunto}`);
     const rango = /unicode-range:([^;]+);/.exec(bloque)[1].trim();
-    const datos = readFileSync(join(ROOT, `fonts/web/google-sans-${subconjunto}.woff2`)).toString('base64');
-    return `@font-face{font-family:'Google Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url(data:font/woff2;base64,${datos}) format('woff2');unicode-range:${rango}}`;
+    const datos = readFileSync(join(ROOT, `fonts/web/cronometro-sans-${subconjunto}.woff2`)).toString('base64');
+    return `@font-face{font-family:'Cronometro Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url(data:font/woff2;base64,${datos}) format('woff2');unicode-range:${rango}}`;
   }).join('\n'));
   const manifiesto = {
     isla: `/a/${relative(dir, entrada)}`,
@@ -393,6 +399,7 @@ export async function construirActivos(salida, config, publicadas) {
     prePintado,
     hibrido: Object.fromEntries(['jornada', 'inscritos'].map(familia => [familia, shellPublicada(publicadas[familia])])),
     portada: { css: `/a/${relative(dir, hojaPortada)}`, isla: `/a/${relative(dir, entradaPortada)}`, prePintado: prePintadoPortada, paginas: {} },
+    proximas: { isla: `/a/${relative(dir, entradaProximas)}` },
     resultados: { isla: `/a/${relative(dir, entradaResultados)}`, prePintado: prePintadoResultados, paginas: {} },
     calendario: { css: `/a/${relative(dir, hojaCalendario)}`, isla: `/a/${relative(dir, entradaCalendario)}`, prePintado: prePintadoCalendario, paginas: {} },
     carrera: { css: `/a/${relative(dir, hojaCarrera)}`, isla: `/a/${relative(dir, entradaCarrera)}`, prePintado: prePintadoCarrera },
@@ -412,6 +419,9 @@ export async function construirActivos(salida, config, publicadas) {
     'en-home': shellPortada(publicadas['portada-en-home'], manifiesto, { home: true, lang: 'en' }),
     'es-agenda': shellPortada(publicadas['portada-es-agenda'], manifiesto, { home: false, lang: 'es' }),
     'en-agenda': shellPortada(publicadas['portada-en-agenda'], manifiesto, { home: false, lang: 'en' }),
+    // Próximas: `/`, `/proximas/`, `/ciclocross/` y `/carretera/` (js/proximas-html.js), sin la redirección de Hoy.
+    ...Object.fromEntries(['es', 'en'].flatMap(lang => ['home', 'hub', 'cx', 'road', 'pcx', 'proad'].map(pagina =>
+      [`${lang}-prox-${pagina}`, shellPortada(publicadas[`proximas-${lang}-${pagina}`], manifiesto, { home: false, lang })]))),
   };
   manifiesto.resultados.paginas = {
     es: shellResultados(publicadas['resultados-es'], manifiesto),
@@ -421,15 +431,18 @@ export async function construirActivos(salida, config, publicadas) {
     es: shellCalendario(publicadas['calendario-es'], manifiesto),
     en: shellCalendario(publicadas['calendario-en'], manifiesto),
   };
-  // Hoy de carretera en los días sin documento; el servicio la renueva con cada sitio base (copiarHoyRuta).
-  writeFileSync(join(salida, 'index-ruta.html'), publicadas['portada-es-home']);
-  mkdirSync(join(salida, 'en'), { recursive: true });
-  writeFileSync(join(salida, 'en/index-ruta.html'), publicadas['portada-en-home']);
-
+  // esbuild y escribirConHash reescriben en cada construcción todo lo vigente: lo que no se ha tocado en el plazo
+  // de gracia es de despliegues anteriores. El nombre lleva el hash del contenido: una versión comprimida que ya
+  // existe sigue valiendo y no se rehace.
+  const podados = podarActivos(dir, inicio - GRACIA_ACTIVOS_MS);
+  let comprimidos = 0;
   for (const file of archivos(dir)) {
     if (!/\.(js|css|svg)$/.test(file)) continue;
-    writeFileSync(`${file}.br`, brotliCompressSync(readFileSync(file), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }));
-    if (process.env.CC_GZ === '1') writeFileSync(`${file}.gz`, gzipSync(readFileSync(file), { level: 9 }));
+    if (!existsSync(`${file}.br`)) {
+      escribirAtomico(`${file}.br`, brotliCompressSync(readFileSync(file), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }));
+      comprimidos++;
+    }
+    if (process.env.CC_GZ === '1' && !existsSync(`${file}.gz`)) escribirAtomico(`${file}.gz`, gzipSync(readFileSync(file), { level: 9 }));
   }
 
   // Lo que la página pide por ruta fija.
@@ -447,5 +460,27 @@ export async function construirActivos(salida, config, publicadas) {
     try { br = statSync(`${file}.br`).size; } catch { /* Sin comprimir: fuentes e imágenes. */ }
     pesos[basename(file)] = { bytes: statSync(file).size, br };
   }
-  return { ...manifiesto, pesos };
+  return { ...manifiesto, pesos, mantenimiento: { comprimidos, podados } };
+}
+
+/** Borra de `dir` los activos sin reescribir desde `limite` (ms), con sus versiones comprimidas. */
+function podarActivos(dir, limite) {
+  let podados = 0;
+  for (const file of archivos(dir)) {
+    if (/\.(br|gz)$/.test(file) || statSync(file).mtimeMs >= limite) continue;
+    rmSync(file);
+    rmSync(`${file}.br`, { force: true });
+    rmSync(`${file}.gz`, { force: true });
+    podados++;
+  }
+  // Comprimidas sin original: restos de una poda interrumpida.
+  for (const file of archivos(dir)) {
+    if (/\.(br|gz)$/.test(file) && !existsSync(file.slice(0, -3))) rmSync(file);
+  }
+  return podados;
+}
+
+function escribirAtomico(file, contenido) {
+  writeFileSync(`${file}.tmp`, contenido);
+  renameSync(`${file}.tmp`, file);
 }

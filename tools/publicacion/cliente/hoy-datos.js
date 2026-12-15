@@ -14,7 +14,7 @@ async function diaPublicado(dia, { fresco = false } = {}) {
   const pedido = fetch(`/d/hoy/${dia}.json`, { cache: 'no-cache' }).then(async respuesta => {
     if (respuesta.status === 404) {
       if (dia !== document.getElementById('raceList').dataset.dia) {
-        location.assign(`${document.documentElement.lang === 'en' ? '/en' : ''}/index-ruta.html?date=${dia}`);
+        location.assign(`${document.documentElement.lang === 'en' ? '/en/today/road' : '/hoy/carretera'}/?date=${dia}`);
       }
       // Se queda lo que hay pintado.
       return new Promise(() => {});

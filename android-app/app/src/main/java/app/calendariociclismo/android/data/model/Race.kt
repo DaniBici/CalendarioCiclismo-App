@@ -34,8 +34,24 @@ data class Race(
     val originalName: String? = null,
     val startlistImportedAt: String? = null,
     val startlistProvisional: Boolean = false,
+    /** Nota de la lista de salida (suma de puntos y nivel S–F) y clave del
+     *  orden Nivel de Hoy. Las calcula la base; nulas fuera del alcance. */
+    val startlistScore: Int? = null,
+    val startlistGrade: String? = null,
+    val startlistScoreRankingDate: String? = null,
+    val startlistScoreFrozen: Boolean? = null,
+    val levelSortIndex: Double? = null,
     @SerialName("createdAt") val createdAt: String? = null,
+    /** Clase UCI del evento cuando difiere de la de la prueba (`races.eventClass`):
+     *  JO (Juegos Olímpicos), JC (juegos continentales) o JR (juegos regionales).
+     *  [withEventClass] la pasa a `uciCategory`, que la base conserva en WC o 1.2
+     *  para las versiones anteriores a la 5.6.1. Espejo de `applyEventClass` (`js/supabase-client.js`). */
+    val eventClass: String? = null,
 ) {
+    /** La carrera con su clase de evento como categoría. Se aplica al leer de
+     *  la red: Room guarda la categoría ya resuelta. */
+    fun withEventClass(): Race = eventClass?.let { copy(uciCategory = it) } ?: this
+
     val isStageRace: Boolean get() = raceFormat == "stage_race"
     val isOneDay: Boolean get() = raceFormat == "one_day"
     val isFemale: Boolean get() = gender == "female"

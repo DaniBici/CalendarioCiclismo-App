@@ -31,10 +31,25 @@ enum RoadTodayAvailability {
         return String(format: "%04d-01-%02d", year, day)
     }
 
+    /// Primer lunes de marzo de `year`: Ciclocross desaparece de Hoy,
+    /// Resultados y Vídeos.
+    static func firstMondayOfMarch(year: Int) -> String {
+        let day = 1 + (8 - weekdayOfFirst(year: year, month: 3)) % 7
+        return String(format: "%04d-03-%02d", year, day)
+    }
+
+    /// Tercer lunes de agosto de `year`: Ciclocross vuelve, tras Carretera.
+    static func thirdMondayOfAugust(year: Int) -> String {
+        let day = 1 + (8 - weekdayOfFirst(year: year, month: 8)) % 7 + 14
+        return String(format: "%04d-08-%02d", year, day)
+    }
+
     /// Valores (`Tab.value`) de cada sección; identidad estable con
     /// independencia de la posición, coincidente con `DeepLink.tab`.
     /// 5 y 6 corresponden a los enlaces retirados `subscribe` y `notifications`.
-    static let todayTab = 0, resultsTab = 1, transfersTab = 2, cyclocrossTab = 3, calendarTab = 4, videosTab = 7
+    /// `transfersTab` (2) ya no está en la barra (5.6): sus enlaces abren
+    /// Fichajes en la pila de Hoy.
+    static let todayTab = 0, resultsTab = 1, transfersTab = 2, cyclocrossTab = 3, calendarTab = 4, videosTab = 7, upcomingTab = 8
 
     /// True si, en `today` (YYYY-MM-DD), la disciplina inicial es Ciclocross.
     static func isCyclocrossPeriod(today: String = DateFormatting.todayKey()) -> Bool {
@@ -43,22 +58,43 @@ enum RoadTodayAvailability {
         return month >= 7 ? today > chronoDesNationsDay(year: year) : today < firstMondayOfYear(year: year)
     }
 
+    /// True si Ciclocross figura en Hoy (conmutador «CX | Ruta»), Resultados y
+    /// Vídeos: todo el año salvo del primer lunes de marzo al domingo anterior
+    /// al tercer lunes de agosto. Espejo de `cyclocrossAvailable` en la web.
+    static func isCyclocrossAvailable(today: String = DateFormatting.todayKey()) -> Bool {
+        guard let year = Int(today.prefix(4)) else { return true }
+        return today < firstMondayOfMarch(year: year) || today >= thirdMondayOfAugust(year: year)
+    }
+
     /// Fuera de ese periodo Hoy abre en Ruta.
     static func isVisible(today: String = DateFormatting.todayKey()) -> Bool {
         !isCyclocrossPeriod(today: today)
     }
 
-    /// Pestañas en el orden de la barra, todo el año (docs/plans/videos-5-2.md,
-    /// D1): Hoy (agenda de Ciclocross y Hoy de carretera con el conmutador
-    /// «CX | Ruta»), Resultados, Vídeos, Fichajes y Calendario.
-    static let tabs = [cyclocrossTab, resultsTab, videosTab, transfersTab, calendarTab]
+    /// Pestañas en el orden de la barra (5.6): Hoy (agenda de Ciclocross y Hoy
+    /// de carretera con el conmutador «CX | Ruta»), Próximas, Resultados,
+    /// Vídeos y Calendario. Fichajes sale de la barra.
+    static let tabs = [cyclocrossTab, upcomingTab, resultsTab, videosTab, calendarTab]
 
-    static let initialTab = cyclocrossTab
+    /// Último día (exclusivo) en que Próximas es la pestaña inicial: el primer
+    /// lunes de 2027, el mismo en que Ruta pasa a ser la disciplina inicial.
+    static let upcomingDefaultUntil = firstMondayOfYear(year: 2027)
 
-    /// Pantalla de portada para las invitaciones a contribuir y a valorar la
-    /// app: Hoy o, mientras está retirada, la agenda de Ciclocross.
-    static func homeScreenName(today: String = DateFormatting.todayKey()) -> String {
-        isVisible(today: today) ? "today" : "cyclocross"
+    /// True si la app abre en Próximas y no en Hoy.
+    static func isUpcomingDefault(today: String = DateFormatting.todayKey()) -> Bool {
+        today < upcomingDefaultUntil
+    }
+
+    /// Pestaña inicial: Próximas hasta el primer lunes de 2027 y Hoy después.
+    static var initialTab: Int { isUpcomingDefault() ? upcomingTab : cyclocrossTab }
+
+    /// Pantallas de portada para las invitaciones a contribuir y a valorar la
+    /// app, como la pestaña inicial de Android: Próximas (en cualquier
+    /// disciplina) mientras es la pestaña inicial; después, Hoy o, mientras
+    /// está retirada, la agenda de Ciclocross.
+    static func homeScreenNames(today: String = DateFormatting.todayKey()) -> Set<String> {
+        if isUpcomingDefault(today: today) { return ["upcoming", "upcoming_cx"] }
+        return [isVisible(today: today) ? "today" : "cyclocross"]
     }
 }
 
@@ -72,7 +108,7 @@ final class TodayViewModel {
     var isLoading = false
     var error: String?
     /// Orden de la agenda, recordado (`road_sort_mode`).
-    var sortMode: SortMode = SortMode(rawValue: UserDefaults.standard.string(forKey: "road_sort_mode") ?? "") ?? .category {
+    var sortMode: SortMode = SortMode(rawValue: UserDefaults.standard.string(forKey: "road_sort_mode") ?? "") ?? .level {
         didSet { UserDefaults.standard.set(sortMode.rawValue, forKey: "road_sort_mode") }
     }
     var nextDayWithRaces: String?
@@ -104,6 +140,7 @@ final class TodayViewModel {
     private var loadGeneration = 0
 
     enum SortMode: String, CaseIterable {
+        case level = "level"
         case category = "category"
         case tvTime = "tvTime"
         case finishTime = "finishTime"
@@ -111,6 +148,7 @@ final class TodayViewModel {
         var label: String {
             switch self {
             // «Cat. UCI», como en la web: «Categoría» es el desplegable del filtro.
+            case .level:      return LocaleService.t("Nivel", "Level")
             case .category:   return LocaleService.t("Cat. UCI", "UCI Cat.")
             case .tvTime:     return LocaleService.t("Hora TV", "TV time")
             case .finishTime: return LocaleService.t("Hora de meta", "Finish time")

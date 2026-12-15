@@ -155,6 +155,16 @@ describe('preparación del contrato CX', () => {
       const input = fixture(); edit(input); expect(() => prepare(input)).toThrow(motivo);
     }
   });
+  it('acepta un día de diferencia de DataRide solo en un campeonato nacional de un solo día', () => {
+    const input = fixture(); input.context.race.class = 'CN'; input.document.categories[0].dateKey = '2026-09-11';
+    const value = prepare(input); expect(value.imports).toHaveLength(1);
+    expect(value.imports[0].evidence).toMatchObject({ dateKey: '2026-09-12', sourceDateKey: '2026-09-11' });
+    for (const edit of [input => input.document.categories[0].dateKey = '2026-09-10', input => input.context.race.class = 'C2',
+      input => input.context.race.endDateKey = '2026-09-13']) {
+      const other = fixture(); other.context.race.class = 'CN'; other.document.categories[0].dateKey = '2026-09-11';
+      edit(other); expect(() => prepare(other)).toThrow(/Fecha civil/);
+    }
+  });
   it('omite canceladas, mangas inexistentes, bloqueadas y filas aún no publicadas', () => {
     for (const edit of [input => input.context.categories = [], input => input.context.categories[0].isCancelled = true,
       input => input.context.categories[0].resultsLockedAt = '2026-09-12T10:00:00Z', input => input.document.categories[0].publicationHint = 'not_published']) {

@@ -4,13 +4,13 @@
 //  de la página de inscritos (js/startlist/data.js), leídos al abrir el panel
 //  y conservados mientras dure la página. js/app.js lo carga al pulsar.
 // ─────────────────────────────────────────────────────────────────
-import { esc, startlistUrl, isNoTeamPlaceholderTeam } from './shared.js';
-import { t, getLang } from './i18n.js';
+import { esc, startlistUrl, isNoTeamPlaceholderTeam, sepHtml } from './shared.js';
+import { t } from './i18n.js';
 import { flagIconUrl } from './flag-url.js';
 import { teamStripes } from './team-appearance.js';
 import { loadStartlistData } from './startlist/data.js';
-import { irmLabel } from './results/uci-irm.js';
 import { startlistIconHtml } from './services/race-presentation.js';
+import { riderOutText } from './startlist/out-text.js';
 
 const supportsPopover = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
 const loads = new Map();   // raceId → promesa del índice de dorsales
@@ -39,24 +39,20 @@ function loadIndex(race) {
   return loads.get(race.id);
 }
 
-function outText(out) {
-  const label = irmLabel(out.irm, getLang()) || out.irm;
-  if (out.stageNumber == null) return t('startlist.dnfReason', { label });
-  return Number(out.stageNumber) === 0
-    ? t('startlist.dnfReasonPrologue', { label })
-    : t('startlist.dnfReasonStage', { label, n: out.stageNumber });
-}
-
 const flagHtml = rider => {
   const code = rider.countryCode ? rider.countryCode.toLowerCase() : '';
   return code ? `<span class="startlist-rider__flag"><img src="${flagIconUrl(code)}" alt="${esc(code)}"></span>` : '';
 };
 const outOf = (index, rider) => (rider.globalRiderId ? index.data.riderOutMap.get(rider.globalRiderId) : null) || null;
 
+// Fila en una línea, con el motivo de «fuera de carrera» a la derecha, como
+// en la lista de inscritos.
 function rowHtml(index, rider) {
-  return `<div class="startlist-rider${outOf(index, rider) ? ' startlist-rider--out' : ''}">`
+  const out = outOf(index, rider);
+  return `<div class="startlist-rider${out ? ' startlist-rider--out' : ''}">`
     + `<span class="startlist-rider__dorsal">${rider.dorsal}</span>${flagHtml(rider)}`
-    + `<span class="startlist-rider__name">${esc(rider.firstName)} ${esc(rider.lastName)}</span></div>`;
+    + `<span class="startlist-rider__name">${esc(rider.firstName)} ${esc(rider.lastName)}</span>`
+    + `${out ? `<span class="startlist-rider__out">${sepHtml(riderOutText(out))}</span>` : ''}</div>`;
 }
 
 function resultHtml(index, race, query) {
@@ -81,7 +77,7 @@ function resultHtml(index, race, query) {
   return `<div class="bib-search__hit${out ? ' bib-search__hit--out' : ''}">`
     + `<span class="bib-search__bib">${rider.dorsal}</span>`
     + `<div class="bib-search__who"><div class="bib-search__name">${flagHtml(rider)}<span>${esc(rider.firstName)} ${esc(rider.lastName)}</span></div>`
-    + `${teamHtml}${out ? `<div class="bib-search__out">${esc(outText(out))}</div>` : ''}</div></div>${matesHtml}`;
+    + `${teamHtml}${out ? `<div class="bib-search__out">${sepHtml(riderOutText(out))}</div>` : ''}</div></div>${matesHtml}`;
 }
 
 function place() {

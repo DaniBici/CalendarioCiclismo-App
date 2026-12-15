@@ -46,12 +46,12 @@ struct FinishedVideoAction: View {
     }
 
     private func glyph(_ label: String) -> some View {
-        Label(label, systemImage: "tv")
+        Label(label, ccSymbol: "tv")
             .labelStyle(.iconOnly)
             .font(font)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
             .frame(width: size.width, height: size.height, alignment: alignment)
-            .contentShape(Rectangle())
+            .minimumHitArea(size)
     }
 }
 

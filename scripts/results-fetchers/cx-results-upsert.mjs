@@ -5,7 +5,8 @@ import { cxDateInSeason } from '../../js/cx/season.js';
 import { cxDataRideSeconds, cxNaturalRiderDisplay, splitCxDisplayName } from './cx-dataride-results.mjs';
 
 import {resolveCxResultIdentity} from '../../js/cx/result-identity.js';
-import { databaseUrl, withClient } from '../db/env.mjs';
+import {raceresultKey} from './raceresult-cx-fetch.mjs';
+import { databaseUrl, postgresSsl, withClient } from '../db/env.mjs';
 export {resolveCxResultIdentity} from '../../js/cx/result-identity.js';
 
 const CATEGORIES = ['ME', 'WE', 'MU', 'WU', 'MJ', 'WJ'];
@@ -37,9 +38,23 @@ function birthDate(value) {
 }
 
 
+/**
+ * DataRide y el directorio UCI fechan a veces un campeonato nacional de un solo
+ * día el día anterior al de la carrera (Japón 2026: 12-12 frente al 13-12 de la
+ * JCF). Con el enlace DataRide verificado, la manga conserva su fecha propia y
+ * se acepta la de la fuente si difiere exactamente un día. Un cambio de más de
+ * un día o una carrera de otra clase o de varios días sigue siendo un error.
+ */
+function dataRideNationalDateSlip(race, dateKey, sourceDateKey, dataride) {
+  if (!dataride || race.class !== 'CN' || race.endDateKey && race.endDateKey !== race.dateKey
+    || !/^\d{4}-\d{2}-\d{2}$/.test(sourceDateKey || '')) return false;
+  const days = Math.abs(Date.parse(`${dateKey}T00:00:00Z`) - Date.parse(`${sourceDateKey}T00:00:00Z`)) / 86400000;
+  return days === 1;
+}
+
 /** Preparación sin efectos. context procede del catálogo CX, nunca de carretera. */
 export function prepareCxResults(document, context, { status = 'provisional', category = null, officialUciResults = false } = {}) {
-  if (document?.schemaVersion !== 1 || document.disciplineId !== 3 || !['dataride', 'pdf', 'manual', 'acn', 'wiclax', 'kbwb', 'smartweb', 'golazo', 'zone4', 'chronorace_xco', 'fotofiniss', 'raceresult', 'eqtiming'].includes(document.source)
+  if (document?.schemaVersion !== 1 || document.disciplineId !== 3 || !['dataride', 'pdf', 'manual', 'acn', 'wiclax', 'kbwb', 'smartweb', 'golazo', 'zone4', 'chronorace_xco', 'fotofiniss', 'raceresult', 'eqtiming', 'sportsoft'].includes(document.source)
     || !Array.isArray(document.categories) || !['pending', 'provisional', 'official'].includes(status)
     || category != null && !CATEGORIES.includes(category)
     || officialUciResults && (document.source !== 'dataride' || status !== 'official')) throw new Error('Contrato CX, categoría, fuente o estado inválidos');
@@ -85,14 +100,24 @@ export function prepareCxResults(document, context, { status = 'provisional', ca
     throw new Error('Correspondencia fotofiniss no verificada en cx_race_timing_links');
   }
   if (document.source === 'raceresult' && (!timing || timing.raceId !== race.id || timing.provider !== 'raceresult' || !timing.sourceUrl
-    || document.categories.some(item => item.evidence?.raceresult?.sourceUrl !== timing.sourceUrl
-      || timing.categoryKeys?.[item.evidence?.raceresult?.contest] !== item.category))) {
+    || document.categories.some(item => {
+      const evidence = item.evidence?.raceresult;
+      if (!evidence) return true;
+      let parsed; try { parsed = raceresultKey(evidence.contest); } catch { return true; }
+      const sourceUrl = parsed.eventId ? `https://my.raceresult.com/${parsed.eventId}/` : timing.sourceUrl;
+      return evidence.sourceUrl !== sourceUrl || timing.categoryKeys?.[evidence.contest] !== item.category;
+    }))) {
     throw new Error('Correspondencia RaceResult no verificada en cx_race_timing_links');
   }
   if (document.source === 'eqtiming' && (!timing || timing.raceId !== race.id || timing.provider !== 'eqtiming' || !timing.sourceUrl
     || document.categories.some(item => item.evidence?.eqtiming?.sourceUrl !== timing.sourceUrl
       || timing.categoryKeys?.[item.evidence?.eqtiming?.class] !== item.category))) {
     throw new Error('Correspondencia EQ Timing no verificada en cx_race_timing_links');
+  }
+  if (document.source === 'sportsoft' && (!timing || timing.raceId !== race.id || timing.provider !== 'sportsoft' || !timing.sourceUrl
+    || document.categories.some(item => item.evidence?.sportsoft?.sourceUrl !== timing.sourceUrl
+      || timing.categoryKeys?.[item.evidence?.sportsoft?.competition] !== item.category))) {
+    throw new Error('Correspondencia SportSoft no verificada en cx_race_timing_links');
   }
   // Golazo tiene su propio enlace, además del de cronometraje de la carrera.
   const golazo = context.golazoLink;
@@ -112,12 +137,15 @@ export function prepareCxResults(document, context, { status = 'provisional', ca
     if (manga.resultsLockedAt) { prepared.skipped.push({ category: source.category, reason: 'Resultados bloqueados por revisión administrativa' }); continue; }
     const dateKey = manga.dateKey || race.dateKey;
     if (!cxDateInSeason(race.seasonKey, dateKey) || dateKey < race.dateKey || dateKey > (race.endDateKey || race.dateKey)
-      || source.dateKey !== dateKey || !Array.isArray(source.rows)) throw new Error('Fecha civil de manga o filas sin correspondencia');
+      || !Array.isArray(source.rows) || source.dateKey !== dateKey && !dataRideNationalDateSlip(race, dateKey, source.dateKey, dataride)) {
+      throw new Error('Fecha civil de manga o filas sin correspondencia');
+    }
     if (dataride && (link.uciRaceId > 0 && link.uciRaceId !== source.uciRaceId || !Number.isSafeInteger(source.uciRaceId) || source.uciRaceId <= 0)) {
       throw new Error('Race ID de DataRide no corresponde al enlace verificado');
     }
     if (dataride && source.publicationHint === 'not_published') { prepared.skipped.push({ category: source.category, reason: 'DataRide todavía no publica puestos/estados' }); continue; }
     const evidence = { fetchedAt: document.fetchedAt, ...document.evidence, ...source.evidence, inputSource: document.source, seasonKey: race.seasonKey, dateKey,
+      ...(source.dateKey !== dateKey ? { sourceDateKey: source.dateKey } : {}),
       sourceUrl: httpUrl(source.evidence?.sourceUrl || document.evidence?.sourceUrl) };
     if (officialUciResults) {
       evidence.officialReviewed = true;
@@ -246,7 +274,7 @@ async function main() {
     if (!context && !args.apply) context = await withClient(db => loadCxResultsContext(db, args['race-id']));
     if (args.apply) {
       if (!databaseUrl()) throw new Error('DATABASE_URL requerido por el runtime del VPS');
-      const { default: pg } = await import('pg'); client = new pg.Client({ connectionString: databaseUrl() }); await client.connect();
+      const { default: pg } = await import('pg'); client = new pg.Client({ connectionString: databaseUrl(), ssl: postgresSsl(databaseUrl()) }); await client.connect();
       context ??= await loadCxResultsContext(client, args['race-id']);
     }
     if (context.race?.id !== args['race-id']) throw new Error('El contexto pertenece a otra carrera CX');

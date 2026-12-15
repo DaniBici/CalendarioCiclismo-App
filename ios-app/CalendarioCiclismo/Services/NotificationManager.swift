@@ -32,12 +32,19 @@ final class NotificationManager: NSObject {
     /// Deep link recibido de una notificación para navegación.
     var pendingDeepLink: DeepLink?
 
+    /// Falso mientras está la pantalla de arranque: `ContentView` retiene el
+    /// enlace hasta que se retira. Una ficha que entra en la pila mientras se
+    /// retira el arranque (la ventana cambia de tema) se queda sin título en
+    /// la barra.
+    var deepLinksReady = false
+
     /// Temporada pedida por el cintillo; `SeasonView` la aplica y la limpia.
     var pendingSeasonYear: Int?
 
     /// Tipos de deep link que puede recibir la app.
     enum DeepLink: Equatable {
         case tab(Int)          // Hoy, Resultados, Fichajes, CX y Calendario
+        case upcoming(HomeDiscipline?) // Próximas (disciplina opcional para enlaces y capturas)
         case race(String)      // raceId
         case stage(String)     // raceDayId
         case stageVideos(String) // raceDayId → jornada desplazada a su panel Vídeos (`#videos`)
@@ -112,6 +119,9 @@ final class NotificationManager: NSObject {
                 let id = String(value.dropFirst(5))
                 return id.isEmpty ? nil : .team(id)
             }
+            if value == "upcoming" { return .upcoming(nil) }
+            if value == "upcoming/cx" || value == "upcoming/cyclocross" { return .upcoming(.cyclocross) }
+            if value == "upcoming/road" { return .upcoming(.road) }
             // Valores fijos de pestaña (`RoadTodayAvailability`): Hoy y
             // Ciclocross comparten la pestaña Hoy; Vídeos (5.2) es el 7.
             let tabMap: [String: Int] = [
@@ -168,7 +178,16 @@ final class NotificationManager: NSObject {
             }
             if host == "tab" {
                 guard let name = extraSegments.first, !name.isEmpty else { return nil }
+                if name == "upcoming", extraSegments.count >= 2 {
+                    return parse("upcoming/\(extraSegments[1])")
+                }
                 return parse(name)
+            }
+            if host == "upcoming" {
+                if let sub = extraSegments.first, !sub.isEmpty {
+                    return parse("upcoming/\(sub)")
+                }
+                return parse("upcoming")
             }
             // Forma corta: calendariociclismo://today → "today"
             return parse(host)
@@ -177,7 +196,7 @@ final class NotificationManager: NSObject {
             value.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil
         }
         private static func validCxAnchor(_ value: String) -> Bool {
-            ["general", "programme", "videos"].contains(value) || CyclocrossLogic.categories.contains(value) ||
+            ["general", "programme", "tv", "videos"].contains(value) || CyclocrossLogic.categories.contains(value) ||
                 CyclocrossLogic.categories.contains { value == "general-" + $0 || value == "inscritos-" + $0 }
         }
         /// Anchor de la ficha CX para una sección de la web: `?view=programme|tv|
@@ -186,7 +205,8 @@ final class NotificationManager: NSObject {
         private static func cxWebAnchor(section: String?, fragment: String?) -> String? {
             let category = fragment.flatMap { CyclocrossLogic.categories.contains($0) ? $0 : nil }
             switch section {
-            case "programme", "tv": return "programme"
+            case "programme": return "programme"
+            case "tv": return "tv"
             case "videos": return "videos"
             case "general": return category.map { "general-" + $0 } ?? "general"
             case "startlist": return "inscritos-" + (category ?? "ME")
@@ -206,7 +226,20 @@ final class NotificationManager: NSObject {
             let segments = url.pathComponents.filter { $0 != "/" }
             let english = segments.first == "en"
             let path = english ? Array(segments.dropFirst()) : segments
-            if path.isEmpty { return parse("today") }
+            if path.isEmpty { return .upcoming(nil) }
+            if path.count == 1 {
+                if path[0] == (english ? "upcoming" : "proximas") { return .upcoming(nil) }
+                if path[0] == (english ? "road" : "carretera") { return .upcoming(.road) }
+                if path[0] == (english ? "today" : "hoy") { return parse("today") }
+            }
+            if path.count == 2, path[0] == (english ? "upcoming" : "proximas") {
+                if path[1] == (english ? "cyclocross" : "ciclocross") { return .upcoming(.cyclocross) }
+                if path[1] == (english ? "road" : "carretera") { return .upcoming(.road) }
+            }
+            if path.count == 2, path[0] == (english ? "today" : "hoy") {
+                if path[1] == (english ? "cyclocross" : "ciclocross") { return parse("cyclocross") }
+                if path[1] == (english ? "road" : "carretera") { return parse("today") }
+            }
             if path.count == 1, path[0] == (english ? "calendar" : "calendario")
                 || (!english && (path[0] == "mes.html" || path[0] == "temporada.html")) {
                 return parse("calendar")

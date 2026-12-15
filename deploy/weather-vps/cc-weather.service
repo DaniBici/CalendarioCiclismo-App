@@ -1,0 +1,31 @@
+[Unit]
+Description=Calendario Ciclismo - previsión del tiempo por jornada (MET Norway)
+Documentation=file:///opt/calendario-ciclismo/docs/runbooks/weather-vps.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=cc-weather
+Group=cc-weather
+WorkingDirectory=/opt/calendario-ciclismo
+EnvironmentFile=/etc/calendario-ciclismo/weather.env
+# Ubicaciones de jornadas y carreras nuevas; un fallo no impide la previsión de las demás.
+ExecStart=-/usr/bin/node scripts/weather/ingest-locations.mjs --missing --apply
+ExecStart=/usr/bin/node scripts/weather/weather-sync.mjs --days 6 --write
+TimeoutStartSec=15min
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

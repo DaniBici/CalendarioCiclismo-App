@@ -1,12 +1,9 @@
-// Trozo de los diálogos de aviso y calendario: el código de js/jornada.js, que
-// construir.mjs expone sin su arranque. Se carga al primer uso.
-import { setupIcalModal, setupReportModal } from '../../../js/jornada.js';
-import { raceName, stageLabel } from '../../../js/shared.js';
-import { initI18n, t } from '../../../js/i18n.js';
+// Trozo del diálogo de calendario (js/stage/ical-modal.js). Se carga al primer
+// uso del botón «Añadir al calendario» de la tira de acciones.
+import { openIcalModal } from '../../../js/stage/ical-modal.js';
+import { initI18n } from '../../../js/i18n.js';
 
 export async function preparar({ rd, race }) {
   await initI18n();
-  const nombre = raceName(race) || t('stage.unknownRace') || '';
-  setupReportModal(rd.id, nombre, stageLabel(rd.stageNumber, rd._stageSuffix));
-  setupIcalModal(rd, race);
+  return () => openIcalModal(rd, race);
 }

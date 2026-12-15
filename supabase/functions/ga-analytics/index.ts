@@ -41,10 +41,10 @@ async function verifyAuth(req: Request): Promise<401 | 403 | null> {
   return !error && isAdmin === true ? null : 403;
 }
 
-function jsonRes(body: Record<string, unknown>, status: number) {
+function jsonRes(body: Record<string, unknown>, status: number, extraHeaders: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json', ...extraHeaders },
   });
 }
 
@@ -73,12 +73,15 @@ async function importPrivateKey(pem: string): Promise<CryptoKey> {
 }
 
 // ── Create signed JWT for Google Service Account ─────────────────
-async function getGoogleAccessToken(email: string, privateKeyPem: string): Promise<string> {
+const GA_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
+const GSC_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
+
+async function getGoogleAccessToken(email: string, privateKeyPem: string, scope = GA_SCOPE): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const payload = base64url(JSON.stringify({
     iss: email,
-    scope: 'https://www.googleapis.com/auth/analytics.readonly',
+    scope,
     aud: 'https://oauth2.googleapis.com/token',
     iat: now,
     exp: now + 3600,
@@ -115,6 +118,52 @@ interface GAReport {
   rows?:             GARow[];
   rowCount?:         number;
   [key: string]:     unknown;
+}
+
+// ── Llamada a runReport ──────────────────────────────────────────
+// GA4 admite 10 peticiones simultáneas por propiedad. El panel pide varios
+// informes a la vez y casi todos consultan la propiedad de las apps, así que
+// una petición puede recibir un 429 «Exhausted concurrent requests quota» con
+// la cuota horaria libre. Ese 429 se reintenta con espera creciente; cualquier
+// otro error se devuelve sin reintento.
+const GA_CONCURRENCY_RETRIES = 4;
+
+async function gaRunReport(
+  accessToken: string,
+  propertyId: string,
+  body: Record<string, unknown>,
+): Promise<{ ok: boolean; status: number; text: string }> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(
+      `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
+      {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+    const text = await res.text();
+    if (res.status === 429 && /concurrent/i.test(text) && attempt < GA_CONCURRENCY_RETRIES) {
+      await new Promise((resolve) => setTimeout(resolve, 300 * 2 ** attempt + Math.random() * 300));
+      continue;
+    }
+    return { ok: res.ok, status: res.status, text };
+  }
+}
+
+// Ejecuta las tareas con un máximo de `limit` a la vez y devuelve los
+// resultados en el orden de entrada.
+async function runLimited<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T[]> {
+  const results: T[] = new Array(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const index = next++;
+      results[index] = await tasks[index]();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return results;
 }
 
 // ── Merge two GA4 runReport responses ────────────────────────────
@@ -182,7 +231,7 @@ function mergeGAReports(a: GAReport, b: GAReport): GAReport {
 }
 
 // ── Predefined report configurations ─────────────────────────────
-type ReportType = 'overview' | 'top_pages' | 'top_screens' | 'traffic_sources' | 'top_countries' | 'devices' | 'peak_hour' | 'daily_pageviews' | 'weekly_pageviews' | 'platforms' | 'platform_detail' | 'top_races' | 'top_stages' | 'app_content';
+type ReportType = 'overview' | 'top_pages' | 'top_screens' | 'traffic_sources' | 'top_countries' | 'devices' | 'peak_hour' | 'daily_pageviews' | 'weekly_pageviews' | 'platforms' | 'platform_detail' | 'top_races' | 'top_stages' | 'app_content' | 'web_capture';
 
 function buildReportBody(
   reportType: ReportType,
@@ -524,31 +573,26 @@ async function buildAppContent(
 
   // Una dimensión personalizada sin registrar en GA4 devuelve 400: la consulta
   // queda vacía y el resto del ranking se conserva.
-  const run = async (body: Record<string, unknown>, customDimensions: boolean): Promise<GARow[]> => {
-    const res = await fetch(
-      `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
-      {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dateRanges: [dateRange], metrics, ...body }),
-      },
-    );
+  // `run` devuelve la consulta sin lanzarla: `runLimited` las ejecuta de cuatro
+  // en cuatro, porque las catorce a la vez superan por sí solas el máximo de
+  // peticiones simultáneas de la propiedad.
+  const run = (body: Record<string, unknown>, customDimensions: boolean) => async (): Promise<GARow[]> => {
+    const res = await gaRunReport(accessToken, propertyId, { dateRanges: [dateRange], metrics, ...body });
     if (!res.ok) {
-      const errText = await res.text();
-      if (customDimensions && res.status === 400 && /not a valid dimension|INVALID_ARGUMENT/i.test(errText)) {
+      if (customDimensions && res.status === 400 && /not a valid dimension|INVALID_ARGUMENT/i.test(res.text)) {
         console.warn(`[ga-analytics] app_content: dimensiones custom no registradas en GA4 (property ${propertyId}).`);
         return [];
       }
-      throw new Error(`GA API error ${res.status} (property ${propertyId}): ${errText.slice(0, 300)}`);
+      throw new Error(`GA API error ${res.status} (property ${propertyId}): ${res.text.slice(0, 300)}`);
     }
-    return ((await res.json()) as GAReport).rows ?? [];
+    return (JSON.parse(res.text) as GAReport).rows ?? [];
   };
 
   const dayFilter = gaAnd(gaScreenIn(ROAD_DAY_SCREENS), gaNotEmpty('customEvent:race_day_id'));
   const noDay = { filter: { fieldName: 'customEvent:race_day_id', inListFilter: { values: ['(not set)', ''] } } };
 
   const [dayTotals, dayNames, raceTotals, raceInfo, cxRaces, cxTournaments, cyclocross, results, transfers, unnamed,
-    roadToday, calendar, roadVideos, cxVideos] = await Promise.all([
+    roadToday, calendar, roadVideos, cxVideos, roadUpcoming, cxUpcoming] = await runLimited([
     // Usuarios y vistas de cada jornada, deduplicados por race_day_id.
     run({ dimensions: [{ name: 'customEvent:race_day_id' }], dimensionFilter: dayFilter, orderBys, limit: 250 }, true),
     // Nombre de la carrera y de la etapa de cada jornada. El nombre de etapa
@@ -602,7 +646,10 @@ async function buildAppContent(
     run({ dimensionFilter: gaScreenIn(['month', 'season']) }, false),
     run({ dimensionFilter: gaScreenIn(['videos']) }, false),
     run({ dimensionFilter: gaScreenIn(['videos_cx']) }, false),
-  ]);
+    // Apps 5.5: Próximas por disciplina (`upcoming` carretera, `upcoming_cx` ciclocross).
+    run({ dimensionFilter: gaScreenIn(['upcoming']) }, false),
+    run({ dimensionFilter: gaScreenIn(['upcoming_cx']) }, false),
+  ], 4);
 
   const num = (row: GARow, index: number) => Number(row.metricValues[index]?.value ?? 0);
   const items: AppContentItem[] = [];
@@ -659,6 +706,7 @@ async function buildAppContent(
   byId(cxTournaments, 'cx_tournament');
 
   const tabs: [string, GARow[]][] = [
+    ['Próximas de carretera', roadUpcoming], ['Próximas de ciclocross', cxUpcoming],
     ['Hoy de carretera', roadToday], ['Ciclocross', cyclocross], ['Resultados', results],
     ['Vídeos de carretera', roadVideos], ['Vídeos de ciclocross', cxVideos], ['Fichajes', transfers], ['Calendario', calendar],
   ];
@@ -678,6 +726,96 @@ async function buildAppContent(
     .filter((item) => item.views > 0 && item.name)
     .sort((a, b) => b.views - a.views)
     .slice(0, 50);
+}
+
+// ── Parte de las visitas web que GA4 registra ────────────────────
+// Desde el 2026-10-22 la web solo envía datos a GA4 si el visitante acepta la
+// analítica. Search Console cuenta los clics desde Google sin depender de esa
+// elección. El informe compara, en la misma ventana, las sesiones orgánicas de
+// Google en GA4 con los clics de Search Console, y divide ese cociente por el
+// que había con la autoaceptación del aviso (CAPTURE_BASELINE). El resultado
+// es la parte de las visitas que GA4 registra, medida en quien llega desde
+// Google; el panel la aplica a toda la web.
+const GSC_SITE = 'sc-domain:calendariociclismo.app';
+const CONSENT_START = '2026-10-22';
+// Sesiones orgánicas de Google en GA4 por clic en Search Console con el aviso
+// autoaceptado a los 10 s: 9.563 sesiones y 11.513 clics entre el 27-07 y el
+// 23-08-2026 (0,74) y entre el 17-09 y el 20-10-2026 (0,89). Un clic no
+// equivale a una sesión: varios clics caben en una sesión y hay visitas que
+// se van antes de los 10 s. Para recalcularla, pedir este informe con esos
+// rangos: al ser anteriores a CONSENT_START devuelve los dos datos sin tasa.
+const CAPTURE_BASELINE = 0.83;
+// Search Console publica los datos definitivos con dos o tres días de retraso.
+const GSC_LAG_DAYS = 3;
+const CAPTURE_MIN_DAYS = 28;
+const CAPTURE_MIN_CLICKS = 200;
+
+function addDays(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+// Convierte las fechas relativas de GA4 («today», «yesterday», «NdaysAgo») en
+// una fecha ISO: Search Console solo admite fechas absolutas.
+function resolveGaDate(value: string, today: string): string {
+  if (value === 'today') return today;
+  if (value === 'yesterday') return addDays(today, -1);
+  const relative = /^(\d+)daysAgo$/.exec(value);
+  if (relative) return addDays(today, -Number(relative[1]));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`Fecha no válida: ${value}`);
+  return value;
+}
+
+async function buildWebCapture(
+  accessToken: string,
+  webPropertyId: string,
+  dateRange: { startDate: string; endDate: string },
+): Promise<Record<string, unknown>> {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
+  const rangeStart = resolveGaDate(dateRange.startDate, today);
+  const rangeEnd = resolveGaDate(dateRange.endDate, today);
+  // Un rango que empieza antes del consentimiento estricto mezcla dos formas
+  // de medir: se devuelven los datos de la ventana, sin tasa.
+  const comparable = rangeStart >= CONSENT_START;
+
+  const lastPublished = addDays(today, -GSC_LAG_DAYS);
+  const endDate = rangeEnd < lastPublished ? rangeEnd : lastPublished;
+  let startDate = rangeStart;
+  if (comparable) {
+    // Los rangos cortos o recientes se amplían hacia atrás hasta 28 días para
+    // que el cociente no dependa de unas decenas de clics.
+    const minStart = addDays(endDate, -(CAPTURE_MIN_DAYS - 1));
+    if (minStart < startDate) startDate = minStart;
+    if (startDate < CONSENT_START) startDate = CONSENT_START;
+  }
+  if (startDate > endDate) return { status: 'insufficient', startDate, endDate, clicks: 0, googleSessions: 0 };
+
+  const exact = (fieldName: string, value: string) => ({ filter: { fieldName, stringFilter: { matchType: 'EXACT', value } } });
+  const [gaRes, gscRes] = await Promise.all([
+    gaRunReport(accessToken, webPropertyId, {
+      dateRanges: [{ startDate, endDate }],
+      metrics: [{ name: 'sessions' }],
+      dimensionFilter: gaAnd(exact('sessionSource', 'google'), exact('sessionMedium', 'organic')),
+    }),
+    fetch(
+      `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(GSC_SITE)}/searchAnalytics/query`,
+      {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ startDate, endDate, type: 'web' }),
+      },
+    ),
+  ]);
+  if (!gaRes.ok) throw new Error(`GA API error ${gaRes.status} (property ${webPropertyId}): ${gaRes.text.slice(0, 300)}`);
+  if (!gscRes.ok) throw new Error(`Search Console API error ${gscRes.status}: ${(await gscRes.text()).slice(0, 300)}`);
+
+  const googleSessions = Number((JSON.parse(gaRes.text) as GAReport).rows?.[0]?.metricValues[0]?.value ?? 0);
+  const clicks = Number(((await gscRes.json()) as { rows?: { clicks?: number }[] }).rows?.[0]?.clicks ?? 0);
+  const base = { startDate, endDate, clicks, googleSessions, baseline: CAPTURE_BASELINE };
+  if (!comparable) return { status: 'not_comparable', ...base };
+  if (clicks < CAPTURE_MIN_CLICKS) return { status: 'insufficient', ...base };
+  return { status: 'ok', ...base, rate: Math.min(1, googleSessions / clicks / CAPTURE_BASELINE) };
 }
 
 // ── Main handler ─────────────────────────────────────────────────
@@ -724,19 +862,9 @@ Deno.serve(async (req: Request) => {
     try {
       const accessToken = await getGoogleAccessToken(GA_SERVICE_ACCOUNT_EMAIL, GA_PRIVATE_KEY);
       const fetchPublicReport = async (propertyId: string, report: ReportType): Promise<GAReport> => {
-        const res = await fetch(
-          `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
-          {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${accessToken}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(buildReportBody(report, { startDate, endDate })),
-          },
-        );
+        const res = await gaRunReport(accessToken, propertyId, buildReportBody(report, { startDate, endDate }));
         if (!res.ok) throw new Error(`GA API error ${res.status}`);
-        return res.json();
+        return JSON.parse(res.text);
       };
 
       // Dos llamadas bastan: 'overview' da los totales de la web y 'platforms'
@@ -748,7 +876,7 @@ Deno.serve(async (req: Request) => {
       // 10.600 páginas vistas.
       const [webOverview, appPlatforms] = await Promise.all([
         fetchPublicReport(GA_PROPERTY_ID, 'overview'),
-        fetchPublicReport(GA_APP_PROPERTY_ID, 'platforms'),
+        fetchPublicReport(GA_APP_PROPERTY_ID!, 'platforms'),
       ]);
 
       // Orden de métricas en 'overview': 0 activeUsers · 2 screenPageViews.
@@ -814,6 +942,18 @@ Deno.serve(async (req: Request) => {
   const startDate = body.startDate || '30daysAgo';
   const endDate   = body.endDate   || 'today';
 
+  // Parte de las visitas web que GA4 registra (ver buildWebCapture). Solo la
+  // propiedad web, y un token con permiso de lectura de Search Console.
+  if (reportType === 'web_capture') {
+    try {
+      const accessToken = await getGoogleAccessToken(GA_SERVICE_ACCOUNT_EMAIL, GA_PRIVATE_KEY, `${GA_SCOPE} ${GSC_SCOPE}`);
+      const data = await buildWebCapture(accessToken, GA_PROPERTY_ID, { startDate, endDate });
+      return jsonRes({ ok: true, report: reportType, data }, 200);
+    } catch (err) {
+      return jsonRes({ error: `Error interno: ${(err as Error).message}` }, 500);
+    }
+  }
+
   // Contenidos de las apps: varias consultas agregadas en una respuesta ya
   // clasificada (ver buildAppContent).
   if (reportType === 'app_content') {
@@ -839,19 +979,9 @@ Deno.serve(async (req: Request) => {
     const usesCustomDimensions = reportType === 'top_races' || reportType === 'top_stages';
 
     const fetchReport = async (propId: string): Promise<GAReport | null> => {
-      const res = await fetch(
-        `https://analyticsdata.googleapis.com/v1beta/properties/${propId}:runReport`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${accessToken}`,
-            'Content-Type':  'application/json',
-          },
-          body: JSON.stringify(reportBody),
-        },
-      );
+      const res = await gaRunReport(accessToken, propId, reportBody);
       if (!res.ok) {
-        const errText = await res.text();
+        const errText = res.text;
         // Si es la propiedad secundaria, no romper la petición entera.
         if (propId !== primaryPropertyId) {
           console.warn(`[ga-analytics] propiedad ${propId} falló (${res.status}), usando solo la principal: ${errText.slice(0, 200)}`);
@@ -864,7 +994,7 @@ Deno.serve(async (req: Request) => {
         }
         throw new Error(`GA API error ${res.status} (property ${propId}): ${errText.slice(0, 300)}`);
       }
-      return res.json();
+      return JSON.parse(res.text);
     };
 
     const results = await Promise.all(propertyIds.map(fetchReport));

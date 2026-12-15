@@ -353,11 +353,19 @@ private fun DrawScope.drawWaypointIndicator(center: Offset, radius: Float, type:
     drawCircle(color = color, radius = radius, center = center)
     drawCircle(color = Color.White, radius = radius, center = center, style = Stroke(width = 0.8f))
 
+    if (type == "cobblestone") {
+        // Pavé: rejilla 3 × 3, la misma del perfil y del mapa.
+        drawPath(
+            app.calendariociclismo.android.ui.stage.paveGridPath(radius * 0.5f, center.x, center.y), Color.White,
+            style = Stroke(width = maxOf(1f, radius * 0.16f), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round),
+        )
+        return
+    }
     val (glyph, textColor, sizeMultiplier) = when (type) {
         "intermediate_sprint" -> Triple("S", android.graphics.Color.WHITE, 1.25f)
         "bonus_sprint"        -> Triple("B", android.graphics.Color.BLACK, 1.25f)
         "intermediate_split"  -> Triple("⏱", android.graphics.Color.WHITE, 1.15f)
-        "cobblestone"         -> Triple("◆", android.graphics.Color.WHITE, 1.15f)
         "sterrato"            -> Triple("●", android.graphics.Color.WHITE, 0.9f)
         else                  -> return
     }

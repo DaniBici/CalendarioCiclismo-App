@@ -32,7 +32,7 @@ struct FollowedStagesView: View {
                             if let routeDesc = stage.routeDescription, !routeDesc.isEmpty {
                                 Text(routeDesc)
                                     .ccFont(.s12)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(AppTheme.textMuted)
                                     .lineLimit(1)
                             }
                         }
@@ -54,6 +54,7 @@ struct FollowedStagesView: View {
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(LocaleService.t("Jornadas seguidas", "Followed stages"))
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .task { await loadStages() }
         .onChange(of: raceFollow.followedStageIds) { _, _ in
             Task { await loadStages() }

@@ -1,5 +1,8 @@
 package app.calendariociclismo.android.ui.support
 
+import androidx.compose.ui.semantics.Role
+import app.calendariociclismo.android.ui.theme.CCIcons
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.material3.ButtonDefaults
 import app.calendariociclismo.android.ui.theme.CCRadius
@@ -159,7 +162,7 @@ fun SupportSheet(onDismiss: () -> Unit) {
                     )
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = t("Cerrar", "Close"))
+                    Icon(CCIcons.Close, contentDescription = t("Cerrar", "Close"))
                 }
             }
 
@@ -208,7 +211,7 @@ fun SupportSheet(onDismiss: () -> Unit) {
                         )
                     }
                     Icon(
-                        imageVector = Icons.Filled.ChevronRight,
+                        imageVector = CCIcons.ChevronRight,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
@@ -228,7 +231,7 @@ fun SupportSheet(onDismiss: () -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(
-                            Icons.Filled.MilitaryTech,
+                            CCIcons.Medal,
                             contentDescription = null,
                             tint = Color(0xFFB7791F),
                             modifier = Modifier.size(36.dp),
@@ -350,7 +353,7 @@ fun SupportSheet(onDismiss: () -> Unit) {
 @Composable
 private fun Guarantee(text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(CCIcons.CircleCheck, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -364,7 +367,7 @@ private fun PlanRow(
     onClick: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
@@ -374,7 +377,7 @@ private fun PlanRow(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RadioButton(selected = selected, onClick = onClick)
+            RadioButton(selected = selected, onClick = null)
             Text(price, fontWeight = FontWeight.Bold)
             Text(" $period", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))

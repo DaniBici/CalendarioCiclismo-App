@@ -329,6 +329,10 @@ interface PushMessage {
   subtitle?: string;
   imageUrl?: string;
   deepLink?: string;
+  // Avisos automáticos: en Android la imagen (logo de la carrera) va como
+  // icono grande y no se amplía. Se envían solo con datos para que la app
+  // construya el aviso; las versiones anteriores a la 786 lo amplían.
+  imageAsThumbnail?: boolean;
 }
 
 interface SendResult {
@@ -390,6 +394,10 @@ async function sendApns(tokens: string[], msg: PushMessage): Promise<SendResult>
     },
     sound: 'default',
     'mutable-content': msg.imageUrl ? 1 : 0,
+    // Avisos automáticos con logo: la extensión de contenido de iOS los
+    // despliega con el logo pequeño en lugar de ampliarlo a todo el ancho.
+    // Las versiones sin la extensión ignoran la categoría.
+    ...(msg.imageAsThumbnail && msg.imageUrl ? { category: 'race_logo' } : {}),
   };
 
   const apnsPayload: Record<string, unknown> = {
@@ -606,7 +614,17 @@ async function sendFcm(tokens: string[], msg: PushMessage): Promise<SendResult> 
 
   await mapWithConcurrency(tokens, 20, async (token) => {
     const tokenPrefix = `${token.slice(0, 8)}…`;
-    const message: Record<string, unknown> = {
+    const message: Record<string, unknown> = msg.imageAsThumbnail && msg.imageUrl ? {
+      token,
+      data: {
+        ...dataPayload,
+        title: msg.title,
+        ...(msg.subtitle ? { body: msg.subtitle } : {}),
+        image: msg.imageUrl,
+        imageStyle: 'thumbnail',
+      },
+      android: { priority: 'HIGH' },
+    } : {
       token,
       notification: {
         title: msg.title,
@@ -1061,6 +1079,9 @@ async function doSend(
               .eq('isActive', true)
               .eq('push_subscription_categories.category', category)
               .eq('push_stage_subscriptions.raceDayId', raceDayId);
+            // Sin este filtro, el aviso de emisión, que sale una vez por grupo de
+            // países, llegaba repetido con el canal de cada grupo.
+            if (targetCountryGroups && targetCountryGroups.length > 0) q = q.in('countryGroup', targetCountryGroups);
             if (targetLanguages && targetLanguages.length > 0) q = q.in('language', targetLanguages);
             return q.order('deviceToken').range(from, to) as unknown as PromiseLike<PageResult<Sub>>;
           })
@@ -1247,6 +1268,18 @@ async function recordSent(
 
 // ── Modo: procesar notificaciones programadas ─────────────────────
 
+// Los avisos automáticos de salida (T-30) y de emisión (T-5) dicen la hora en
+// el texto y no se envían tarde: las carreras de Asia y Oceanía vencen fuera
+// de la franja 08:00–22:00 y llegaban a las 08:00 con la carrera ya en marcha.
+// Margen de dos pasadas del cron de 5 minutos.
+const ROAD_AUTO_PUSH_GRACE_MS = 10 * 60 * 1000;
+
+function roadAutoPushExpired(row: ScheduledRow, nowMs: number): boolean {
+  if (row.createdBy !== 'auto_dispatch') return false;
+  if (row.category !== 'race_start' && row.category !== 'tv_start') return false;
+  return nowMs - Date.parse(row.scheduledAt) > ROAD_AUTO_PUSH_GRACE_MS;
+}
+
 interface ScheduledRow {
   id: string;
   title: string;
@@ -1311,6 +1344,16 @@ async function handleProcessScheduled(adminClient: SupabaseClient): Promise<Resp
   const results: Array<{ id: string; status: string; sent?: number; error?: string }> = [];
 
   for (const row of rows) {
+    if (roadAutoPushExpired(row, Date.now())) {
+      const reason = 'Aviso automático caducado sin enviar';
+      console.log(`[send-push][cron] ${row.id} caducado (programada: ${row.scheduledAt}, categoría: ${row.category})`);
+      await adminClient
+        .from('scheduled_push_notifications')
+        .update({ status: 'cancelled', errorMessage: reason })
+        .eq('id', row.id);
+      results.push({ id: row.id, status: 'cancelled', error: reason });
+      continue;
+    }
     let category = normalizeCategory(row.category);
     // Filtra elementos no válidos por defensa: si en algún momento la
     // BD termina con un targetRegions corrupto, no abortamos el lote.
@@ -1344,6 +1387,7 @@ async function handleProcessScheduled(adminClient: SupabaseClient): Promise<Resp
       subtitle: row.subtitle  ?? undefined,
       imageUrl: row.imageUrl  ?? undefined,
       deepLink: row.deepLink  ?? undefined,
+      imageAsThumbnail: row.createdBy === 'auto_dispatch' || row.createdBy === 'cx_auto_dispatch',
     };
 
     try {
@@ -1384,6 +1428,22 @@ async function handleProcessScheduled(adminClient: SupabaseClient): Promise<Resp
   });
 }
 
+// Escribe la clave de servicio en pg_cron_config solo después de autenticar.
+// Antes se hacía al entrar, también en peticiones rechazadas.
+async function refreshPgCronServiceKey(adminClient, serviceKey: string) {
+  if (!serviceKey) return;
+  const { error: configError } = await adminClient
+    .from('pg_cron_config')
+    .upsert({
+      key: 'supabase_service_role_key',
+      value: serviceKey,
+      description: 'Service role key for pg_cron (auto-populated)',
+    });
+  if (configError) {
+    console.warn('[send-push] Warning: could not update pg_cron_config:', configError.message);
+  }
+}
+
 // ── Handler principal ────────────────────────────────────────────
 
 Deno.serve(async (req) => {
@@ -1407,20 +1467,6 @@ Deno.serve(async (req) => {
     const authHeader         = req.headers.get('Authorization') ?? '';
 
     const adminClient = createClient(supabaseUrl, supabaseServiceKey);
-
-    // Ensure pg_cron_config has the correct service_role_key for pg_cron to use
-    if (supabaseServiceKey) {
-      const { error: configError } = await adminClient
-        .from('pg_cron_config')
-        .upsert({
-          key: 'supabase_service_role_key',
-          value: supabaseServiceKey,
-          description: 'Service role key for pg_cron (auto-populated)',
-        });
-      if (configError) {
-        console.warn('[send-push] Warning: could not update pg_cron_config:', configError.message);
-      }
-    }
 
     // Leer payload
     const body = await req.json();
@@ -1446,6 +1492,7 @@ Deno.serve(async (req) => {
 
       const authMethod = isServiceRoleAuth ? 'service_role_key' : 'CRON_SECRET';
       console.log(`[send-push] processScheduled autenticado vía ${authMethod}`);
+      await refreshPgCronServiceKey(adminClient, supabaseServiceKey);
       return await handleProcessScheduled(adminClient);
     }
 
@@ -1476,6 +1523,7 @@ Deno.serve(async (req) => {
       });
     }
     console.log('[send-push] Administrador autenticado:', user.email);
+    await refreshPgCronServiceKey(adminClient, supabaseServiceKey);
 
     const { title, subtitle, imageUrl, scheduledAt } = body;
     let deepLink = body.deepLink;

@@ -10,6 +10,9 @@ final class StartlistViewModel {
     /// Corredores fuera de carrera, por globalRiderId. Vacío si no hay
     /// resultados in-house. (Tachado de abandonos — port de inscritos.js.)
     var ridersOut: [String: RiderOut] = [:]
+    /// Maillots vigentes por globalRiderId: campeones y, durante una vuelta,
+    /// líderes tras la última etapa con resultados (race_jerseys, Inscritos).
+    var jerseys: [String: JerseyMark] = [:]
     var title: String {
         race?.localizedName ?? LocaleService.t("Dorsales", "Startlist")
     }
@@ -36,6 +39,7 @@ final class StartlistViewModel {
             race = loaded.race
             teamsList = loaded.teams
             ridersOut = loaded.ridersOut
+            jerseys = loaded.jerseys
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -50,6 +54,7 @@ final class StartlistViewModel {
             race = loaded.race
             teamsList = loaded.teams
             ridersOut = loaded.ridersOut
+            jerseys = loaded.jerseys
             error = nil
         } catch {
             // Mantenemos datos anteriores en caso de fallo
@@ -58,7 +63,7 @@ final class StartlistViewModel {
 
     /// Carrera, equipos, corredores y abandonos no dependen entre sí: salen en
     /// una tanda. Solo los equipos canónicos esperan a la lista de equipos.
-    private func fetchAll(raceId: String) async throws -> (race: Race, teams: [StartlistTeamWithRiders], ridersOut: [String: RiderOut]) {
+    private func fetchAll(raceId: String) async throws -> (race: Race, teams: [StartlistTeamWithRiders], ridersOut: [String: RiderOut], jerseys: [String: JerseyMark]) {
         let service = SupabaseService.shared
         async let raceReq = service.race(byId: raceId)
         async let teamsReq = Self.startlistTeams(raceId: raceId)
@@ -68,12 +73,15 @@ final class StartlistViewModel {
         // js/inscritos.js vía Android (loadStartlistData). Cualquier fallo de red →
         // comportamiento clásico (sin tachados).
         async let outsReq: [String: RiderOut] = (try? await service.loadRiderOuts(raceId: raceId)) ?? [:]
+        async let jerseyRowsReq = service.raceJerseyRows(raceId: raceId)
 
         let race = try await raceReq
         let teamsData = try await teamsReq
         let ridersData = try await ridersReq
         let teams = try await buildTeams(teamsData: teamsData, ridersData: ridersData, race: race, service: service)
-        return (race, teams, await outsReq)
+        let jerseyRows = await jerseyRowsReq
+        let jerseys = RaceJerseys(rows: jerseyRows, designs: await service.championJerseyDesigns(for: jerseyRows), gender: race.gender, classLabels: [:])
+        return (race, teams, await outsReq, jerseys.marks(stageRef: ""))
     }
 
     /// Equipos de la startlist.
@@ -92,7 +100,7 @@ final class StartlistViewModel {
     /// para no esperar a la consulta de equipos.
     private static func startlistRiders(raceId: String) async throws -> [StartlistRiderDTO] {
         try await SupabaseService.shared.client.from("startlist_riders_resolved")
-            .select("id,teamId,dorsal,firstName,lastName,countryCode,globalRiderId")
+            .select("id,teamId,dorsal,firstName,lastName,countryCode,globalRiderId,youthEligible,teamRole,isTrainee")
             .eq("raceId", value: raceId)
             .not("teamId", operator: .is, value: "null")
             .order("dorsal", ascending: true)
@@ -161,7 +169,10 @@ final class StartlistViewModel {
                         firstName: riderDTO.firstName,
                         lastName: riderDTO.lastName,
                         countryCode: riderDTO.countryCode,
-                        globalRiderId: riderDTO.globalRiderId
+                        globalRiderId: riderDTO.globalRiderId,
+                        youthEligible: riderDTO.youthEligible ?? false,
+                        teamRole: riderDTO.teamRole,
+                        isTrainee: riderDTO.isTrainee ?? false
                     )
                 }
 
@@ -232,9 +243,15 @@ struct StartlistRiderDTO: Codable {
     /// Expuesto por la vista startlist_riders_resolved; lo usa el tachado de
     /// abandonos para cruzar con race_uci_results (puede ser nil si no casó).
     let globalRiderId: String?
+    /// Distintivos de la lista (vista startlist_riders_resolved): opta a la
+    /// clasificación de jóvenes; `worldteam`, `proteam` o `development` si
+    /// corre con el otro equipo de su estructura; stagiaire del equipo inscrito.
+    let youthEligible: Bool?
+    let teamRole: String?
+    let isTrainee: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, teamId, dorsal, firstName, lastName, countryCode, globalRiderId
+        case id, teamId, dorsal, firstName, lastName, countryCode, globalRiderId, youthEligible, teamRole, isTrainee
     }
 }
 
@@ -265,6 +282,9 @@ struct StartlistRiderView: Identifiable {
     let countryCode: String?
     /// Cruce con race_uci_results para el tachado de abandonos.
     let globalRiderId: String?
+    var youthEligible: Bool = false
+    var teamRole: String? = nil
+    var isTrainee: Bool = false
 
     var fullName: String {
         "\(firstName) \(lastName)"

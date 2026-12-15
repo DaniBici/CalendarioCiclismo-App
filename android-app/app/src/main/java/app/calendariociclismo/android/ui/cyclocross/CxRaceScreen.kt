@@ -1,5 +1,11 @@
 package app.calendariociclismo.android.ui.cyclocross
 
+import app.calendariociclismo.android.ui.components.RiderNameText
+import app.calendariociclismo.android.ui.components.CompetitionLinkAction
+import app.calendariociclismo.android.ui.theme.CCIcons
+import app.calendariociclismo.android.ui.theme.CCLayout
+import app.calendariociclismo.android.ui.components.DetailTopBar
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -9,6 +15,8 @@ import app.calendariociclismo.android.ui.theme.CCText
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -70,6 +78,11 @@ import app.calendariociclismo.android.ui.stage.RaceDayHeading
 import app.calendariociclismo.android.ui.stage.RaceDayLocation
 import app.calendariociclismo.android.ui.stage.SectionCard
 import app.calendariociclismo.android.ui.stage.SectionTitle
+import app.calendariociclismo.android.ui.stage.WeatherInline
+import app.calendariociclismo.android.data.model.RaceWeather
+import app.calendariociclismo.android.util.RaceWeatherCache
+import app.calendariociclismo.android.util.RaceWeatherDisplay
+import app.calendariociclismo.android.util.RaceWeatherLogic
 import app.calendariociclismo.android.ui.stage.BroadcastRow
 import app.calendariociclismo.android.ui.stage.PanelDivider
 import app.calendariociclismo.android.ui.stage.PanelHeader
@@ -85,7 +98,7 @@ import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.TeamNames
-import app.calendariociclismo.android.util.openExternalLink
+import app.calendariociclismo.android.util.openBroadcastLink
 import app.calendariociclismo.android.util.openExternalUrl
 import app.calendariociclismo.android.util.rememberHaptics
 import coil3.SingletonImageLoader
@@ -99,6 +112,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import app.calendariociclismo.android.ui.components.metaSeparatorContent
+import app.calendariociclismo.android.ui.components.metaSeparated
+import app.calendariociclismo.android.ui.components.MetaSeparator
 
 private val CxDetailSection.label: Int get() = when (this) {
     CxDetailSection.PROGRAMME -> R.string.cx_programme
@@ -110,7 +126,13 @@ private val CxDetailSection.label: Int get() = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun CxRaceScreen(nav: NavController, raceId: String, initialCategory: String? = null, titleHint: String? = null) {
+fun CxRaceScreen(
+    nav: NavController,
+    raceId: String,
+    initialCategory: String? = null,
+    titleHint: String? = null,
+) {
+    val onBack: () -> Unit = { nav.popBackStack() }
     val app = rememberApp()
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -126,6 +148,8 @@ fun CxRaceScreen(nav: NavController, raceId: String, initialCategory: String? = 
     // fotograma mostraba «Carrera no disponible».
     var loadedOnce by remember(raceId) { mutableStateOf(false) }
     var error by remember(raceId) { mutableStateOf<String?>(null) }
+    /** Previsión de la carrera (`race_weather`), en la cabecera de Horarios. */
+    var weather by remember(raceId) { mutableStateOf(RaceWeatherCache.get("cx:$raceId")) }
     val initialCode = initialCategory?.removePrefix("inscritos-")?.removePrefix("resultados-")?.removePrefix("general-")?.takeIf { it in CyclocrossLogic.categories } ?: "ME"
     val initialSection = when {
         initialCategory?.startsWith("general") == true -> CxDetailSection.GENERAL
@@ -142,6 +166,8 @@ fun CxRaceScreen(nav: NavController, raceId: String, initialCategory: String? = 
     var automatic by remember(raceId) { mutableStateOf<Pair<CxDetailSection, String?>?>(null) }
     var freshApplied by remember(raceId) { mutableStateOf(false) }
     var showAllTV by rememberSaveable(raceId) { mutableStateOf(false) }
+    // Próximas → TV: el Programa se desplaza una vez a su panel de TV.
+    var focusTv by rememberSaveable(raceId) { mutableStateOf(initialCategory == "tv") }
     var initialApplied by remember(raceId) { mutableStateOf(false) }
     var round by remember(raceId) { mutableStateOf<CxRound?>(null) }
     // Numeración de la temporada y carreras de las rondas: cabeceras de la general.
@@ -178,6 +204,11 @@ fun CxRaceScreen(nav: NavController, raceId: String, initialCategory: String? = 
     // siempre; `heartbeat` (latido de 60 s) se omite con una descarga en curso.
     suspend fun reload(heartbeat: Boolean = false) {
         if (heartbeat && inFlight > 0) return
+        // La previsión cambia cada pocas horas: se pide al abrir y al volver, no en cada latido.
+        if (!heartbeat) scope.launch {
+            runCatching { app.supabaseService.raceWeatherByCxRace(raceId) }
+                .onSuccess { RaceWeatherCache.put("cx:$raceId", it); weather = it }
+        }
         val sequence = ++reloadSequence
         inFlight++
         try {
@@ -264,9 +295,26 @@ fun CxRaceScreen(nav: NavController, raceId: String, initialCategory: String? = 
             initialApplied = true
         }
     }
-    // Sin barra superior: el retroceso vive en la cabecera de la ficha y en el
-    // gesto del sistema, y la jornada se refresca sola cada minuto.
-    Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
+    // Fila superior con la flecha y el título, como la barra de iOS. La
+    // jornada se refresca sola cada minuto.
+    Scaffold(
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            DetailTopBar(
+                onBack = onBack,
+                title = LocaleHolder.t("Ciclocross", "Cyclocross"),
+                modifier = Modifier.statusBarsPadding(),
+            ) {
+                val tournamentRace = race
+                tournamentRace?.tournament?.let { tournament ->
+                    val name = LocaleHolder.t(tournament.name, tournament.nameEn ?: tournament.name)
+                    CompetitionLinkAction(LocaleHolder.t("Ver torneo " + name, "View series " + name)) {
+                        nav.navigate(Routes.cxTournament(tournament.id, tournamentRace.seasonKey, name, tournament.logoUrl))
+                    }
+                }
+            }
+        },
+    ) { padding ->
         // Primera carga: pantalla de carga completa (sin perfil inferior, como
         // Hoy) hasta tener jornada, ronda y mapa listos.
         if ((loading || !loadedOnce) && data == null) {
@@ -277,24 +325,25 @@ fun CxRaceScreen(nav: NavController, raceId: String, initialCategory: String? = 
         val wideDetail = AdaptiveLayoutPolicy.usesWideDetail(maxWidth.value, adaptiveInfo)
         val contextColumnWidth = AdaptiveLayoutPolicy.contextColumnDp(maxWidth.value).dp
         val videoColumns = AdaptiveLayoutPolicy.videoColumns(maxWidth.value, maxWidth > maxHeight, adaptiveInfo)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 12 dp bajo la fila superior, como el resto de fichas.
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, top = CCLayout.PageTop, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Sin indicador en línea durante el refresco periódico: insertarlo
             // como primer elemento desplazaba la clasificación cada minuto.
             error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error); TextButton(onClick = { scope.launch { reload() } }) { Text(stringResource(R.string.cx_retry)) } } }
             if (race == null) {
                 if (!loading && loadedOnce && error == null) item { Text(stringResource(R.string.cx_not_found)) }
             } else if (CxPresentation.isHidden(race)) {
-                item { CxSpanishAudienceNotice(onBack = { nav.popBackStack() }) }
+                item { CxSpanishAudienceNotice(onBack = onBack) }
             } else {
                 item {
                     SectionCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val date = DateFormatting.formatDateLongContent(race.dateKey) + (race.endDateKey?.takeIf { it != race.dateKey }?.let { " – " + DateFormatting.formatDateLongContent(it) } ?: "")
                             RaceDayHeading(name = if (english) race.nameEn?.takeIf { it.isNotBlank() } ?: race.name else race.name,
                                 logoUrl = CxPresentation.logo(race), countryCode = race.countryCode,
-                                categoryName = CxPresentation.headerClassName(race, english), dateLabel = date, onBack = { nav.popBackStack() }, nameMaxLines = 1,
+                                categoryName = CxPresentation.headerClassName(race, english), dateLabel = date, onBack = null, nameMaxLines = 1,
                                 logoPlaceholder = race.raceClass != "CN")
-                            RaceDayLocation(race.venue ?: "")
+                            RaceDayLocation(CxPresentation.venue(race, english) ?: "")
                             race.tournament?.let { tournament ->
                                 val currentRound = round
                                 // Torneo como texto enlazado, separador y número de manga (n/total).
@@ -312,7 +361,7 @@ fun CxRaceScreen(nav: NavController, raceId: String, initialCategory: String? = 
                                         },
                                     )
                                     if (currentRound != null && currentRound.total > 1) {
-                                        Text("·", style = CCText.S14, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        MetaSeparator(style = CCText.S14)
                                         Text("${currentRound.n}/${currentRound.total}", style = CCText.S14, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -333,16 +382,14 @@ fun CxRaceScreen(nav: NavController, raceId: String, initialCategory: String? = 
                             // Sin web, libro de ruta, mapa ni avisos, la tira quedaría vacía: no se pinta.
                             if (tileCount > 0) AssetActionStrip {
                                 websiteUrl?.let { url ->
-                                    AssetChip(icon = Icons.Filled.Language, label = stringResource(R.string.stage_doc_web_official),
-                                        onClick = { openExternalUrl(context, url) },
-                                        showTrailingSeparator = docs.isNotEmpty() || notifies)
+                                    AssetChip(icon = CCIcons.Globe, label = stringResource(R.string.stage_doc_web_official),
+                                        onClick = { openExternalUrl(context, url) })
                                 }
-                                docs.forEachIndexed { index, asset ->
+                                docs.forEach { asset ->
                                     val isMap = asset.type == "map"
-                                    AssetChip(icon = if (isMap) Icons.Filled.Map else Icons.AutoMirrored.Outlined.InsertDriveFile,
+                                    AssetChip(icon = if (isMap) CCIcons.Map else CCIcons.File,
                                         label = stringResource(if (isMap) R.string.asset_map else R.string.asset_technical_guide),
-                                        onClick = { openExternalUrl(context, asset.url!!) },
-                                        showTrailingSeparator = index < docs.lastIndex || notifies)
+                                        onClick = { openExternalUrl(context, asset.url!!) })
                                 }
                                 // Los avisos de ciclocross solo se ofrecen en las
                                 // pruebas con resultados en directo (Mundial,
@@ -422,6 +469,7 @@ fun CxRaceScreen(nav: NavController, raceId: String, initialCategory: String? = 
                         CxProgrammeLayout(
                             detail = detail,
                             categories = categories,
+                            weather = cxWeather(race, categories, weather),
                             allowedGroups = RegionDetector.allowedBroadcastGroups(),
                             showAllTV = showAllTV,
                             mapUrl = mapUrl,
@@ -429,6 +477,8 @@ fun CxRaceScreen(nav: NavController, raceId: String, initialCategory: String? = 
                             sideColumnWidth = contextColumnWidth,
                             paneSpacing = adaptiveInfo.paneSpacing,
                             onToggleTV = { showAllTV = !showAllTV },
+                            focusTv = focusTv,
+                            onTvFocused = { focusTv = false },
                             onStartlist = { code -> categoryCode = code; section = CxDetailSection.STARTLIST },
                             onResults = { code -> categoryCode = code; section = CxDetailSection.RESULTS },
                         )
@@ -550,6 +600,7 @@ private fun CxSelectedContent(
                     showTeam = resultRows.any { it.teamName.isNotBlank() },
                     showUciPoints = rows.any { it.points != null },
                     valueHeader = stringResource(R.string.results_col_time),
+                    isFemale = CxPresentation.isFemaleCategory(category.category),
                 )
                 // Bonificaciones X2O: tabla propia bajo la clasificación, solo con las concedidas.
                 val bonusRows = remember(rows, locale, teamMatcher, bySelection) {
@@ -569,6 +620,7 @@ private fun CxSelectedContent(
                         showTeam = bonusRows.any { it.teamName.isNotBlank() },
                         showUciPoints = false,
                         valueHeader = stringResource(R.string.results_col_bonus),
+                        isFemale = CxPresentation.isFemaleCategory(category.category),
                     )
                 }
             }
@@ -584,7 +636,7 @@ private fun CxVideosCard(videos: List<CxVideo>, columns: Int) {
     val playable = remember(videos) {
         videos.mapNotNull { video -> CxPresentation.youtubeVideoId(video.url)?.let { video to it } }
     }
-    val onExternalLinkTap: (String) -> Unit = { url -> openExternalLink(context, url) { offlineAlert = true } }
+    val onExternalLinkTap: (String) -> Unit = { url -> openBroadcastLink(context, url) { offlineAlert = true } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AdaptiveLayoutPolicy.rows(playable, columns).forEach { row ->
             if (row.spansAllColumns) {
@@ -673,18 +725,29 @@ internal fun CxPublicationStatus(label: String, official: Boolean, modifier: Mod
 private fun CxNotificationChip(isFollowing: Boolean, onClick: () -> Unit) {
     val haptic = rememberHaptics()
     AssetChip(
-        icon = if (isFollowing) Icons.Filled.Notifications else Icons.Outlined.NotificationsNone,
+        icon = if (isFollowing) CCIcons.BellFilled else CCIcons.Bell,
         label = stringResource(R.string.race_notifications),
         onClick = {
             haptic(Haptics.Event.Selection)
             onClick()
         },
-        showTrailingSeparator = false,
     )
 }
 
 // Solo categorías con horario verificado, por día y hora de salida: la que no
 // lo tiene no se lista en Horarios ni en la columna lateral.
+/**
+ * Tiempo de la cabecera de Horarios: el día de la Elite masculina o, sin ella, el
+ * último con mangas (`scripts/weather/weather-sync.mjs`, `js/cx-race.js`).
+ */
+private fun cxWeather(race: CxRace, categories: List<CxCategory>, weather: RaceWeather?): RaceWeatherDisplay? {
+    if (race.isCancelled) return null
+    val scheduled = categories.filter { it.startTimeUtc != null && !it.isCancelled }
+    val day = scheduled.firstOrNull { it.category == "ME" }?.let { it.dateKey ?: race.dateKey }
+        ?: scheduled.maxOfOrNull { it.dateKey ?: race.dateKey } ?: return null
+    return RaceWeatherLogic.display(weather, day)
+}
+
 private fun cxScheduledCategories(race: CxRace, categories: List<CxCategory>): List<CxCategory> =
     categories.filter { it.startTimeUtc != null }
         .sortedWith(compareBy<CxCategory> { it.dateKey ?: race.dateKey }.thenBy { CyclocrossLogic.parseInstant(it.startTimeUtc) ?: java.time.Instant.MAX })
@@ -707,7 +770,7 @@ private fun CxRaceDataCard(race: CxRace, scheduled: List<CxCategory>, activeCate
                     Text(cxCategoryName(category.category), Modifier.weight(1f), style = CCText.S14,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(time, style = CCText.S14, fontWeight = FontWeight.SemiBold)
+                    Text(metaSeparated(time), inlineContent = metaSeparatorContent(), style = CCText.S14, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -724,6 +787,7 @@ private fun CxRaceDataCard(race: CxRace, scheduled: List<CxCategory>, activeCate
 private fun CxProgrammeLayout(
     detail: CxDetail,
     categories: List<CxCategory>,
+    weather: RaceWeatherDisplay?,
     allowedGroups: Set<String>,
     showAllTV: Boolean,
     mapUrl: String?,
@@ -731,23 +795,32 @@ private fun CxProgrammeLayout(
     sideColumnWidth: androidx.compose.ui.unit.Dp,
     paneSpacing: androidx.compose.ui.unit.Dp,
     onToggleTV: () -> Unit,
+    focusTv: Boolean,
+    onTvFocused: () -> Unit,
     onStartlist: (String) -> Unit,
     onResults: (String) -> Unit,
 ) {
     val race = detail.race
+    val tvRequester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val context = LocalContext.current
     var offlineAlert by remember { mutableStateOf(false) }
     // Si ninguna categoría tiene horario verificado, Horarios no se muestra.
     val scheduled = cxScheduledCategories(race, categories)
     val media = CxPresentation.programmeMedia(detail, allowedGroups, showAllTV, cxClock())
     // Apertura de carretera: aviso sin conexión y apps nativas.
-    val openLink: (String) -> Unit = { url -> openExternalLink(context, url) { offlineAlert = true } }
+    val openLink: (String) -> Unit = { url -> openBroadcastLink(context, url) { offlineAlert = true } }
     val hasMedia = media.showsTV || media.revive.isNotEmpty()
+    LaunchedEffect(focusTv, media.showsTV) {
+        if (!focusTv || !media.showsTV) return@LaunchedEffect
+        withFrameNanos { }
+        tvRequester.bringIntoView()
+        onTvFocused()
+    }
     val schedule: @Composable () -> Unit = {
-        if (scheduled.isNotEmpty()) CxScheduleCard(detail, scheduled, onStartlist, onResults)
+        if (scheduled.isNotEmpty()) CxScheduleCard(detail, scheduled, weather, onStartlist, onResults)
     }
     val mediaCards: @Composable () -> Unit = {
-        if (media.showsTV) CxTVCard(race, media, showAllTV, onToggleTV, openLink)
+        if (media.showsTV) Box(Modifier.bringIntoViewRequester(tvRequester)) { CxTVCard(race, media, showAllTV, onToggleTV, openLink) }
         if (media.revive.isNotEmpty()) CxReviveCard(race, media.revive, openLink)
     }
     when {
@@ -777,11 +850,14 @@ private fun CxProgrammeLayout(
 }
 
 @Composable
-private fun CxScheduleCard(detail: CxDetail, scheduled: List<CxCategory>, onStartlist: (String) -> Unit, onResults: (String) -> Unit) {
+private fun CxScheduleCard(detail: CxDetail, scheduled: List<CxCategory>, weather: RaceWeatherDisplay?, onStartlist: (String) -> Unit, onResults: (String) -> Unit) {
     val race = detail.race
     SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle(LocaleHolder.t("Horarios", "Schedule"))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { SectionTitle(LocaleHolder.t("Horarios", "Schedule")) }
+                if (weather != null) WeatherInline(weather, CxPresentation.venue(race))
+            }
             for ((index, category) in scheduled.withIndex()) {
                 if (index > 0) HorizontalDivider()
                 // Fila centrada verticalmente: hora (en negrita) y categoría
@@ -954,7 +1030,7 @@ private fun CxStartlistTable(riders: List<CxStartlistRider>, teams: List<CxTeam>
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ResultsHeaderCell(stringResource(R.string.start_order_col_bib), Modifier.width(CxStartlistBibWidth), align = TextAlign.Center)
-                ResultsHeaderCell(stringResource(R.string.results_col_rider), Modifier.weight(1f))
+                ResultsHeaderCell(stringResource(CxPresentation.riderHeader(riders.firstOrNull()?.category)), Modifier.weight(1f))
                 if (teamColumn) ResultsHeaderCell(stringResource(R.string.results_col_team), Modifier.weight(1f))
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -978,9 +1054,11 @@ private fun CxStartlistRow(rider: CxStartlistRider, teamName: String?, team: Tea
             Text(teamName.orEmpty(), style = CCText.S12, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+    // El equipo va en una segunda línea bajo el corredor.
+    val twoLines = !teamColumn && !teamName.isNullOrEmpty()
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 35.dp)
-            .padding(horizontal = ResultsTableMetrics.HorizontalPadding, vertical = ResultsTableMetrics.RowVerticalPadding),
+        Modifier.fillMaxWidth().heightIn(min = ResultsTableMetrics.minHeight(twoLines))
+            .padding(horizontal = ResultsTableMetrics.HorizontalPadding, vertical = ResultsTableMetrics.verticalPadding(twoLines)),
         horizontalArrangement = Arrangement.spacedBy(ResultsTableMetrics.ColumnSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -996,7 +1074,7 @@ private fun CxStartlistRow(rider: CxStartlistRider, teamName: String?, team: Tea
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (!rider.countryCode.isNullOrEmpty()) CountryFlag(rider.countryCode, height = 13.dp)
-                Text("${rider.firstName} ${rider.lastName}", style = CCText.S14, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                RiderNameText("${rider.firstName} ${rider.lastName}", style = CCText.S14, fontWeight = FontWeight.SemiBold)
             }
             if (!teamColumn && teamName != null) teamLabel()
         }
@@ -1007,7 +1085,7 @@ private fun CxStartlistRow(rider: CxStartlistRider, teamName: String?, team: Tea
 
 /** Aviso en inglés para una carrera o un torneo solo nacional. */
 @Composable
-internal fun CxSpanishAudienceNotice(onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun CxSpanishAudienceNotice(onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     Column(
         modifier.fillMaxWidth().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1020,6 +1098,6 @@ internal fun CxSpanishAudienceNotice(onBack: () -> Unit, modifier: Modifier = Mo
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        TextButton(onClick = onBack) { Text("Back") }
+        if (onBack != null) TextButton(onClick = onBack) { Text("Back") }
     }
 }

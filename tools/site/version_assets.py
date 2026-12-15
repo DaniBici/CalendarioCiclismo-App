@@ -79,6 +79,10 @@ HEAD_START = re.compile(rb"<head>", re.I)
 # de destino aún no está en caché, el navegador no sabe a tiempo que debe hacerlo.
 VIEW_TRANSITION_RULE = b"@view-transition{navigation:auto}"
 VIEW_TRANSITION_STYLE = b"<style>@media(prefers-reduced-motion:no-preference){" + VIEW_TRANSITION_RULE + b"}</style>"
+# Precarga del documento de destino al apuntar a un enlace (reglas de especulación, Chromium): solo el
+# HTML, sin ejecutar nada. Misma regla que REGLAS_PRECARGA de tools/publicacion/publicador.mjs. El panel
+# queda fuera.
+SPECULATION_RULES = b'<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/panel/*","/rest/*","/functions/*","/a/*","/d/*","/v/*","/flags/*","/*.ics","/*.xml","/*.json","/*.pdf","/*.txt"]}},{"not":{"selector_matches":"[download],[target=_blank]"}}]},"eagerness":"moderate"}]}</script>'
 
 
 def references(content, suffix):
@@ -149,6 +153,14 @@ def inject_view_transition(content):
     if not head or VIEW_TRANSITION_RULE in content:
         return content
     return content[:head.end()] + VIEW_TRANSITION_STYLE + content[head.end():]
+
+
+def inject_speculation_rules(content):
+    """Añade las reglas de precarga al final del <head>."""
+    end = HEAD_END.search(content)
+    if not end or b'type="speculationrules"' in content:
+        return content
+    return content[:end.start()] + SPECULATION_RULES + content[end.start():]
 
 
 def inject_preloads(content, name, preloads):
@@ -222,6 +234,8 @@ def version_files(site, names, version, preloads=None):
         updated = original
         if suffix == ".html":
             updated = inject_view_transition(updated)
+            if not name.startswith("panel/"):
+                updated = inject_speculation_rules(updated)
         if preloads is not None and suffix == ".html":
             updated = inject_preloads(updated, name, preloads)
         updated = rewrite(updated, suffix, version)

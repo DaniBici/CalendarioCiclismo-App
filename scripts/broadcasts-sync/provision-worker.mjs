@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import pg from 'pg';
+import { postgresSsl } from '../db/env.mjs';
 
 const SOURCE_ENV = process.env.RESULTS_ENV_PATH || '/etc/calendario-ciclismo/results.env';
 const TARGET_ENV = process.env.BROADCASTS_ENV_PATH || '/etc/calendario-ciclismo/broadcasts.env';
@@ -34,7 +35,7 @@ writeFileSync(temporary, `BROADCASTS_DATABASE_URL=${targetUrl}\nBROADCASTS_STABI
 });
 const client = new pg.Client({
   connectionString: sourceUrl,
-  ssl: sourceUrl.includes('localhost') ? undefined : { rejectUnauthorized: false },
+  ssl: postgresSsl(sourceUrl),
 });
 
 try {

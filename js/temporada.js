@@ -12,12 +12,16 @@ import { S, _getFilteredData, tCountryName, temporadaCountries, temporadaListHtm
 import { t, initI18n, getLang } from './i18n.js';
 import { readCalendarMonth } from './calendario-query.js';
 import { seasonCalendarYear } from './services/today-season.js';
-import { fetchAllRowsParallel } from './services/paged-query.js';
+import { fetchSeasonBundle, fetchSnapshot } from './services/page-snapshots.js';
 import { staleWhileRevalidate } from './services/local-cache.js';
-import { PROFILE_PROBE_COLUMN } from './stage/profile-availability.js';
-initI18n(); // carga el diccionario EN en paralelo con los datos
+// Diccionario EN: se pide al cargar el módulo y se espera antes del primer
+// pintado (filtros, países y meses), como en la subvista Mes.
+const i18nReady = initI18n();
 import { openRaceDataModal } from './race-data-modal.js';
 import { isOnChampionshipsPage } from './campeonatos-config.js';
+
+// Desplazamiento suave salvo con «Reducir movimiento».
+const smoothOrInstant = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
 
 
 
@@ -37,6 +41,7 @@ let _filterMenu    = null;       // menú «Filtros» (bindFilterMenu)       // 
 
 // ── Carga inicial ────────────────────────────────────────────────
 async function init() {
+  await i18nReady;
   // Leer año y filtro de categoría de la URL si vienen como parámetros
   const params = new URLSearchParams(location.search);
   if (params.get('year')) S.activeYear = parseInt(params.get('year'));
@@ -74,20 +79,17 @@ async function init() {
     await reloadYear();
   });
 
-  // Selector de mes → scroll al bloque correspondiente
-  document.getElementById('filterMonth').addEventListener('change', function () {
-    const m = this.value;
-    if (!m) return;
-    const id = `mes-${S.activeYear}-${m}`;
-    const el = document.getElementById(id);
-    if (el) {
-      const stickyH = document.querySelector('.temporada-filters')?.offsetHeight || 0;
-      const headerH = document.querySelector('.site-header')?.offsetHeight || 0;
-      const top = el.getBoundingClientRect().top + window.scrollY - headerH - stickyH - 8;
-      window.scrollTo({ top, behavior: 'smooth' });
-    }
-    // Resetear el select para que se pueda volver a pulsar el mismo mes
-    this.value = '';
+  // Fila de meses: deja solo el mes elegido, como en la app («Todos», el año
+  // entero), y vuelve al principio de la lista.
+  // Conserva el mes que ya marcó la isla del publicador antes de cargar este código.
+  _activeMonth = document.querySelector('#filterMonth .cal-month-chip--active')?.dataset.month || '';
+  document.getElementById('filterMonth').addEventListener('click', event => {
+    const chip = event.target.closest('.cal-month-chip');
+    if (!chip) return;
+    _activeMonth = chip.dataset.month;
+    chip.parentElement.querySelectorAll('.cal-month-chip').forEach(other => other.classList.toggle('cal-month-chip--active', other === chip));
+    applyMonthFilter();
+    window.scrollTo({ top: 0, behavior: 'instant' });
   });
 
   // Filtros de carretera, compartidos con la subvista Mes (js/race-filters.js).
@@ -165,7 +167,7 @@ function updateTemporadaCountrySelector(races) {
 async function reloadYear() {
   window.__spaDrivenAnalytics = true; // Cancelar fallback de analytics.js — disparamos manualmente
   const content = document.getElementById('temporadaContent');
-  content.innerHTML = `<div class="loading"><div class="loading__icons"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg></div><p class="loading__text">${t('loading.season')}</p><div class="loading__dots"><span></span><span></span><span></span></div></div>`;
+  content.innerHTML = `<div class="loading"><div class="loading__icons"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg></div><p class="loading__text">${t('loading.season')}</p><div class="loading__dots"><span></span><span></span><span></span></div></div>`;
 
   await loadYear();
 }
@@ -174,26 +176,6 @@ async function reloadYear() {
 // La respuesta de PostgREST tiene un tope de filas: carreras y jornadas se
 // paginan con orden estable. Se pinta desde la copia local y se revalida
 // contra la red.
-const SEASON_RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable,websiteUrl';
-// Lo que leen renderRaceRow y hasModalData; el modal pide la jornada completa.
-const SEASON_DAY_COLUMNS = `id,raceId,dateKey,slug,slugEn,hasAssets,profileNotViewable,${PROFILE_PROBE_COLUMN},startLocation,distanceKm,primaryType,neutralStartTimeUtc,estimatedFinishTimeUtc,tvStatus,description,notes`;
-
-// De los textos solo importa si existen (hasModalData): la copia local no los guarda.
-const withoutTexts = day => ({ ...day, description: day.description ? '1' : null, notes: day.notes ? '1' : null });
-
-async function fetchSeasonBundle(year) {
-  const [races, days, groups] = await Promise.all([
-    fetchAllRowsParallel(() => supabase.from('races').select(SEASON_RACE_COLUMNS).eq('year', year).order('id')),
-    fetchAllRowsParallel(() => supabase.from('race_days').select(SEASON_DAY_COLUMNS)
-      .eq('editorialStatus', 'published').gte('dateKey', `${year}-01-01`).lte('dateKey', `${year}-12-31`).order('id')),
-    supabase.from('challenge_groups').select('*').then(({ data, error }) => {
-      if (error) throw error;
-      return data || [];
-    }),
-  ]);
-  return { races, days: days.map(withoutTexts), groups };
-}
-
 // Vuelca un lote en el estado.
 function applySeasonBundle({ races, days, groups }) {
   const raceCacheMap = {};
@@ -219,17 +201,46 @@ function applySeasonBundle({ races, days, groups }) {
 async function loadYear() {
   const year = S.activeYear;
   let painted = false;
-  await staleWhileRevalidate(`temporada:${year}`, () => fetchSeasonBundle(year), bundle => {
+  let appliedRaw = null;
+  // Instantánea del VPS o del build (services/page-snapshots.js): pinta si llega antes
+  // que la copia local o los datos vivos. Un mismo bundle no se repinta dos veces.
+  const apply = bundle => {
     if (year !== S.activeYear) return;
+    const raw = JSON.stringify(bundle);
+    if (raw === appliedRaw) return;
     applySeasonBundle(bundle);
+    appliedRaw = raw;
     render({ refresh: painted });
     painted = true;
+  };
+  fetchSnapshot(`temporada-${year}.json`).then(snapshot => {
+    if (!snapshot || painted || year !== S.activeYear || snapshot.year !== year) return;
+    apply(snapshot.bundle);
+  });
+  await staleWhileRevalidate(`temporada:${year}`, () => fetchSeasonBundle(supabase, year), bundle => {
+    apply(bundle);
   });
 }
 
 // ── Render ───────────────────────────────────────────────────────
 // `refresh`: repintado por revalidación en segundo plano; conserva el scroll
 // y no repite el desplazamiento inicial ni la analítica.
+// Mes elegido en la fila de meses ('' = todos) y su aplicación sobre la lista.
+let _activeMonth = '';
+function applyMonthFilter() {
+  const content = document.getElementById('temporadaContent');
+  const target = _activeMonth ? `mes-${S.activeYear}-${_activeMonth}` : null;
+  let visible = 0;
+  content.querySelectorAll('.temporada-month').forEach(el => {
+    el.hidden = !!target && el.id !== target;
+    if (!el.hidden) visible++;
+  });
+  content.querySelector('[data-month-empty]')?.remove();
+  if (target && !visible) {
+    content.insertAdjacentHTML('beforeend', `<div class="empty-state" data-month-empty><p class="empty-state__text">${t('season.monthEmpty')}</p></div>`);
+  }
+}
+
 function render({ refresh = false } = {}) {
   S.filters = sharedRoadFilters();
   const content = document.getElementById('temporadaContent');
@@ -256,6 +267,7 @@ function render({ refresh = false } = {}) {
     document.documentElement.style.setProperty('--temporada-filters-h', `${fH}px`);
   }
   updateMonthStickyTop();
+  applyMonthFilter();
   // Recalcular si cambia tamaño (wrap de filtros en móvil)
   if (window._temporadaResizeObs) window._temporadaResizeObs.disconnect();
   const filtersEl = document.getElementById('temporadaFilters');
@@ -307,7 +319,7 @@ function render({ refresh = false } = {}) {
                   + (isMobile ? 4 : 8);
     const target = [...content.querySelectorAll('[data-sortkey]')].find(el => (el.dataset.endkey || el.dataset.sortkey) >= todayFull)
       || document.getElementById(`mes-${todayFull.slice(0, 7)}`);
-    if (target) window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - offset, behavior: 'smooth' });
+    if (target) window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - offset, behavior: smoothOrInstant() });
   }
 
   updateSeoTemporada(S.activeYear);

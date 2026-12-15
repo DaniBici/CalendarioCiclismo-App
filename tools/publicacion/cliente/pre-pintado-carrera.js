@@ -21,7 +21,7 @@
   }
   // Vídeos de la jornada: fuera las filas de un grupo regional que el visitante no ve
   // (regla de filterBroadcastsByRegion) y la sección si no queda ninguna.
-  // Si la fila abierta queda oculta, abre la primera visible insertable, sin arrancarla
+  // Si la fila abierta queda oculta, abre la primera visible insertable con su miniatura
   // (applyVideoRegion de js/stage/videos-panel.js).
   var region = _detectUserGroup();
   main.querySelectorAll('.res-videos').forEach(function (seccion) {
@@ -37,14 +37,26 @@
     });
     seccion.hidden = vistas === 0;
     if (primera && !abierta) {
-      var marco = document.createElement('iframe');
-      marco.className = 'video-frame';
-      marco.src = primera.dataset.src;
-      marco.title = primera.dataset.title || '';
-      marco.loading = 'lazy';
-      marco.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
-      marco.referrerPolicy = 'strict-origin-when-cross-origin';
-      marco.allowFullscreen = true;
+      // Miniatura de videoFacade() (js/video-facade.js): el reproductor se crea al pulsarla.
+      var marco = document.createElement('button');
+      var id = /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/([\w-]{6,})/.exec(primera.dataset.src || '');
+      marco.type = 'button';
+      marco.className = 'video-facade';
+      marco.dataset.videoSrc = primera.dataset.src;
+      marco.dataset.videoTitle = primera.dataset.title || '';
+      marco.setAttribute('aria-label', (document.documentElement.lang === 'en' ? 'Watch: ' : 'Ver: ') + (primera.dataset.title || ''));
+      if (id) {
+        var imagen = document.createElement('img');
+        imagen.src = 'https://i.ytimg.com/vi/' + id[1] + '/hqdefault.jpg';
+        imagen.alt = '';
+        imagen.loading = 'lazy';
+        imagen.decoding = 'async';
+        marco.appendChild(imagen);
+      }
+      var boton = document.createElement('span');
+      boton.className = 'video-facade__play';
+      boton.setAttribute('aria-hidden', 'true');
+      marco.appendChild(boton);
       primera.querySelector('.video-fold__body').appendChild(marco);
       primera.open = true;
     }

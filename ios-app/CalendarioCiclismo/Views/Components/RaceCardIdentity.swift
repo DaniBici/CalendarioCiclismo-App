@@ -66,7 +66,7 @@ struct RaceActionLabel: View {
                         Text(" ").hidden()
                         HStack(spacing: 3) {
                             Label { Text(label) } icon: { ActionIcon(name: icon) }.labelStyle(.iconOnly)
-                            if let secondIcon { Image(systemName: secondIcon) }
+                            if let secondIcon { ActionIcon(name: secondIcon) }
                         }
                     }
                 } else {
@@ -88,11 +88,18 @@ struct RaceActionLabel: View {
 /// (`StartlistIcon.name`, `BibSearchIcon.name`).
 struct ActionIcon: View {
     let name: String
+    /// Mismo recuadro que los iconos propios (dorsal, lupa): 12 pt con la letra
+    /// de la etiqueta, para que todos los iconos de una fila midan igual.
+    @ScaledMetric(relativeTo: .caption) private var size: CGFloat = AppTheme.TextSize.s12.rawValue
     var body: some View {
         switch name {
         case StartlistIcon.name: StartlistIcon()
         case BibSearchIcon.name: BibSearchIcon()
-        default: Image(systemName: name)
+        default:
+            Image(ccSymbol: name)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
         }
     }
 }
@@ -109,8 +116,21 @@ struct StartlistIcon: View {
     }
     var body: some View {
         GridStrokeShape(glyph: .startlist)
-            .stroke(style: StrokeStyle(lineWidth: size / 12, lineCap: .round, lineJoin: .round))
+            .stroke(style: StrokeStyle(lineWidth: size * 1.6 / 24, lineCap: .round, lineJoin: .round))
             .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Acceso de la barra a la competición completa (vuelta por etapas o torneo
+/// de ciclocross) desde una etapa, sus clasificaciones, su perfil o una
+/// prueba: lista de etapas, en lugar del logo que ya lleva la cabecera. Mismo
+/// dibujo que el acceso de la tarjeta (`RaceCompetitionLabel`), la web y Android.
+struct CompetitionLinkIcon: View {
+    var body: some View {
+        Image("CompetitionMilestones")
+            .resizable()
+            .frame(width: 20, height: 20)
             .accessibilityHidden(true)
     }
 }
@@ -125,7 +145,7 @@ struct BibSearchIcon: View {
     }
     var body: some View {
         GridStrokeShape(glyph: .bibSearch)
-            .stroke(style: StrokeStyle(lineWidth: size / 12, lineCap: .round, lineJoin: .round))
+            .stroke(style: StrokeStyle(lineWidth: size * 1.6 / 24, lineCap: .round, lineJoin: .round))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
@@ -159,12 +179,28 @@ private struct GridStrokeShape: Shape {
     }
 }
 
+/// Bandera de cuadros de la web (mástil, contorno y cuatro cuadros), en el
+/// color del texto y con el tamaño de la letra. `flag.checkered` de Lucide es
+/// una bandera lisa.
+struct CheckeredFlagIcon: View {
+    @ScaledMetric private var side: CGFloat
+    init(size: CGFloat) { _side = ScaledMetric(wrappedValue: size, relativeTo: .caption) }
+    var body: some View {
+        Image("CheckeredFlag")
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: side, height: side)
+            .accessibilityHidden(true)
+    }
+}
+
 struct WaitingResultsLabel: View {
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "flag.checkered").font(.system(size: 18, weight: .medium))
-            PulsingDotsView(color: .secondary, size: 4, spacing: 3)
-        }.ccFont(.s12, weight: .semibold).foregroundStyle(.secondary)
+            CheckeredFlagIcon(size: 18)
+            PulsingDotsView(color: AppTheme.textMuted, size: 4, spacing: 3)
+        }.ccFont(.s12, weight: .semibold).foregroundStyle(AppTheme.textMuted)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(LocaleService.t("Esperando resultados", "Awaiting results"))
     }
@@ -182,26 +218,30 @@ struct RaceActionTileLabel<Detail: View>: View {
     /// Tinte neutro (secundario) para los indicadores de categoría CX.
     var neutral = false
     @ViewBuilder var detail: () -> Detail
-    private var tint: Color { neutral ? .secondary : .accentColor }
+    private var tint: Color { neutral ? AppTheme.textMuted : .accentColor }
+    /// El cuadro crece con la letra hasta XXXL; por encima la tarjeta perdería
+    /// la fila y el texto se queda en ese tamaño (VoiceOver lee la tarjeta entera).
+    @ScaledMetric(relativeTo: .caption) private var scale: CGFloat = 1
     var body: some View {
         Group {
             if fillWidth {
                 tileContent.frame(maxWidth: .infinity, minHeight: tileHeight, maxHeight: tileHeight)
             } else {
-                tileContent.frame(width: 40, height: tileHeight)
+                tileContent.frame(width: 40 * min(scale, 1.4), height: tileHeight)
             }
         }
         .foregroundStyle(tint)
         .background(tint.opacity(selected ? 0.18 : 0.10), in: RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
-    private var tileHeight: CGFloat { boxOnly ? 24 : 40 }
+    private var tileHeight: CGFloat { (boxOnly ? 24 : 40) * min(scale, 1.4) }
     @ViewBuilder private var tileContent: some View {
         if boxOnly {
             Text(label).ccFont(.s12, weight: .semibold)
         } else {
             VStack(spacing: 2) {
                 Text(label).ccFont(.s12, weight: .semibold)
-                detail().ccFont(.s12, weight: .semibold).frame(height: 14)
+                detail().ccFont(.s12, weight: .semibold).frame(height: 14 * min(scale, 1.4))
             }
         }
     }
@@ -209,6 +249,6 @@ struct RaceActionTileLabel<Detail: View>: View {
 
 struct RaceCardChevron: View {
     var body: some View {
-        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+        Image(ccSymbol: "chevron.right").font(.cc(.caption)).foregroundStyle(.tertiary).accessibilityHidden(true)
     }
 }

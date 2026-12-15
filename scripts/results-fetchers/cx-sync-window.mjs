@@ -4,6 +4,7 @@ import { smartwebIndexUrl, smartwebLabel } from './smartweb-cx-fetch.mjs';
 import { fotofinissLabel, fotofinissResultsUrl } from './fotofiniss-cx-fetch.mjs';
 import { raceresultEventUrl, raceresultKey } from './raceresult-cx-fetch.mjs';
 import { eqtimingClassKey, eqtimingEventUrl } from './eqtiming-cx-fetch.mjs';
+import { sportsoftCompetitionKey, sportsoftRaceUrl } from './sportsoft-cx-fetch.mjs';
 
 const CATEGORIES=new Set(['ME','WE','MU','WU','MJ','WJ']);
 const MADRID_DATE=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -28,8 +29,8 @@ export function cxSyncDecision(race,manga,link,{now=new Date(),manual=false}={})
     &&cxDateInSeason(race.seasonKey,manga.dateKey||race.dateKey);}catch{}
   if(!validSeason||race.editorialStatus!=='published'||race.isCancelled||manga.isCancelled||!CATEGORIES.has(manga.category)
     ||manga.raceId!==race.id||(manga.dateKey||race.dateKey)<race.dateKey||(manga.dateKey||race.dateKey)>(race.endDateKey||race.dateKey))return skip('Carrera/manga fuera de alcance');
-  const acnLink=link?.provider==='acn',wiclaxLink=link?.provider==='wiclax',kbwbLink=link?.provider==='kbwb',smartwebLink=link?.provider==='smartweb',golazoLink=link?.provider==='golazo',zone4Link=link?.provider==='zone4',chronoraceXcoLink=link?.provider==='chronorace_xco',fotofinissLink=link?.provider==='fotofiniss',raceresultLink=link?.provider==='raceresult',eqtimingLink=link?.provider==='eqtiming';
-  if(!link||link.raceId!==race.id)return skip(acnLink?'Enlace ACN CX inválido':wiclaxLink?'Enlace Wiclax CX inválido':kbwbLink?'Enlace KBWB CX inválido':smartwebLink?'Enlace smartweb CX inválido':golazoLink?'Enlace Golazo CX inválido':zone4Link?'Enlace Zone4 CX inválido':chronoraceXcoLink?'Enlace Chronorace xco CX inválido':fotofinissLink?'Enlace fotofiniss CX inválido':raceresultLink?'Enlace RaceResult CX inválido':eqtimingLink?'Enlace EQ Timing CX inválido':'Enlace DataRide CX inválido',true);
+  const acnLink=link?.provider==='acn',wiclaxLink=link?.provider==='wiclax',kbwbLink=link?.provider==='kbwb',smartwebLink=link?.provider==='smartweb',golazoLink=link?.provider==='golazo',zone4Link=link?.provider==='zone4',chronoraceXcoLink=link?.provider==='chronorace_xco',fotofinissLink=link?.provider==='fotofiniss',raceresultLink=link?.provider==='raceresult',eqtimingLink=link?.provider==='eqtiming',sportsoftLink=link?.provider==='sportsoft';
+  if(!link||link.raceId!==race.id)return skip(acnLink?'Enlace ACN CX inválido':wiclaxLink?'Enlace Wiclax CX inválido':kbwbLink?'Enlace KBWB CX inválido':smartwebLink?'Enlace smartweb CX inválido':golazoLink?'Enlace Golazo CX inválido':zone4Link?'Enlace Zone4 CX inválido':chronoraceXcoLink?'Enlace Chronorace xco CX inválido':fotofinissLink?'Enlace fotofiniss CX inválido':raceresultLink?'Enlace RaceResult CX inválido':eqtimingLink?'Enlace EQ Timing CX inválido':sportsoftLink?'Enlace SportSoft CX inválido':'Enlace DataRide CX inválido',true);
   if(acnLink){
     // Sin evento ACN público (X2O Badkamers Trofee), basta el contexto con fecha AAAAMMDD_<serie>.
     const validEvent=link.eventId==null?/^\d{8}_[a-z0-9]{2,20}$/.test(String(link.ctx??'')):/^[1-9]\d{5,19}$/.test(String(link.eventId));
@@ -63,6 +64,10 @@ export function cxSyncDecision(race,manga,link,{now=new Date(),manual=false}={})
     let eventUrl=null;try{eventUrl=eqtimingEventUrl(link.sourceUrl);}catch{}
     const keys=Object.keys(link.categoryKeys||{});const validKey=key=>{try{return eqtimingClassKey(key)===key;}catch{return false;}};
     if(eventUrl!==link.sourceUrl||!keys.length||!keys.every(validKey))return skip('Enlace EQ Timing CX inválido',true);
+  }else if(sportsoftLink){
+    let raceUrl=null;try{raceUrl=sportsoftRaceUrl(link.sourceUrl);}catch{}
+    const keys=Object.keys(link.categoryKeys||{});const validKey=key=>{try{return sportsoftCompetitionKey(key)===key;}catch{return false;}};
+    if(raceUrl!==link.sourceUrl||!keys.length||!keys.every(validKey))return skip('Enlace SportSoft CX inválido',true);
   }else if(link.disciplineId!==3||!Number.isSafeInteger(link.competitionId)||link.competitionId<=0
     ||!Number.isSafeInteger(link.seasonId)||link.seasonId<=0)return skip('Enlace DataRide CX inválido',true);
   if(manga.resultsLockedAt)return skip('Resultados protegidos por revisión administrativa');

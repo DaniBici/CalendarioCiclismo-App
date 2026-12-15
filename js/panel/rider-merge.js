@@ -1,12 +1,11 @@
 // ─────────────────────────────────────────────────────────────────
-//  PANEL DE ADMINISTRACIÓN — Corredores: fusión
+//  PANEL DE ADMINISTRACIÓN — Editor de corredor: fusión de fichas
 // ─────────────────────────────────────────────────────────────────
 
 import { supabase, esc } from '../shared.js';
 import { confirmDialog } from '../components/dialog.js';
 import { panelState } from './state.js';
-import { showToast } from './helpers.js';
-import { _slRiderFlagPreview } from './startlist-picker.js';
+import { showToast, riderFlagPreview } from './helpers.js';
 import { _refreshOpenRoster } from './team-roster.js';
 import { closeRiderEditor } from './riders.js';
 import { riderSearchTokens, withRiderSearch } from '../results/panel-logic.js';
@@ -90,7 +89,7 @@ export async function openMergeRiderPicker() {
     }
     results.innerHTML = data.map(rd => `
       <button type="button" data-tid="${esc(rd.id)}" class="merge-picker-option">
-        ${_slRiderFlagPreview(rd.nationality)}
+        ${riderFlagPreview(rd.nationality)}
         <span class="u-grow u-min0"><strong>${esc(rd.lastName)}</strong>, ${esc(rd.firstName)}${rd.otherNames ? ` <span class="u-c-dim u-fs-1">(${esc(rd.otherNames)})</span>` : ''}</span>
         ${rd.verified === false ? '<span title="Sin verificar" class="u-c-warn u-fs-1 u-fw-700">?</span>' : '<span title="Verificado" class="u-c-ok u-fs-1 u-fw-700">✓</span>'}
       </button>`).join('');

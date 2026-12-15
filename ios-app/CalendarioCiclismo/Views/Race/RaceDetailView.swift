@@ -58,7 +58,7 @@ struct RaceDetailView: View {
                                     "Stages will be published soon"
                                 )
                             )
-                            .frame(height: 200)
+                            .frame(minHeight: 200)
                             }
                         } else {
                             stagesList(race: race)
@@ -68,12 +68,10 @@ struct RaceDetailView: View {
                 // Tarea no estructurada: si SwiftUI cancela la acción de recarga
                 // al repintar la vista, las peticiones en curso no se cancelan.
                 .refreshable { await Task { await viewModel.load(raceId: raceId) }.value }
-                .sheet(isPresented: $showStartlist) {
-                    NavigationStack {
-                        StartlistView(raceId: race.id, showDismissButton: true)
-                    }
-                    // iPad: los inscritos en varias columnas, a tamaño de página.
-                    .presentationSizing(.page)
+                // Página completa en la pila, como desde Hoy, la jornada y
+                // Resultados.
+                .navigationDestination(isPresented: $showStartlist) {
+                    StartlistView(raceId: race.id)
                 }
                 .safariSheet(url: $safariURL)
                 // Push por valor a la pantalla de resultados in-house (trofeo).
@@ -89,6 +87,7 @@ struct RaceDetailView: View {
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(viewModel.race?.name ?? raceName ?? LocaleService.t("Carrera", "Race"))
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .task { await viewModel.load(raceId: raceId) }
         // Mapa de jornadas con resultados in-house, diferido tras la carga.
         .task(id: viewModel.days.map(\.id).joined(separator: ",")) {
@@ -153,7 +152,9 @@ struct RaceDetailView: View {
     private func stageRow(day: EnrichedRaceDay, race: Race) -> some View {
         // Resultados/Revive solo si esta jornada tiene clasificación propia: el
         // trofeo va a la pantalla nativa.
-        let hasInhouse = inhouseByDay.index(forKey: day.id) != nil
+        // La jornada de descanso no lleva trofeo, Revive ni vídeos.
+        let isRestDay = day.raceDay.isRestDay
+        let hasInhouse = !isRestDay && inhouseByDay.index(forKey: day.id) != nil
         let inhouseStage = inhouseByDay[day.id].flatMap { $0 }
         let showResults = hasInhouse
         // Revive/TV solo acompaña al acceso a Resultados; la hora de meta por sí
@@ -167,13 +168,13 @@ struct RaceDetailView: View {
                 Haptics.play(.primaryAction)
                 resultsRoute = ResultsRoute(raceId: race.id, stageNumber: inhouseStage, stageSuffix: day.raceDay.stageSuffix)
             } : nil,
-            onRevive: reviveURL != nil ? {
+            onRevive: !isRestDay && reviveURL != nil ? {
                 Haptics.play(.primaryAction)
                 if let url = reviveURL {
-                    NativeAppLinkOpener.openIfInstalled(url) { safariURL = url }
+                    BroadcastLinkOpener.open(url)
                 }
             } : nil,
-            onShowVideos: videoTargets.hasVideos ? {
+            onShowVideos: !isRestDay && videoTargets.hasVideos ? {
                 Haptics.play(.navigation)
                 stageVideosRoute = StageVideosRoute(raceDayId: day.raceDay.id, raceId: race.id,
                                                     title: StageDetailView.title(raceName: race.localizedName, raceDay: day.raceDay))
@@ -194,84 +195,124 @@ struct RaceDetailView: View {
 
     // MARK: - Header
 
-    /// Cabecera en tarjeta, como la del torneo de ciclocross y la de la jornada:
-    /// identidad con categoría, etapas y fechas bajo el nombre, y la tira de
-    /// documentos enmarcada dentro de la misma tarjeta.
-    @ViewBuilder
     private func raceHeader(_ race: Race) -> some View {
+        RaceHeaderCard(race: race, viewModel: viewModel, safariURL: $safariURL) {
+            showStartlist = true
+        }
+        .padding(.horizontal)
+        .padding(.top, 8)
+    }
+}
+
+// MARK: - Cabecera de la competición
+
+/// Pantalla que muestra la cabecera de la competición.
+enum RaceHeaderContext: Equatable {
+    /// La propia competición.
+    case competition
+    /// Inscritos de una vuelta por etapas: la tira omite su acceso y, si
+    /// `linksRace`, añade «Ir a la carrera» tras el Libro de Ruta.
+    case startlist(linksRace: Bool)
+}
+
+/// Cabecera en tarjeta, como la del torneo de ciclocross y la de la jornada:
+/// identidad con categoría, etapas y fechas bajo el nombre, y la tira de
+/// documentos enmarcada dentro de la misma tarjeta. La comparten Competición e
+/// Inscritos de las vueltas por etapas con los datos de `RaceDetailViewModel`.
+struct RaceHeaderCard: View {
+    let race: Race
+    let viewModel: RaceDetailViewModel
+    var context: RaceHeaderContext = .competition
+    /// Inscritos: equipos, corredores y nivel de la lista.
+    var startlistCounts: StartlistCounts? = nil
+    @Binding var safariURL: URL?
+    var onShowStartlist: () -> Void = {}
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            RaceCompetitionIdentity(name: race.localizedName, logoUrl: race.logoUrl, countryCode: race.countryCode,
-                hideFlag: race.hideFlag == true, originalName: race.originalName.flatMap { $0 != race.name ? $0 : nil },
-                detail: raceDetail(race),
-                showFemale: RaceLogic.shouldShowFemaleIndicator(race),
-                logoPlaceholder: race.uciCategory != "CN")
+            // Identidad centrada en vertical respecto a la nota de nivel.
+            HStack(alignment: .center, spacing: 12) {
+                RaceCompetitionIdentity(name: race.localizedName, logoUrl: race.logoUrl, countryCode: race.countryCode,
+                    hideFlag: race.hideFlag == true,
+                    detail: raceDetail,
+                    showFemale: RaceLogic.shouldShowFemaleIndicator(race),
+                    logoPlaceholder: race.uciCategory != "CN")
+                if let badge = startlistCounts?.levelBadge { badge }
+            }
 
             if race.isCancelled {
-                Label(LocaleService.t("Carrera cancelada", "Race cancelled"), systemImage: "xmark.circle.fill")
+                Label(LocaleService.t("Carrera cancelada", "Race cancelled"), ccSymbol: "xmark.circle.fill")
                 .ccFont(.s14)
                 .foregroundStyle(AppTheme.red)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            raceDocumentationSection(race: race)
+            documentationSection
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .ccCardSurface()
-        .padding(.horizontal)
-        .padding(.top, 8)
     }
 
-    /// Categoría y, en texto continuo con el punto pegado, «N etapas · fechas»,
-    /// con el recuento de etapas en negrita. Si no cabe en una línea, la categoría
-    /// pasa encima.
-    private func raceDetail(_ race: Race) -> AnyView? {
+    /// Bajo el nombre, en líneas propias: la categoría en texto gris (solo en
+    /// Competición; inscritos va sin ella), «N etapas | fechas» con el recuento
+    /// de etapas en negrita y, en inscritos, equipos y corredores.
+    private var raceDetail: AnyView? {
         var parts: [Text] = []
-        if race.isStageRace {
+        if race.isStageRace, viewModel.stageCount > 0 {
             parts.append(Text("\(viewModel.stageCount) " + LocaleService.t("etapas", "stages")).fontWeight(.bold))
         }
-        if !viewModel.dateRange.isEmpty { parts.append(Text(viewModel.dateRange)) }
+        let dateRange = DateFormatting.formatDateRange(start: race.startDate, end: race.endDate)
+        if !dateRange.isEmpty { parts.append(Text(dateRange)) }
         let summary: Text? = parts.first.map { first in
-            parts.dropFirst().reduce(first) { $0 + Text(" · ") + $1 }
+            parts.dropFirst().reduce(first) { $0 + MetaSeparator.text + $1 }
         }
-        let hasCategory = !RaceLogic.uciCategoryName(race.uciCategory).isEmpty
-        guard hasCategory || summary != nil else { return nil }
+        let category = context == .competition ? RaceLogic.uciCategoryName(race.uciCategory) : ""
+        guard !category.isEmpty || summary != nil || startlistCounts != nil else { return nil }
         return AnyView(
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    RaceCategoryLabel(category: race.uciCategory)
-                    if let summary { summary.ccFont(.s13) }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    RaceCategoryLabel(category: race.uciCategory)
-                    if let summary { summary.ccFont(.s13) }
+            VStack(alignment: .leading, spacing: 4) {
+                if !category.isEmpty { Text(category).ccFont(.s13) }
+                if let summary { summary.ccFont(.s13) }
+                // Inscritos: equipos y corredores en una línea propia.
+                if let counts = startlistCounts {
+                    counts.text.ccFont(.s13)
+                        .padding(.top, StartlistCounts.topSpacing)
                 }
             }
-            .padding(.top, hasCategory ? 2 : 0)
         )
     }
 
     // MARK: - Documentation chips
 
     @ViewBuilder
-    private func raceDocumentationSection(race: Race) -> some View {
+    private var documentationSection: some View {
         let hasWebsite = race.websiteUrl != nil
-        let hasStartlist = race.startlistImportedAt != nil
+        let isStartlist = context != .competition
+        let linksRace = context == .startlist(linksRace: true)
+        let hasStartlist = race.startlistImportedAt != nil && !isStartlist
         let technicalGuide = viewModel.days.lazy.flatMap(\.assets)
             .first { $0.type == "technicalGuide" && !($0.url ?? "").isEmpty }
         // Debe permanecer disponible antes de activar permisos, igual que en
         // la ficha de jornada y en Android.
         let showNotifications = true
-        if hasWebsite || technicalGuide != nil || hasStartlist || showNotifications {
-            Divider()
+        if hasWebsite || technicalGuide != nil || hasStartlist || linksRace || showNotifications {
             ResultsFittingRail(height: 60) {
+                // Inscritos: vuelta a la competición, primero, como en el resto
+                // de vistas.
+                if linksRace {
+                    let label = LocaleService.t("Ir a la carrera", "Go to the race")
+                    NavigationLink(destination: RaceDetailView(raceId: race.id, raceName: race.localizedName, initialRace: race)) {
+                        ActionStripTile(icon: "cc.cursor", label: label, tint: .primary)
+                    }
+                    .accessibilityLabel(label)
+                }
                 if let urlStr = race.websiteUrl, let url = URL(string: urlStr) {
-                    raceDocChip(icon: "globe", label: LocaleService.t("Sitio web", "Website")) {
+                    raceDocChip(icon: "globe", label: LocaleService.t("Web oficial", "Official website")) {
                         safariURL = url
                     }
                 }
                 if let guide = technicalGuide, let urlStr = guide.url, let url = URL(string: urlStr) {
-                    raceDocChip(icon: "doc.text", label: guide.typeLabel) { safariURL = url }
+                    raceDocChip(icon: "asset.technicalGuide", label: guide.typeLabel) { safariURL = url }
                 }
                 if hasStartlist {
                     let startlistLabel: String = {
@@ -282,10 +323,9 @@ struct RaceDetailView: View {
                     }()
                     raceDocChip(
                         icon: StartlistIcon.name,
-                        label: startlistLabel
-                    ) {
-                        showStartlist = true
-                    }
+                        label: startlistLabel,
+                        action: onShowStartlist
+                    )
                 }
                 if showNotifications {
                     RaceNotificationChip(raceId: race.id)
@@ -301,30 +341,6 @@ struct RaceDetailView: View {
             ActionStripTile(icon: icon, label: label, tint: .primary)
         }
         .accessibilityLabel(label)
-    }
-}
-
-// MARK: - Categoría
-
-/// Categoría completa de la carrera («UCI WorldTour», «UCI 2.2») como
-/// etiqueta neutra: texto sobre el gris al 8 %, radio de control.
-private struct RaceCategoryLabel: View {
-    let category: String?
-
-    var body: some View {
-        let name = RaceLogic.uciCategoryName(category)
-        if !name.isEmpty {
-            Text(name)
-                .ccFont(.s12, weight: .semibold)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(
-                    RoundedRectangle(cornerRadius: AppTheme.Radius.control)
-                        .fill(AppTheme.neutralFill)
-                )
-        }
     }
 }
 
@@ -348,8 +364,7 @@ private struct RaceNotificationChip: View {
             ActionStripTile(
                 icon: isFollowing ? "bell.fill" : "bell",
                 label: LocaleService.t("Notificaciones", "Notifications"),
-                tint: .primary,
-                showsTrailingSeparator: false
+                tint: .primary
             )
         }
         .accessibilityLabel(LocaleService.t("Notificaciones de esta carrera", "Race notifications"))

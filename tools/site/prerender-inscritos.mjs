@@ -111,12 +111,17 @@ const INSCRITOS_QUERIES = {
   riders: filter => `startlist_riders_resolved?select=*&teamId=not.is.null&${filter}&order=dorsal.asc,id.asc`,
   stages: filter => `race_uci_stages?select=id,raceId,stageNumber,rowCount&classKind=eq.stage&${filter}&order=id.asc`,
 };
+// Maillots vigentes de cada lista y diseños de campeón (js/jerseys.js).
+const JERSEYS_CHUNK = 10;
+const JERSEYS_QUERY = raceIds => `rpc/race_jerseys_for_races?p_race_ids=${encodeURIComponent(`{${raceIds.map(id => `"${String(id).replace(/["\\]/g, '\\$&')}"`).join(',')}}`)}`
+  + '&stageRef=is.null&select=raceId,globalRiderId,jerseyKind,classKind,designKey,colorHex,isFinal&order=raceId.asc,globalRiderId.asc';
+const DESIGNS_QUERY = 'champion_jersey_designs?select=key,spec&order=key.asc';
 const RESULTS_QUERY = filter => `race_uci_results?select=globalRiderId,irm,stageRef&globalRiderId=not.is.null&irm=not.is.null&${filter}&order=id.asc`;
 // Columnas de race_days que lee la página (js/startlist/data.js): fechas de la
 // cabecera y la lista lateral de etapas.
 const STAGE_LIST_DAY_COLUMNS = ['id', 'slug', 'slugEn', 'stageNumber', 'dateKey', 'isRestDay', 'startLocation', 'finishLocation', 'startLocationEn', 'finishLocationEn'];
 const DAYS_QUERY = filter => `race_days?select=raceId,id,slug,slugEn,stageNumber,dateKey,isRestDay,startLocation,finishLocation,startLocationEn,finishLocationEn&editorialStatus=eq.published&${filter}&order=dateKey.asc,id.asc`;
-const ONE_DAY_QUERY = filter => `race_days?select=*,assets(*)&editorialStatus=eq.published&assets.order=id.asc&${filter}&order=dateKey.asc,id.asc`;
+const ONE_DAY_QUERY = filter => `race_days?select=*,assets(*),races(race_uci_stages(raceId,raceDayId,stageNumber))&races.race_uci_stages.keepForWeb=eq.true&races.race_uci_stages.rowCount=gt.0&editorialStatus=eq.published&assets.order=id.asc&${filter}&order=dateKey.asc,id.asc`;
 const GUIDES_QUERY = filter => `assets?select=*,race_days!inner(raceId,dateKey)&type=eq.technicalGuide&${filter}&order=id.asc`;
 
 /** Una página de `path`: { rows, total } (total con count=exact; si no, null). */
@@ -234,7 +239,9 @@ async function loadApiData(since, key, fetchImpl = fetch) {
   add('days', 'raceId', ids, DAYS_QUERY);
   add('oneDays', 'raceId', oneDayIds, ONE_DAY_QUERY);
   add('guides', 'race_days.raceId', ids, GUIDES_QUERY);
-  const data = { races, teams: [], riders: [], days: [], stages: [], oneDays: [], guides: [] };
+  for (let at = 0; at < ids.length; at += JERSEYS_CHUNK) parts.push({ name: 'jerseys', path: JERSEYS_QUERY(ids.slice(at, at + JERSEYS_CHUNK)) });
+  parts.push({ name: 'jerseyDesigns', path: DESIGNS_QUERY });
+  const data = { races, teams: [], riders: [], days: [], stages: [], oneDays: [], guides: [], jerseys: [], jerseyDesigns: [] };
   (await apiFetch(parts, key, options)).forEach((rows, at) => { data[parts[at].name] = data[parts[at].name].concat(rows); });
   const results = await apiFetch(stageChunks(data.stages).map(chunk => ({ path: RESULTS_QUERY(inFilter('stageRef', chunk)) })), key, options);
   return { ...data, results: results.flat() };
@@ -259,6 +266,7 @@ export function readSharedData(dir, since) {
   const oneDayIds = new Set(races.filter(race => race.raceFormat === 'one_day').map(race => race.id));
   const raceDays = byDateKey(read('race_days').filter(day => ids.has(day.raceId)));
   const assetsByDay = groupBy(read('assets'), 'raceDayId');
+  const uciByRace = groupBy(read('race_uci_stages').filter(row => row.keepForWeb === true && row.rowCount > 0), 'raceId');
   return {
     races,
     teams: read('inscritos_teams'),
@@ -266,8 +274,11 @@ export function readSharedData(dir, since) {
     days: raceDays.map(day => Object.fromEntries(['raceId', ...STAGE_LIST_DAY_COLUMNS].map(column => [column, day[column] ?? null]))),
     stages: read('inscritos_stages'),
     results: read('inscritos_results'),
-    oneDays: raceDays.filter(day => oneDayIds.has(day.raceId)).map(day => ({ ...day, assets: assetsByDay.get(day.id) || [] })),
+    oneDays: raceDays.filter(day => oneDayIds.has(day.raceId)).map(day => ({ ...day, assets: assetsByDay.get(day.id) || [],
+      races: { race_uci_stages: uciByRace.get(day.raceId) || [] } })),
     guides: read('guides').filter(guide => ids.has(guide.race_days?.raceId)),
+    jerseys: read('inscritos_jerseys'),
+    jerseyDesigns: read('inscritos_jersey_designs'),
   };
 }
 
@@ -314,6 +325,8 @@ function buildIndex(data, since) {
     resultsByRace: groupBy(rows('results'), row => stageRace.get(row.stageRef)),
     oneDayByRace,
     guideByRace,
+    jerseysByRace: groupBy(rows('jerseys'), 'raceId'),
+    jerseyDesigns: rows('jerseyDesigns'),
   };
 }
 
@@ -338,6 +351,7 @@ function inscritosInputs(index, raceId) {
     oneDayRd: race.raceFormat === 'one_day' && oneDayRd.id ? oneDayRd : null,
     oneDayAssets,
     guide: index.guideByRace.get(raceId) || null,
+    jerseys: index.jerseysByRace.get(raceId) || [],
   };
 }
 
@@ -493,12 +507,15 @@ async function runLanguage(lang, site, scope, since, data) {
   const { withRaceTechnicalGuide } = await load('js/shared.js');
   const { prepareStartlistData } = await load('js/startlist/data.js');
   const { inscritosHtml } = await load('js/inscritos-html.js');
+  const { designsMap } = await load('js/jerseys.js');
   await initI18n();
   const imported = performance.now();
   const index = buildIndex(data, since);
+  const jerseyDesigns = designsMap(index.jerseyDesigns);
   const render = (input, header) => {
     const prepared = prepareStartlistData(input.race, input.rows);
     if (!prepared) return null;
+    prepared.jerseys = { byRider: new Map(input.jerseys.map(row => [row.globalRiderId, row])), designs: jerseyDesigns };
     return {
       html: inscritosHtml(input.race, prepared, {
         oneDayRd: input.oneDayRd, assets: withRaceTechnicalGuide(input.oneDayAssets, input.guide),

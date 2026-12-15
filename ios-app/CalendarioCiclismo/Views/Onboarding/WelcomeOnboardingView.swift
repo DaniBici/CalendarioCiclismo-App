@@ -31,21 +31,34 @@ enum WelcomeStep: Int, Comparable {
 }
 
 /// Posición de la marca en el arranque. La imagen `LaunchLogo` mide
-/// 100 × 212 pt con los símbolos centrados en sus 100 pt superiores: el sistema
-/// la centra en la pantalla de lanzamiento y los símbolos quedan 56 pt por
+/// 100 × 168 pt con los símbolos centrados en sus 100 pt superiores: el sistema
+/// la centra en la pantalla de lanzamiento y los símbolos quedan 34 pt por
 /// encima del centro, de modo que símbolos, nombre y lema forman un bloque
 /// centrado. `SplashView` y la bienvenida la dibujan en el mismo punto.
 enum LaunchBrandLayout {
-    static let logoSize = CGSize(width: 100, height: 212)
+    static let logoSize = CGSize(width: 100, height: 168)
     /// Distancia del centro de los símbolos al centro de la pantalla.
-    static let markLift: CGFloat = 56
+    static let markLift: CGFloat = 34
     /// Distancia del centro de los símbolos al centro del bloque de texto.
-    static let textDrop: CGFloat = 98
+    static let textDrop: CGFloat = 60
     /// Altura del perfil anclado al borde inferior.
     static let profileHeight: CGFloat = 230
 
+    /// Hueco entre el nombre y el lema.
+    static let textSpacing: CGFloat = 0
+
     static let titleColor = Color(light: "1f2937", dark: "f2f3f5")
     static let taglineColor = Color(light: "536174", dark: "a9adb5")
+}
+
+extension Text {
+    /// Nombre de la app con la tipografía de la marca: Cronometro Sans Medium con
+    /// -0,01 em de espaciado, como `.site-logo` en la web.
+    func launchBrandTitle() -> some View {
+        font(.cc(.title, weight: .medium))
+            .tracking(-0.28)
+            .foregroundStyle(LaunchBrandLayout.titleColor)
+    }
 }
 
 /// Bienvenida única de la app: idioma, notificaciones y apoyo al proyecto en
@@ -145,10 +158,9 @@ struct WelcomeOnboardingView: View {
                 .offset(y: isLaunchLayout ? markOffset : 0)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { markFrame = $0 }
 
-            VStack(spacing: 6) {
+            VStack(spacing: LaunchBrandLayout.textSpacing) {
                 Text("Calendario Ciclismo")
-                    .ccFont(.s28, weight: .bold)
-                    .foregroundStyle(LaunchBrandLayout.titleColor)
+                    .launchBrandTitle()
                 Text(tr("Ciclismo, al instante.", "Cycling, instantly."))
                     .ccFont(.s16)
                     .foregroundStyle(LaunchBrandLayout.taglineColor)
@@ -224,7 +236,7 @@ struct WelcomeOnboardingView: View {
                             guard option != localeService.current else { return }
                             localeService.setLocale(option)
                             Haptics.play(.selection)
-                            AccessibilityAnnouncement.announce("Idioma: \(option.label)")
+                            AccessibilityAnnouncement.announce("\(LocaleService.t("Idioma", "Language")): \(option.label)")
                             Task { await notifications.healSubscriptionIfNeeded() }
                         }
                     )) {
@@ -263,7 +275,7 @@ struct WelcomeOnboardingView: View {
                         .ccFont(.s14, weight: .semibold)
                     Text(tr("Solo grandes citas y novedades", "Only major races and updates"))
                         .ccFont(.s12)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
@@ -304,7 +316,7 @@ struct WelcomeOnboardingView: View {
                         .ccFont(.s14, weight: .semibold)
                     Text(supportBody)
                         .ccFont(.s12)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                     // Amigo solo se ofrece tras la primera comprobación de
                     // compras, y nunca a quien ya lo tiene activo.
@@ -339,7 +351,7 @@ struct WelcomeOnboardingView: View {
 
             Text(tr("Todo se puede cambiar después en Ajustes.", "You can change everything later in Settings."))
                 .ccFont(.s12)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .multilineTextAlignment(.center)
         }
         // Mismo margen lateral que las tarjetas de los pasos: el botón queda
@@ -359,8 +371,8 @@ struct WelcomeOnboardingView: View {
     }
 
     private func stepIcon(_ name: String, tint: Color = .secondary) -> some View {
-        Image(systemName: name)
-            .font(.title3)
+        Image(ccSymbol: name)
+            .font(.cc(.title3))
             .foregroundStyle(tint)
             .frame(width: 28)
             .accessibilityHidden(true)
@@ -452,7 +464,7 @@ struct WelcomeOnboardingView: View {
         localeService.setLocale(locale)
         localeService.markLanguageAnnouncementShown()
         logAction(step: "language_announcement", action: locale.rawValue)
-        AccessibilityAnnouncement.announce("Idioma: \(locale.label)")
+        AccessibilityAnnouncement.announce("\(LocaleService.t("Idioma", "Language")): \(locale.label)")
         advance()
     }
 

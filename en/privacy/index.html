@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script>!function(){var l=window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>
+  <script>!function(){var t;try{t=localStorage.getItem("cc-theme")}catch(e){}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="apple-itunes-app" content="app-id=6761902611">
   <title>Privacy Policy - Calendario Ciclismo App</title>
@@ -19,7 +19,7 @@
   <meta property="og:description" content="Privacy policy of Calendario Ciclismo: processing of personal data, user rights and use of cookies.">
   <meta property="og:url" content="https://calendariociclismo.app/en/privacy/">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg">
+  <meta property="og:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg">
   <meta property="og:image:alt" content="Calendario Ciclismo">
   <meta property="og:site_name" content="Calendario Ciclismo App">
   <meta name="twitter:card" content="summary_large_image">
@@ -43,7 +43,7 @@
 
       <main class="cc-public-document" style="">
     <h1 style="font-family:var(--font-display);font-weight:700;font-size:2rem;margin-bottom:0.5rem;text-align:center">Privacy Policy</h1>
-    <p style="text-align:center;font-size:0.85rem;color:var(--text-muted);margin-bottom:2rem"><strong>calendariociclismo.app</strong> - Last updated: 21 October 2026</p>
+    <p style="text-align:center;font-size:0.85rem;color:var(--text-muted);margin-bottom:2rem"><strong>calendariociclismo.app</strong> - Last updated: 8 December 2026</p>
 
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">1. Controller and scope</h2>
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">The data controller and service provider is <strong>Daniel Sánchez Badorrey</strong>, independent developer of <strong>Calendario Ciclismo</strong> for iOS and Android and of <a href="https://calendariociclismo.app" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">calendariociclismo.app</a>. Contact: <a href="mailto:hola@danisanchez.info" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">hola@danisanchez.info</a>. This policy applies to the website, the apps and their related services.</p>
@@ -51,7 +51,6 @@
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">2. Data we process</h2>
     <ul style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem;padding-left:1.5rem">
       <li><strong>Notifications:</strong> APNs or FCM technical token, platform, language, region and country group derived from the time zone, selected categories, and followed races, stages or filters. We do not request GPS or precise location.</li>
-      <li><strong>Reports and corrections:</strong> if you submit a race-day form, we process your name, email address, report type and text, the affected race day, IP address, user agent and submission date.</li>
       <li><strong>App analytics:</strong> Firebase Analytics uses a pseudonymous app-instance identifier, device and operating-system data, approximate geography and interactions such as screens, searches, viewed content, and support or purchase actions. We do not use IDFA, GAID or cross-app tracking.</li>
       <li><strong>Web analytics:</strong> Google Analytics 4 processes navigation, browser and device data, the IP address and measurement cookies only if you accept analytics in the cookie notice. It is not loaded until you choose.</li>
       <li><strong>Purchases:</strong> Apple or Google handles payment. The app receives the technical confirmation, product and status required to recognise Amigo, contributions or historical Premium; we do not receive card or billing-address details. If app analytics is enabled, the product and purchase action may be recorded, but not banking details.</li>
@@ -63,19 +62,17 @@
     <ul style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem;padding-left:1.5rem">
       <li><strong>Provide and protect the service:</strong> operation, security, abuse prevention and diagnostics, based on performance of the requested service and legitimate interests (Articles 6(1)(b) and 6(1)(f) GDPR).</li>
       <li><strong>Push notifications:</strong> send the notifications you select, with your consent (Article 6(1)(a)).</li>
-      <li><strong>Reports and corrections:</strong> receive, verify and respond to information you voluntarily submit, based on the legitimate interest in keeping the calendar accurate and handling the request (Article 6(1)(f)).</li>
       <li><strong>App analytics:</strong> understand use and improve stability and design, based on legitimate interests (Article 6(1)(f)), with an immediate right to object under <strong>Settings &rarr; Privacy &rarr; Usage statistics</strong>.</li>
       <li><strong>Web analytics:</strong> visit measurement with your consent (Article 6(1)(a) GDPR and Article 22(2) of the Spanish LSSI).</li>
       <li><strong>Voluntary purchases:</strong> process and recognise the requested purchase (Article 6(1)(b)).</li>
     </ul>
 
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">4. Recipients, processors and transfers</h2>
-    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">We use <strong>Supabase</strong> (EU-hosted database), <strong>Google Firebase</strong> (Analytics and FCM), <strong>Google Analytics</strong>, <strong>Apple</strong> (APNs and App Store), <strong>Google Play</strong> and <strong>Resend</strong> (email delivery for reports). The website and its resources may be served through GitHub Pages, Cloudflare, Hetzner and Cloudflare R2. When you open maps, links or embedded streams, the relevant external provider may receive the request and its technical data.</p>
-    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">Some providers are outside the European Economic Area or may process data from third countries. In those cases, GDPR mechanisms such as adequacy decisions or standard contractual clauses apply according to the provider's configuration and terms. See <a href="https://supabase.com/privacy" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">Supabase</a>, <a href="https://policies.google.com/privacy" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">Google</a>, <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">Apple</a> and <a href="https://resend.com/legal/privacy-policy" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">Resend</a>.</p>
+    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">We use <strong>Supabase</strong> (EU-hosted database), <strong>Google Firebase</strong> (Analytics and FCM), <strong>Google Analytics</strong>, <strong>Apple</strong> (APNs and App Store) and <strong>Google Play</strong>. The website and its resources may be served through GitHub Pages, Cloudflare, Hetzner and Cloudflare R2. When you open maps, links or embedded streams, the relevant external provider may receive the request and its technical data.</p>
+    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">Some providers are outside the European Economic Area or may process data from third countries. In those cases, GDPR mechanisms such as adequacy decisions or standard contractual clauses apply according to the provider's configuration and terms. See <a href="https://supabase.com/privacy" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">Supabase</a>, <a href="https://policies.google.com/privacy" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">Google</a> and <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">Apple</a>.</p>
 
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">5. Retention</h2>
     <ul style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem;padding-left:1.5rem">
-      <li><strong>Reports and corrections:</strong> up to 12 months; Supabase runs an automatic daily cleanup.</li>
       <li><strong>Notifications:</strong> while enabled. After disabling them, the inactive record may remain for up to 30 days before cleanup. <strong>Delete my data</strong> immediately deletes the server-side notification record.</li>
       <li><strong>Analytics:</strong> collection stops when you disable it or withdraw consent. GA4 user- and event-level data is retained for up to 14 months under the configured setting; standard aggregated reports may be retained for longer.</li>
       <li><strong>Local data:</strong> until you clear the app or browser data or uninstall. Information required for legal obligations or claims may be retained for the applicable periods.</li>
@@ -85,11 +82,11 @@
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">App analytics is <strong>initially enabled</strong> and can be disabled at any time under <strong>Settings &rarr; Privacy &rarr; Usage statistics</strong>. The website only loads Google Analytics if you press <strong>Accept analytics</strong> in the cookie notice; rejecting does not limit any feature. You can change or withdraw your choice in <strong>Cookie settings</strong>, at the bottom of every page. Notification permission can also be withdrawn in system settings.</p>
 
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">7. Your rights</h2>
-    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:0.5rem">You may request access, rectification, erasure, restriction, objection and portability where applicable, and withdraw consent without affecting earlier processing. Write to <a href="mailto:hola@danisanchez.info" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">hola@danisanchez.info</a>. We may request reasonable verification details to locate a specific report.</p>
-    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem"><strong>Delete my data</strong> in the app deletes the server-side notification record; for submitted reports or other data, use the email above. You may also complain to the <a href="https://www.aepd.es" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">Spanish Data Protection Agency</a> or your local supervisory authority.</p>
+    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:0.5rem">You may request access, rectification, erasure, restriction, objection and portability where applicable, and withdraw consent without affecting earlier processing. Write to <a href="mailto:hola@danisanchez.info" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">hola@danisanchez.info</a>. We may request reasonable verification details to handle the request.</p>
+    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem"><strong>Delete my data</strong> in the app deletes the server-side notification record; for other data, use the email above. You may also complain to the <a href="https://www.aepd.es" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">Spanish Data Protection Agency</a> or your local supervisory authority.</p>
 
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">8. Security and children</h2>
-    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">We apply access controls, encryption in transit, security rules and data minimisation. No system is infallible. The service is not specifically directed at children and does not knowingly request children's data; contact us if you identify such a submission.</p>
+    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">We apply access controls, encryption in transit, security rules and data minimisation. No system is infallible. The service is not specifically directed at children and does not knowingly request children's data; contact us if you identify such a case.</p>
 
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">9. Amigo, contributions and historical Premium</h2>
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">Calendario Ciclismo is free, complete and ad-free. Amigo grants a cosmetic icon while the subscription is active; one-off contributions only display a thank-you. Premium is no longer sold and is not automatically converted into Amigo. Indicative prices are €2.99/month, €17.99/year and contributions of €2.99, €5.99 and €11.99; the price and currency shown by the store before confirmation always prevail.</p>
@@ -98,7 +95,7 @@
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem"><strong>Founder.</strong> A previous Premium purchase may be recognised as Founder. On iOS, Restore Purchases can detect historical transactions. On Android, an already-expired Premium subscription may not be recoverable after clearing data or reinstalling if Google Play does not return that historical purchase and no local copy exists; contact us so we can review the case.</p>
 
     <h2 id="cookies" style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">10. Cookies and browser storage</h2>
-    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">We use essential storage for language, preferences, favourites, form control and your cookie choice. Consent is not required where it is strictly necessary. Analytics is optional:</p>
+    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">We use essential storage for theme, language, preferences, favourites and your cookie choice. Consent is not required where it is strictly necessary. Analytics is optional:</p>
     <ul style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem;padding-left:1.5rem">
       <li><strong>Cookie choice:</strong> the cc-cookie-consent key in local storage records whether you accept or reject analytics, the date of the choice and its expiry. It lasts 180 days; after that, the website asks again. It contains no identifier.</li>
       <li><strong>Google Analytics cookies:</strong> _ga and _ga_* distinguish browsers and sessions through pseudonymous identifiers. They are only created after you accept and expire, at the latest, with your choice.</li>
@@ -108,7 +105,7 @@
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">You can also clear this website's cookies and storage in your browser settings; the website will ask for your choice again.</p>
 
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">11. Advertising and marketing</h2>
-    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">The apps and website do not display ads, integrate advertising networks, or sell or rent data. An email address submitted with a report is used to handle that report, not for marketing.</p>
+    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">The apps and website do not display ads, integrate advertising networks, or sell or rent data.</p>
 
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">12. Changes and contact</h2>
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">We will update this policy when the service, its providers or the law changes. The date above identifies the current version. For any question, write to <a href="mailto:hola@danisanchez.info" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">hola@danisanchez.info</a>.</p>

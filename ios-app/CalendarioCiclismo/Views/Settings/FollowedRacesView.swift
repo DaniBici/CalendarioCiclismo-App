@@ -33,7 +33,7 @@ struct FollowedRacesView: View {
                                 if let cat = race.uciCategory, !cat.isEmpty {
                                     Text(RaceLogic.uciCategoryName(cat))
                                         .ccFont(.s12)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(AppTheme.textMuted)
                                 }
                             }
                             Spacer()
@@ -56,6 +56,7 @@ struct FollowedRacesView: View {
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(LocaleService.t("Carreras seguidas", "Followed races"))
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .task { await loadRaces() }
         .onChange(of: raceFollow.followedRaceIds) { _, _ in
             Task { await loadRaces() }
@@ -114,7 +115,7 @@ struct FollowedCxRacesView: View {
                                     .ccFont(.s14)
                                 Text(DateFormatting.formatDateLongContent(race.dateKey))
                                     .ccFont(.s12)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(AppTheme.textMuted)
                             }
                             Spacer()
                         }
@@ -136,6 +137,7 @@ struct FollowedCxRacesView: View {
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(LocaleService.t("Carreras de ciclocross", "Cyclocross races"))
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .task { await loadRaces() }
         .onChange(of: raceFollow.followedCxRaceIds) { _, _ in
             Task { await loadRaces() }

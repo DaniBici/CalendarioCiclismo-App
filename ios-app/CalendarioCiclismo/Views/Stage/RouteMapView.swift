@@ -38,12 +38,14 @@ private struct RouteMarker: Identifiable {
         }
     }
 
-    /// Glyph del centro del pin. Salida ▶ / meta 🏁 como la web; el resto usa
-    /// letra (cat. de puerto, S/B) o SF Symbol para sprint-intermedio/sectores.
+    /// Glyph del centro del pin. Salida ▶ y meta ■, como Android; el ▶ lleva
+    /// el selector de variante de texto (U+FE0E) para que iOS no lo pinte como
+    /// emoji. El resto usa letra (cat. de puerto, S/B) o símbolo para
+    /// sprint-intermedio/sectores.
     var glyph: PinGlyph {
         switch kind {
-        case .start:  return .text("▶")
-        case .finish: return .text("🏁")
+        case .start:  return .text("\u{25B6}\u{FE0E}")
+        case .finish: return .text("\u{25A0}")
         case .summit(let s):
             return .text((s.category != nil && s.category != "M") ? s.category! : "•")
         case .waypoint(let wp):
@@ -86,12 +88,55 @@ private struct RoutePinView: View {
                     .ccFont(.s12, weight: .bold)
                     .foregroundStyle(.white)
             case .symbol(let name):
-                Image(systemName: name)
-                    .font(.system(size: 10, weight: .bold))
+                Image(ccSymbol: name)
+                    .font(.cc(10, weight: .bold))
                     .foregroundStyle(.white)
             }
         }
         .accessibilityLabel(marker.calloutTitle)
+    }
+}
+
+// MARK: - Cabecera compacta (iPhone)
+
+/// Cabecera mínima del mapa en iPhone: logo, carrera y categoría y, debajo,
+/// la etapa con su distancia y desnivel. Sin fecha, localidad, tipo ni tira de
+/// documentos: se vuelve a la jornada con la flecha de atrás.
+private struct MapCompactHeader: View {
+    let raceDay: RaceDay
+    let race: Race?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if race?.logoUrl?.isEmpty == false {
+                RaceLogo(race?.logoUrl, size: 28, placeholder: false)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(race?.localizedName ?? "")
+                        .ccFont(.s16, weight: .semibold)
+                        .lineLimit(1)
+                    let category = RaceLogic.uciCategoryName(race?.uciCategory)
+                    if !category.isEmpty {
+                        Text(category)
+                            .ccFont(.s13)
+                            .foregroundStyle(AppTheme.textMuted)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                }
+                let parts = [raceDay.stageLabel, raceDay.distanceFormatted, raceDay.elevationGainFormatted]
+                    .compactMap { $0 }.filter { !$0.isEmpty }
+                if !parts.isEmpty {
+                    MetaSeparator.text(parts.joined(separator: " · "))
+                        .ccFont(.s13)
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.textMuted)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -108,7 +153,7 @@ private struct RouteCallout: View {
             if let sub = marker.calloutSubtitle, !sub.isEmpty {
                 Text(sub)
                     .ccFont(.s12)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
             }
         }
         .padding(.horizontal, 10)
@@ -120,14 +165,85 @@ private struct RouteCallout: View {
     }
 }
 
+// MARK: - Capa del tiempo (franjas, flechas y marcadores)
+
+/// Colores de las tres clases de viento lateral, iguales en la web y Android.
+private let weatherStripeColors: [Int: Color] = [1: Color(hex: "F5C542"), 2: Color(hex: "E8590C"), 3: Color(hex: "8E1B4F")]
+
+/// Franja ya desplazada para la escala actual de la cámara.
+private struct WeatherStripeLine: Identifiable {
+    let id: Int
+    let c: Int
+    let coords: [CLLocationCoordinate2D]
+}
+
+/// Flecha de viento sobre el trazado: tamaño fijo, hacia donde sopla y desplazada
+/// 16 pt en su propia dirección (cae a sotavento de la franja).
+private struct WeatherArrowView: View {
+    let degrees: Double
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        Image(systemName: "arrow.up")
+            .font(.system(size: 17, weight: .heavy))
+            .foregroundStyle(dark ? Color.white : Color(hex: "202124"))
+            .shadow(color: dark ? .black : .white, radius: 0.5)
+            .shadow(color: dark ? .black : .white, radius: 1.5)
+            .offset(y: -16)
+            .frame(width: 52, height: 52)
+            .rotationEffect(.degrees(degrees))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Marcador de tiempo: icono, temperatura con la flecha del viento y hora de paso.
+/// No se pulsa.
+private struct WeatherMarkerView: View {
+    let marker: RaceWeatherMapRow.Points.Marker
+    let heading: Double
+
+    var body: some View {
+        let time = DateFormatting.formatTimeLocal(marker.passUtc) ?? ""
+        HStack(spacing: 6) {
+            Image(ccSymbol: RaceWeatherLogic.symbolInfo(marker.symbol).name)
+                .font(.system(size: 20))
+                .symbolRenderingMode(.monochrome)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 2) {
+                    Text("\(Int(marker.tempC.rounded()))°")
+                        .ccFont(.s13, weight: .bold)
+                        .monospacedDigit()
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(AppTheme.textMuted)
+                        .rotationEffect(.degrees(marker.windFromDeg + 180 - heading))
+                }
+                Text(time)
+                    .ccFont(.s12)
+                    .monospacedDigit()
+                    .foregroundStyle(AppTheme.textMuted)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .ccCardSurface()
+        .padding(.bottom, 10)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(RaceWeatherLogic.markerAccessibilityLabel(marker, time: time, english: LocaleService.isEnglish))
+    }
+}
+
 // MARK: - Main view
 
 /// Mapa del recorrido de una etapa: gemelo del perfil de elevación pero con un
 /// mapa MapKit a pantalla completa en lugar del gráfico. La línea sale del GPX
 /// crudo (`raceDay.routeGpxUrl`, Supabase Storage); los marcadores de
 /// `profileSummits`/`profileWaypoints` se proyectan por km sobre la traza con
-/// `RouteMapLogic`. Header de etapa flotante arriba + bottom sheet con las cajas
-/// de puntos clave. Espejo nativo de `js/mapa-pub.js`.
+/// `RouteMapLogic`. Header de etapa flotante arriba + bottom sheet con Puntos
+/// clave, el mismo panel de la ficha de jornada. Espejo nativo de `js/mapa-pub.js`.
 struct RouteMapView: View {
     let raceDay: RaceDay
     let race: Race?
@@ -141,12 +257,39 @@ struct RouteMapView: View {
     // Marcador seleccionado (tap) → muestra un callout con nombre + km +
     // categoría/altitud, igual que el popup de Leaflet en la web. nil = ninguno.
     @State private var selectedMarkerId: String?
+    @State private var showAllKeyPoints = false
+    /// Fila de Puntos clave pulsada y su punto en la traza.
+    @State private var selectedRowID: String?
+    @State private var routeCursor: CLLocationCoordinate2D?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Datos de la jornada para la cabecera con su tira de documentación.
+    @State private var stage = StageDetailViewModel()
+    @State private var safariURL: URL?
+    @State private var quickLookURL: URL?
+    @State private var offlineAlert: OfflineAccessAlert?
+    /// Capa del «Mapa del tiempo» (nil sin previsión horaria sobre el trazado).
+    @State private var weatherLayer: RaceWeatherMapLayer?
+    @State private var weatherStripes: [WeatherStripeLine] = []
+    @State private var cameraHeading: Double = 0
+    @State private var mapWidth: CGFloat = 390
+    @State private var lastRegion: MKCoordinateRegion?
+    @State private var showWeatherInfo = false
+    @Environment(\.colorScheme) private var colorScheme
 
     /// En ancho regular (iPad), Puntos clave va en un inspector lateral: la
     /// hoja con alturas solo existe en ancho compacto y en iPad sería un
     /// formulario modal sobre el mapa.
-    private var usesSidePanel: Bool { horizontalSizeClass == .regular }
+    /// Panel lateral de Puntos clave solo con ventana ancha (iPad, desde 1000
+    /// pt): en pantallas medianas, como la interior del iPhone Duo, el panel
+    /// dejaba el mapa en la mitad y cortaba la cabecera; allí va la hoja
+    /// inferior con la cabecera compacta, como en el iPhone. Se mide la
+    /// ventana y no el mapa, que encoge al abrir el panel.
+    private var usesSidePanel: Bool {
+        guard horizontalSizeClass == .regular else { return false }
+        let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow
+        return (window?.bounds.width ?? 1024) >= 1000
+    }
 
     private enum LoadState: Equatable { case loading, ready, error }
 
@@ -174,9 +317,15 @@ struct RouteMapView: View {
                 mapContent
             }
         }
-        .navigationTitle(navigationTitle)
+        .ccNavigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .task { await load() }
+        .task { await stage.load(raceDayId: raceDay.id, raceIdHint: race?.id, knownRaceDay: raceDay) }
+        .task { await loadWeather() }
+        .safariSheet(url: $safariURL)
+        .quickLookSheet(url: $quickLookURL)
+        .offlineAccessAlert($offlineAlert)
         .onAppear {
             AnalyticsService.shared.logScreenView("route_map", parameters: [
                 "race_day_id": raceDay.id,
@@ -194,8 +343,32 @@ struct RouteMapView: View {
             // Recorrido: casing blanco grueso debajo + trazo del color encima.
             MapPolyline(coordinates: lineCoords)
                 .stroke(.white, style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+            // Franja de viento lateral: al lado del trazado, en el lado del que sopla.
+            ForEach(weatherStripes) { stripe in
+                MapPolyline(coordinates: stripe.coords)
+                    .stroke((colorScheme == .dark ? Color.white : Color(hex: "3c4043")).opacity(weatherStripeOpacity),
+                            style: StrokeStyle(lineWidth: 7, lineCap: .butt, lineJoin: .round))
+                MapPolyline(coordinates: stripe.coords)
+                    .stroke((weatherStripeColors[stripe.c] ?? .black).opacity(weatherStripeOpacity),
+                            style: StrokeStyle(lineWidth: 5, lineCap: .butt, lineJoin: .round))
+            }
             MapPolyline(coordinates: lineCoords)
                 .stroke(routeColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+
+            if let layer = weatherLayer {
+                ForEach(Array(layer.arrows.enumerated()), id: \.offset) { _, arrow in
+                    Annotation("", coordinate: CLLocationCoordinate2D(latitude: arrow.lat, longitude: arrow.lon), anchor: .center) {
+                        WeatherArrowView(degrees: arrow.toDeg - cameraHeading)
+                    }
+                    .annotationTitles(.hidden)
+                }
+                ForEach(Array(layer.markers.enumerated()), id: \.offset) { _, marker in
+                    Annotation("", coordinate: CLLocationCoordinate2D(latitude: marker.lat, longitude: marker.lon), anchor: .bottom) {
+                        WeatherMarkerView(marker: marker, heading: cameraHeading)
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
 
             // Marcadores (salida/meta, puertos, sprints, sectores). Cada uno es
             // seleccionable (.tag) → al tocarlo se muestra su callout.
@@ -208,10 +381,23 @@ struct RouteMapView: View {
                         selectedMarkerId = (selectedMarkerId == marker.id) ? nil : marker.id
                     } label: {
                         RoutePinView(marker: marker)
+                            .minimumHitArea(CGSize(width: 26, height: 26))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedMarkerId == marker.id ? .isSelected : [])
                 }
                 .tag(marker.id)
+            }
+
+            if let routeCursor {
+                Annotation("", coordinate: routeCursor, anchor: .center) {
+                    Circle()
+                        .fill(.white)
+                        .stroke(.black.opacity(0.75), lineWidth: 3)
+                        .frame(width: 14, height: 14)
+                        .allowsHitTesting(false)
+                }
+                .annotationTitles(.hidden)
             }
 
             // Callout del marcador seleccionado: popup anclado encima del pin,
@@ -221,6 +407,9 @@ struct RouteMapView: View {
                     RouteCallout(marker: m)
                         .offset(y: -18)   // por encima del pin
                         .onTapGesture { selectedMarkerId = nil }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint(LocaleService.t("Cierra la información del punto", "Closes the point information"))
+                        .accessibilityAction { selectedMarkerId = nil }
                 }
                 .annotationTitles(.hidden)
             }
@@ -229,6 +418,17 @@ struct RouteMapView: View {
         .mapControls {
             MapCompass()
             MapScaleView()
+        }
+        .onMapCameraChange(frequency: .continuous) { context in
+            if weatherLayer != nil { cameraHeading = context.camera.heading }
+        }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            lastRegion = context.region
+            updateWeatherStripes()
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            mapWidth = width
+            updateWeatherStripes()
         }
         .ignoresSafeArea(edges: .bottom)
         // Velo de blur que se DESVANECE hacia abajo detrás del header: blur total
@@ -253,14 +453,116 @@ struct RouteMapView: View {
 
     // MARK: Floating header
 
+    /// Cabecera de la jornada sobre el mapa. Con la jornada cargada lleva la
+    /// tira de documentación de la web (sin el acceso al mapa y con el de
+    /// vuelta a la jornada), como `mapa.html`.
     @ViewBuilder
     private var floatingHeader: some View {
-        StageInfoHeader(raceDay: raceDay, race: race)
-            .padding(12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppTheme.Radius.surface))
-            .shadow(color: .black.opacity(0.12), radius: 6, x: 0, y: 2)
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
+        VStack(alignment: .trailing, spacing: 8) {
+            stageHeader
+            if let layer = weatherLayer { weatherBar(layer) }
+        }
+    }
+
+    @ViewBuilder
+    private var stageHeader: some View {
+        Group {
+            if !usesSidePanel {
+                // iPhone: solo carrera y etapa, para dejar sitio al mapa (5.6).
+                MapCompactHeader(raceDay: stage.raceDay ?? raceDay, race: stage.race ?? race)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .ccCardSurface()
+            } else if stage.raceDay != nil {
+                StageHeaderCard(viewModel: stage, context: .map, safariURL: $safariURL,
+                                quickLookURL: $quickLookURL, offlineAlert: $offlineAlert)
+            } else {
+                StageInfoHeader(raceDay: raceDay, race: race)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppTheme.Radius.surface))
+            }
+        }
+        .shadow(color: .black.opacity(0.12), radius: 6, x: 0, y: 2)
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+    }
+
+    // MARK: Leyenda y (i) de la capa del tiempo
+
+    private var weatherStripeOpacity: Double { weatherLayer?.mountain == true ? 0.75 : 1 }
+
+    /// Fila bajo la cabecera: leyenda de la franja (si la hay) y botón (i) con la
+    /// fuente y la hora de la previsión. El aviso legal de Apple sigue en su sitio.
+    private func weatherBar(_ layer: RaceWeatherMapLayer) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            if !layer.stripes.isEmpty {
+                HStack(spacing: 10) {
+                    Text(LocaleService.t("Viento lateral", "Crosswind"))
+                        .ccFont(.s12, weight: .semibold)
+                    ForEach(1...3, id: \.self) { c in
+                        HStack(spacing: 4) {
+                            Rectangle()
+                                .fill(weatherStripeColors[c] ?? .black)
+                                .frame(width: 16, height: 5)
+                                .overlay(Rectangle().stroke(colorScheme == .dark ? Color.white : Color(hex: "3c4043"), lineWidth: 1))
+                            Text(c == 1 ? LocaleService.t("Moderado", "Moderate")
+                                 : c == 2 ? LocaleService.t("Fuerte", "Strong") : LocaleService.t("Muy fuerte", "Very strong"))
+                                .ccFont(.s12)
+                                .foregroundStyle(AppTheme.textMuted)
+                        }
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .ccCardSurface()
+                .accessibilityElement(children: .combine)
+            }
+            Spacer(minLength: 0)
+            Button {
+                showWeatherInfo.toggle()
+            } label: {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 18))
+                    .frame(width: 34, height: 34)
+                    .ccCardSurface()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(LocaleService.t("Créditos del mapa", "Map credits"))
+        }
+        // El panel se superpone al mapa: abrirlo no mueve la cabecera ni el encuadre.
+        .overlay(alignment: .topTrailing) {
+            if showWeatherInfo {
+                Button {
+                    safariURL = URL(string: "https://www.met.no/en")
+                } label: {
+                    Text(weatherCreditText(layer))
+                        .ccFont(.s13)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .frame(width: 260, alignment: .leading)
+                        .ccCardSurface()
+                }
+                .buttonStyle(.plain)
+                .offset(y: 40)
+            }
+        }
+        .padding(.horizontal, 12)
+    }
+
+    /// «Datos de MET Norway, previsión de las 09:20», con la fuente como enlace.
+    private func weatherCreditText(_ layer: RaceWeatherMapLayer) -> AttributedString {
+        var source = AttributedString(LocaleService.t("Datos de MET Norway", "Data from MET Norway"))
+        source.foregroundColor = AppTheme.accentText
+        guard let time = layer.issuedAt.flatMap({ DateFormatting.formatTimeLocal($0) }) else { return source }
+        var rest = AttributedString(LocaleService.t(", previsión de las \(time)", ", forecast issued at \(time)"))
+        rest.foregroundColor = AppTheme.textPrimary
+        return source + rest
     }
 
     // Velo translúcido bajo el área de estado, con el blur desvaneciéndose hacia
@@ -291,7 +593,7 @@ struct RouteMapView: View {
     @ViewBuilder
     private var errorState: some View {
         ContentUnavailableView {
-            Label(LocaleService.t("No se pudo cargar el mapa", "Couldn't load the map"), systemImage: "map")
+            Label(LocaleService.t("No se pudo cargar el mapa", "Couldn't load the map"), ccSymbol: "map")
         } actions: {
             Button(LocaleService.t("Reintentar", "Retry")) {
                 Task { await load(force: true) }
@@ -319,142 +621,112 @@ struct RouteMapView: View {
         (raceDay.profileWaypoints ?? []).filter { ($0.type == "cobblestone" || $0.type == "sterrato") && $0.km != nil }
     }
 
+    /// Puntos clave como en la ficha de jornada (`KeyPoints`): la lista se
+    /// toma de la guía de horarios de paso, sin la salida.
+    private var keyPointRows: (all: [GuideRow], initial: [GuideRow], passageTimes: Bool) {
+        guard !raceDay.isCancelledDay,
+              !(raceDay.profileSummits ?? []).isEmpty || !(raceDay.profileWaypoints ?? []).isEmpty else { return ([], [], false) }
+        return KeyPoints.rows(raceDay)
+    }
+
     @ViewBuilder
     private var keyPointsSheet: some View {
+        let points = keyPointRows
+        let feet = KeyPoints.feet(raceDay)
+        let rows = showAllKeyPoints ? points.all : points.initial
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(LocaleService.t("Puntos clave", "Key points"))
-                    .ccFont(.s16, weight: .semibold)
-                    .padding(.top, 20)
-
-                if summits.isEmpty && sprints.isEmpty && sectors.isEmpty {
+            // En iPhone la hoja ya es la superficie: sin tarjeta dentro.
+            StagePanel(surface: usesSidePanel) {
+                HStack(spacing: 12) {
+                    StagePanelTitle(LocaleService.t("Puntos clave", "Key points"))
+                    Spacer(minLength: 8)
+                    if points.all.count > points.initial.count {
+                        Button(showAllKeyPoints
+                               ? LocaleService.t("Ver menos", "Show less")
+                               : LocaleService.t("Ver todos", "Show all")) {
+                            showAllKeyPoints.toggle()
+                        }
+                        .stagePanelAction()
+                    }
+                }
+            } content: {
+                if rows.isEmpty {
                     Text(LocaleService.t("Sin puntos destacados", "No key points"))
                         .ccFont(.s14)
-                        .foregroundStyle(.secondary)
-                }
-
-                if !summits.isEmpty {
-                    keyBox(title: "\(LocaleService.t("Puertos", "Climbs")) (\(summits.count))") {
-                        ForEach(summits) { s in routeSummitRow(s) }
-                    }
-                }
-                if !sprints.isEmpty {
-                    let title = isTimeTrial
-                        ? LocaleService.t("Puntos intermedios", "Splits")
-                        : LocaleService.t("Sprints", "Sprints")
-                    keyBox(title: "\(title) (\(sprints.count))") {
-                        ForEach(sprints) { w in routeWaypointRow(w) }
-                    }
-                }
-                if !sectors.isEmpty {
-                    keyBox(title: "\(LocaleService.t("Sectores", "Sectors")) (\(sectors.count))") {
-                        ForEach(sectors) { w in routeWaypointRow(w) }
+                        .foregroundStyle(AppTheme.textMuted)
+                        .padding(12)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                            if index > 0 { Divider() }
+                            KeyPointRowView(row: row, rd: raceDay, feet: feet, passageTimes: points.passageTimes,
+                                            selected: selectedRowID == row.id,
+                                            onTap: { selectRow(row, footKm: feet[row.km]) })
+                        }
                     }
                 }
             }
-            .padding(.horizontal)
+            .padding(.horizontal, usesSidePanel ? 16 : 4)
+            .padding(.top, 20)
             .padding(.bottom, 24)
         }
     }
 
-    @ViewBuilder
-    private func keyBox<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .ccFont(.s14, weight: .semibold)
-                .foregroundStyle(.secondary)
-            content()
+    /// Pulsar un punto clave lo encuadra en el mapa (el puerto entero, del pie
+    /// a la cima) y sitúa el punto en la traza; pulsarlo de nuevo vuelve al
+    /// recorrido completo. Espejo de `map.selectRoute` (`js/route-map.js`).
+    private func selectRow(_ row: GuideRow, footKm: Double?) {
+        selectedMarkerId = nil
+        guard selectedRowID != row.id else {
+            selectedRowID = nil
+            routeCursor = nil
+            withAnimation(reduceMotion ? nil : .default) { camera = .region(regionForRoute(points)) }
+            return
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(AppTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.surface))
-    }
-
-    /// Distancia total de referencia para el km inverso (lo que falta a meta),
-    /// igual que el perfil: `elevationProfile.distance` con respaldo a `distanceKm`.
-    private var totalDistanceForRows: Double {
-        raceDay.elevationProfile?.distance ?? raceDay.distanceKm ?? 0
-    }
-    private var profilePointsForRows: [ElevationPoint] {
-        raceDay.elevationProfile?.points ?? []
-    }
-
-    // Filas IDÉNTICAS a las del perfil (`SummitRow`/`WaypointRow`): km inverso
-    // ("-NN km" = lo que falta para meta; "Meta" si <0,5 km), y para puertos la
-    // longitud + pendiente media (`climbStats`); altitud solo como respaldo.
-    @ViewBuilder
-    private func routeSummitRow(_ s: ProfileSummit) -> some View {
-        let stats = s.climbStats(points: profilePointsForRows)
-        HStack(spacing: 10) {
-            pinDot(color: .mapSummitRed, text: (s.category != nil && s.category != "M") ? s.category! : "•")
-            if let name = s.name, !name.isEmpty {
-                Text(name).ccFont(.s14)
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 1) {
-                if let km = s.km {
-                    let remaining = totalDistanceForRows - km
-                    Text(remaining < 0.5 ? LocaleService.t("Meta", "Finish") : "-\(formatKmIntMap(remaining)) km")
-                        .ccFont(.s14, weight: .medium)
-                }
-                if let st = stats {
-                    Text("\(formatKmMap(st.lengthKm)) · \(String(format: "%.1f%%", st.avgGradient))")
-                        .ccFont(.s12)
-                        .foregroundStyle(.secondary)
-                } else if let alt = s.altitude {
-                    Text(formatAltitudeMap(alt))
-                        .ccFont(.s12)
-                        .foregroundStyle(.secondary)
-                }
-            }
+        let total = raceDay.distanceKm ?? 0
+        guard let ll = RouteMapLogic.kmToLatLng(points, officialKm: row.km, officialTotal: total) else { return }
+        selectedRowID = row.id
+        routeCursor = CLLocationCoordinate2D(latitude: ll.lat, longitude: ll.lon)
+        let from = footKm ?? row.km
+        let gpxTotal = points.last?.km ?? 0
+        let scale = total > 0 ? gpxTotal / total : 1
+        var segment = points.filter { $0.km >= from * scale && $0.km <= row.km * scale }
+        if let foot = RouteMapLogic.kmToLatLng(points, officialKm: from, officialTotal: total) {
+            segment.append(RoutePoint(lat: foot.lat, lon: foot.lon, km: from * scale, ele: nil))
         }
-        .padding(.vertical, 3)
+        segment.append(RoutePoint(lat: ll.lat, lon: ll.lon, km: row.km * scale, ele: nil))
+        // Margen para la cabecera flotante y la hoja: el tramo queda en el hueco
+        // visible, algo por debajo del centro de la pantalla.
+        var region = regionForRoute(segment)
+        region.span.latitudeDelta = max(region.span.latitudeDelta * 1.9, 0.05)
+        region.span.longitudeDelta = max(region.span.longitudeDelta * 1.4, 0.05)
+        region.center.latitude += region.span.latitudeDelta * 0.08
+        // En iPhone la hoja baja a su altura mínima para dejar ver el tramo.
+        if !usesSidePanel { detent = .height(180) }
+        withAnimation(reduceMotion ? nil : .default) { camera = .region(region) }
+        Haptics.play(.selection)
     }
 
-    @ViewBuilder
-    private func routeWaypointRow(_ w: ProfileWaypoint) -> some View {
-        HStack(spacing: 10) {
-            pinDot(color: waypointColor(w.type), text: waypointDotText(w.type), symbol: waypointDotSymbol(w.type))
-            VStack(alignment: .leading, spacing: 1) {
-                if let name = w.name, !name.isEmpty {
-                    Text(name).ccFont(.s14)
-                } else {
-                    Text(waypointLabel(w.type))
-                        .ccFont(.s14)
-                        .foregroundStyle(.secondary)
-                }
-                if let name = w.name, !name.isEmpty {
-                    Text(waypointLabel(w.type))
-                        .ccFont(.s12)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 1) {
-                if let km = w.km {
-                    Text("-\(formatKmIntMap(totalDistanceForRows - km)) km")
-                        .ccFont(.s14, weight: .medium)
-                }
-                if let len = w.lengthKm {
-                    Text(formatKmMap(len))
-                        .ccFont(.s12)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .padding(.vertical, 3)
+    // MARK: Capa del tiempo
+
+    private func loadWeather() async {
+        guard !raceDay.isCancelledDay,
+              let row = try? await SupabaseService.shared.raceWeatherMap(byRaceDayId: raceDay.id) else { return }
+        weatherLayer = RaceWeatherLogic.mapLayer(row, dateKey: raceDay.dateKey)
+        updateWeatherStripes()
     }
 
-    @ViewBuilder
-    private func pinDot(color: Color, text: String? = nil, symbol: String? = nil) -> some View {
-        ZStack {
-            Circle().fill(color).frame(width: 18, height: 18)
-            if let symbol {
-                Image(systemName: symbol).font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
-            } else if let text {
-                Text(text).font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
-            }
+    /// MapKit no desplaza líneas en pantalla: cada franja se desplaza 7 pt (casing,
+    /// hueco y media franja) convertidos a metros con la escala de la cámara, al
+    /// terminar cada gesto.
+    private func updateWeatherStripes() {
+        guard let layer = weatherLayer, !layer.stripes.isEmpty else { weatherStripes = []; return }
+        let region = lastRegion ?? regionForRoute(points)
+        let metersPerPoint = region.span.longitudeDelta * 111_320 * cos(region.center.latitude * .pi / 180) / Double(max(mapWidth, 1))
+        let offset = 7 * metersPerPoint
+        weatherStripes = layer.stripes.enumerated().map { i, s in
+            WeatherStripeLine(id: i, c: s.c, coords: RaceWeatherLogic.offsetPolyline(s.coords, meters: s.side == "R" ? offset : -offset)
+                .map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
         }
     }
 
@@ -520,8 +792,8 @@ struct RouteMapView: View {
             guard let km = s.km else { continue }
             let alt = s.altitude.map(Double.init)
             guard let ll = RouteMapLogic.markerLatLng(pts, officialKm: km, officialTotal: totalKm, altTarget: alt) else { continue }
-            let cat = (s.category != nil && s.category != "M") ? " · \(LocaleService.t("Cat.", "Cat.")) \(s.category!)" : ""
-            let altTxt = s.altitude.map { " · \(formatAltitudeMap($0))" } ?? ""
+            let cat = (s.category != nil && s.category != "M") ? ", \(LocaleService.t("Cat.", "Cat.")) \(s.category!)" : ""
+            let altTxt = s.altitude.map { ", \(formatAltitudeMap($0))" } ?? ""
             result.append(RouteMarker(
                 id: "summit-\(km)-\(s.name ?? "")",
                 coordinate: CLLocationCoordinate2D(latitude: ll.lat, longitude: ll.lon),
@@ -540,7 +812,7 @@ struct RouteMapView: View {
                 coordinate: CLLocationCoordinate2D(latitude: ll.lat, longitude: ll.lon),
                 kind: .waypoint(w),
                 calloutTitle: w.name ?? waypointLabel(w.type),
-                calloutSubtitle: "\(waypointLabel(w.type)) · \(formatKmIntMap(km))\(kmUnit)"
+                calloutSubtitle: "\(waypointLabel(w.type)), \(formatKmIntMap(km))\(kmUnit)"
             ))
         }
 
@@ -553,7 +825,7 @@ struct RouteMapView: View {
                 coordinate: CLLocationCoordinate2D(latitude: ll.lat, longitude: ll.lon),
                 kind: .waypoint(w),
                 calloutTitle: w.name ?? waypointLabel(w.type),
-                calloutSubtitle: "\(waypointLabel(w.type)) · \(formatKmIntMap(km))\(kmUnit)"
+                calloutSubtitle: "\(waypointLabel(w.type)), \(formatKmIntMap(km))\(kmUnit)"
             ))
         }
 
@@ -577,33 +849,8 @@ struct RouteMapView: View {
         return MKCoordinateRegion(center: center, span: span)
     }
 
-    // MARK: Waypoint helpers (color/letra/label)
+    // MARK: Waypoint helpers
 
-    private func waypointColor(_ type: String) -> Color {
-        switch type {
-        case "bonus_sprint":        return .mapBonusSprint
-        case "intermediate_sprint": return .mapIntSprint
-        case "intermediate_split":  return .mapIntSplit
-        case "cobblestone":         return .mapCobblestone
-        case "sterrato":            return .mapSterratoTan
-        default:                    return .gray
-        }
-    }
-    private func waypointDotText(_ type: String) -> String? {
-        switch type {
-        case "bonus_sprint":        return "B"
-        case "intermediate_sprint": return "S"
-        default:                    return nil
-        }
-    }
-    private func waypointDotSymbol(_ type: String) -> String? {
-        switch type {
-        case "intermediate_split":  return "stopwatch.fill"
-        case "cobblestone":         return "square.grid.3x3.fill"
-        case "sterrato":            return "circle.dotted"
-        default:                    return nil
-        }
-    }
     private func waypointLabel(_ type: String) -> String {
         switch type {
         case "bonus_sprint":        return LocaleService.t("Bonificación", "Bonus sprint")
@@ -642,13 +889,4 @@ private func formatAltitudeMap(_ alt: Int) -> String {
 
 private func formatKmIntMap(_ km: Double) -> String {
     "\(Int(km.rounded()))"
-}
-
-private func formatKmMap(_ km: Double) -> String {
-    let f = NumberFormatter()
-    f.numberStyle = .decimal
-    f.minimumFractionDigits = km.truncatingRemainder(dividingBy: 1) == 0 ? 0 : 1
-    f.maximumFractionDigits = 1
-    f.locale = Locale(identifier: LocaleService.shouldShowEnglishContent ? "en_US" : "es_ES")
-    return (f.string(from: NSNumber(value: km)) ?? "\(km)") + " km"
 }

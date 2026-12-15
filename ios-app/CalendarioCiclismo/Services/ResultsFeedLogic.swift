@@ -72,6 +72,9 @@ struct FeedEntry: Identifiable, Hashable {
     /// Equipo del ganador en la carrera (solo corredores; en CRE el ganador ya
     /// es el equipo). Espejo de `winnerTeam` en `js/services/result-feed-context.js`.
     var winnerTeam: String?
+    /// Empate en la primera plaza (`ex_aequo` o `photo_finish`): `winner` lleva
+    /// los dos nombres unidos por « / ». Espejo de `winnerTie` en la web.
+    var winnerTie: String?
     /// Hora de salida POR CARRERA-DÍA, precomputada (espejo de `_sortTime`).
     /// ⚠️ Sin ella el comparador no es transitivo: una general (sin rd)
     /// compararía 999999 contra la hora real de otras carreras y rompería la
@@ -381,15 +384,21 @@ struct ResultsFeedTabLayout: Equatable {
     var includesCyclocross: Bool { tabs.contains(.cyclocross) }
 }
 
-/// Regla de pestañas de Resultados por fecha. Espejo de la web y de Android.
-///  · Hoy de carretera oculta (`RoadTodayAvailability`): Ciclocross,
-///    Carretera y Ránking UCI, con Ciclocross por defecto.
-///  · Desde que Hoy vuelve (5 de enero): Últimos resultados y Ránking
-///    UCI, como antes del cambio.
+/// Regla de pestañas de Resultados por fecha (`RoadTodayAvailability`).
+/// Espejo de la web y de Android.
+///  · Periodo de Ciclocross (del día siguiente a la Chrono des Nations al
+///    domingo anterior al primer lunes del año): Ciclocross, Carretera y
+///    Ránking UCI, con Ciclocross por defecto.
+///  · Hasta el primer lunes de marzo y desde el tercer lunes de agosto:
+///    Carretera, Ciclocross y Ránking UCI, con Carretera por defecto.
+///  · Entre esas fechas: Últimos resultados y Ránking UCI.
 enum ResultsFeedTabs {
     static func layout(today: String = DateFormatting.todayKey()) -> ResultsFeedTabLayout {
         if !RoadTodayAvailability.isVisible(today: today) {
             return ResultsFeedTabLayout(tabs: [.cyclocross, .road, .ranking], initial: .cyclocross)
+        }
+        if RoadTodayAvailability.isCyclocrossAvailable(today: today) {
+            return ResultsFeedTabLayout(tabs: [.road, .cyclocross, .ranking], initial: .road)
         }
         return ResultsFeedTabLayout(tabs: [.road, .ranking], initial: .road)
     }
@@ -403,6 +412,8 @@ struct CxResultsFeedWinner: Equatable {
     let winner: String
     /// Equipo del ganador (fila rank 1 de cx_results), si consta.
     var team: String? = nil
+    /// Empate en la primera plaza de la categoría (`ex_aequo` o `photo_finish`).
+    var tie: String? = nil
 }
 
 /// Prueba CX en un día del feed, con las categorías de ese día que ya
@@ -440,7 +451,7 @@ enum CxResultsFeedLogic {
                     guard !category.isCancelled,
                           CyclocrossLogic.publishedResultsStatuses.contains(category.resultsStatus) else { return nil }
                     let name = (category.winnerName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    return name.isEmpty ? nil : CxResultsFeedWinner(category: category.category, winner: name, team: category.winnerTeam)
+                    return name.isEmpty ? nil : CxResultsFeedWinner(category: category.category, winner: name, team: category.winnerTeam, tie: category.winnerTie)
                 }
                 guard !winners.isEmpty else { continue }
                 racesByDate[date, default: []].append(race)

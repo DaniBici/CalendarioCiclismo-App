@@ -61,6 +61,12 @@ data class StartlistRider(
     // Expuesto por la vista startlist_riders_resolved; lo usa el tachado de
     // abandonos para cruzar con race_uci_results (puede ser null si no casó).
     val globalRiderId: String? = null,
+    // Distintivos de la lista (vista startlist_riders_resolved): opta a la
+    // clasificación de jóvenes; `worldteam`, `proteam` o `development` si corre
+    // con el otro equipo de su estructura; stagiaire del equipo inscrito.
+    val youthEligible: Boolean = false,
+    val teamRole: String? = null,
+    val isTrainee: Boolean = false,
 ) {
     val fullName: String
         get() = listOfNotNull(firstName, lastName).joinToString(" ").ifEmpty { "-" }
@@ -81,4 +87,7 @@ data class StartlistData(
     /** Corredores fuera de carrera, por globalRiderId. Vacío si no hay
      *  resultados in-house. */
     val ridersOut: Map<String, RiderOut> = emptyMap(),
+    /** Maillots vigentes por globalRiderId: campeones y, durante una vuelta,
+     *  líderes tras la última etapa con resultados (race_jerseys, Inscritos). */
+    val jerseys: Map<String, JerseyMark> = emptyMap(),
 )

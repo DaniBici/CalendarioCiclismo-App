@@ -19,7 +19,7 @@ import { aplicarFiltrosGuardados } from './filtros-guardados.js';
   }
   // Una fecha sin documento (fuera de la ventana): la página que lee datos.
   if (pedida && pedida !== main.dataset.sirve) {
-    location.replace((doc.documentElement.lang === 'en' ? '/en' : '') + '/index-ruta.html?date=' + pedida);
+    location.replace((doc.documentElement.lang === 'en' ? '/en/today/road' : '/hoy/carretera') + '/?date=' + pedida);
     return;
   }
   // Un día sin carreras trae el siguiente con carreras: la URL lo refleja, como en el navegador.

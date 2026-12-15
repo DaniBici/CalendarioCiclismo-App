@@ -64,7 +64,7 @@ data class RoadRaceFilter(
         private val WORLD_TOUR = setOf("1.UWT", "2.UWT", "1.WWT", "2.WWT")
         private val PROFESSIONAL = setOf("1.Pro", "2.Pro", "1.1", "2.1")
         /** Del Mundo, Continentales y Nacionales. */
-        private val CHAMPIONSHIPS = setOf("WC", "CC", "CN")
+        private val CHAMPIONSHIPS = setOf("WC", "JO", "CC", "CN", "JC", "JR")
         /**
          * .2 y las clases sueltas de una lista cerrada: una categoría nueva no
          * entra sola; sin nivel, solo se ve con el grupo entero marcado.

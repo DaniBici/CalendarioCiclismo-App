@@ -277,12 +277,18 @@ object DateFormatting {
     private val WEEKDAY_ABBR_EN = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
     /** Última lectura de una clasificación en hora local: "11 oct, 06:22" /
-     *  "11 Oct, 06:22", en el idioma del CONTENIDO. Paridad con la web
-     *  (`showPublication` en js/resultados.js) e iOS. */
-    fun formatResultsSyncedAt(isoString: String, zone: ZoneId = ZoneId.systemDefault()): String? {
+     *  "11 Oct, 06:22", en el idioma del CONTENIDO; solo "06:22" con
+     *  `timeOnly` (recogida en directo abierta). Paridad con la web
+     *  (`publicationHtml` en js/resultados-html.js) e iOS. */
+    fun formatResultsSyncedAt(
+        isoString: String,
+        timeOnly: Boolean = false,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String? {
         val instant = runCatching { OffsetDateTime.parse(isoString).toInstant() }.getOrNull()
             ?: parseIso(isoString) ?: return null
-        val fmt = DateTimeFormatter.ofPattern("d MMM, HH:mm", contentLocale).withZone(zone)
+        val pattern = if (timeOnly) "HH:mm" else "d MMM, HH:mm"
+        val fmt = DateTimeFormatter.ofPattern(pattern, contentLocale).withZone(zone)
         return fmt.format(instant).replace(".", "")
     }
 

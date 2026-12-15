@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { teamHeaderColors } from '../team-appearance.js';
-import { supabase, isNoTeamPlaceholderTeam, embeddedId, orEqFilter, pickByPreference, seoShortMonth } from '../shared.js';
+import { supabase, isNoTeamPlaceholderTeam, embeddedId, orEqFilter, pickByPreference, seoShortMonth, SEP } from '../shared.js';
 import { t, getLang } from '../i18n.js';
 import { localizedTeamName } from '../services/national-team-name.js';
 import { isAbandonIrm } from '../results/uci-irm.js';
@@ -231,6 +231,9 @@ export function prepareStartlistData(race, { raceDays, teamRows, uciStages, ride
     // suman en totalRiders.
     totalTeams: teams.filter(tm => !isNoTeamPlaceholderTeam(tm)).length,
     totalRiders: riders.length,
+    // Tabla de race_jerseys de la lista: '' (maillots vigentes) o, con
+    // ?etapa=N, la de esa etapa (los maillots que se llevaron en ella).
+    jerseyStageRef: atStage == null ? '' : (stageRows.find(s => s.stageNumber === atStage)?.id ?? null),
   };
 }
 
@@ -273,7 +276,7 @@ export function startlistHeroInfo(race, raceDays) {
   const heroLabel = race.startlistProvisional
     ? t('startlist.provisional')
     : (race.gender === 'female' ? t('startlist.labelFemale') : t('startlist.label'));
-  const heroSubline = `<span style="color:var(--text)">${heroLabel}</span>${infoParts ? ' · ' + infoParts : ''}`;
+  const heroSubline = `<span style="color:var(--text)">${heroLabel}</span>${infoParts ? SEP + infoParts : ''}`;
   return { heroLabel, infoParts, heroSubline };
 }
 
@@ -293,5 +296,7 @@ export function startlistPdfOptions(race, data, hero) {
       return [team.id, gTeam ? teamHeaderColors(gTeam) : null];
     })),
     riderOutMap: data.riderOutMap,
+    // Maillots de la lista ({ byRider, designs }), si la página los cargó.
+    jerseys: data.jerseys || null,
   };
 }

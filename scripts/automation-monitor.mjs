@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { PG_CONNECTION_LIMITS } from './db/env.mjs';
+import { PG_CONNECTION_LIMITS, postgresSsl } from './db/env.mjs';
 
 export function deployedRevision() {
   if (process.env.CC_DEPLOY_REVISION) return process.env.CC_DEPLOY_REVISION.slice(0, 80);
@@ -20,9 +20,7 @@ export async function openAutomationClient(connectionString) {
   const { Client } = await import('pg');
   const client = new Client({
     connectionString,
-    ssl: connectionString?.includes('localhost')
-      ? undefined
-      : { rejectUnauthorized: false },
+    ssl: postgresSsl(connectionString),
     ...PG_CONNECTION_LIMITS,
   });
   await client.connect();

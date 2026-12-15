@@ -1,5 +1,12 @@
 package app.calendariociclismo.android.ui.settings
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import app.calendariociclismo.android.ui.components.DetailTopBar
+import androidx.compose.ui.semantics.heading
+import app.calendariociclismo.android.ui.theme.CCIcons
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import app.calendariociclismo.android.ui.components.RouteLoadingView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,16 +83,10 @@ fun FollowedStagesScreen(navController: NavController) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.followed_stages_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
+            DetailTopBar(
+                onBack = { navController.popBackStack() },
+                title = stringResource(R.string.followed_stages_title),
+                modifier = Modifier.statusBarsPadding(),
             )
         },
     ) { padding ->
@@ -111,7 +112,7 @@ fun FollowedStagesScreen(navController: NavController) {
                     modifier = Modifier.padding(horizontal = 40.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Notifications,
+                        imageVector = CCIcons.BellFilled,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(48.dp),
@@ -133,20 +134,30 @@ fun FollowedStagesScreen(navController: NavController) {
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {
                 items(stages, key = { it.id }) { stage ->
+                    val deactivate: () -> Unit = {
+                        scope.launch {
+                            val updated = followedStageIds - stage.id
+                            app.preferences.setFollowedStageIds(updated)
+                            app.pushManager.syncCategories()
+                        }
+                    }
+                    val deactivateLabel = stringResource(R.string.action_deactivate)
                     val dismissState = rememberSwipeToDismissBoxState(
                         confirmValueChange = { value ->
                             if (value == SwipeToDismissBoxValue.EndToStart) {
-                                scope.launch {
-                                    val updated = followedStageIds - stage.id
-                                    app.preferences.setFollowedStageIds(updated)
-                                    app.pushManager.syncCategories()
-                                }
+                                deactivate()
                                 true
                             } else false
                         },
                     )
                     SwipeToDismissBox(
                         state = dismissState,
+                        // TalkBack: «Desactivar» como acción, sin necesidad de deslizar.
+                        modifier = Modifier.semantics {
+                            customActions = listOf(
+                                CustomAccessibilityAction(deactivateLabel) { deactivate(); true },
+                            )
+                        },
                         backgroundContent = {
                             Box(
                                 modifier = Modifier

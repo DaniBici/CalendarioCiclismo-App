@@ -1,50 +1,42 @@
-# Alcance del panel de administración
+# Panel de administración
 
-Desde el 2026-11-01 el panel (`panel/app.html`) funciona en alcance reducido
-para evaluar la introducción continua de datos solo mediante agentes y las
-skills `cc-*`. El código de las secciones retiradas sigue en el repositorio y
-se restaura sin migraciones ni cambios de datos.
+El panel (`panel/app.html`, entrada `js/panel/main.js`) tiene cuatro secciones:
+Métricas, Fichajes, Notificaciones y Resultados. La gestión de datos se hace
+casi en exclusiva con agentes y las skills `cc-*` (`AGENTS.md`). Dani lo decidió
+el 2026-12-12, tras el alcance reducido que regía desde el 2026-11-01; ese mismo
+día se retiró el código del resto de secciones. Una función nueva de estas
+cuatro secciones se añade también al panel, como las relegaciones del editor de
+la clasificación.
 
-## Secciones disponibles
+## Secciones
 
-| Sección | Contenido en alcance reducido |
+| Sección | Hash | Contenido |
+| --- | --- | --- |
+| Métricas | `#analytics` | Vista inicial cuando el hash no selecciona otra, también al pulsar el logo. Informes de la Edge Function `ga-analytics` (`js/panel/analytics.js`, `docs/memory/analytics.md`). |
+| Fichajes | `#fichajes` | Mercado de la temporada `MARKET_SEASON` (`js/panel/fichajes.js`, `team-situation.js`) con los editores de equipo (`teams.js`, `team-roster.js`) y de corredor (`riders.js`, `rider-merge.js`) que abre. |
+| Notificaciones | `#notifications` | Un solo formulario con los destinos de carretera y de ciclocross; el destino decide la categoría (`cxRace` o la pestaña Ciclocross, `cyclocross`; el resto, `general`). Programadas e historial reúnen ambas categorías y solo los avisos creados en el panel, sin los automáticos de manga (`cx_auto_dispatch`). `js/panel/notifications.js`, `docs/memory/push-notifications.md`. |
+| Resultados | `#agenda` | Agenda de las jornadas de carretera del día, con el icono de trofeo. Al elegir una jornada se abre su editor: cabecera, botón «Ver» y clasificaciones (enlace UCI, política de sincronización, volcado manual y editor de clasificación con su bloque «Relegaciones»). `js/panel/agenda.js`, `jornada-editor.js`, `results*.js`, `uci-link.js`. |
+
+El enlace profundo `?edit=<raceDayId>` (botón de la jornada pública) abre el
+editor de esa jornada en Resultados. Cualquier otro hash, incluidos los de las
+secciones retiradas, abre Métricas.
+
+## Lo que se hace fuera del panel
+
+| Operación | Vía |
 | --- | --- |
-| Métricas | Sin cambios. Vista inicial cuando el hash no selecciona otra (también el logo). |
-| Fichajes | Sin cambios, incluidos los editores de equipo y corredor que abre el mercado. |
-| Notificaciones | Un solo formulario, sin selector de área, con los destinos de carretera y de ciclocross; el destino decide la categoría (`cxRace` o la pestaña Ciclocross, `cyclocross`; el resto, `general`). Programadas e historial reúnen ambas categorías y solo los avisos creados en el panel, sin los automáticos de manga (`cx_auto_dispatch`). |
-| Resultados (vista Agenda, `#agenda`, con icono de trofeo) | Jornadas de carretera del día. El editor de jornada muestra sin barra de pestañas el contenido de Resultados (clasificaciones, enlace UCI, política de sincronización, editor de clasificación) y el botón «Ver». |
-
-## Secciones retiradas
-
-- Rail: Operaciones, Dorsales, Cintillo, Corredores, Equipos y Carreras (con
-  Challenges).
-- Área de ciclocross (selector Carretera/Ciclocross del rail y sus vistas),
-  salvo las notificaciones.
-- Agenda: botón «+ Añadir jornada», grupo «Por añadir» y destacados del día.
-- Editor de jornada: barra de pestañas y pestañas General, TV, GPX y Docs;
-  acciones Dorsales, Borrar, Duplicar, Borrador y Publicar/Actualizar; bloque
-  «Distancia y fuera de control», que se guarda con la ficha.
-- Enlaces profundos `?cxEdit=`, `?startlist=`, `?perfil=` y `?team=`, y los
-  hash de vistas retiradas: abren Métricas. `?edit=` abre el editor de
-  jornada en Resultados.
+| Alta y edición de carreras, jornadas, perfiles, GPX y Campeonatos Nacionales | `cc-alta-carrera`, `cc-jornadas-perfiles` |
+| Documentos, logos y mapas | `cc-assets` |
+| Emisiones de TV y vídeos | `cc-broadcasts`, `cc-videos` |
+| Inscritos, equipos, corredores y orden de salida | `cc-startlists-corredores` |
+| Ciclocross: calendario, carreras, inscritos, resultados y generales | `cc-cx-carreras`, `cc-cx-resultados` |
+| Cintillo «Hoy» y challenges | SQL (`docs/memory/today-highlights.md`) |
+| Monitor de automatizaciones | `select private.get_automation_monitor()` por SQL (`docs/runbooks/results-vps.md`) |
 
 ## Implementación
 
-`js/panel/scope.js` resuelve el alcance al cargar el panel y expone
-`panelScopeReduced`, `isPanelTabEnabled(tab)`, `REDUCED_RAIL_ORDER` (orden del
-rail; la primera es la vista inicial), `REDUCED_EDITOR_TAB` y `AGENDA_LABEL`
-(rótulo de la vista Agenda en el rail; `navigation.js` cambia también su icono
-por el trofeo). Lo consultan `navigation.js` (rail, hash y `switchTab`),
-`main.js` (enlaces profundos y alta de jornada), `agenda.js`,
-`jornada-editor.js` y `notifications.js` (área de la vista). Las secciones retiradas no se montan o quedan con
-`hidden`; sus manejadores no cambian.
-
-## Restauración
-
-- Para todos los navegadores: `DEFAULT_SCOPE = 'full'` en
-  `js/panel/scope.js`, con el flujo habitual de rama e integración en `main`.
-- En un navegador, sin despliegue: abrir `/panel/app.html?alcance=completo`.
-  La elección se guarda en `localStorage` (`panel_scope`) y se revierte con
-  `?alcance=reducido`.
-- Retirada definitiva: eliminar `scope.js` y sus condiciones junto con los
-  módulos de las secciones retiradas.
+- `js/panel/navigation.js` fija las cuatro vistas y su orden en el rail.
+- La agenda de Resultados no crea jornadas ni muestra destacados.
+- `css/panel.css` solo contiene los estilos de estas vistas, del cajón y de la
+  pantalla de acceso (`panel/index.html`).
+- El panel no se empaqueta con el sitio público (`tools/site/bundle_assets.mjs`).

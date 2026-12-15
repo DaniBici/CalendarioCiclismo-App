@@ -1,27 +1,40 @@
-// Conmutador Ciclocross / Carretera de Hoy, al final de la franja de filtros,
-// todo el año: Ciclocross vive dentro de Hoy (docs/plans/videos-5-2.md, D1).
-// Mientras la home es Ciclocross (services/today-season.js), CX abre la agenda
-// de Ciclocross de la home y Ruta, Hoy de carretera del día (`?date=`); el
-// resto del año, CX abre la página de Ciclocross y Ruta, la home. Etiqueta
+// Conmutador Ciclocross / Carretera de Hoy, al final de la franja de filtros:
+// Ciclocross vive dentro de Hoy (docs/plans/videos-5-2.md, D1). No se pinta del
+// primer lunes de marzo al domingo anterior al tercer lunes de agosto
+// (`cyclocrossAvailable` en services/today-season.js).
+// En Hoy, CX abre /hoy/ciclocross/ y Ruta, /hoy/carretera/ (`?date=` sigue siendo
+// el día). En Próximas (`scope: 'proximas'`), CX abre /ciclocross/ y Ruta,
+// /carretera/. Etiqueta
 // completa en escritorio y corta en móvil, como los chips. Espejo de
 // `HomeDisciplineSwitch` en iOS y Android.
 // Carretera lleva la chincheta de los filtros: activa en Hoy de carretera,
 // fija o quita Carretera como disciplina predeterminada (la misma de
-// Resultados); fijada, CX enlaza a la página de Ciclocross y Ruta a `/`, y en
+// Resultados); fijada, la página de Hoy por defecto es la de carretera, y en
 // la agenda de Ciclocross la chincheta llena solo indica el estado.
 import { t, getLang } from '../i18n.js';
-import { cyclocrossHome, roadPinned, setRoadPinned } from '../services/today-season.js';
+import { cyclocrossAvailable, cyclocrossHome, roadPinned, setRoadPinned } from '../services/today-season.js';
 import { PIN_SVG_FILLED, PIN_SVG_OUTLINE } from '../shared.js';
 
-export function disciplineSwitchHtml(active, todayKey) {
+export function disciplineSwitchHtml(active, todayKey, scope = 'hoy') {
+  if (!cyclocrossAvailable(todayKey)) return '';
   const en = getLang() === 'en';
-  const home = en ? '/en/' : '/';
   const pinned = roadPinned();
-  const cxAtHome = cyclocrossHome(todayKey) && !pinned;
-  const options = [
-    ['cyclocross', cxAtHome ? home : (en ? '/en/cyclocross/' : '/ciclocross/')],
-    ['road', cxAtHome ? `${home}?date=${todayKey}` : home],
-  ];
+  let options;
+  if (scope === 'proximas') {
+    // Próximas: una página por disciplina.
+    options = [
+      ['cyclocross', en ? '/en/cyclocross/' : '/ciclocross/'],
+      ['road', en ? '/en/road/' : '/carretera/'],
+    ];
+  } else {
+    // Hoy: una página por disciplina, también con Carretera fijada.
+    options = [
+      ['cyclocross', en ? '/en/today/cyclocross/' : '/hoy/ciclocross/'],
+      ['road', en ? '/en/today/road/' : '/hoy/carretera/'],
+    ];
+  }
+  // La disciplina inicial va delante: «CX | Ruta» hasta el primer lunes del año y «Ruta | CX» desde entonces (como las apps).
+  if (!cyclocrossHome(todayKey)) options.reverse();
   return `<nav class="discipline-switch" aria-label="${t('today.discipline')}">${options.map(([key, href]) => {
     const label = `<span class="btn-label-full">${t(`today.${key}`)}</span><span class="btn-label-short">${t(`today.${key}Short`)}</span>`;
     if (key !== active) {
@@ -40,16 +53,16 @@ export function roadPinButtonHtml(pinned) {
 }
 
 /** Inserta el conmutador al principio de `container` y alterna la chincheta
- *  de Carretera; `onPin` recibe el estado nuevo. */
-export function mountDisciplineSwitch(container, active, todayKey, onPin) {
+ *  de Carretera; `onPin` recibe el estado nuevo. `scope`: 'hoy' o 'proximas'. */
+export function mountDisciplineSwitch(container, active, todayKey, onPin, scope = 'hoy') {
   if (!container) return;
   container.querySelector('.discipline-switch')?.remove();
-  container.insertAdjacentHTML('afterbegin', disciplineSwitchHtml(active, todayKey));
+  container.insertAdjacentHTML('afterbegin', disciplineSwitchHtml(active, todayKey, scope));
   container.addEventListener('click', event => {
     if (!event.target.closest('button.discipline-switch__pin')) return;
     const pinned = !roadPinned();
     setRoadPinned(pinned);
-    container.querySelector('.discipline-switch').outerHTML = disciplineSwitchHtml(active, todayKey);
+    container.querySelector('.discipline-switch').outerHTML = disciplineSwitchHtml(active, todayKey, scope);
     container.querySelector('button.discipline-switch__pin')?.focus();
     onPin?.(pinned);
   });

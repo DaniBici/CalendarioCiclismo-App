@@ -102,6 +102,8 @@ data class CxCategory(
     val isCancelled: Boolean = false,
     val resultsStatus: String = "pending",
     val winnerName: String? = null,
+    /** Empate en la primera plaza: `winnerName` lleva los nombres unidos por « / ». */
+    val winnerTie: String? = null,
     val durationFormat: String? = null,
     val durationRuleVersion: String? = null,
     val durationMinutes: Int? = null,
@@ -115,6 +117,7 @@ data class CxCategory(
      *  ella, el de la primera con equipo. Espejo de `resolveCxWinnerTeams` web. */
     val winnerTeam: String?
         get() {
+            if (winnerTie != null) return null
             val rows = winnerResults.orEmpty().filter { !it.teamName.isNullOrBlank() }
             return (rows.firstOrNull { it.riderDisplay == winnerName } ?: rows.firstOrNull())?.teamName?.trim()
         }
@@ -148,6 +151,9 @@ data class CxRace(
     @SerialName("class") val raceClass: String,
     val countryCode: String? = null,
     val venue: String? = null,
+    /** Sede en inglés (Amberes → Antwerpen); null si coincide con [venue] y en
+     *  cachés anteriores. Se muestra con [app.calendariociclismo.android.util.CxPresentation.venue]. */
+    val venueEn: String? = null,
     val tournamentId: String? = null,
     val colorHex: String? = null,
     val logoUrl: String? = null,
@@ -232,6 +238,7 @@ data class CxResult(
     val timeSeconds: Long? = null,
     val bonusSeconds: Int? = null,
     val irm: String? = null,
+    val rankTie: String? = null,
     val sortOrder: Int = 0,
 )
 

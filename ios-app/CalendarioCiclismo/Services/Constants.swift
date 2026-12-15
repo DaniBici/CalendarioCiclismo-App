@@ -7,7 +7,7 @@ enum Constants {
 
     /// Orden de importancia de las categorías UCI (menor = más importante).
     static let uciOrder: [String: Double] = [
-        "WC": 1,
+        "WC": 1, "JO": 1,  // Juegos Olímpicos (`races.eventClass`), al nivel de los Mundiales.
         "1.UWT": 2, "2.UWT": 3, "1.WWT": 4, "2.WWT": 5,
         "CC": 6,
         "1.Pro": 7, "2.Pro": 8,
@@ -15,6 +15,8 @@ enum Constants {
         "CN": 12,
         "1.2": 13, "2.2": 14, "1.2U": 15, "2.2U": 16,
         "1.Ncup": 17, "2.Ncup": 18, "1.NE": 19, "2.NE": 20,
+        // Juegos continentales y regionales (`races.eventClass`), tras todas las .2.
+        "JC": 21, "JR": 22,
     ]
 
     // MARK: - Tipos de etapa

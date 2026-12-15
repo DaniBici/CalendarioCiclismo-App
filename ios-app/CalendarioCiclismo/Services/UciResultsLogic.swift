@@ -440,6 +440,8 @@ enum UciResultsLogic {
         let timeText: String?
         let uciPoints: Double?
         let irm: String?
+        /// Para su maillot de líder (RaceJerseys).
+        var globalRiderId: String? = nil
     }
 
     struct TttTeamRow {
@@ -544,7 +546,8 @@ enum UciResultsLogic {
                         countryCode: rider?.countryCode ?? "",
                         timeText: r.timeText,
                         uciPoints: r.uciPoints,
-                        irm: r.irm
+                        irm: r.irm,
+                        globalRiderId: r.globalRiderId
                     )
                 }
             )
@@ -654,6 +657,37 @@ enum UciResultsLogic {
         let valueText: String
         /// Gap real de la fila (para el m.t. dinámico). Vacío si no aplica.
         let rowGap: String
+        /// Identidad de la fila de origen, para casar las relegaciones anotadas.
+        var globalRiderId: String? = nil
+        var bib: String? = nil
+        /// Empate de puesto de la fila: `ex_aequo` (muestra «=» y el puesto) o
+        /// `photo_finish` (FF/PF en lugar del puesto). nil: sin empate.
+        var tie: String? = nil
+    }
+
+    /// Lectura del empate de cada fila (por índice). Una marca explícita se
+    /// respeta siempre que el puesto se repita; sin marca solo cuentan las
+    /// parejas (más filas con el mismo puesto son una CRE). Espejo de `rankTies`
+    /// en `js/results/rank-tie.js`.
+    static func rankTieKinds(ranks: [Int?], irms: [String?], marks: [String?]) -> [String?] {
+        var counts: [Int: Int] = [:]
+        for (i, rank) in ranks.enumerated() {
+            if let rank, (irms[i] ?? "").isEmpty { counts[rank, default: 0] += 1 }
+        }
+        return ranks.indices.map { i in
+            guard let rank = ranks[i], (irms[i] ?? "").isEmpty, let count = counts[rank] else { return nil }
+            if let mark = marks[i], mark == "ex_aequo" || mark == "photo_finish" { return count > 1 ? mark : nil }
+            return count == 2 ? "ex_aequo" : nil
+        }
+    }
+
+    /// Texto del empate para la ayuda de la columna # y la accesibilidad.
+    static func tieLabel(_ kind: String?, isEn: Bool) -> String {
+        kind == "photo_finish" ? (isEn ? "Photo finish" : "Foto-finish") : (isEn ? "Tie" : "Ex aequo")
+    }
+    /// Rótulo gris del empate en Últimos resultados.
+    static func tieFeedLabel(_ kind: String?, isEn: Bool) -> String {
+        kind == "photo_finish" ? (isEn ? "photo finish" : "foto-finish") : (isEn ? "tie" : "ex aequo")
     }
 
     /// Construye las filas individuales de una clasificación NO-CRE, resolviendo
@@ -708,6 +742,7 @@ enum UciResultsLogic {
             guard deriveGaps, let ws = winnerSec, let sec = tttToSeconds(r.timeText) else { return false }
             return sec.rounded(.down) == ws.rounded(.down)
         }
+        let tieKinds = rankTieKinds(ranks: rows.map(\.rank), irms: rows.map(\.irm), marks: rows.map(\.rankTie))
         let rank1Index = rows.firstIndex { $0.rank == 1 }
         let winnerIndex: Int? = rank1Index.flatMap { isNonWinnerIrm(rows[$0].irm) ? nil : $0 }
         // Clasificado a efectos de TIEMPO: el ganador (ruido aparte) o cualquier fila
@@ -886,6 +921,7 @@ enum UciResultsLogic {
             }
             // El número de puesto se anula para un abandono real (mostramos su etiqueta).
             let rankNum = isRealAbandon ? nil : r.rank
+            let rowTie = (isRealAbandon || isTeams) ? nil : tieKinds[i]
 
             return ResultRowVM(
                 rank: rankNum,
@@ -898,8 +934,81 @@ enum UciResultsLogic {
                 uciPoints: r.uciPoints,
                 valueKind: kind,
                 valueText: value,
-                rowGap: rowGap
+                rowGap: rowGap,
+                globalRiderId: r.globalRiderId,
+                bib: r.bib,
+                tie: rowTie
             )
+        }
+    }
+
+    // MARK: - Relegaciones
+
+    /// Relegación casada con una fila visible de la clasificación. Los índices
+    /// son posiciones en la lista visible (tras el filtro de equipos).
+    struct RelegationPlacement: Hashable, Identifiable {
+        let id: String
+        let riderName: String
+        let fromRank: Int
+        let currentRank: Int
+        /// Fila del relegado.
+        let rowIndex: Int
+        /// La fila de aviso va justo antes de la fila con este índice.
+        let noticeBeforeIndex: Int
+    }
+
+    /// Coloca las relegaciones de la clasificación visible. Solo se pintan las
+    /// que la fuente ya aplicó: el corredor está en la lista (por
+    /// globalRiderId y, si falta, por dorsal) con un puesto mayor que el de
+    /// meta. El aviso va antes de la primera fila con puesto >= `fromRank`,
+    /// sin contar al relegado; si el relegado queda antes que esa fila (filtro
+    /// de equipos), el aviso va antes del relegado.
+    static func relegationPlacements(
+        _ relegations: [RaceResultRelegation],
+        classKind: String,
+        stageNumber: Int?,
+        visible: [ResultRowVM]
+    ) -> [RelegationPlacement] {
+        func norm(_ s: String?) -> String? {
+            let t = (s ?? "").trimmingCharacters(in: .whitespaces)
+            return t.isEmpty ? nil : t
+        }
+        return relegations
+            .filter { $0.classKind == classKind && $0.stageNumber == stageNumber }
+            .sorted { $0.fromRank < $1.fromRank }
+            .compactMap { rel -> RelegationPlacement? in
+                let byId = norm(rel.globalRiderId).flatMap { gid in
+                    visible.firstIndex { norm($0.globalRiderId) == gid }
+                }
+                let byBib = byId == nil
+                    ? norm(rel.bib).flatMap { bib in visible.firstIndex { norm($0.bib) == bib } }
+                    : nil
+                guard let rowIndex = byId ?? byBib,
+                      let rank = visible[rowIndex].rank, rank > rel.fromRank else { return nil }
+                let firstAfter = visible.indices.first { i in
+                    i != rowIndex && (visible[i].rank ?? 0) >= rel.fromRank
+                }
+                return RelegationPlacement(
+                    id: rel.id,
+                    riderName: visible[rowIndex].riderName,
+                    fromRank: rel.fromRank,
+                    currentRank: rank,
+                    rowIndex: rowIndex,
+                    noticeBeforeIndex: min(firstAfter ?? rowIndex, rowIndex)
+                )
+            }
+    }
+
+    /// Puesto ordinal de la interfaz: «144.º» en castellano, «144th» en inglés.
+    static func ordinalRank(_ n: Int, isEnglish: Bool) -> String {
+        guard isEnglish else { return "\(n).º" }
+        let mod100 = n % 100
+        if (11...13).contains(mod100) { return "\(n)th" }
+        switch n % 10 {
+        case 1: return "\(n)st"
+        case 2: return "\(n)nd"
+        case 3: return "\(n)rd"
+        default: return "\(n)th"
         }
     }
 

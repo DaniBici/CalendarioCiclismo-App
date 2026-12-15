@@ -51,10 +51,20 @@ describe('calendario UCI de carretera', () => {
     expect(tachira.race).toMatchObject({ uciCategory: '2.2', gender: 'male', raceFormat: 'stage_race', countryCode: 'VE', startDate: '2027-01-08', endDate: '2027-01-17' });
   });
 
-  it('descarta WorldTour, junior y pruebas que empezaron el año anterior', () => {
+  it('descarta WorldTour y pruebas que empezaron el año anterior', () => {
     expect(normalize('D2CP79669').excludedCompetition.reason).toBe('worldtour');
-    expect(normalize('D2CP80539').excludedCompetition.reason).toBe('junior');
     expect(normalize('D2CP79698').excludedCompetition).toMatchObject({ uciCalendarId: 79698, reason: 'outside_year', startDate: '2026-10-30' });
+  });
+
+  it('aparta las pruebas júnior hacia la preparación privada, sin serie elite', () => {
+    const kuurne = normalize('D2CP80539').race;
+    expect(kuurne).toMatchObject({ uciCategory: '1.1J', ageCategory: 'junior', gender: 'male' });
+    const index = buildSeriesIndex([{ raceSeriesId: 'kbk', name: 'Kuurne-Bruselas-Kuurne', nameEn: 'Kuurne-Brussel-Kuurne', slug: 'kuurne-bruselas-kuurne-2026', gender: 'male', countryCode: 'BE', year: 2026, startDate: '2026-03-01', uciCategory: '1.Pro' }]);
+    expect(matchSeries(index, kuurne).confidence).toBe('new');
+    const { sql } = roadDumpSql({ manifest: { races: [kuurne] }, seriesIndex: index, target: 'junior' });
+    expect(sql).toMatch(/^insert into private\.junior_race_series /m);
+    expect(sql).toMatch(/^insert into private\.junior_races /m);
+    expect(sql).not.toMatch(/^insert into (races|race_series) /m);
   });
 
   it('marca como manuales los campeonatos, las fichas con varias categorías y las que no tienen categoría', () => {
@@ -74,7 +84,7 @@ describe('calendario UCI de carretera', () => {
     const manifest = await collectUciRoadCalendar({ year: 2027, countryCode: iso3to2, fetcher });
     const listing = new URL(seen[0]).searchParams;
     expect(Object.fromEntries(['disciplineCode', 'dateFrom', 'dateTo'].map(key => [key, listing.get(key)]))).toEqual({ disciplineCode: 'ROA', dateFrom: '2027-01-01', dateTo: '2027-12-31' });
-    expect(manifest.summary).toEqual({ listedCompetitions: 7, races: 2, manual: 2, excludedCompetitions: 3 });
+    expect(manifest.summary).toEqual({ listedCompetitions: 7, races: 2, junior: 1, manual: 2, excludedCompetitions: 2 });
     const oceania = manifest.manual.find(race => race.uciCalendarId === 81284);
     expect(oceania.programme).toHaveLength(12);
     expect(oceania.programme[0]).toMatchObject({ category: expect.any(String), raceType: expect.stringMatching(/^(IRR|ITT)$/), startDate: '2027-01-15' });
@@ -85,7 +95,9 @@ describe('calendario UCI de carretera', () => {
     await expect(collectUciRoadCalendar({ year: 2027, countryCode: iso3to2, fetcher: directory({ list: [] }).fetcher })).rejects.toThrow(/vacío/);
     await expect(collectUciRoadCalendar({ year: 2027, countryCode: iso3to2, fetcher: directory({ failDetail: true }).fetcher })).rejects.toThrow(/incompleta/);
     const list = fixture.list.map(item => item.v1Code === 'D2CP80079' ? { ...item, v1Code: null } : item);
-    await expect(collectUciRoadCalendar({ year: 2027, countryCode: iso3to2, fetcher: directory({ list }).fetcher })).rejects.toThrow(/v1Code/);
+    const withoutId = await collectUciRoadCalendar({ year: 2027, countryCode: iso3to2, fetcher: directory({ list }).fetcher });
+    expect(withoutId.withoutCalendarId).toEqual([expect.objectContaining({ uciCalendarId: null, name: byCode('D2CP80079').name })]);
+    expect([...withoutId.races, ...withoutId.manual, ...withoutId.junior].some(race => race.name === byCode('D2CP80079').name)).toBe(false);
     const short = async () => ({ ok: true, json: async () => ({ count: 8, items: [] }) });
     await expect(collectUciRoadCalendar({ year: 2027, countryCode: iso3to2, fetcher: short })).rejects.toThrow(/incompleto/);
   });

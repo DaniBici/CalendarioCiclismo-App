@@ -9,15 +9,14 @@
   box-sizing: border-box;
 }
 
-/* Cabecera (título + filtros) sticky bajo el header global (y el cintillo si
-   lo hay, vía --giro-h), full-bleed como .site-header. La rejilla scrollea por
-   debajo; el fondo opaco evita que se transparente. */
+/* Cabecera (título + filtros) sticky bajo el header global, a sangre. La
+   rejilla scrollea por debajo; el fondo opaco es el de la página, como la
+   cabecera fija de Hoy, para que el cintillo no se pegue a un bloque blanco. */
 .camp-sticky {
   position: sticky;
-  top: calc(56px + var(--giro-h, 0px));
-  z-index: 50;
-  background: var(--bg-header);
-  backdrop-filter: blur(8px);
+  top: 56px;
+  z-index: var(--z-sticky);
+  background: var(--bg);
 }
 .camp-sticky__inner {
   max-width: var(--content-max);
@@ -44,7 +43,6 @@
   margin: 0 0 1.5rem;
 }
 .camp-sticky .camp-filters { margin: 0; }
-@media (min-width: 601px) { .camp-filters { justify-content: center; } }
 
 .camp-grid {
   display: flex;
@@ -52,33 +50,32 @@
   gap: 0.85rem;
 }
 
-/* ── Fila de país (el "evento" que agrupa) — NEUTRO ────────────── */
+/* ── Fila de país (el "evento" que agrupa) — NEUTRO ──────────────
+   Bandera y sede encabezan el bloque y las celdas van debajo, como en las
+   apps, en todos los anchos. */
 .camp-row {
   display: flex;
+  flex-direction: column;
   align-items: stretch;
-  gap: 0.85rem;
+  gap: 0.6rem;
   background: var(--bg-card);
   box-shadow: var(--card-shadow);
   border-radius: var(--radius-lg);
   padding: 0.75rem 0.85rem;
 }
 
-/* Columna izquierda: bandera + sede */
+/* Cabecera del bloque: bandera + sede */
 .camp-country {
-  flex: 0 0 5rem;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.3rem;
-  text-align: center;
-  border-right: 1px solid var(--border);
-  padding-right: 0.6rem;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.5rem;
 }
-.camp-flag { font-size: var(--fs-6); line-height: 1; }
+.camp-flag { font-size: var(--fs-5); line-height: 1; }
 .camp-flag img { width: 2em; height: 1.5em; }
 .camp-sede {
-  font-size: var(--fs-1);
+  font-size: var(--fs-2);
   font-weight: 600;
   color: var(--text-muted);
   line-height: 1.15;
@@ -145,24 +142,7 @@
   .camp-sticky__inner { padding: 0.85rem 0.85rem 0.6rem; }
   .camp-title { font-size: var(--fs-5); margin-bottom: 1rem; }
   .camp-sticky .camp-title { margin-bottom: 0.7rem; }
-  .camp-row {
-    flex-direction: column;
-    gap: 0.6rem;
-    padding: 0.7rem;
-  }
-  /* La fila país pasa a encabezar el bloque, horizontal */
-  .camp-country {
-    flex: 0 0 auto;
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: 0.5rem;
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-    padding-right: 0;
-    padding-bottom: 0.5rem;
-  }
-  .camp-flag { font-size: var(--fs-5); }
-  .camp-sede { font-size: var(--fs-2); }
+  .camp-row { padding: 0.7rem; }
   /* Mantener celdas uniformes: 2 columnas en móvil */
   .camp-events { grid-template-columns: repeat(2, 1fr); }
 }

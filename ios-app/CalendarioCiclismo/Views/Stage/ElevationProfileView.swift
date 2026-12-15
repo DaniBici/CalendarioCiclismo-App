@@ -1,184 +1,17 @@
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
-// MARK: - Color helpers
+// MARK: - Fila de otros puntos
 
-private extension Color {
-    static let summitRed   = Color(hex: "c53030")
-    static let finishRed   = Color(hex: "e63d3d")
-    static let bonusSprint = Color(hex: "f9ab00")
-    static let intSprint   = Color(hex: "0f9d58")
-    static let intSplit    = Color(hex: "00838f")
-    static let cobblestone = Color(hex: "8c8c8c")
-    static let sterratoTan = Color(hex: "c4975a")
-}
-
-// MARK: - Marker model
-
+/// Punto de la lista «Otros puntos» (sprints, bonificaciones, sectores).
 private struct ChartMarker: Identifiable {
-    enum Source {
-        case summit(ProfileSummit)
-        case waypoint(ProfileWaypoint)
-        case combined(ProfileSummit, ProfileWaypoint)
-    }
     let id: String
     let km: Double
-    let source: Source
-    let finishCompanion: Bool
+    let waypoint: ProfileWaypoint
 
-    init(id: String, km: Double, source: Source, finishCompanion: Bool = false) {
-        self.id = id
-        self.km = km
-        self.source = source
-        self.finishCompanion = finishCompanion
-    }
-
-    var kind: String {
-        switch source {
-        case .summit, .combined: return "summit"
-        case .waypoint(let wp): return wp.type
-        }
-    }
-
-    var color: Color {
-        switch source {
-        case .summit, .combined: return .summitRed
-        case .waypoint(let wp):
-            switch wp.type {
-            case "bonus_sprint":        return .bonusSprint
-            case "intermediate_sprint": return .intSprint
-            case "intermediate_split":  return .intSplit
-            case "cobblestone":         return .cobblestone
-            case "sterrato":            return .sterratoTan
-            default:                    return .gray
-            }
-        }
-    }
-
-    var label: String {
-        switch source {
-        case .summit(let s), .combined(let s, _): return s.category ?? "?"
-        case .waypoint(let wp):
-            switch wp.type {
-            case "bonus_sprint":        return "B"
-            case "intermediate_sprint": return "S"
-            case "intermediate_split":  return "⏱"
-            case "cobblestone":         return "P"
-            case "sterrato":            return "·"
-            default:                    return "?"
-            }
-        }
-    }
-
-    var textColor: Color {
-        if case .waypoint(let wp) = source, wp.type == "bonus_sprint" { return .black }
-        return .white
-    }
-
-    var secondaryColor: Color? {
-        if finishCompanion { return .finishRed }
-        guard case .combined(_, let wp) = source else { return nil }
-        return ChartMarker(id: "secondary", km: km, source: .waypoint(wp)).color
-    }
-
-    var secondaryLabel: String? {
-        if finishCompanion { return "" }
-        guard case .combined(_, let wp) = source else { return nil }
-        return ChartMarker(id: "secondary", km: km, source: .waypoint(wp)).label
-    }
-
-    var secondaryKind: String? {
-        if finishCompanion { return "finish" }
-        guard case .combined(_, let wp) = source else { return nil }
-        return wp.type
-    }
-
-    var secondaryTextColor: Color {
-        if finishCompanion { return .white }
-        guard case .combined(_, let wp) = source, wp.type == "bonus_sprint" else { return .white }
-        return .black
-    }
-
-    var lengthKm: Double? {
-        switch source {
-        case .waypoint(let wp), .combined(_, let wp): return wp.lengthKm
-        case .summit: return nil
-        }
-    }
-
-    var name: String? {
-        switch source {
-        case .summit(let s), .combined(let s, _): return s.name
-        case .waypoint(let wp): return wp.name
-        }
-    }
-
-    var altitude: Int? {
-        switch source {
-        case .summit(let s), .combined(let s, _): return s.altitude
-        case .waypoint: return nil
-        }
-    }
-
-    var secondaryDescription: String? {
-        if finishCompanion { return LocaleService.t("Meta", "Finish") }
-        guard case .combined(_, let wp) = source else { return nil }
-        if let name = wp.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-            return name
-        }
-        switch wp.type {
-        case "bonus_sprint":        return LocaleService.t("Bonificación", "Bonus sprint")
-        case "intermediate_sprint": return LocaleService.t("Sprint intermedio", "Intermediate sprint")
-        case "intermediate_split":  return LocaleService.t("Punto intermedio", "Intermediate point")
-        case "cobblestone":         return LocaleService.t("Pavé", "Cobbles")
-        case "sterrato":            return LocaleService.t("Sterrato", "Gravel")
-        default:                     return wp.type
-        }
-    }
-}
-
-// MARK: - Chart geometry helper
-
-private struct ChartGeometry {
-    let size: CGSize
-    let ml: CGFloat = 50
-    let mr: CGFloat = 8
-    let mt: CGFloat = 14
-    let mb: CGFloat = 24
-    let totalDistance: Double
-    let yMin: Double
-    let yMax: Double
-
-    var plotWidth:  CGFloat { size.width - ml - mr }
-    var plotHeight: CGFloat { size.height - mt - mb }
-
-    func x(for km: Double) -> CGFloat {
-        ml + CGFloat(km / totalDistance) * plotWidth
-    }
-
-    func y(for alt: Double) -> CGFloat {
-        let frac = (alt - yMin) / (yMax - yMin)
-        return mt + plotHeight * CGFloat(1 - frac)
-    }
-
-    func km(for screenX: CGFloat) -> Double {
-        let clamped = max(ml, min(ml + plotWidth, screenX))
-        return Double((clamped - ml) / plotWidth) * totalDistance
-    }
-
-    func altitudeAt(km targetKm: Double, points: [ElevationPoint]) -> Double? {
-        guard points.count >= 2 else { return nil }
-        if let exact = points.first(where: { $0.km == targetKm }) {
-            return Double(exact.alt)
-        }
-        guard let idx = points.firstIndex(where: { $0.km > targetKm }), idx > 0 else {
-            return Double(points.last!.alt)
-        }
-        let p0 = points[idx - 1]
-        let p1 = points[idx]
-        let t = (targetKm - p0.km) / (p1.km - p0.km)
-        return Double(p0.alt) + t * Double(p1.alt - p0.alt)
-    }
+    var kind: String { waypoint.type }
+    var name: String? { waypoint.name }
+    var lengthKm: Double? { waypoint.lengthKm }
 }
 
 // MARK: - Selección del perfil
@@ -207,8 +40,10 @@ struct ProfileSelection: Equatable {
 /// Alto común del perfil interactivo y del oficial: el panel no cambia de
 /// tamaño al alternar. Espejo de `graphicHeight` (`js/stage/profile.js`).
 struct ProfileGraphicLayout: Layout {
+    /// Los rótulos verticales de los puertos necesitan altura libre sobre la
+    /// silueta: 264 por debajo de 520 pt y de 330 a 450 pt por encima.
     static func height(forWidth width: CGFloat) -> CGFloat {
-        max(264, min(400, width * 0.4))
+        width < ProfileProLayout.compactBreakpoint ? 264 : max(330, min(450, width * 0.55))
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -238,7 +73,7 @@ struct ProfileReadout: View {
                let stats = ProfileSegment.stats(points: points, from: range.a, to: range.b, interpolateAlt: { ProfileSegment.interpolateAlt(points: points, km: $0) }) {
                 Text(range.label ?? LocaleService.t("Tramo", "Section"))
                     .fontWeight(.semibold)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
                     .truncationMode(.tail)
                 Group {
                     Text("\(ProfileFormat.km(stats.distance)) km").fontWeight(.bold)
@@ -256,7 +91,7 @@ struct ProfileReadout: View {
                 .layoutPriority(1)
             } else if let km = selection.pointKm {
                 let altitude = ProfileSegment.interpolateAlt(points: points, km: km)
-                Text("\(ProfileFormat.km(km)) km · \(ProfileFormat.meters(altitude)) m")
+                MetaSeparator.text("\(ProfileFormat.km(km)) km · \(ProfileFormat.meters(altitude)) m")
                     .fontWeight(.bold)
             }
         }
@@ -264,134 +99,109 @@ struct ProfileReadout: View {
         .monospacedDigit()
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: alignment)
-        .frame(height: 24)
+        .frame(minHeight: 24)
         .accessibilityElement(children: .contain)
     }
 }
 
 // MARK: - Chart Card
 
-/// Perfil interactivo: arrastrar en horizontal mide un tramo, un toque fija un
-/// punto y un doble toque sobre un puerto marca del pie a la cima. El tramo
-/// conserva el color del perfil y el resto queda velado; no se rotula nada
-/// sobre el gráfico (la lectura vive en la cabecera del panel).
+/// Memoria del cálculo del perfil: la geometría solo cambia con el tamaño o
+/// los datos, no con la selección que se mueve al arrastrar.
+private final class ProfileLayoutCache {
+    struct Key: Equatable {
+        let size: CGSize
+        let distance: Double
+        let pointCount: Int
+        let summits: [ProfileSummit]
+        let waypoints: [ProfileWaypoint]
+        let startName: String
+        let finishName: String
+    }
+
+    private var key: Key?
+    private var layout: ProfileProLayout?
+
+    func layout(for key: Key, profile: ElevationProfile) -> ProfileProLayout {
+        if self.key == key, let layout { return layout }
+        let built = ProfileProLayout(
+            profile: profile, summits: key.summits, waypoints: key.waypoints,
+            startLocation: key.startName, finishLocation: key.finishName,
+            width: key.size.width, height: key.size.height
+        )
+        self.key = key
+        layout = built
+        return built
+    }
+}
+
+/// Capa fija del perfil: no se vuelve a dibujar mientras la selección cambia.
+private struct ProfileProStaticLayer: View, Equatable {
+    let layout: ProfileProLayout
+    let style: ProfileProStyle
+    let key: ProfileLayoutCache.Key
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key && lhs.style == rhs.style }
+
+    var body: some View {
+        Canvas { ctx, _ in
+            var context = ctx
+            ProfileProDrawing.draw(ctx: &context, layout: layout, style: style)
+        }
+    }
+}
+
+/// Perfil interactivo con estética de gran vuelta: silueta del color de la
+/// carrera, puertos con palo y rótulo vertical, regla de kilómetros y todos
+/// los iconos siempre visibles (solo se recorta el texto). Arrastrar en
+/// horizontal mide un tramo, un toque fija un punto y un toque sobre un puerto
+/// (marcador, nombre o tramo) abre su ficha. El tramo conserva el color del
+/// perfil y el resto queda velado; la lectura vive en la cabecera del panel.
 struct ElevationChartCard: View {
     let profile: ElevationProfile
     let summits: [ProfileSummit]
     let waypoints: [ProfileWaypoint]
-    var profileColor: Color = .accentColor
+    /// Color de la carrera (`#rrggbb`); sin él, silueta de tinta neutra.
+    var colorHex: String? = nil
+    var theme: ProfileTheme = .tour
+    var startLocation: String = ""
+    var finishLocation: String = ""
     @Binding var selection: ProfileSelection
+    /// Abre la ficha del puerto `summits[índice]`.
+    var onOpenClimb: ((Int) -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var dragStartKm: Double?
-    @State private var lastTapDate: Date?
-    @State private var lastTapX: CGFloat = 0
+    @State private var cache = ProfileLayoutCache()
 
-    /// Zona de un puerto, del pie a la cima.
-    private struct ClimbZone {
-        let startKm: Double
-        let endKm: Double
-        let name: String?
+    private var style: ProfileProStyle {
+        ProfileProStyle(theme: theme, colorHex: colorHex, dark: colorScheme == .dark)
     }
 
-    /// Color de carrera con la corrección de contraste de la web
-    /// (`profileThemeColor`), común con los miniperfiles.
-    private var visibleProfileColor: Color {
-        ProfileColorContrast.adjusted(profileColor, for: colorScheme)
-    }
-
-    private var climbs: [ClimbZone] {
-        summits.compactMap { summit in
-            guard let km = summit.km, let start = summit.startKm, start < km else { return nil }
-            let startKm = max(0, start)
-            let endKm = min(km, profile.distance)
-            guard endKm - startKm >= 0.05 else { return nil }
-            let name = summit.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return ClimbZone(startKm: startKm, endKm: endKm, name: name?.isEmpty == false ? name : nil)
+    /// Puertos con ficha: tienen pie anterior a la cima.
+    private var openableClimbs: [(index: Int, name: String)] {
+        summits.enumerated().compactMap { index, summit in
+            guard let km = summit.km, let start = summit.startKm, start < km, onOpenClimb != nil else { return nil }
+            let name = summit.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return (index, name.isEmpty ? LocaleService.t("Puerto", "Climb") : name)
         }
-    }
-
-    private var markers: [ChartMarker] {
-        var result: [ChartMarker] = []
-        var remainingWaypoints = waypoints.filter { $0.type != "town" }
-        var finishAvailable = true
-        for s in summits {
-            guard let km = s.km else { continue }
-            if finishAvailable && km == profile.distance {
-                result.append(ChartMarker(
-                    id: "summit-finish-\(km)-\(s.name ?? "")",
-                    km: km,
-                    source: .summit(s),
-                    finishCompanion: true
-                ))
-                finishAvailable = false
-            } else if let companionIndex = remainingWaypoints.firstIndex(where: { $0.km == km }) {
-                let companion = remainingWaypoints.remove(at: companionIndex)
-                result.append(ChartMarker(
-                    id: "combined-\(km)-\(s.name ?? "")-\(companion.type)",
-                    km: km,
-                    source: .combined(s, companion)
-                ))
-            } else {
-                result.append(ChartMarker(id: "summit-\(km)-\(s.name ?? "")", km: km, source: .summit(s)))
-            }
-        }
-        for wp in remainingWaypoints {
-            guard let km = wp.km else { continue }
-            let atFinish = finishAvailable && km == profile.distance
-            result.append(ChartMarker(
-                id: "wp-\(km)-\(wp.type)\(atFinish ? "-finish" : "")",
-                km: km,
-                source: .waypoint(wp),
-                finishCompanion: atFinish
-            ))
-            if atFinish { finishAvailable = false }
-        }
-        return result
-    }
-
-    private func geometry(size: CGSize) -> ChartGeometry {
-        let minAlt = profile.minElevation.map { Double($0) } ?? (profile.points.map { Double($0.alt) }.min() ?? 0)
-        let maxAlt = profile.maxElevation.map { Double($0) } ?? (profile.points.map { Double($0.alt) }.max() ?? 1000)
-        // Suelo de la escala: 1100 m para comparar etapas de montaña entre sí.
-        // Un recorrido de poco relieve lo reduce a cuatro veces su altitud
-        // máxima, entre 100 y 1100 m, como `buildElevationProfileSVG` (web).
-        let yFloor = min(1100, max(100, ceil(maxAlt * 4 / 100) * 100))
-        return ChartGeometry(
-            size: size,
-            totalDistance: profile.distance,
-            yMin: max(0, minAlt - 150),
-            yMax: max(yFloor, maxAlt + min(200, yFloor * 0.2))
-        )
-    }
-
-    // Grid step for Y axis
-    private func yGridStep(yMin: Double, yMax: Double) -> Double {
-        let range = yMax - yMin
-        if range <= 120  { return 25 }
-        if range <= 250  { return 50 }
-        if range <= 500  { return 100 }
-        if range <= 1500 { return 200 }
-        return 500
-    }
-
-    // Grid step for X axis
-    private func xGridStep() -> Double {
-        let d = profile.distance
-        if d <= 60  { return 10 }
-        if d <= 150 { return 20 }
-        return 30
     }
 
     var body: some View {
         GeometryReader { geo in
-            let g = geometry(size: geo.size)
-            Canvas { ctx, _ in
-                drawChart(ctx: &ctx, g: g)
+            let key = ProfileLayoutCache.Key(
+                size: geo.size, distance: profile.distance, pointCount: profile.points.count,
+                summits: summits, waypoints: waypoints, startName: startLocation, finishName: finishLocation
+            )
+            let layout = cache.layout(for: key, profile: profile)
+            ZStack {
+                ProfileProStaticLayer(layout: layout, style: style, key: key).equatable()
+                Canvas { ctx, _ in drawSelection(ctx: &ctx, layout: layout) }
+                    .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
             .gesture(ProfileTouchGesture { event in
-                handle(event, g: g)
+                handle(event, layout: layout)
             })
             .onContinuousHover { phase in
                 // Puntero (iPad): el punto sigue al puntero; al salir queda el
@@ -399,7 +209,7 @@ struct ElevationChartCard: View {
                 guard dragStartKm == nil, selection.range == nil else { return }
                 switch phase {
                 case .active(let location):
-                    selection.pointKm = g.km(for: location.x)
+                    selection.pointKm = layout.km(forX: location.x)
                     selection.pressedRowID = nil
                 case .ended:
                     selection.pointKm = selection.pinnedKm
@@ -426,43 +236,59 @@ struct ElevationChartCard: View {
             selection.pinnedKm = next
             selection.pointKm = next
         }
+        .accessibilityActions {
+            ForEach(openableClimbs, id: \.index) { climb in
+                Button(LocaleService.t("Abrir ficha de \(climb.name)", "Open \(climb.name) details")) {
+                    onOpenClimb?(climb.index)
+                }
+            }
+        }
     }
 
     private var accessibilityCursorValue: String {
         let km = selection.pointKm ?? 0
         let altitude = ProfileSegment.interpolateAlt(points: profile.points, km: km)
-        return "\(ProfileFormat.km(km)) km · \(ProfileFormat.meters(altitude)) m"
+        return "\(ProfileFormat.km(km)) km, \(ProfileFormat.meters(altitude)) m"
     }
 
     // MARK: Gestos
 
-    private func handle(_ event: ProfileTouchGesture.Event, g: ChartGeometry) {
+    /// Puerto bajo el dedo: primero su marcador o su rótulo y, si no, el tramo
+    /// de pie a cima (el más corto si se solapan).
+    private func climbIndex(at point: CGPoint, layout: ProfileProLayout) -> Int? {
+        guard onOpenClimb != nil else { return nil }
+        let direct = layout.hitAreas.filter { $0.rect.contains(point) }.min { a, b in
+            hypot(a.rect.midX - point.x, a.rect.midY - point.y) < hypot(b.rect.midX - point.x, b.rect.midY - point.y)
+        }
+        if let direct { return direct.summitIndex }
+        guard point.y <= layout.bl else { return nil }
+        let km = layout.km(forX: point.x)
+        return layout.climbs
+            .filter { km >= $0.startKm && km <= $0.endKm }
+            .min { ($0.endKm - $0.startKm) < ($1.endKm - $1.startKm) }?
+            .summitIndex
+    }
+
+    private func handle(_ event: ProfileTouchGesture.Event, layout: ProfileProLayout) {
         switch event {
         case .tap(let location):
-            let km = g.km(for: location.x)
-            let now = Date()
-            // Doble toque sobre un puerto: su tramo, del pie a la cima. El
-            // primer toque ya ha fijado el punto, como el doble clic de la web.
-            if let last = lastTapDate, now.timeIntervalSince(last) < 0.35, abs(lastTapX - location.x) < 24,
-               let climb = climbs.first(where: { km >= $0.startKm && km <= $0.endKm }) {
-                lastTapDate = nil
-                setRange(climb.startKm, climb.endKm, label: climb.name ?? LocaleService.t("Puerto", "Climb"))
+            if let index = climbIndex(at: location, layout: layout) {
+                Haptics.play(.selection)
+                onOpenClimb?(index)
                 return
             }
-            lastTapDate = now
-            lastTapX = location.x
+            let km = layout.km(forX: location.x)
             selection.range = nil
             selection.pressedRowID = nil
             selection.pinnedKm = km
             selection.pointKm = km
         case .dragBegan(let start, let current):
-            let startKm = g.km(for: start.x)
+            let startKm = layout.km(forX: start.x)
             dragStartKm = startKm
-            lastTapDate = nil
-            setRange(startKm, g.km(for: current.x), label: nil)
+            setRange(startKm, layout.km(forX: current.x))
         case .dragChanged(let current):
             guard let startKm = dragStartKm else { return }
-            setRange(startKm, g.km(for: current.x), label: nil)
+            setRange(startKm, layout.km(forX: current.x))
         case .dragEnded:
             dragStartKm = nil
             if selection.range != nil { Haptics.play(.selection) }
@@ -471,175 +297,31 @@ struct ElevationChartCard: View {
         }
     }
 
-    private func setRange(_ a: Double, _ b: Double, label: String?) {
+    private func setRange(_ a: Double, _ b: Double) {
         guard ProfileSegment.stats(points: profile.points, from: a, to: b, interpolateAlt: { ProfileSegment.interpolateAlt(points: profile.points, km: $0) }) != nil else { return }
-        selection.range = ProfileRange(a: a, b: b, label: label)
+        selection.range = ProfileRange(a: a, b: b, label: nil)
         selection.pressedRowID = nil
     }
 
-    // MARK: Canvas drawing
-
-    private func drawChart(ctx: inout GraphicsContext, g: ChartGeometry) {
-        let pts = profile.points
-        guard pts.count >= 2 else { return }
-
-        // Grid Y
-        let yStep = yGridStep(yMin: g.yMin, yMax: g.yMax)
-        let firstY = ceil(g.yMin / yStep) * yStep
-        var yVal = firstY
-        while yVal <= g.yMax {
-            let yPos = g.y(for: yVal)
-            var gridPath = Path()
-            gridPath.move(to: CGPoint(x: g.ml, y: yPos))
-            gridPath.addLine(to: CGPoint(x: g.ml + g.plotWidth, y: yPos))
-            ctx.stroke(gridPath, with: .color(.secondary.opacity(0.2)),
-                       style: StrokeStyle(lineWidth: 0.5, dash: [4, 4]))
-
-            ctx.draw(
-                Text("\(ProfileFormat.meters(yVal)) m").font(.system(size: 12)).foregroundStyle(Color.secondary),
-                at: CGPoint(x: g.ml - 4, y: yPos),
-                anchor: .trailing
-            )
-            yVal += yStep
-        }
-
-        // Grid X
-        let xStep = xGridStep()
-        var xVal = xStep
-        while xVal < profile.distance - xStep * 0.3 {
-            let xPos = g.x(for: xVal)
-            var gridPath = Path()
-            gridPath.move(to: CGPoint(x: xPos, y: g.mt))
-            gridPath.addLine(to: CGPoint(x: xPos, y: g.mt + g.plotHeight))
-            ctx.stroke(gridPath, with: .color(.secondary.opacity(0.2)),
-                       style: StrokeStyle(lineWidth: 0.5, dash: [4, 4]))
-
-            ctx.draw(
-                Text(formatKmInt(xVal)).font(.system(size: 12)).foregroundStyle(Color.secondary),
-                at: CGPoint(x: xPos, y: g.mt + g.plotHeight + 12),
-                anchor: .center
-            )
-            xVal += xStep
-        }
-
-        // Relleno y línea del perfil. Las zonas de puerto no se sombrean: un
-        // puerto se distingue al seleccionarlo.
-        var fillPath = Path()
-        let startPt = CGPoint(x: g.x(for: pts[0].km), y: g.y(for: Double(pts[0].alt)))
-        fillPath.move(to: CGPoint(x: startPt.x, y: g.mt + g.plotHeight))
-        fillPath.addLine(to: startPt)
-        for pt in pts.dropFirst() {
-            fillPath.addLine(to: CGPoint(x: g.x(for: pt.km), y: g.y(for: Double(pt.alt))))
-        }
-        let lastX = g.x(for: pts.last!.km)
-        fillPath.addLine(to: CGPoint(x: lastX, y: g.mt + g.plotHeight))
-        fillPath.closeSubpath()
-
-        // Relleno al 42 % y línea de 2 pt, como el perfil de la jornada web.
-        ctx.fill(fillPath, with: .color(visibleProfileColor.opacity(0.42)))
-
-        var linePath = Path()
-        linePath.move(to: startPt)
-        for pt in pts.dropFirst() {
-            linePath.addLine(to: CGPoint(x: g.x(for: pt.km), y: g.y(for: Double(pt.alt))))
-        }
-        ctx.stroke(linePath, with: .color(visibleProfileColor), style: StrokeStyle(lineWidth: 2))
-
-        // Pavé/sterrato colored segments (those with lengthKm > 0)
-        let segmentWaypoints = waypoints.filter { ($0.lengthKm ?? 0) > 0 && $0.km != nil }
-        for wp in segmentWaypoints {
-            guard let wpKm = wp.km else { continue }
-            let segColor: Color = wp.type == "sterrato" ? .sterratoTan : .cobblestone
-            let endKm = wpKm + (wp.lengthKm ?? 0)
-            let segPts = profile.points.filter { $0.km >= wpKm && $0.km <= endKm }
-            guard !segPts.isEmpty else { continue }
-
-            var segPath = Path()
-            let firstSegPt = CGPoint(x: g.x(for: segPts[0].km), y: g.y(for: Double(segPts[0].alt)))
-            segPath.move(to: firstSegPt)
-            for sp in segPts.dropFirst() {
-                segPath.addLine(to: CGPoint(x: g.x(for: sp.km), y: g.y(for: Double(sp.alt))))
-            }
-            ctx.stroke(segPath, with: .color(segColor), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-        }
-
-        // Vertical guide lines for all markers
-        for marker in markers {
-            let xPos = g.x(for: marker.km)
-            var guidePath = Path()
-            guidePath.move(to: CGPoint(x: xPos, y: g.mt))
-            guidePath.addLine(to: CGPoint(x: xPos, y: g.mt + g.plotHeight))
-            ctx.stroke(guidePath, with: .color(marker.color.opacity(0.35)),
-                       style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
-        }
-
-        // Marker circles
-        let markerRadius: CGFloat = 8
-        for marker in markers {
-            let alt = ProfileSegment.interpolateAlt(points: pts, km: marker.km)
-            let cx = g.x(for: marker.km)
-            let cy = g.y(for: alt)
-            var badges: [(color: Color, label: String, textColor: Color, kind: String)] = [
-                (marker.color, marker.label, marker.textColor, marker.kind)
-            ]
-            if let secondaryColor = marker.secondaryColor,
-               let secondaryLabel = marker.secondaryLabel,
-               let secondaryKind = marker.secondaryKind {
-                badges.append((secondaryColor, secondaryLabel, marker.secondaryTextColor, secondaryKind))
-            }
-            let badgeStep: CGFloat = markerRadius * 1.6
-            let centeredStartX = cx - badgeStep * CGFloat(badges.count - 1) / 2
-            let startX = min(centeredStartX, g.size.width - markerRadius - badgeStep * CGFloat(badges.count - 1))
-            for (index, badge) in badges.enumerated() {
-                let badgeX = startX + CGFloat(index) * badgeStep
-                let rect = CGRect(x: badgeX - markerRadius, y: cy - markerRadius,
-                                  width: markerRadius * 2, height: markerRadius * 2)
-                ctx.fill(Path(ellipseIn: rect), with: .color(badge.color))
-                if badge.kind == "cobblestone" || badge.kind == "sterrato" {
-                    drawSurfaceGlyph(type: badge.kind, context: ctx, center: CGPoint(x: badgeX, y: cy), diameter: markerRadius * 2)
-                } else if badge.kind == "finish" {
-                    let tile = markerRadius * 0.44
-                    let origin = CGPoint(x: badgeX - tile, y: cy - tile)
-                    var board = Path()
-                    board.addRect(CGRect(x: origin.x, y: origin.y, width: tile * 2, height: tile * 2))
-                    ctx.fill(board, with: .color(.white.opacity(0.3)))
-                    var checks = Path()
-                    checks.addRect(CGRect(x: origin.x, y: origin.y, width: tile, height: tile))
-                    checks.addRect(CGRect(x: origin.x + tile, y: origin.y + tile, width: tile, height: tile))
-                    ctx.fill(checks, with: .color(.white))
-                } else {
-                    // Glifo del marcador (categoría o letra), a tamaño de icono.
-                    ctx.draw(
-                        Text(badge.label)
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(badge.textColor),
-                        at: CGPoint(x: badgeX, y: cy),
-                        anchor: .center
-                    )
-                }
-            }
-        }
-
-        drawSelection(ctx: &ctx, g: g)
-    }
+    // MARK: Selección
 
     /// Tramo: el resto del perfil se vela con el color de la tarjeta, de
-    /// arriba al eje. Punto: guía vertical discontinua en el color de acento.
-    private func drawSelection(ctx: inout GraphicsContext, g: ChartGeometry) {
+    /// arriba a la regla. Punto: guía vertical discontinua en el color de acento.
+    private func drawSelection(ctx: inout GraphicsContext, layout g: ProfileProLayout) {
         if let range = selection.range {
             let from = max(0, min(profile.distance, min(range.a, range.b)))
             let to = max(0, min(profile.distance, max(range.a, range.b)))
-            let x1 = g.x(for: from), x2 = g.x(for: to)
-            let left = g.ml, right = g.ml + g.plotWidth, bottom = g.mt + g.plotHeight + 1
+            let x1 = g.x(from), x2 = g.x(to)
+            let left = g.ml, right = g.ml + g.pw, bottom = g.bl + 1
             var dim = Path()
             dim.addRect(CGRect(x: left, y: 0, width: max(0, x1 - left), height: bottom))
             dim.addRect(CGRect(x: x2, y: 0, width: max(0, right - x2), height: bottom))
             ctx.fill(dim, with: .color(AppTheme.cardBackground.opacity(0.72)))
         } else if let km = selection.pointKm {
-            let x = g.x(for: max(0, min(profile.distance, km)))
+            let x = g.x(max(0, min(profile.distance, km)))
             var line = Path()
             line.move(to: CGPoint(x: x, y: g.mt))
-            line.addLine(to: CGPoint(x: x, y: g.mt + g.plotHeight))
+            line.addLine(to: CGPoint(x: x, y: g.bl))
             ctx.stroke(line, with: .color(.accentColor), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
         }
     }
@@ -651,7 +333,7 @@ struct ElevationChartCard: View {
 /// Un arrastre que, superado el umbral de 6 pt, es predominantemente
 /// horizontal mide un tramo; si es vertical, falla y deja paso al
 /// desplazamiento de la página. Sin movimiento, es un toque.
-private final class ProfileTouchRecognizer: UIGestureRecognizer {
+final class ProfileTouchRecognizer: UIGestureRecognizer {
     enum Kind { case none, tap, drag }
 
     static let threshold: CGFloat = 6
@@ -720,7 +402,7 @@ private final class ProfileTouchRecognizer: UIGestureRecognizer {
     }
 }
 
-private struct ProfileTouchGesture: UIGestureRecognizerRepresentable {
+struct ProfileTouchGesture: UIGestureRecognizerRepresentable {
     enum Event {
         case tap(CGPoint)
         case dragBegan(start: CGPoint, current: CGPoint)
@@ -756,6 +438,7 @@ private struct ProfileTouchGesture: UIGestureRecognizerRepresentable {
 // MARK: - Summit list row
 
 private struct SummitRow: View {
+    var theme: ProfileTheme = .tour
     let summit: ProfileSummit
     let totalDistance: Double
     let profilePoints: [ElevationPoint]
@@ -763,7 +446,7 @@ private struct SummitRow: View {
     var body: some View {
         let stats = summit.climbStats(points: profilePoints)
         HStack(spacing: 8) {
-            GuideMarkerView(type: "summit", category: summit.category)
+            GuideMarkerView(type: "summit", category: summit.category, theme: theme)
                 .frame(width: 20, height: 20)
                 .accessibilityHidden(true)
             if let name = summit.name, !name.isEmpty {
@@ -777,32 +460,34 @@ private struct SummitRow: View {
                     Text(remaining < 0.5 ? LocaleService.t("Meta", "Finish") : "\(ProfileFormat.km(remaining)) km")
                         .ccFont(.s14)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
                 if let s = stats {
                     Text("\(ProfileFormat.km(s.lengthKm)) km \(LocaleService.t("al", "at")) \(ProfileFormat.gradient(s.avgGradient)) %")
                         .ccFont(.s13)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 } else if let alt = summit.altitude {
                     Text("\(ProfileFormat.meters(Double(alt))) m")
                         .ccFont(.s13)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
     }
 }
 
 // MARK: - Waypoint list row
 
 private struct WaypointRow: View {
+    var theme: ProfileTheme = .tour
     let marker: ChartMarker
     let totalDistance: Double
 
     private var typeLabel: String {
-        guard case .waypoint(let wp) = marker.source else { return "" }
+        let wp = marker.waypoint
         switch wp.type {
         case "bonus_sprint":        return LocaleService.t("Sprint bonificación", "Bonus sprint")
         case "intermediate_sprint": return LocaleService.t("Sprint intermedio", "Intermediate sprint")
@@ -815,7 +500,7 @@ private struct WaypointRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            GuideMarkerView(type: marker.kind, category: nil)
+            GuideMarkerView(type: marker.kind, category: nil, theme: theme)
                 .frame(width: 20, height: 20)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -824,7 +509,7 @@ private struct WaypointRow: View {
                         .ccFont(.s14)
                     Text(typeLabel)
                         .ccFont(.s13)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 } else {
                     Text(typeLabel)
                         .ccFont(.s14)
@@ -835,34 +520,66 @@ private struct WaypointRow: View {
                 Text("\(ProfileFormat.km(max(0, totalDistance - marker.km))) km")
                     .ccFont(.s14)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
                 if let len = marker.lengthKm {
                     Text("\(ProfileFormat.km(len)) km")
                         .ccFont(.s13)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
     }
 }
 
 // MARK: - Main view
 
+/// Perfil de una jornada. En pantalla ancha (iPad), como `perfil.html`:
+/// perfil en la columna principal y Puntos clave en una lateral de 330 pt;
+/// en una columna, Puertos y Otros puntos bajo el perfil.
 struct ElevationProfileView: View {
     let raceDay: RaceDay
     let race: Race?
 
     @State private var selection = ProfileSelection()
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var viewWidth: CGFloat = 0
+    @State private var showAllKeyPoints = false
+    /// Alto del panel de perfil: Puntos clave, a su lado, no lo supera.
+    @State private var profilePanelHeight: CGFloat = 0
+    @State private var keyListHeight: CGFloat = 0
+    /// Datos de la jornada para la cabecera con su tira de documentación.
+    @State private var stage = StageDetailViewModel()
+    @State private var safariURL: URL?
+    @State private var quickLookURL: URL?
+    @State private var offlineAlert: OfflineAccessAlert?
+    /// Ficha de puerto abierta desde el perfil o desde Puntos clave.
+    @State private var climbRoute: ClimbRoute?
+
+    /// Columna lateral de Puntos clave, la de la ficha de jornada (web: 330 px).
+    private static let sideColumnWidth: CGFloat = 330
 
     private var profile: ElevationProfile { raceDay.elevationProfile! }
     private var summits: [ProfileSummit]  { raceDay.profileSummits ?? [] }
     private var waypoints: [ProfileWaypoint] { raceDay.profileWaypoints ?? [] }
 
-    private var profileColor: Color {
-        if let hex = race?.colorHex { return Color(hex: hex) }
-        return Color.accentColor
+    private var theme: ProfileTheme { .of(race: race, raceDay: raceDay) }
+
+    /// Localidades de salida y meta que rotula el perfil, en el idioma de la interfaz.
+    private var stageLocations: (start: String, finish: String) {
+        let en = LocaleService.isEnglish
+        func pick(_ es: String?, _ english: String?) -> String {
+            let value = en && english?.isEmpty == false ? english : es
+            return value ?? ""
+        }
+        return (pick(raceDay.startLocation, raceDay.startLocationEn), pick(raceDay.finishLocation, raceDay.finishLocationEn))
+    }
+
+    private func openClimb(summitIndex: Int) {
+        guard let route = ClimbRoute.make(raceDay: raceDay, race: race, summitIndex: summitIndex) else { return }
+        climbRoute = route
     }
 
     private var navigationTitle: String {
@@ -878,8 +595,114 @@ struct ElevationProfileView: View {
             .filter { $0.type != "town" }
             .compactMap { wp in
                 guard let km = wp.km else { return nil }
-                return ChartMarker(id: "wp-\(km)-\(wp.type)", km: km, source: .waypoint(wp))
+                return ChartMarker(id: "wp-\(km)-\(wp.type)", km: km, waypoint: wp)
             }
+    }
+
+    /// Puntos clave como en la ficha de jornada y el mapa (`KeyPoints`).
+    private var keyPoints: (all: [GuideRow], initial: [GuideRow], passageTimes: Bool) {
+        guard !raceDay.isCancelledDay, !summits.isEmpty || !waypoints.isEmpty else { return ([], [], false) }
+        return KeyPoints.rows(raceDay)
+    }
+
+    private var usesSideColumn: Bool {
+        AdaptiveLayoutPolicy.usesWideDetail(width: viewWidth, isRegular: horizontalSizeClass == .regular)
+            && !keyPoints.all.isEmpty
+    }
+
+    private var profilePanel: some View {
+        StagePanel {
+            VStack(alignment: .leading, spacing: 8) {
+                StagePanelTitle(LocaleService.t("Perfil", "Profile"))
+                ProfileReadout(points: profile.points, selection: $selection)
+            }
+        } content: {
+            ProfileGraphicLayout {
+                ElevationChartCard(
+                    profile: profile,
+                    summits: summits,
+                    waypoints: waypoints,
+                    colorHex: race?.colorHex,
+                    theme: theme,
+                    startLocation: stageLocations.start,
+                    finishLocation: stageLocations.finish,
+                    selection: $selection,
+                    onOpenClimb: { openClimb(summitIndex: $0) }
+                )
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    /// Panel de Puntos clave de la columna lateral: no supera el alto del
+    /// perfil y desplaza su lista. Pulsar una fila marca su tramo en el
+    /// perfil (el puerto entero si es una cima) o fija el punto.
+    private var keyPointsPanel: some View {
+        let points = keyPoints
+        let feet = KeyPoints.feet(raceDay)
+        let rows = showAllKeyPoints ? points.all : points.initial
+        return StagePanel {
+            HStack(spacing: 12) {
+                StagePanelTitle(LocaleService.t("Puntos clave", "Key points"))
+                Spacer(minLength: 8)
+                if points.all.count > points.initial.count {
+                    Button(showAllKeyPoints
+                           ? LocaleService.t("Ver menos", "Show less")
+                           : LocaleService.t("Ver todos", "Show all")) {
+                        showAllKeyPoints.toggle()
+                    }
+                    .stagePanelAction()
+                }
+            }
+        } content: {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        if index > 0 { Divider() }
+                        KeyPointRowView(row: row, rd: raceDay, feet: feet, passageTimes: points.passageTimes,
+                                        selected: isKeyRowSelected(row),
+                                        onTap: { tapKeyRow(row, feet: feet) })
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+                keyListHeight = height
+            }
+            .frame(height: min(keyListHeight, max(120, max(160, profilePanelHeight) - 49)))
+        }
+    }
+
+    private func isKeyRowSelected(_ row: GuideRow) -> Bool {
+        if let pressed = selection.pressedRowID { return pressed == row.id }
+        guard selection.range == nil, let km = selection.pointKm else { return false }
+        // El punto del perfil marca las filas a ±1 km.
+        return abs(row.km - km) <= 1
+    }
+
+    /// Mismo comportamiento que en la ficha de jornada: pulsar de nuevo la
+    /// fila retira la selección.
+    private func tapKeyRow(_ row: GuideRow, feet: [Double: Double]) {
+        // Un puerto abre su ficha; el resto de puntos marca el perfil.
+        if let route = ClimbRoute.make(row: row, raceDay: raceDay, race: race) {
+            Haptics.play(.selection)
+            climbRoute = route
+            return
+        }
+        let wasSelected = isKeyRowSelected(row)
+        selection = ProfileSelection()
+        guard !wasSelected else { return }
+        if let foot = feet[row.km] {
+            let label = row.type == "climb_foot"
+                ? (row.label ?? LocaleService.t("Puerto", "Climb"))
+                : KeyPoints.label(row, rd: raceDay)
+            selection.range = ProfileRange(a: foot, b: row.km, label: label)
+        } else {
+            selection.pinnedKm = row.km
+            selection.pointKm = row.km
+        }
+        selection.pressedRowID = row.id
+        Haptics.play(.selection)
     }
 
     var body: some View {
@@ -889,61 +712,69 @@ struct ElevationProfileView: View {
                 // jornada aparece encima de la documentación. Mantiene el
                 // contexto (carrera, etapa, recorrido, distancia/desnivel)
                 // por encima del perfil.
-                StageInfoHeader(raceDay: raceDay, race: race)
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .ccCardSurface()
-
-                StagePanel {
-                    VStack(alignment: .leading, spacing: 8) {
-                        StagePanelTitle(LocaleService.t("Perfil", "Profile"))
-                        ProfileReadout(points: profile.points, selection: $selection)
-                    }
-                } content: {
-                    ProfileGraphicLayout {
-                        ElevationChartCard(
-                            profile: profile,
-                            summits: summits,
-                            waypoints: waypoints,
-                            profileColor: profileColor,
-                            selection: $selection
-                        )
-                    }
-                    .padding(.vertical, 8)
+                // Con la jornada cargada, la tira de documentación de la web
+                // (sin el acceso al perfil y con el de vuelta a la jornada).
+                if stage.raceDay != nil {
+                    StageHeaderCard(viewModel: stage, context: .profile, safariURL: $safariURL,
+                                    quickLookURL: $quickLookURL, offlineAlert: $offlineAlert)
+                } else {
+                    StageInfoHeader(raceDay: raceDay, race: race)
+                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .ccCardSurface()
                 }
 
-                if !summits.isEmpty {
+                if usesSideColumn {
+                    HStack(alignment: .top, spacing: 24) {
+                        profilePanel
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { profilePanelHeight = $0 }
+                            .frame(maxWidth: .infinity, alignment: .top)
+                        keyPointsPanel
+                            .frame(width: Self.sideColumnWidth, alignment: .top)
+                    }
+                } else {
+                    profilePanel
+                }
+
+                if !usesSideColumn, !summits.isEmpty {
                     StagePanel {
                         StagePanelTitle(LocaleService.t("Puertos", "Climbs"))
                     } content: {
                         ForEach(Array(summits.enumerated()), id: \.offset) { index, summit in
                             if index > 0 { Divider() }
-                            SummitRow(summit: summit, totalDistance: profile.distance, profilePoints: profile.points)
+                            SummitRow(theme: theme, summit: summit, totalDistance: profile.distance, profilePoints: profile.points)
                         }
                     }
                 }
 
-                if !listWaypoints.isEmpty {
+                if !usesSideColumn, !listWaypoints.isEmpty {
                     StagePanel {
                         StagePanelTitle(LocaleService.t("Otros puntos", "Other points"))
                     } content: {
                         ForEach(Array(listWaypoints.enumerated()), id: \.offset) { index, marker in
                             if index > 0 { Divider() }
-                            WaypointRow(marker: marker, totalDistance: profile.distance)
+                            WaypointRow(theme: theme, marker: marker, totalDistance: profile.distance)
                         }
                     }
                 }
             }
             .padding()
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewWidth = $0 }
         .background(AppTheme.background.ignoresSafeArea())
-        .navigationTitle(navigationTitle)
+        .task { await stage.load(raceDayId: raceDay.id, raceIdHint: race?.id, knownRaceDay: raceDay) }
+        .safariSheet(url: $safariURL)
+        .quickLookSheet(url: $quickLookURL)
+        .offlineAccessAlert($offlineAlert)
+        .climbDetailDestination($climbRoute)
+        .ccNavigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .toolbar {
             if let race, race.isStageRace {
-                ToolbarItem(placement: .topBarTrailing) {
+                CCToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(destination: RaceDetailView(raceId: race.id)) {
-                        RaceLogo(race.logoUrl, size: 24)
+                        CompetitionLinkIcon()
                     }
                     .accessibilityLabel(LocaleService.t("Ver todas las etapas de \(race.localizedName)", "View all stages of \(race.localizedName)"))
                 }
@@ -957,11 +788,4 @@ struct ElevationProfileView: View {
             ])
         }
     }
-}
-
-// MARK: - Formatting helpers (file-private)
-
-private func formatKmInt(_ km: Double) -> String {
-    let rounded = Int(km.rounded())
-    return "\(rounded)"
 }

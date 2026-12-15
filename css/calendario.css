@@ -229,37 +229,31 @@ button.t-race {
 
 /* ═══ Mes ═══════════════════════════════════════════════════════ */
 
-/* ── Toggle de subvista (espejo del action del TopAppBar en apps) ── */
-.cal-view-toggle {
-  /* Siempre fijo arriba a la derecha de la barra, en ambas subvistas
-     (último item de la fila 1 + margin-left:auto). */
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-family: var(--font-display);
-  font-size: var(--fs-2);
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-  background: var(--bg-card);
-  color: var(--accent-text);
-  border: 0;
-  border-radius: var(--radius);
-  box-shadow: var(--card-shadow);
-  padding: 0.3rem 0.6rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.cal-view-toggle:hover { background: var(--accent-dim); }
-
-/* ── Barra de la subvista Mes ────────────────────────────────── */
-.cal-mes-bar__row1 {
+/* ── Barras de Temporada y Mes ───────────────────────────────── */
+/* Como la franja de Hoy y Resultados: conmutador de vista a la izquierda,
+   selectores en medio y «Filtros» a la derecha. Hasta 600 px, conmutador y
+   «Filtros» comparten la primera línea y los selectores ocupan la segunda. */
+.cal-bar {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.5rem;
   width: 100%;
   min-width: 0;
+}
+.cal-bar__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+}
+.cal-bar > .temporada-filter-slot { margin-left: auto; }
+/* Todos los controles a la altura del conmutador, como en la franja de Hoy. */
+.cal-bar :is(.tcat-btn, .btn-ical--inline, .cal-today-btn, .cal-month-chip) { min-height: var(--control-h); padding-block: 0; }
+.cal-bar .temporada-select { height: var(--control-h); padding-block: 0; }
+/* Entre 601 y 760 px la fila no da para el texto de «Calendario». */
+@media (max-width: 760px) {
+  .cal-bar .btn-ical__label { display: none; }
 }
 
 .cal-month-chips {
@@ -450,6 +444,8 @@ button.cal-race:not(.cal-race--ph):hover { background: var(--bg-card-hover); }
 }
 .cal-race__female { flex: none; font-size: var(--fs-1); opacity: 0.7; }
 .cal-race__note { flex: none; font-size: var(--fs-1); color: var(--text-muted); white-space: nowrap; }
+/* El gap de la línea ya separa la nota del nombre: sin margen propio delante. */
+.cal-race__note > .sep:first-child { margin-left: 0; }
 .cal-race__note--cancel { color: #d93025; }
 
 .cal-race__l2 {
@@ -460,8 +456,10 @@ button.cal-race:not(.cal-race--ph):hover { background: var(--bg-card-hover); }
   font-size: var(--fs-1);
   color: var(--text-muted);
 }
-.cal-race__stage { font-weight: 600; white-space: nowrap; }
-.cal-race__route { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Etapa, tipo y recorrido en texto corrido: los espacios del separador dan el
+   mismo hueco que en Hoy, sin sumarse al gap del flex. */
+.cal-race__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-race__stage { font-weight: 600; }
 
 .cal-race__chev { color: var(--text-dim); font-size: var(--fs-4); flex: none; padding-right: 0.1rem; }
 
@@ -474,12 +472,70 @@ button.cal-race:not(.cal-race--ph):hover { background: var(--bg-card-hover); }
 }
 
 @media (max-width: 600px) {
-  /* El carril de meses pasa a su propia línea: entre el año y los botones
-     quedaba en 90 px y solo se leía el mes actual. */
-  .cal-mes-bar__row1 { gap: 0.4rem; flex-wrap: wrap; }
-  .cal-mes-bar__row1 .cal-month-chips { order: 1; flex: 1 1 100%; }
-  .cal-mes-bar__row1 .temporada-filter-slot { order: 2; }
-  .cal-view-toggle { font-size: var(--fs-1); padding: 0.28rem 0.45rem; }
+  .cal-bar { flex-wrap: wrap; row-gap: 0.5rem; }
+  .cal-bar__controls { order: 1; flex-basis: 100%; gap: 0.4rem; }
+  .cal-bar__controls .temporada-select--month,
+  .cal-bar__controls .temporada-select--country { min-width: 0; }
   .cal-today-btn { font-size: var(--fs-1); padding: 0.28rem 0.45rem; }
   .cal-race__route { display: none; }
 }
+
+/* ── Temporada como en las apps ───────────────────────────────── */
+/* Año y país como botones con su icono, y debajo la fila de meses («Todos»,
+   «Ene»…) que lleva al bloque de cada mes, en lugar del desplegable. */
+.temporada-filters__row1.cal-bar { flex-wrap: wrap; row-gap: 0.4rem; }
+.cal-month-chips--season { flex: 1 0 100%; order: 10; }
+.cal-select-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-h);
+  padding: 0 0.6rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+.cal-select-btn:hover { background: var(--hover-bg); }
+.cal-select-btn > svg { flex: none; color: var(--text-muted); }
+.cal-select-btn > .temporada-select {
+  height: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font: 600 var(--fs-3) var(--font-body);
+  color: inherit;
+}
+/* Orden como en la app: Temporada | Mes y el año a la izquierda; a la
+   derecha, juntos, país, «Filtros» y «Suscribirse», todos como botones
+   planos; debajo, la fila de meses. */
+@media (min-width: 601px) {
+  .temporada-filters__row1 > .cal-bar__controls { display: contents; }
+  .temporada-filters__row1 > .cal-bar__controls > .cal-select-btn:nth-child(2) { margin-left: auto; }
+  .temporada-filters__row1 > .temporada-filter-slot { order: 3; margin-left: 0; }
+  .temporada-filters__row1 .btn-ical--inline {
+    order: 4;
+    height: var(--control-h);
+    padding: 0 0.6rem;
+    border-radius: var(--radius-sm);
+    background: none;
+    box-shadow: none;
+    color: var(--text);
+    font: 600 var(--fs-3) var(--font-body);
+  }
+  .temporada-filters__row1 .btn-ical--inline:hover { background: var(--hover-bg); }
+  .temporada-filters__row1 .btn-ical--inline svg { color: var(--text-muted); }
+  /* Filtros (y Hoy en Mes), como los demás: mismo color y letra, también
+     con filtros activos. */
+  :is(.temporada-filters__row1, .cal-mes-bar__row1) .tcat-btn,
+  :is(.temporada-filters__row1, .cal-mes-bar__row1) .tcat-btn--active,
+  .cal-mes-bar__row1 .cal-today-btn {
+    background: none;
+    box-shadow: none;
+    color: var(--text);
+    font: 600 var(--fs-3) var(--font-body);
+  }
+  :is(.temporada-filters__row1, .cal-mes-bar__row1) :is(.tcat-btn, .cal-today-btn):hover { background: var(--hover-bg); color: var(--text); }
+  :is(.temporada-filters__row1, .cal-mes-bar__row1) .tcat-btn svg { color: var(--text-muted); }
+}
+/* El desplegable de país mide lo que su texto: sin hueco antes de Filtros. */
+.cal-select-btn > .temporada-select--country { flex: none; min-width: 0; max-width: 9em; field-sizing: content; }

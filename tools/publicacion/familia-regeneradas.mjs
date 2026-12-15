@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { conIsla, paginasBajo } from './familias-base.mjs';
-import { crearCintillo } from './familia-portada.mjs';
+import { crearCintillo } from './cintillo.mjs';
 import { composePage as componerJornada, headerOptions } from '../site/prerender-jornadas.mjs';
 import { buildIndex as indiceCompeticion, competitionInputs, RACE_META } from '../site/prerender-competicion.mjs';
 import { buildIndex as indiceCx, composePage as componerCx, composeTournamentPage, pageRaceId, pageTournamentId, raceInputs, tournamentPage } from '../site/prerender-cx.mjs';

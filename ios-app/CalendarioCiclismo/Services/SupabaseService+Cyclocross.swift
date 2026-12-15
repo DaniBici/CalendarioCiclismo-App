@@ -84,12 +84,12 @@ extension SupabaseService: CxRemote {
     /// en la consulta. Solo la consulta por meses, la de Últimos resultados:
     /// los equipos llegan y se guardan en caché con el resto de la carrera.
     private func cxAgendaColumns(winnerTeams: Bool) -> String {
-        "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,tournamentId,colorHex,logoUrl,isCancelled,timezone," +
+        "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,venueEn,tournamentId,colorHex,logoUrl,isCancelled,timezone," +
         // Estado de TV del badge y del orden «Hora TV», junto a las emisiones.
         "tvStatus," +
         "assets(type,url)," +
         "cx_tournaments(id,name,nameEn,slug,colorHex,logoUrl)," +
-        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl" +
+        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl" +
         (winnerTeams ? ",cx_results(riderDisplay,teamName)" : "") + ")," +
         // Badges de TV y de resumen de la tarjeta (`CyclocrossPresentation.agendaBroadcast`
         // y `agendaVideo`, que cuenta las emisiones de YouTube ya terminadas).
@@ -98,12 +98,15 @@ extension SupabaseService: CxRemote {
         "cx_videos(id,raceId,category,title,titleEn,channel,url,sortOrder)"
     }
 
-    /// Columnas del índice: las de la agenda sin documentos, emisiones ni
-    /// estado de TV (el badge y el orden por TV salen de la consulta del día).
+    /// Columnas del índice: las de la agenda junto a estado de TV, documentos y
+    /// presencia de emisiones para calcular los materiales de Próximas sin
+    /// descargas extra por prueba.
     private var cxIndexColumns: String {
-        "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,tournamentId,colorHex,logoUrl,isCancelled,timezone," +
+        "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,venueEn,tournamentId,colorHex,logoUrl,isCancelled,timezone,tvStatus," +
+        "assets(type,url)," +
         "cx_tournaments(id,name,nameEn,slug,colorHex,logoUrl)," +
-        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)"
+        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)," +
+        "cx_broadcasts(id,raceId)"
     }
 
     func cxSeasonIndex(season: String) async throws -> [CxRace] {
@@ -317,5 +320,35 @@ extension SupabaseService: CxRemote {
         async let catalog = cxTeamCatalog()
         async let races = cxTournamentRaces(tournamentId: tournamentId)
         return try await CxTournamentStandings(pointsScheme: schemes.first?.pointsScheme, states: states, standings: standings, teams: catalog, races: races)
+    }
+}
+
+/// Solo la carrera de un vídeo de ciclocross.
+private struct CxVideoRaceRef: Decodable, Sendable {
+    let raceId: String
+}
+
+extension SupabaseService {
+    /// Carreras de un lote que tienen al menos un vídeo en `cx_videos`.
+    /// Bloques de 40 carreras, paginados por `id`: un bloque puede superar el
+    /// tope de filas por respuesta de PostgREST.
+    func cxRaceIdsWithVideos(raceIds: [String]) async throws -> Set<String> {
+        let refs: [CxVideoRaceRef] = try await inChunks(raceIds, size: 40) { chunk in
+            var rows: [CxVideoRaceRef] = []
+            var offset = 0
+            while true {
+                let page: [CxVideoRaceRef] = try await self.client.from("cx_videos")
+                    .select("id,raceId")
+                    .in("raceId", values: chunk)
+                    .order("id")
+                    .range(from: offset, to: offset + 999)
+                    .execute()
+                    .value
+                rows.append(contentsOf: page)
+                if page.count < 1000 { return rows }
+                offset += 1000
+            }
+        }
+        return Set(refs.map(\.raceId))
     }
 }

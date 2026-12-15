@@ -13,8 +13,7 @@ import {
 } from '../services/transfer-rider.js';
 import { panelState } from './state.js';
 import { MARKET_PREV_SEASON, MARKET_SEASON } from './constants.js';
-import { showToast } from './helpers.js';
-import { _slRiderFlagPreview } from './startlist-picker.js';
+import { showToast, riderFlagPreview } from './helpers.js';
 import { fetchTeams, fetchTeamSeasonsForYear, openTeamEditor } from './teams.js';
 import { openRiderEditor } from './riders.js';
 import { riderMatchesSearch, riderSearchTokens, withRiderSearch } from '../results/panel-logic.js';
@@ -86,8 +85,8 @@ export async function setupFichajesView() {
 // ── Lista de equipos de la temporada del mercado ──────────────────
 // Espejo de la lista pública de /fichajes/: 4 divisiones, orden alfabético.
 // Es el atajo para renombrar un equipo 2027 (sponsor nuevo), moverlo de
-// división, publicar sus colores o marcar su continuidad en duda sin salir a la
-// vista Equipos.
+// división, publicar sus colores o marcar su continuidad en duda desde el
+// editor de equipo.
 const MARKET_DIVISIONS = MARKET_DESTINATION_DIVISIONS;
 
 export function renderMarketTeams() {
@@ -344,7 +343,7 @@ export function renderTransfersList() {
     return `
       <div class="transfer-row" data-id="${esc(t.id)}">
         <span class="u-fs-1 u-c-dim tr-date${dateHidden ? ' tr-date--hidden' : ''}" ${dateHidden ? 'title="Oculto del listado de últimos"' : ''}>${esc(dateBit)}</span>
-        <span class="u-shrink-0 u-w-150em u-center">${_slRiderFlagPreview(t.rider?.nationality || '')}</span>
+        <span class="u-shrink-0 u-w-150em u-center">${riderFlagPreview(t.rider?.nationality || '')}</span>
         <span class="u-minw-1000 u-fs-3"><strong>${esc(_trRiderLabel(t))}</strong>
           <span class="u-c-dim u-fs-1 u-ml-025">${t.riderGender === 'female' ? '♀' : '♂'}</span>
         </span>
@@ -609,7 +608,7 @@ async function _trSearchRiders(q) {
     results.innerHTML = rows.map((r, i) => {
       const team = r.currentTeamId ? (panelState._teamsCache || []).find(t => t.id === r.currentTeamId) : null;
       return `<div class="tr-rider-option" data-idx="${i}">
-        <span class="u-w-150em u-center">${_slRiderFlagPreview(r.nationality)}</span>
+        <span class="u-w-150em u-center">${riderFlagPreview(r.nationality)}</span>
         <span class="u-grow u-min0 u-fs-2"><strong>${esc(r.lastName)}</strong>, ${esc(r.firstName)}
           <span class="u-c-dim u-fs-1">${r.gender === 'female' ? '♀' : '♂'}${r.birthDate ? ` '${esc(String(r.birthDate).slice(2, 4))}` : ''}</span>
           ${team ? `<span class="u-block u-fs-1 u-c-dim">${esc(team.name)}</span>` : ''}
@@ -716,7 +715,7 @@ function _trSelectRider(r) {
   if (results) { results.style.display = 'none'; results.innerHTML = ''; }
   if (sel) sel.style.display = 'flex';
   const team = r.currentTeamId ? (panelState._teamsCache || []).find(t => t.id === r.currentTeamId) : null;
-  document.getElementById('tr-rider-selected-flag').innerHTML = _slRiderFlagPreview(r.nationality || '');
+  document.getElementById('tr-rider-selected-flag').innerHTML = riderFlagPreview(r.nationality || '');
   document.getElementById('tr-rider-selected-name').textContent = `${r.lastName}, ${r.firstName} ${r.gender === 'female' ? '♀' : '♂'}`;
   document.getElementById('tr-rider-selected-team').textContent = team ? team.name : (r.currentTeamId || 'sin equipo');
   // Repoblar selects con el género del corredor + preseleccionar su equipo

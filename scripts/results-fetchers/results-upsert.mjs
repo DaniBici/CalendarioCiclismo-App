@@ -126,7 +126,7 @@ import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 import { prepareResultsImport } from '../data-preflight/results-preflight.mjs';
-import { databaseUrl, PG_CONNECTION_LIMITS } from '../db/env.mjs';
+import { databaseUrl, PG_CONNECTION_LIMITS, postgresSsl } from '../db/env.mjs';
 
 const args = process.argv.slice(2);
 const getArg = (n, d = null) => { const i = args.indexOf(`--${n}`); return i !== -1 ? args[i + 1] : d; };
@@ -392,7 +392,11 @@ function splitUciDisplay(display) {
     if (_PARTICLE.test(tokens[i]) && i + 1 < tokens.length && isUpper(tokens[i + 1])) { lastTokens.push(tokens[i]); i++; continue; }
     break;
   }
-  if (lastTokens.length === 0) { lastTokens.push(tokens[0]); i = 1; }        // todo Title Case → 1er token = apellido
+  // «Nombre APELLIDO»: la federación tecleó el orden natural.
+  let tail = tokens.length;
+  while (lastTokens.length === 0 && tail > 1 && isUpper(tokens[tail - 1])) tail--;
+  const trailingLast = lastTokens.length === 0 && tail < tokens.length;
+  if (lastTokens.length === 0 && !trailingLast) { lastTokens.push(tokens[0]); i = 1; }        // todo Title Case → 1er token = apellido
   if (i >= tokens.length && lastTokens.length > 1) { i = lastTokens.length - 1; lastTokens.length = i; } // no dejar nombre vacío
   const titleCase = (t) => t.split(/([ -])/).map((part) => {
     if (part === ' ' || part === '-') return part;
@@ -402,6 +406,7 @@ function splitUciDisplay(display) {
       return lw.replace(/(^|['’])(\p{L})/gu, (_, p, c) => p + c.toLocaleUpperCase());
     });
   }).join('');
+  if (trailingLast) return { first: tokens.slice(0, tail).join(' '), last: tokens.slice(tail).map(titleCase).join(' ') };
   return { first: tokens.slice(i).join(' '), last: lastTokens.map(titleCase).join(' ') };
 }
 
@@ -1340,7 +1345,7 @@ async function main() {
   const url = databaseUrl(env);
   if (!url) { log('FATAL: --apply necesita DATABASE_URL (en .env o entorno)'); process.exit(1); }
   const { default: pg } = await import('pg');
-  const client = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false }, ...PG_CONNECTION_LIMITS });
+  const client = new pg.Client({ connectionString: url, ssl: postgresSsl(url), ...PG_CONNECTION_LIMITS });
   await client.connect();
 
   // --skip-existing: averiguar qué clasificaciones (eventId) ya están volcadas para

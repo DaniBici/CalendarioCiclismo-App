@@ -1,5 +1,9 @@
 package app.calendariociclismo.android.ui.month
 
+import app.calendariociclismo.android.ui.components.CCSectionTopBar
+import app.calendariociclismo.android.ui.search.CCSearchButton
+import androidx.compose.ui.semantics.selected
+import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.components.FiltersMenuStyle
 import app.calendariociclismo.android.ui.components.RoadFiltersMenu
 import app.calendariociclismo.android.util.RoadRaceFilter
@@ -11,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import app.calendariociclismo.android.ui.components.StageTypeBadge
+import app.calendariociclismo.android.ui.components.stageTypeAnnotated
+import app.calendariociclismo.android.ui.components.appendMetaSeparator
+import app.calendariociclismo.android.ui.components.metaSeparatorContent
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
@@ -49,7 +55,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import app.calendariociclismo.android.ui.calendar.CalendarLink
 import app.calendariociclismo.android.ui.calendar.CalendarStart
 import app.calendariociclismo.android.ui.components.CCHeaderMark
 import androidx.compose.runtime.Composable
@@ -106,9 +111,6 @@ fun MonthScreen(
     /** Toggle Mes↔Temporada de la pestaña Calendario (apps 3.1). No-null cuando
      *  la pantalla vive dentro de CalendarScreen → añade la action de cambio. */
     onSwitchView: (() -> Unit)? = null,
-    /** Enlace con Temporada en la maqueta ancha: año y filtro llegan de
-     *  Temporada, sin selectores propios; el mes se comparte. */
-    link: CalendarLink? = null,
 ) {
     val app = rememberApp()
     val haptic = rememberHaptics()
@@ -118,15 +120,9 @@ fun MonthScreen(
     var yearMenuOpen by remember { mutableStateOf(false) }
     var scrollToTodayTrigger by remember { mutableStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
-    // Página a la que se mueve la agenda para seguir a Temporada: ese cambio
-    // ya vibró allí.
-    var linkedPage by remember { mutableStateOf<Int?>(null) }
 
     // Filtros de carretera, recordados y compartidos con Hoy y Temporada.
     val category by app.preferences.roadRaceFilter.collectAsState(initial = RoadRaceFilter())
-    if (link != null) {
-        LaunchedEffect(link.year) { year = link.year }
-    }
 
     // Analytics con parámetros
     LaunchedEffect(year, category) {
@@ -201,32 +197,16 @@ fun MonthScreen(
         snapshotFlow { pagerState.currentPage }
             .drop(1)
             .collect { page ->
-                if (page == linkedPage) linkedPage = null else haptic(Haptics.Event.Navigation)
+                haptic(Haptics.Event.Navigation)
             }
     }
 
-    // Al cambiar de año, situar el pager en el mes pertinente (el de
-    // Temporada en la maqueta ancha).
+    // Al cambiar de año, situar el pager en el mes pertinente.
     LaunchedEffect(year) {
-        val target = when {
-            link != null -> link.month - 1
-            year == LocalDate.now().year -> LocalDate.now().monthValue - 1
-            else -> 0
-        }
-        if (target != pagerState.currentPage) linkedPage = target.takeIf { link != null }
+        val target = if (year == LocalDate.now().year) LocalDate.now().monthValue - 1 else 0
         pagerState.scrollToPage(target)
     }
 
-    // Maqueta ancha: el mes se comparte con Temporada en ambos sentidos.
-    if (link != null) {
-        LaunchedEffect(pagerState.settledPage) { link.month = pagerState.settledPage + 1 }
-        LaunchedEffect(link.month) {
-            val target = link.month - 1
-            if (target == pagerState.currentPage) return@LaunchedEffect
-            linkedPage = target
-            pagerState.animateScrollToPage(target)
-        }
-    }
 
     // La red recibe solo el intervalo del mes visible. Room conserva los meses
     // ya visitados para que el desplazamiento horizontal siga siendo inmediato.
@@ -245,34 +225,12 @@ fun MonthScreen(
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = {
-                        // En la maqueta ancha la marca y «Calendario» van solo
-                        // sobre Temporada; la agenda lleva su propio rótulo.
-                        if (link != null) {
-                            Text(
-                                text = LocaleHolder.t("Agenda", "Agenda"),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        } else {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CCHeaderMark()
-                                Text(
-                                    text = stringResource(R.string.month_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                        }
-                    },
-                    actions = {
+                CCSectionTopBar(title = stringResource(R.string.month_title)) {
+                        CCSearchButton()
                         TextButton(onClick = {
                             haptic(Haptics.Event.Navigation)
                             val now = LocalDate.now()
-                            if (link != null) {
-                                // Temporada sigue el año y el mes de hoy.
-                                link.month = now.monthValue
-                                link.year = now.year
-                            } else if (now.year != year) {
+                            if (now.year != year) {
                                 year = now.year
                             } else {
                                 scope.launch {
@@ -283,17 +241,14 @@ fun MonthScreen(
                         }) {
                             Text(stringResource(R.string.month_button_today))
                         }
-                        // Filtros, con el símbolo de Fichajes (en la maqueta ancha los lleva Temporada).
-                        if (link == null) {
-                            RoadFiltersMenu(
-                                filter = category,
-                                onChange = {
-                                    haptic(Haptics.Event.Selection)
-                                    scope.launch { app.preferences.setRoadRaceFilter(it) }
-                                },
-                                style = FiltersMenuStyle.TopBar,
-                            )
-                        }
+                        RoadFiltersMenu(
+                            filter = category,
+                            onChange = {
+                                haptic(Haptics.Event.Selection)
+                                scope.launch { app.preferences.setRoadRaceFilter(it) }
+                            },
+                            style = FiltersMenuStyle.TopBar,
+                        )
                         // Toggle a la subvista Temporada (pestaña Calendario).
                         if (onSwitchView != null) {
                             IconButton(onClick = {
@@ -301,13 +256,12 @@ fun MonthScreen(
                                 onSwitchView()
                             }) {
                                 Icon(
-                                    imageVector = Icons.Filled.Event,
+                                    imageVector = CCIcons.Calendar,
                                     contentDescription = stringResource(R.string.tab_season),
                                 )
                             }
                         }
-                    },
-                )
+                }
             },
         ) { padding ->
             Column(
@@ -315,51 +269,49 @@ fun MonthScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                // Meses: en la maqueta ancha los lleva Temporada.
-                if (link == null) {
-                    // Month pills row with year picker as first item
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        item(key = "year-picker") {
-                            Box {
-                                CalendarSelectorChip(
-                                    icon = Icons.Filled.CalendarMonth,
-                                    label = year.toString(),
-                                    onClick = { yearMenuOpen = true },
-                                )
-                                DropdownMenu(
-                                    expanded = yearMenuOpen,
-                                    onDismissRequest = { yearMenuOpen = false },
-                                ) {
-                                    availableYears.forEach { y ->
-                                        DropdownMenuItem(
-                                            text = { Text(y.toString()) },
-                                            onClick = {
-                                                if (y != year) {
-                                                    haptic(Haptics.Event.Selection)
-                                                    year = y
-                                                }
-                                                yearMenuOpen = false
-                                            },
-                                        )
-                                    }
+                // Month pills row with year picker as first item
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item(key = "year-picker") {
+                        Box {
+                            CalendarSelectorChip(
+                                icon = CCIcons.Calendar,
+                                label = year.toString(),
+                                onClick = { yearMenuOpen = true },
+                            )
+                            DropdownMenu(
+                                expanded = yearMenuOpen,
+                                onDismissRequest = { yearMenuOpen = false },
+                            ) {
+                                availableYears.forEach { y ->
+                                    DropdownMenuItem(
+                                        text = { Text(y.toString()) },
+                                        modifier = Modifier.semantics { selected = y == year },
+                                        onClick = {
+                                            if (y != year) {
+                                                haptic(Haptics.Event.Selection)
+                                                year = y
+                                            }
+                                            yearMenuOpen = false
+                                        },
+                                    )
                                 }
                             }
                         }
-                        items(12, key = { it }) { idx ->
-                            CalendarMonthChip(
-                                label = DateFormatting.shortMonthName(idx + 1),
-                                selected = pagerState.currentPage == idx,
-                                onClick = {
-                                    haptic(Haptics.Event.Navigation)
-                                    scope.launch { pagerState.animateScrollToPage(idx) }
-                                },
-                            )
-                        }
+                    }
+                    items(12, key = { it }) { idx ->
+                        CalendarMonthChip(
+                            label = DateFormatting.shortMonthName(idx + 1),
+                            selected = pagerState.currentPage == idx,
+                            onClick = {
+                                haptic(Haptics.Event.Navigation)
+                                scope.launch { pagerState.animateScrollToPage(idx) }
+                            },
+                        )
                     }
                 }
 
@@ -535,10 +487,12 @@ private fun DaySection(
     val localDate = remember(dateKey) { DateFormatting.parseLocalDate(dateKey) }
     val day = localDate?.dayOfMonth ?: return
     val isToday = dateKey == DateFormatting.todayKey()
-    val weekdayName = remember(dateKey) {
+    val appLocale = LocaleHolder.currentState
+    val weekdayName = remember(dateKey, appLocale) {
         localDate.let {
-            val name = DateTimeFormatter.ofPattern("EEEE", Locale("es", "ES")).format(it)
-            name.replaceFirstChar { c -> c.uppercase(Locale("es", "ES")) }
+            val locale = appLocale
+            val name = DateTimeFormatter.ofPattern("EEEE", locale).format(it)
+            name.replaceFirstChar { c -> c.uppercase(locale) }
         }
     }
 
@@ -720,35 +674,34 @@ private fun MonthScheduleRaceRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     CategoryBadge(category = race?.uciCategory)
-                    if (timeTrialType != null) {
-                        // Tipo CRI/CRE: la misma etiqueta de color que en Hoy.
-                        StageTypeBadge(primaryType = timeTrialType, secondaryType = null)
+                    // Etapa (seminegrita), tipo CRI/CRE (texto de color) y
+                    // recorrido, unidos por el filete, como Mes en la web.
+                    val type = timeTrialType?.let { stageTypeAnnotated(it, null, null) }
+                    val route = raceDay.routeDescription?.takeIf { it.isNotEmpty() && race?.isOneDay != true }
+                    val data = buildAnnotatedString {
+                        var first = true
+                        fun sep() { if (!first) appendMetaSeparator(); first = false }
+                        if (raceDay.stageLabelShort.isNotEmpty()) {
+                            sep(); withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(raceDay.stageLabelShort) }
+                        }
+                        type?.let { sep(); append(it) }
+                        route?.let { sep(); append(it) }
                     }
-                    if (raceDay.stageLabelShort.isNotEmpty()) {
+                    if (data.isNotEmpty()) {
                         Text(
-                            text = raceDay.stageLabelShort,
+                            text = data,
+                            inlineContent = metaSeparatorContent(),
                             style = CCText.S12,
-                            fontWeight = FontWeight.SemiBold,
                             color = muted,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                    if (race?.isOneDay != true) {
-                        raceDay.routeDescription?.takeIf { it.isNotEmpty() }?.let { route ->
-                            Text(
-                                text = route,
-                                style = CCText.S12,
-                                color = muted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                     }
                 }
             }
         }
         Icon(
-            imageVector = Icons.Filled.ChevronRight,
+            imageVector = CCIcons.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.outline,
             modifier = Modifier.alpha(decorationAlpha),
@@ -786,7 +739,7 @@ private fun MonthChampionshipsRow(onClick: () -> Unit, modifier: Modifier = Modi
                 CategoryBadge(category = "CN")
             }
             Icon(
-                imageVector = Icons.Filled.ChevronRight,
+                imageVector = CCIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
             )

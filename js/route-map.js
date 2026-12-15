@@ -17,19 +17,26 @@
 // La línea sale del GPX crudo y los marcadores de summits/waypoints se
 // proyectan por km sobre la traza, con los mismos iconos que el perfil.
 //
-// Recorrer el perfil superpuesto (ratón, dedo en horizontal o flechas) marca
-// km y altitud y sitúa un punto en la traza. La instancia devuelta expone
-// map.showRouteKm(km) para hacer lo mismo desde fuera (null lo oculta).
+// La instancia devuelta expone map.showRouteKm(km) para situar un punto en la
+// traza desde fuera (null lo oculta) y map.selectRoute(desde, hasta), que
+// encuadra un tramo y fija su km final (sin argumentos, vuelve al recorrido
+// completo). El mapa no lleva perfil de altimetría superpuesto.
 
 import { t as defaultT, getLang } from './i18n.js';
-import { indicatorBadgeSVG, buildElevationProfileSVG } from './stage/elevation-profile.js';
+import { SEP } from './shared.js';
+import { indicatorBadgeSVG } from './stage/elevation-profile.js';
 import { effectiveSummitAlt } from './stage/climb-detection.js';
 
 const SPRINT_TYPES  = new Set(['intermediate_sprint', 'bonus_sprint']);
 const TERRAIN_TYPES = new Set(['cobblestone', 'sterrato']);
+// Pin de pavé del mapa: rejilla 3 × 3 blanca sobre gris, como en iOS y Android.
+const COBBLE_MAP_PIN = '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26" class="ann-ind" aria-hidden="true">'
+  + '<circle cx="13" cy="13" r="12" fill="#b0b0b0"/>'
+  + '<g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+  + '<rect x="7.5" y="7.5" width="11" height="11" rx="1.5"/><path d="M7.5 11.2h11M7.5 14.8h11M11.2 7.5v11M14.8 7.5v11"/></g></svg>';
 
 // Reparto de profileWaypoints en sprints (o parciales en una CRI) y sectores.
-export function splitWaypoints(waypoints = [], primaryType = null) {
+function splitWaypoints(waypoints = [], primaryType = null) {
   const isTimeTrial = primaryType === 'itt' || primaryType === 'ttt';
   const sprints = isTimeTrial
     ? waypoints.filter(w => w.type === 'intermediate_split')
@@ -38,7 +45,7 @@ export function splitWaypoints(waypoints = [], primaryType = null) {
   return { sprints, terrain, isTimeTrial };
 }
 
-export function terrainLabel(type, primaryType, t = defaultT) {
+function terrainLabel(type, primaryType, t = defaultT) {
   if (primaryType === 'ribinou' && type === 'sterrato') return t('terrain.ribinou');
   return t(`terrain.${type}`) || type;
 }
@@ -214,11 +221,12 @@ const SAT_ATTRIB = 'Tiles &copy; <a href="https://www.esri.com/" target="_blank"
 
 const htmlIsDark = () => !document.documentElement.classList.contains('light');
 
-const EXPAND_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
-const COLLAPSE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
+const INFO_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
+const EXPAND_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+const COLLAPSE_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
 
 // Pinta el mapa dentro de `host` (recibe la clase .cc-map-wrap): lienzo, barra
-// de herramientas y perfil superpuesto. Devuelve la instancia de MapLibre, o
+// de herramientas. Devuelve la instancia de MapLibre, o
 // null si falta MapLibre o el GPX no se puede leer.
 export async function mountRouteMap(host, opts = {}) {
   const {
@@ -239,10 +247,7 @@ export async function mountRouteMap(host, opts = {}) {
         <span class="cc-map-tsep"></span>
         <button class="cc-map-tbtn" data-cc-map="2d">2D</button>
         <button class="cc-map-tbtn is-active" data-cc-map="3d">3D</button>
-        <span class="cc-map-tsep"></span>
-        <button class="cc-map-tbtn is-active" data-cc-map="profile-toggle">${t('map.profile')}</button>
-      </div>
-      <div class="cc-map-profile" data-cc-map="profile" hidden></div>`;
+      </div>`;
   const q = (name) => host.querySelector(`[data-cc-map="${name}"]`);
   const el = q('canvas');
   if (typeof maplibregl === 'undefined') return null;
@@ -271,7 +276,7 @@ export async function mountRouteMap(host, opts = {}) {
     container: el,
     style: isDark() ? BASE_STYLE.dark : BASE_STYLE.light, // OpenFreeMap (vector)
     center: [points[0].lon, points[0].lat], zoom: 9, pitch: 60, bearing: -18, maxPitch: 85,
-    attributionControl: { compact: true },
+    attributionControl: false, // los créditos van en el botón (i) (infoCtrl)
   });
 
   // Añade NUESTRAS capas (satélite Esri, DEM/relieve de AWS, sky, recorrido) ENCIMA
@@ -329,6 +334,23 @@ export async function mountRouteMap(host, opts = {}) {
     if (!cursorOn) { cursor.addTo(map); cursorOn = true; }
   };
 
+  // Una selección anterior a la carga del mapa se aplica al terminar.
+  let loaded = false, pending = null;
+  map.selectRoute = (from, to = from) => {
+    if (!loaded) { pending = to == null ? null : [from, to]; return; }
+    map.showRouteKm(to ?? null);
+    if (to == null) { fitRoute(); return; }
+    if (from === to) {
+      map.easeTo({ center: toLngLat(kmToLatLng(points, to, cursorTotal)), zoom: Math.max(map.getZoom(), 12), duration: 600 });
+      return;
+    }
+    const scale = cursorTotal ? points[points.length - 1].km / cursorTotal : 1;
+    const span = new maplibregl.LngLatBounds();
+    [from, to].forEach(km => span.extend(toLngLat(kmToLatLng(points, km, cursorTotal))));
+    points.forEach(p => { if (p.km >= from * scale && p.km <= to * scale) span.extend([p.lon, p.lat]); });
+    map.fitBounds(span, { padding: { top: 70, left: 60, right: 60, bottom: 50 }, maxZoom: 11.5, pitch: Math.min(map.getPitch(), 45), bearing: map.getBearing(), duration: 600 });
+  };
+
   // ── Control de expandir (overlay a viewport; sin Fullscreen API por iOS) ──
   // Conmuta una clase que pone el contenedor en position:fixed sobre todo el
   // viewport; tras conmutar, map.resize() recalcula el lienzo.
@@ -358,6 +380,48 @@ export async function mountRouteMap(host, opts = {}) {
     onRemove() { this._c?.remove(); },
   };
   map.addControl(expandCtrl, 'top-right');
+
+  // ── Botón (i): créditos del mapa base (los de las fuentes del estilo, con el
+  // satélite solo si está a la vista) y, con la capa del tiempo, la línea de MET
+  // Norway con la hora de la previsión (map.setWeatherCredit).
+  let weatherCredit = null, infoPanel = null, infoBtn = null;
+  const renderCredits = () => {
+    if (!infoPanel) return;
+    const sources = map.getStyle()?.sources ?? {};
+    // La atribución de una fuente vectorial llega con su TileJSON: se lee del objeto de la fuente.
+    const base = [...new Set(Object.keys(sources)
+      .filter(id => id !== 'sat' || mapState.base === 'sat')
+      .map(id => map.getSource(id)?.attribution || sources[id].attribution).filter(Boolean))];
+    infoPanel.innerHTML = [weatherCredit, base.join(' ')].filter(Boolean).map(html => `<p>${html}</p>`).join('');
+    infoPanel.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
+  };
+  const infoCtrl = {
+    onAdd() {
+      const c = document.createElement('div');
+      c.className = 'maplibregl-ctrl maplibregl-ctrl-group cc-map-info-ctrl';
+      infoBtn = document.createElement('button');
+      infoBtn.type = 'button';
+      infoBtn.innerHTML = INFO_SVG;
+      infoBtn.title = t('map.info.label');
+      infoBtn.setAttribute('aria-label', t('map.info.label'));
+      infoBtn.setAttribute('aria-expanded', 'false');
+      infoPanel = document.createElement('div');
+      infoPanel.className = 'cc-map-info-panel';
+      infoPanel.hidden = true;
+      infoBtn.addEventListener('click', () => {
+        infoPanel.hidden = !infoPanel.hidden;
+        infoBtn.setAttribute('aria-expanded', String(!infoPanel.hidden));
+        if (!infoPanel.hidden) renderCredits();
+      });
+      c.append(infoBtn, infoPanel);
+      this._c = c;
+      return c;
+    },
+    onRemove() { this._c?.remove(); },
+  };
+  map.addControl(infoCtrl, 'top-right');
+  map.setWeatherCredit = (html) => { weatherCredit = html || null; renderCredits(); };
+  map.renderCredits = renderCredits;
   const onKey = (e) => { if (e.key === 'Escape' && host.classList.contains('cc-map--expanded')) setExpanded(false); };
   document.addEventListener('keydown', onKey);
   map.on('remove', () => document.removeEventListener('keydown', onKey));
@@ -382,9 +446,6 @@ export async function mountRouteMap(host, opts = {}) {
   map.on('style.load', addCustomLayers);
 
   map.on('load', () => {
-    // La atribución compacta arranca desplegada y en móvil tapa el perfil:
-    // queda plegada en el botón «i», que la abre al pulsarlo.
-    el.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
     const addMarker = (node, lngLat, popupHtml) =>
       new maplibregl.Marker({ element: node, anchor: 'center' })
         .setLngLat(lngLat)
@@ -410,8 +471,8 @@ export async function mountRouteMap(host, opts = {}) {
       return { ll: markerLatLng(points, s.km, totalKm, altRaw), altRaw };
     }, { finishKm });
     summitGroups.forEach(({ ll, passes, top, altRaw }) => {
-      const cat = (top.category && top.category !== 'M') ? ` · ${t('profile.cat')} ${top.category}` : '';
-      const alt = altRaw != null ? ` · ${fmt(altRaw, isEn ? ',' : '.')} m` : '';
+      const cat = (top.category && top.category !== 'M') ? `${SEP}${t('profile.cat')} ${top.category}` : '';
+      const alt = altRaw != null ? `${SEP}${fmt(altRaw, isEn ? ',' : '.')} m` : '';
       const kms = passes.map(s => s.km).join(', ');
       addMarker(pinNode(indicatorBadgeSVG('summit', top, { size: 26 })), toLngLat(ll),
         `<b>${esc(passes[0].name || t('profile.climbsOne'))}</b><br><span class="cc-map-km">${kms}${kmUnit}${cat}${alt}</span>`);
@@ -426,138 +487,33 @@ export async function mountRouteMap(host, opts = {}) {
       const lbl = isTimeTrial ? t('profile.splitsOne') : (w.type === 'bonus_sprint' ? t('profile.bonusSprint') : t('profile.intSprint'));
       const kms = passes.map(p => p.km).join(', ');
       addMarker(pinNode(indicatorBadgeSVG(w.type, w, { size: 26 })), toLngLat(ll),
-        `<b>${esc(w.name || lbl)}</b><br><span class="cc-map-km">${lbl} · ${kms}${kmUnit}</span>`);
+        `<b>${esc(w.name || lbl)}</b><br><span class="cc-map-km">${lbl}${SEP}${kms}${kmUnit}</span>`);
     });
 
-    // Sectores (pavé / sterrato).
+    // Sectores (pavé / sterrato). El pavé lleva en el mapa la rejilla de las
+    // apps (Lucide `grid-3x3`, blanca sobre gris); el perfil conserva su icono.
     terrain.forEach(w => {
       if (w.km == null) return;
       const lbl = terrainLabel(w.type, primaryType, t);
-      addMarker(pinNode(indicatorBadgeSVG(w.type, w, { size: 26 })), toLngLat(kmToLatLng(points, w.km, totalKm)),
-        `<b>${esc(w.name || lbl)}</b><br><span class="cc-map-km">${lbl} · ${w.km}${kmUnit}</span>`);
+      addMarker(pinNode(w.type === 'cobblestone' ? COBBLE_MAP_PIN : indicatorBadgeSVG(w.type, w, { size: 26 })), toLngLat(kmToLatLng(points, w.km, totalKm)),
+        `<b>${esc(w.name || lbl)}</b><br><span class="cc-map-km">${lbl}${SEP}${w.km}${kmUnit}</span>`);
     });
 
     fitRoute();
-    renderProfileOverlay(q('profile'), q('profile-toggle'), { elevationProfile, summits, waypoints, color, isEn, t, showKm: map.showRouteKm });
+    loaded = true;
+    if (pending) map.selectRoute(...pending);
   });
 
   wireMapControls(map, mapState, q);
   return map;
 }
 
-// Perfil SVG superpuesto al fondo del mapa (silueta iconsOnly, a todo el ancho).
-function renderProfileOverlay(host, toggle, { elevationProfile, summits, waypoints, color, isEn, t, showKm }) {
-  if (!host) return;
-  if (!elevationProfile?.points?.length) {
-    toggle?.setAttribute('disabled', ''); // sin perfil → toggle inerte
-    return;
-  }
-  const build = (height) => buildElevationProfileSVG({
-    profile: elevationProfile, summits, waypoints,
-    width: 1200, height, color, lang: isEn ? 'en' : 'es', iconsOnly: true,
-  });
-  let { svg, hoverData } = build(360);
-  // La altura natural del SVG crece con el ancho del mapa (en escritorio
-  // llegaba a la mitad del lienzo). Se fija la del área visible: una cuarta
-  // parte del alto del mapa, entre 80 y 160 px, sin deformar los badges.
-  const mapH = host.parentElement?.querySelector('.cc-map')?.clientHeight || 0;
-  const hostW = host.clientWidth || host.parentElement?.clientWidth || 0;
-  if (hoverData && mapH && hostW) {
-    const { ML, MR, width, BL } = hoverData;
-    const targetPx = Math.min(160, Math.max(80, mapH * 0.25));
-    const targetBL = Math.round(targetPx * (width - ML - MR) / hostW);
-    if (targetBL < BL && targetBL > 90) ({ svg, hoverData } = build(360 - BL + targetBL));
-  }
-  host.innerHTML = svg;
-  // Recortar el viewBox al área de dibujo (ML/MR/MB salen de hoverData, sin
-  // hardcodear) → la silueta toca ambos bordes y llega al fondo; preserveAspect
-  // por defecto (meet) para no deformar los badges; height natural del recorte.
-  const svgEl = host.querySelector('svg');
-  if (svgEl && hoverData) {
-    const { ML, MR, width, BL } = hoverData;
-    svgEl.setAttribute('viewBox', `${ML} 0 ${width - ML - MR} ${BL}`);
-    svgEl.removeAttribute('width');
-    svgEl.removeAttribute('height');
-    wireProfileScrub(host, svgEl, hoverData, { isEn, t, showKm });
-  }
-  host.hidden = false;
-  // Los controles inferiores del mapa (atribución) se sitúan sobre el perfil.
-  const wrap = host.parentElement;
-  const syncOffset = () => wrap?.style.setProperty('--cc-profile-h', `${host.offsetHeight}px`);
-  syncOffset();
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncOffset).observe(host);
-}
-
-// Recorrido del perfil superpuesto. El SVG ocupa el ancho del área de dibujo
-// (viewBox recortado), así que la posición horizontal es lineal en km. La
-// marca y la lectura son HTML en porcentajes: no escalan con el viewBox.
-// Con el dedo, touch-action: pan-y deja el gesto vertical a la página.
-function wireProfileScrub(host, svgEl, hd, { isEn, t, showKm }) {
-  const locale = isEn ? 'en-GB' : 'es-ES';
-  const viewW = hd.width - hd.ML - hd.MR;
-  const mark = document.createElement('div');
-  mark.className = 'cc-map-profile-mark';
-  mark.hidden = true;
-  mark.innerHTML = '<span class="cc-map-profile-line"></span><span class="cc-map-profile-dot"></span><output class="cc-map-profile-readout"></output>';
-  host.append(mark);
-  const readout = mark.querySelector('output');
-
-  svgEl.setAttribute('tabindex', '0');
-  svgEl.setAttribute('role', 'slider');
-  svgEl.setAttribute('aria-label', t('map.profileExplore'));
-  svgEl.setAttribute('aria-valuemin', '0');
-  svgEl.setAttribute('aria-valuemax', String(hd.xMax));
-
-  let current = null;
-  const select = (km) => {
-    if (km == null) {
-      current = null;
-      mark.hidden = true;
-      svgEl.removeAttribute('aria-valuenow');
-      svgEl.removeAttribute('aria-valuetext');
-      showKm?.(null);
-      return;
-    }
-    current = Math.max(0, Math.min(hd.xMax, km));
-    const alt = hd.interpolateAlt(current);
-    const x = (hd.X(current) - hd.ML) / viewW * 100;
-    mark.style.left = `${x}%`;
-    mark.style.setProperty('--cc-profile-x', `${x}%`);
-    mark.style.setProperty('--cc-profile-y', `${hd.Y(alt) / hd.BL * 100}%`);
-    readout.textContent = `${current.toLocaleString(locale, { maximumFractionDigits: 1 })} km · ${Math.round(alt).toLocaleString(locale)} m`;
-    mark.hidden = false;
-    svgEl.setAttribute('aria-valuenow', current.toFixed(1));
-    svgEl.setAttribute('aria-valuetext', readout.textContent);
-    showKm?.(current);
-  };
-  host._ccProfileClear = () => select(null);
-
-  const kmAt = (e) => {
-    const box = svgEl.getBoundingClientRect();
-    return box.width ? (e.clientX - box.left) / box.width * hd.xMax : null;
-  };
-  svgEl.addEventListener('pointerdown', e => select(kmAt(e)));
-  svgEl.addEventListener('pointermove', e => select(kmAt(e)));
-  // Con ratón la marca sigue al puntero; con el dedo queda donde se suelta.
-  svgEl.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') select(null); });
-  svgEl.addEventListener('keydown', e => {
-    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-    if (step) select((current ?? 0) + step);
-    else if (e.key === 'Home') select(0);
-    else if (e.key === 'End') select(hd.xMax);
-    else if (e.key === 'Escape') select(null);
-    else return;
-    e.preventDefault();
-  });
-}
-
-// Controles del toolbar: base (mapa/satélite) · 2D/3D · mostrar/ocultar perfil.
+// Controles del toolbar: base (mapa/satélite) · 2D/3D.
 // `state` se comparte con addCustomLayers para reaplicar la elección tras un
 // cambio de tema (setStyle reconstruye las capas).
 function wireMapControls(map, state, q) {
   const base = q('base'), sat = q('sat');
   const b2d = q('2d'), b3d = q('3d');
-  const prof = q('profile-toggle');
 
   // "Mapa" = ocultar el satélite (queda el callejero vector de OpenFreeMap debajo);
   // "Satélite" = mostrar la capa raster de Esri por encima.
@@ -566,6 +522,7 @@ function wireMapControls(map, state, q) {
     if (map.getLayer('sat')) map.setLayoutProperty('sat', 'visibility', which === 'sat' ? 'visible' : 'none');
     base?.classList.toggle('is-active', which === 'base');
     sat?.classList.toggle('is-active', which === 'sat');
+    map.renderCredits?.();
   };
   base?.addEventListener('click', () => setBase('base'));
   sat?.addEventListener('click', () => setBase('sat'));
@@ -579,13 +536,4 @@ function wireMapControls(map, state, q) {
   };
   b2d?.addEventListener('click', () => setDim('2d'));
   b3d?.addEventListener('click', () => setDim('3d'));
-
-  prof?.addEventListener('click', () => {
-    if (prof.hasAttribute('disabled')) return;
-    const host = q('profile');
-    const show = host.hidden;
-    if (!show) host._ccProfileClear?.();
-    host.hidden = !show;
-    prof.classList.toggle('is-active', show);
-  });
 }

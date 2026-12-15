@@ -1,13 +1,15 @@
-import {supabase,setMeta,setMetaProperty,seoLongDateWeekday,orEqFilter,pickByPreference} from './shared.js';
+import {supabase,setMeta,setMetaProperty,seoLongDateWeekday,orEqFilter,pickByPreference,mountMobileTopbar} from './shared.js';
 import {initI18n,t,getLang} from './i18n.js';
 import {cxQuery,cxAllRows,cxSeasonRounds,cxIsHidden,CX_SPANISH_AUDIENCE} from './services/cx-data.js';
-import {cxEsc as esc,cxCategoryDate,cxRacePageUrl,cxRacePageLocation} from './cx/presentation.js';
+import {cxEsc as esc,cxCategoryDate,cxRacePageUrl,cxRacePageLocation,cxTournamentUrl,cxVenue} from './cx/presentation.js';
+import {loadCxRaceWeather,weatherView,weatherInlineHtml} from './stage/weather.js';
 import {cxWireStandingsScroll} from './cx/standings-table.js';
 import {cxRaceSeo} from './cx/race-seo.js';
 import {cxDateInSeason} from './cx/season.js';
 import './race-assets.js';
 import {limitScrollToStickyStart} from './results/dom.js';
 import {cxOpenTvEmbed} from './cx/tv-modal.js';
+import {bindVideoFacades} from './video-facade.js';
 import {applyPrerenderedHtml} from './html-fingerprint.js';
 import {CX_PANEL_ATTRIBUTES,cxRaceModel,cxRaceSelection,cxRaceSectionHref,cxRaceSkeletonHtml,cxRaceSectionHtml,cxRacePanelHtml,cxRaceContextHtml,cxRacePageHtml} from './cx-race-html.js';
 
@@ -22,6 +24,21 @@ const racePromise=findRace();
 racePromise.catch(()=>{});
 await initI18n();
 window.ccHeaderBack?.({href:lang==='en'?'/en/cyclocross/':'/ciclocross/',label:t('cx.back')});
+
+// Tiempo en la cabecera de Horarios: la previsión del día de la Elite masculina o,
+// sin ella, del último día con mangas (scripts/weather/weather-sync.mjs). La escribe el
+// VPS y no va en el HTML del build; sin fila o fuera de plazo, la cabecera queda igual.
+async function mountCxWeather(root,race,categories,lang) {
+  if(race.isCancelled)return;
+  const scheduled=categories.filter(c=>c.startTimeUtc&&!c.isCancelled);
+  if(!scheduled.length)return;
+  const elite=scheduled.find(c=>c.category==='ME');
+  const dateKey=elite?cxCategoryDate(race,elite):scheduled.map(c=>cxCategoryDate(race,c)).sort().at(-1);
+  const view=weatherView(await loadCxRaceWeather(supabase,race.id),{dateKey});
+  const heading=root.querySelector('#cx-schedule .stage-profile-heading');
+  if(!view||!heading||heading.querySelector('.weather-inline'))return;
+  heading.insertAdjacentHTML('beforeend',weatherInlineHtml(view,cxVenue(race,lang)));
+}
 
 async function findRace() {
   const select='*,cx_race_categories(*),cx_tournaments(*)';
@@ -80,6 +97,10 @@ try {
     root.innerHTML=cxRacePageHtml(model,cxRaceSelection(model,{pathname:location.pathname,search:location.search,hash:currentHash()}));
   }
   cxWireStandingsScroll(root);
+  mountMobileTopbar({
+    title: t('cx.title'),
+    competitionHref: model.tournament?.slug ? cxTournamentUrl(model.tournament, lang) : '',
+  });
   // Columna lateral sin pintar hasta que el mapa tiene tamaño: la imagen no
   // trae dimensiones y, al recibirlas tras retirarse la pantalla de carga,
   // bajaba los horarios a la vista (escritorio).
@@ -98,16 +119,23 @@ try {
     syncStickyNav();
     if(typeof ResizeObserver!=='undefined')new ResizeObserver(syncStickyNav).observe(stickyNav);
   }
+  // Vídeos: miniatura con botón; el reproductor se crea al pulsarla (js/video-facade.js).
+  bindVideoFacades(root);
   // Sección y categoría de la URL (cxRaceSelection, la misma que pinta el
   // HTML): al navegar dentro de la ficha se alternan sin repintar.
+  // Bloques del programa a los que enlazan los materiales de Próximas.
+  const FOCUS_IDS=new Set(['cx-tv','cx-map','cx-schedule']);
+  const revealFocus=()=>{
+    const id=currentHash();
+    if(!FOCUS_IDS.has(id))return;
+    requestAnimationFrame(()=>root.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({block:'start'}));
+  };
   const selectSection=()=>{
     const selection=cxRaceSelection(model,{pathname:location.pathname,search:location.search,hash:currentHash()});
     const {page,selected,legacyGeneral}=selection;
     if(legacyGeneral!=null)history.replaceState(null,'',cxRacePageUrl(race,lang,'general',legacyGeneral));
     const codes=categories.map(c=>c.category);
     for(const node of root.querySelectorAll('[data-cx-section]'))node.hidden=node.dataset.cxSection!==page;
-    // Los vídeos se cargan al abrir su sección: un iframe «lazy» oculto empezaría a descargar el reproductor.
-    if(page==='videos')for(const frame of root.querySelectorAll('[data-cx-video-src]')){frame.src=frame.dataset.cxVideoSrc;frame.removeAttribute('data-cx-video-src');}
     for(const node of root.querySelectorAll('[data-cx-section-link]')) {
       const key=node.dataset.cxSectionLink,active=key===page;
       node.classList.toggle('res-tab--active',active);
@@ -127,6 +155,7 @@ try {
       if(active)node.setAttribute('aria-current','page');else node.removeAttribute('aria-current');
     }
     seo(race);
+    revealFocus();
   };
   root.addEventListener('click',event=>{
     const map=event.target.closest('[data-cx-map-open]');
@@ -165,5 +194,6 @@ try {
   // en línea (tools/site/prerender-cx.mjs) dejó, si la sección de la vista no
   // venía en el HTML, un marcador de carga hasta pintarla.
   root.querySelector('[data-cx-view-loading]')?.remove();
+  mountCxWeather(root,race,categories,lang);
   }
 }catch(error){root.innerHTML=`<div class="race-header cx-race-header"><h1 class="race-header__name">${t('cx.title')}</h1><p role="alert">${esc(error.message)}</p><div class="cx-race-actions"><a href="${lang==='en'?'/en/cyclocross/':'/ciclocross/'}">${t('cx.back')}</a><button type="button" class="tv-filter-btn" data-cx-retry>${t('cx.retry')}</button></div></div>`;root.querySelector('[data-cx-retry]').onclick=()=>location.reload();}

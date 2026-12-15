@@ -3,7 +3,9 @@ package app.calendariociclismo.android
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.view.Choreographer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatDelegate
@@ -23,11 +25,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.compose.rememberNavController
@@ -41,17 +45,20 @@ import app.calendariociclismo.android.util.CyclocrossLogic
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.widget.today.TodayWidgetScheduler
 import app.calendariociclismo.android.ui.navigation.AppNavHost
+import app.calendariociclismo.android.ui.navigation.HomeDeepLink
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.onboarding.WelcomeOnboardingScreen
 import app.calendariociclismo.android.ui.support.SupportSheet
 import app.calendariociclismo.android.ui.splash.SplashOverlay
 import app.calendariociclismo.android.ui.theme.CalendarioCiclismoTheme
 import app.calendariociclismo.android.ui.transfers.TransfersDeepLink
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 /**
@@ -64,6 +71,12 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val newIntentFlow = MutableSharedFlow<Intent>(extraBufferCapacity = 1)
+
+    /** Lado en píxeles del icono que dibuja el splash del sistema; 0 sin medir. */
+    private val splashIconPx = mutableIntStateOf(0)
+
+    /** El splash del sistema ya se retiró y el overlay queda a la vista. */
+    private val systemSplashRemoved = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // installSplashScreen() ANTES de super.onCreate().
@@ -92,19 +105,38 @@ class MainActivity : ComponentActivity() {
         // setApplicationLocales además persiste el locale a nivel de app
         // (sobrevive a reinstalaciones del proceso) y cualquier cambio
         // posterior reinicia la activity automáticamente.
-        val initialLocale = runBlocking { app.preferences.snapshotAppLocale() }
+        var initialLocale = runBlocking { app.preferences.snapshotAppLocale() }
         // Capturar el locale del sistema ANTES de aplicar el override de la app.
         LocaleHolder.system = android.content.res.Resources.getSystem().configuration.locales.get(0)
             ?: java.util.Locale.getDefault()
-        // DataStore es la fuente de verdad del idioma elegido por el usuario.
-        // La race condition (SettingsScreen llama a LocaleManager antes de que
-        // DataStore persista) se resuelve actualizando LocaleHolder síncronamente
-        // en SettingsScreen antes de llamar a LocaleManager — así cuando onCreate
-        // se ejecuta en la recreación, DataStore ya tiene el valor nuevo.
-        LocaleHolder.current = Locale(initialLocale.tag)
-        AppCompatDelegate.setApplicationLocales(
-            LocaleListCompat.forLanguageTags(initialLocale.tag),
-        )
+        // Desde Android 13, `AppCompatDelegate.setApplicationLocales` no hace
+        // nada sin una AppCompatActivity activa (esta es ComponentActivity): los
+        // textos seguían el idioma del sistema y las fechas, `LocaleHolder`.
+        // Se usa LocaleManager, como Ajustes y la bienvenida. Si el idioma de la
+        // app ya está fijado (también desde los ajustes de Android), se adopta
+        // como preferencia; si no, se fija el de la preferencia (al cambiarlo,
+        // el sistema recrea la actividad con el idioma nuevo).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val localeManager = getSystemService(android.app.LocaleManager::class.java)
+            val applied = localeManager?.applicationLocales?.takeUnless { it.isEmpty }?.get(0)?.language
+            if (applied != null) {
+                val fromSystem = LocalePreference.fromStorage(applied)
+                if (fromSystem != initialLocale) {
+                    initialLocale = fromSystem
+                    runBlocking { app.preferences.setAppLocale(fromSystem) }
+                    // El idioma de las notificaciones va con el de la app.
+                    lifecycleScope.launch { app.pushManager.syncCategories() }
+                }
+            } else {
+                localeManager?.applicationLocales = android.os.LocaleList.forLanguageTags(initialLocale.tag)
+            }
+            LocaleHolder.current = Locale(initialLocale.tag)
+        } else {
+            LocaleHolder.current = Locale(initialLocale.tag)
+            AppCompatDelegate.setApplicationLocales(
+                LocaleListCompat.forLanguageTags(initialLocale.tag),
+            )
+        }
 
         // Aplicar la apariencia de la status bar AQUÍ, sobre window.decorView,
         // y no desde un DisposableEffect en Compose. Razón:
@@ -140,10 +172,25 @@ class MainActivity : ComponentActivity() {
         // la barra de estado quedaba con el colorPrimaryDark lavanda de
         // Material 3 y el contenido dejaba de dibujarse detrás. Se restablecen
         // el edge-to-edge y la apariencia de la preferencia.
-        splashScreen.setOnExitAnimationListener {
-            it.remove()
-            WindowCompat.enableEdgeToEdge(window)
-            applyBarsAppearance(initialDark)
+        //
+        // El overlay dibuja el logotipo al tamaño con que lo pinta el sistema:
+        // se mide aquí y el splash del sistema se retira en el fotograma
+        // siguiente, con el overlay ya a ese tamaño, para que la placa no
+        // cambie de tamaño. Hasta API 30, core-splashscreen dibuja el icono al
+        // tamaño de su vista (240 o 288 dp); desde API 31, el sistema lo
+        // dibuja a 1,5 veces la vista (288 dp sobre 192), como el primer
+        // plano de un icono adaptable.
+        splashScreen.setOnExitAnimationListener { provider ->
+            val drawnScale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 1.5f else 1f
+            runCatching { provider.iconView.width }.getOrNull()
+                ?.takeIf { it > 0 }
+                ?.let { splashIconPx.intValue = (it * drawnScale).roundToInt() }
+            Choreographer.getInstance().postFrameCallback {
+                provider.remove()
+                systemSplashRemoved.value = true
+                WindowCompat.enableEdgeToEdge(window)
+                applyBarsAppearance(initialDark)
+            }
         }
 
         setContent {
@@ -170,8 +217,14 @@ class MainActivity : ComponentActivity() {
                 var showSplash by rememberSaveable { mutableStateOf(true) }
                 var splashDismissing by remember { mutableStateOf(false) }
 
-                // Mínimo 0.6 s de splash (igual que iOS), luego lanza el cierre.
+                // 0,6 s de splash a la vista (igual que iOS), contados desde que
+                // se retira el splash del sistema, y luego el cierre. Si el
+                // sistema no muestra su splash (actividad recreada, arranque
+                // sin él), el listener no llega y la espera acaba a los 3 s.
                 LaunchedEffect(Unit) {
+                    withTimeoutOrNull(3_000) {
+                        snapshotFlow { systemSplashRemoved.value }.first { it }
+                    }
                     delay(600)
                     splashDismissing = true
                 }
@@ -260,6 +313,7 @@ class MainActivity : ComponentActivity() {
 
                     if (showSplash) {
                         SplashOverlay(
+                            iconSizePx = splashIconPx.intValue,
                             dismissing = splashDismissing,
                             onDismissed = {
                                 showSplash = false
@@ -369,27 +423,43 @@ class MainActivity : ComponentActivity() {
             is DeepLink.Startlist -> navController.navigate(Routes.startlist(link.id))
             is DeepLink.StartOrder -> navController.navigate(Routes.startOrder(link.id))
             is DeepLink.Profile -> navController.navigate(Routes.elevationProfile(link.id))
-            // Como iOS: pestaña Fichajes y, en ella, el equipo. Fichajes decide
-            // según su disposición: detalle en tablets, ruta empujada en teléfonos.
+            // Como iOS: Fichajes (fuera de la barra desde la 5.6, sobre Hoy) y,
+            // en él, el equipo, que Fichajes empuja como ruta.
             is DeepLink.Team -> {
                 TransfersDeepLink.open(link.id)
-                navController.navigate(Routes.TRANSFERS) {
+                openTransfers(navController)
+            }
+            is DeepLink.Results -> navController.navigate(Routes.results(link.raceId, link.stage, suffix = link.suffix))
+            is DeepLink.Upcoming -> {
+                HomeDeepLink.open(
+                    road = when (link.discipline) {
+                        "road" -> true
+                        "cx" -> false
+                        else -> null
+                    },
+                )
+                navController.navigate(Routes.UPCOMING) {
                     launchSingleTop = true
                     popUpTo(navController.graph.findStartDestination().id)
                 }
             }
-            is DeepLink.Results -> navController.navigate(Routes.results(link.raceId, link.stage, suffix = link.suffix))
             is DeepLink.Tab -> {
                 // Las antiguas pestañas Mes/Temporada viven ahora dentro de
                 // Calendario: el link fija primero la subvista (DataStore) y
                 // navega después, para que CalendarScreen ya la lea actualizada.
                 val app = application as CalendarioCiclismoApp
                 val route = when (link.name) {
-                    "today" -> homeRoute()
+                    "today" -> {
+                        HomeDeepLink.open(road = true)
+                        homeRoute()
+                    }
                     "results" -> Routes.RESULTS_FEED
                     "videos" -> Routes.VIDEOS
                     "calendar" -> Routes.CALENDAR
-                    "cyclocross" -> Routes.CYCLOCROSS
+                    "cyclocross" -> {
+                        HomeDeepLink.open(road = false)
+                        Routes.CYCLOCROSS
+                    }
                     "month" -> {
                         app.preferences.setCalendarSubview("month")
                         Routes.CALENDAR
@@ -398,9 +468,12 @@ class MainActivity : ComponentActivity() {
                         app.preferences.setCalendarSubview("season")
                         Routes.CALENDAR
                     }
-                    // Mercado de fichajes (4.0). "search" ya no existe como
-                    // pestaña: pushes/links antiguos caen a la pestaña inicial.
-                    "transfers" -> Routes.TRANSFERS
+                    // Mercado de fichajes (4.0), fuera de la barra desde la 5.6.
+                    // "search" ya no existe: pushes/links antiguos caen a Hoy.
+                    "transfers" -> {
+                        openTransfers(navController)
+                        return
+                    }
                     "search" -> homeRoute()
                     "notifications", "subscribe" -> Routes.SETTINGS
                     else -> return
@@ -438,8 +511,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Pestaña inicial: Hoy (agenda de Ciclocross y Hoy de carretera). */
+    /** Pestaña Hoy (agenda de Ciclocross y Hoy de carretera). */
     private fun homeRoute(): String = Routes.HOME
+
+    /** Fichajes sobre la pestaña Hoy, con retorno: ya no es una pestaña. */
+    private fun openTransfers(navController: androidx.navigation.NavController) {
+        navController.navigate(Routes.HOME) {
+            launchSingleTop = true
+            popUpTo(navController.graph.findStartDestination().id)
+        }
+        navController.navigate(Routes.TRANSFERS_HIGHLIGHT) { launchSingleTop = true }
+    }
 
     companion object {
         const val EXTRA_DEEP_LINK = "cc_deep_link"

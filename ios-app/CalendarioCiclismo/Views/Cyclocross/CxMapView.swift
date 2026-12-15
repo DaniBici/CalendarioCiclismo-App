@@ -16,7 +16,7 @@ struct CxMapView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(CyclocrossPresentation.t("Mapa", "Map")).ccFont(.s16, weight: .semibold)
+            Text(CyclocrossPresentation.t("Mapa", "Map")).ccFont(.s16, weight: .semibold).accessibilityAddTraits(.isHeader)
             if let image {
                 Button { expanded = true } label: {
                     Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: maxImageHeight)
@@ -41,11 +41,11 @@ struct CxMapView: View {
                         .navigationTitle(CyclocrossPresentation.t("Mapa", "Map"))
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
-                            ToolbarItem(placement: .topBarLeading) {
-                                Link(destination: url) { Image(systemName: "arrow.up.right.square") }
+                            CCToolbarItem(placement: .topBarLeading) {
+                                Link(destination: url) { Image(ccSymbol: "arrow.up.right.square") }
                                     .accessibilityLabel(CyclocrossPresentation.t("Abrir mapa", "Open map"))
                             }
-                            ToolbarItem(placement: .topBarTrailing) {
+                            CCToolbarItem(placement: .topBarTrailing) {
                                 Button(CyclocrossPresentation.t("Cerrar", "Close")) { expanded = false }
                             }
                         }
@@ -79,6 +79,7 @@ private struct CxMapWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let view = WKWebView()
+        let alt = CyclocrossPresentation.t("Mapa del circuito", "Course map")
         view.backgroundColor = .white
         view.scrollView.backgroundColor = .white
         let source = url.absoluteString.replacingOccurrences(of: "&", with: "&amp;")
@@ -88,7 +89,7 @@ private struct CxMapWebView: UIViewRepresentable {
         view.loadHTMLString("""
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=8">
         <style>html,body{margin:0;background:#fff}img{display:block;width:100%;height:auto}</style>
-        </head><body><img src="\(source)" alt=""></body></html>
+        </head><body><img src="\(source)" alt="\(alt)"></body></html>
         """, baseURL: nil)
         return view
     }

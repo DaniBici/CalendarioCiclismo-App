@@ -1,6 +1,7 @@
 // Interactive hover effect for elevation profile SVG
 // Shows altitude and km when hovering over the profile
 // Drag to calculate slope between two points
+import { SEP } from '../shared.js';
 
 export function setupElevationProfileHover(svgElement, hoverData) {
   if (!hoverData || !svgElement) return;
@@ -168,12 +169,11 @@ export function setupElevationProfileHover(svgElement, hoverData) {
           ? `<strong>${climb.name}</strong>`
           : `<strong>${climbLabel}</strong>`;
         tooltip.innerHTML = `${headerLine}<br>`
-          + `${climb.lengthKm.toFixed(1)}${kmUnit} · <strong>${gradStr}</strong><br>`
+          + `${climb.lengthKm.toFixed(1)}${kmUnit}${SEP}<strong>${gradStr}</strong><br>`
           + `<span style="opacity:0.75">${gainLabel}: ${fmtAlt(climb.gain)} m</span>`;
         tooltip.style.whiteSpace = 'normal';
       } else {
-        const tooltipText = `${km.toFixed(1)}${kmUnit} · ${fmtAlt(altitude)} m`;
-        tooltip.textContent = tooltipText;
+        tooltip.innerHTML = `${km.toFixed(1)}${kmUnit}${SEP}${fmtAlt(altitude)} m`;
         tooltip.style.whiteSpace = 'nowrap';
       }
       tooltip.style.display = 'block';

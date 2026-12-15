@@ -668,6 +668,24 @@ describe('recogida CX desde RaceResult',()=>{
     expect(value.reviews).toEqual([{category:'MJ',reason:'3 inscritos sin puesto ni estado en RaceResult quedan fuera de la clasificación'}]);
     expect(stable.ingests[0].imports[0].rows.filter(row=>row.irm==='DNS')).toEqual([]);
   });
+  it('recoge una manga de otro día con la fecha de la manga, no con la de la carrera',async()=>{
+    const {context}=fixture('usa-otro-dia');
+    context.race.endDateKey='2026-11-02';
+    Object.assign(context.categories[0],{dateKey:'2026-11-02',startTimeUtc:'2026-11-02T14:00:00Z',durationMinutes:60});
+    context.riders={men:[{id:'strohmeyer-andrew',firstName:'Andrew',lastName:'Strohmeyer',nationality:'US',birthDate:null,verified:true}],women:[]};
+    context.timingLink={raceId:'usa-otro-dia',provider:'raceresult',sourceUrl:'https://my.raceresult.com/432966/',
+      categoryKeys:{'432964/22':'MU','432966/24':'ME'},syncEnabled:true,syncStartOffsetMinutes:-15,syncStopOffsetMinutes:720,syncIntervalMinutes:5};
+    let requested;const fetchContests=async(_url,keys)=>{requested=keys;return {eventUrl:'https://my.raceresult.com/432966/',
+      eventName:'2026 USA Cycling Cyclocross National Championships - SATURDAY',eventOver:true,
+      events:[{eventId:'432966',eventUrl:'https://my.raceresult.com/432966/'}],
+      contests:[{key:'432966/24',eventId:'432966',eventUrl:'https://my.raceresult.com/432966/',contest:'24',selector:null,contestName:'Elite Men',
+        listName:'03: Online Results|Overall Results',headline:'Overall Results Elite Men',rows:raceresultList('me')}]};};
+    const at=new Date('2026-11-02T16:00:00Z'),client=smartwebClient([context],new Date(at.getTime()-5*60000).toISOString());
+    const value=await collectCxRaceresultRace(client,'usa-otro-dia',{now:at,fetchContests});
+    expect(requested).toEqual(['432966/24']);
+    expect(value).toMatchObject({provider:'raceresult',rowsFound:27,rowsChanged:27,reviews:[]});
+    expect(client.ingests[0].imports[0]).toMatchObject({category:'ME',evidence:{dateKey:'2026-11-02',raceresult:{sourceUrl:'https://my.raceresult.com/432966/',contest:'432966/24'}}});
+  });
   it('no sustituye una categoría oficial ni lee un concurso de otra categoría',async()=>{
     const official=raceresultFixture('official');Object.assign(official.context.categories[0],{resultsProvider:'dataride',resultsStatus:'official'});
     let fetched=false;

@@ -1,5 +1,12 @@
 package app.calendariociclismo.android.ui.settings
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import app.calendariociclismo.android.ui.components.DetailTopBar
+import androidx.compose.ui.semantics.role
+import app.calendariociclismo.android.ui.theme.CCIcons
+import app.calendariociclismo.android.ui.theme.CCLayout
+import app.calendariociclismo.android.ui.components.CCSegmentedRow
+import app.calendariociclismo.android.ui.components.CCSegmentedShape
 import app.calendariociclismo.android.ui.components.ccSegmentedColors
 import androidx.compose.material3.FilledTonalButton
 import app.calendariociclismo.android.ui.theme.CCRadius
@@ -36,8 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -137,21 +142,15 @@ fun SettingsScreen(navController: NavController) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.tab_settings)) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = LocaleHolder.t("Volver", "Back"),
-                        )
-                    }
-                },
+            DetailTopBar(
+                onBack = { navController.navigateUp() },
+                title = stringResource(R.string.tab_settings),
+                modifier = Modifier.statusBarsPadding(),
             )
         }
     ) { pad ->
         LazyColumn(
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, top = CCLayout.PageTop, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxSize()
@@ -560,6 +559,22 @@ fun SettingsScreen(navController: NavController) {
                 }
             }
 
+            // ── Créditos ──
+            item {
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                Section(title = stringResource(R.string.settings_section_credits)) {
+                    Text(
+                        text = stringResource(R.string.settings_credits_met),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { uriHandler.openUri("https://www.met.no/en") }
+                            .padding(vertical = 8.dp),
+                    )
+                }
+            }
+
         }
 
     }
@@ -630,17 +645,13 @@ private fun LocalePreferenceSelector(
     onSelect: (LocalePreference) -> Unit,
 ) {
     val options = listOf(LocalePreference.SPANISH, LocalePreference.ENGLISH)
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+    CCSegmentedRow(modifier = Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, option ->
             SegmentedButton(
                 colors = ccSegmentedColors(),
                 selected = option == selected,
                 onClick = { onSelect(option) },
-                shape = SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = options.size,
-                    baseShape = RoundedCornerShape(CCRadius.Control),
-                ),
+                shape = CCSegmentedShape,
             ) {
                 Text(option.label)
             }
@@ -698,9 +709,10 @@ private fun NotificationCategoryRow(
             .clickable(enabled = locked) { onToggle(true) }
             .padding(vertical = 8.dp, horizontal = 4.dp),
     ) {
+        val switchLabel = stringResource(option.labelRes)
         Column(modifier = Modifier.weight(1f).alpha(rowAlpha)) {
             Text(
-                text = stringResource(option.labelRes),
+                text = switchLabel,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = if (enabled) androidx.compose.ui.text.font.FontWeight.SemiBold
                                  else androidx.compose.ui.text.font.FontWeight.Normal,
@@ -714,7 +726,7 @@ private fun NotificationCategoryRow(
                 else
                     stringResource(option.descriptionRes),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Switch(
@@ -724,6 +736,7 @@ private fun NotificationCategoryRow(
                 onToggle(value)
             },
             enabled = !isLockedOn && !locked,
+            modifier = Modifier.semantics { contentDescription = switchLabel },
         )
     }
 }
@@ -735,12 +748,12 @@ private fun ThemePreferenceSelector(
     onSelect: (ThemePreference) -> Unit,
 ) {
     val options = ThemePreference.entries
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+    CCSegmentedRow(modifier = Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, option ->
             val icon = when (option) {
-                ThemePreference.SYSTEM -> Icons.Filled.Brightness6
-                ThemePreference.LIGHT  -> Icons.Filled.LightMode
-                ThemePreference.DARK   -> Icons.Filled.DarkMode
+                ThemePreference.SYSTEM -> CCIcons.Contrast
+                ThemePreference.LIGHT  -> CCIcons.Sun
+                ThemePreference.DARK   -> CCIcons.Moon
             }
             val optionLabel = stringResource(option.labelRes)
             val themeCd = stringResource(R.string.settings_theme_cd, optionLabel)
@@ -748,11 +761,7 @@ private fun ThemePreferenceSelector(
                 colors = ccSegmentedColors(),
                 selected = option == selected,
                 onClick = { onSelect(option) },
-                shape = SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = options.size,
-                    baseShape = RoundedCornerShape(CCRadius.Control),
-                ),
+                shape = CCSegmentedShape,
                 icon = {
                     Icon(
                         imageVector = icon,
@@ -916,7 +925,7 @@ private fun RaceFollowSection(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            CCSegmentedRow(modifier = Modifier.fillMaxWidth()) {
                 listOf(
                     RaceFollowMode.FOLLOW_ALL to stringResource(R.string.race_follow_mode_all),
                     RaceFollowMode.FOLLOW_RACES to stringResource(R.string.race_follow_mode_races),
@@ -926,9 +935,7 @@ private fun RaceFollowSection(
                         colors = ccSegmentedColors(),
                         selected = followMode == mode,
                         onClick = { onModeChange(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            idx, 3, baseShape = RoundedCornerShape(CCRadius.Control),
-                        ),
+                        shape = CCSegmentedShape,
                         label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                     )
                 }
@@ -942,7 +949,7 @@ private fun RaceFollowSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Notifications,
+                        imageVector = CCIcons.BellFilled,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -962,7 +969,7 @@ private fun RaceFollowSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Favorite,
+                        imageVector = CCIcons.HeartFilled,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -974,7 +981,7 @@ private fun RaceFollowSection(
                         modifier = Modifier.weight(1f),
                     )
                     Icon(
-                        imageVector = Icons.Filled.ChevronRight,
+                        imageVector = CCIcons.ChevronRight,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.outline,
                         modifier = Modifier.size(16.dp),
@@ -1022,7 +1029,7 @@ private fun RaceFollowSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.CalendarMonth,
+                imageVector = CCIcons.Calendar,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -1034,7 +1041,7 @@ private fun RaceFollowSection(
                 modifier = Modifier.weight(1f),
             )
             Icon(
-                imageVector = Icons.Filled.ChevronRight,
+                imageVector = CCIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.size(16.dp),
@@ -1067,7 +1074,7 @@ private fun RaceFollowSection(
                 modifier = Modifier.weight(1f),
             )
             Icon(
-                imageVector = Icons.Filled.ChevronRight,
+                imageVector = CCIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.size(16.dp),
@@ -1271,7 +1278,7 @@ private fun SupportCTA(onSubscribe: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
+        Icon(CCIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -1285,11 +1292,12 @@ private fun RowScope.IconChoice(
     onClick: () -> Unit,
 ) {
     Surface(
+        selected = selected,
         onClick = onClick,
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(CCRadius.Surface),
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 10.dp),
@@ -1302,7 +1310,7 @@ private fun RowScope.IconChoice(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (selected) Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+            if (selected) Icon(CCIcons.Check, contentDescription = null, modifier = Modifier.size(14.dp))
         }
     }
 }

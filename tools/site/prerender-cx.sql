@@ -44,7 +44,7 @@ select
   -- agosto al último día de febrero), por dateKey e id.
   (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'nameEn', r."nameEn", 'slug', r.slug,
             'slugEn', r."slugEn", 'seasonKey', r."seasonKey", 'dateKey', r."dateKey", 'endDateKey', r."endDateKey",
-            'class', r.class, 'countryCode', r."countryCode", 'venue', r.venue, 'tournamentId', r."tournamentId",
+            'class', r.class, 'countryCode', r."countryCode", 'venue', r.venue, 'venueEn', r."venueEn", 'tournamentId', r."tournamentId",
             'colorHex', r."colorHex", 'logoUrl', r."logoUrl", 'isCancelled', r."isCancelled", 'timezone', r.timezone, 'tvStatus', r."tvStatus",
             'assets', coalesce((select jsonb_agg(jsonb_build_object('type', a.type, 'url', a.url) order by a.id)
                                   from assets a where a."cxRaceId" = r.id), '[]'::jsonb),

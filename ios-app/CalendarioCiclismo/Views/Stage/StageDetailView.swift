@@ -137,7 +137,7 @@ struct RaceDayHeading: View {
                         if let categoryName, !categoryName.isEmpty {
                             Text(categoryName)
                                 .ccFont(.s13)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(AppTheme.textMuted)
                         }
                     }
                     .frame(minHeight: leadingColumnHeight, alignment: .leading)
@@ -162,7 +162,7 @@ struct RaceDayHeading: View {
                     // chrome de la UI. Paridad con Android (StageInfoBlock).
                     Text(dateLabel)
                         .ccFont(.s14)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
                 Spacer()
             }
@@ -178,60 +178,12 @@ struct RaceDayLocation: View {
     var body: some View {
         HStack(spacing: 8) {
             if let category { CategoryBadge(category: category) }
-            if !location.isEmpty { Image(systemName: "mappin.and.ellipse").foregroundStyle(.secondary).accessibilityHidden(true) }
+            if !location.isEmpty { Image(ccSymbol: "mappin.and.ellipse").foregroundStyle(AppTheme.textMuted).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
                 if !location.isEmpty { Text(location).ccFont(.s16) }
-                if let detail { Text(detail).ccFont(.s13).foregroundStyle(.secondary) }
+                if let detail { Text(detail).ccFont(.s13).foregroundStyle(AppTheme.textMuted) }
             }
         }.accessibilityElement(children: .combine)
-    }
-}
-
-/// Tipo de etapa como texto en su color, sin caja: principal y secundario
-/// unidos por un punto centrado («Alta montaña · Final en alto»). Espejo de
-/// `.route-block__type` (web).
-struct StageTypeText: View {
-    let primaryType: String?
-    let secondaryType: String?
-    var countryCode: String? = nil
-    @Environment(\.accessibilityShowButtonShapes) private var highContrast
-
-    private struct Part {
-        let label: String
-        let colorType: String
-    }
-
-    private var parts: [Part] {
-        guard let primary = primaryType, !primary.isEmpty else { return [] }
-        if primary == "sterrato" && countryCode?.uppercased() == "FR" {
-            return [Part(label: RaceLogic.resolveTypeLabel(primary: primary, secondary: secondaryType, countryCode: countryCode), colorType: "sterrato")]
-        }
-        if primary == "flat" && secondaryType == "summit_finish" {
-            return [Part(label: RaceLogic.resolveTypeLabel(primary: primary, secondary: secondaryType), colorType: "high_mountain")]
-        }
-        if primary == "itt" && (secondaryType == "chrono_climb" || secondaryType == "summit_finish") {
-            return [Part(label: RaceLogic.typeLabel("chrono_climb"), colorType: "chrono_climb")]
-        }
-        var result = [Part(label: RaceLogic.typeLabel(primary), colorType: primary)]
-        if primary != "itt", primary != "ttt", let secondary = secondaryType, !secondary.isEmpty {
-            result.append(Part(label: RaceLogic.typeLabel(secondary), colorType: secondary))
-        }
-        return result
-    }
-
-    var body: some View {
-        let parts = parts
-        if !parts.isEmpty {
-            parts.enumerated().reduce(Text("")) { text, item in
-                let colored = Text(item.element.label)
-                    .foregroundStyle(AppTheme.stageTypeBadgeColor(for: item.element.colorType, highContrast: highContrast).foreground)
-                return item.offset == 0
-                    ? colored
-                    : Text("\(text)\(Text(" · ").foregroundStyle(.secondary))\(colored)")
-            }
-            .ccFont(.s13, weight: .semibold)
-            .accessibilityLabel(AccessibilityStageType.description(primary: primaryType, secondary: secondaryType) ?? "")
-        }
     }
 }
 
@@ -256,13 +208,14 @@ struct StageInfoHeader: View {
             // Tipo, distancia y desnivel
             let figures = [raceDay.distanceFormatted, raceDay.elevationGainFormatted].compactMap { $0 }
             if raceDay.primaryType?.isEmpty == false || !figures.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                // Sin separación propia: `MetaSeparator.text` ya lleva un espacio a cada lado.
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
                     StageTypeText(primaryType: raceDay.primaryType, secondaryType: raceDay.secondaryType, countryCode: race?.countryCode)
                     if !figures.isEmpty {
-                        Text((raceDay.primaryType?.isEmpty == false ? "· " : "") + figures.joined(separator: " · "))
+                        ((raceDay.primaryType?.isEmpty == false ? MetaSeparator.text : Text(verbatim: "")) + MetaSeparator.text(figures.joined(separator: " · ")))
                             .ccFont(.s13)
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                     }
                 }
             }
@@ -275,7 +228,7 @@ struct StageInfoHeader: View {
                 Label(race?.isOneDay == true
                       ? LocaleService.t("Carrera cancelada", "Race cancelled")
                       : LocaleService.t("Etapa cancelada", "Stage cancelled"),
-                      systemImage: "xmark.circle")
+                      ccSymbol: "xmark.circle")
                     .ccFont(.s13, weight: .bold)
                     .foregroundStyle(AppTheme.red)
                     .padding(.horizontal, 12)
@@ -294,11 +247,14 @@ struct StageInfoHeader: View {
 /// superficie de tarjeta, cabecera de altura común con filete inferior y
 /// contenido a sangre. Espejo de `.stage-profile-heading` (web).
 struct StagePanel<Header: View, Content: View>: View {
+    /// Sin superficie de tarjeta: dentro de una hoja del sistema, que ya es la
+    /// superficie (Puntos clave del mapa en iPhone), para no apilar tarjetas.
+    var surface = true
     @ViewBuilder var header: () -> Header
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let panel = VStack(alignment: .leading, spacing: 0) {
             header()
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -307,7 +263,11 @@ struct StagePanel<Header: View, Content: View>: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .ccCardSurface()
+        if surface {
+            panel.ccCardSurface()
+        } else {
+            panel
+        }
     }
 }
 
@@ -342,6 +302,15 @@ enum StageHeaderContext {
     /// Orden de salida: la tira omite su acceso y añade el de vuelta a la
     /// jornada («Ir a la carrera» o «Ir a la etapa»).
     case startOrder
+    /// Inscritos de una prueba de un día: la tira omite su acceso y añade el
+    /// de vuelta a la carrera.
+    case startlist
+    /// Perfil interactivo: la tira omite su acceso y añade el de vuelta a la
+    /// jornada, como `perfil.html`.
+    case profile
+    /// Mapa interactivo: la tira omite su acceso y añade el de vuelta a la
+    /// jornada, como `mapa.html`.
+    case map
 }
 
 /// Apertura de un asset de la jornada (rutómetro, perfil, mapa…): con fichero
@@ -388,6 +357,9 @@ enum StageAssetOpener {
 struct StageHeaderCard: View {
     let viewModel: StageDetailViewModel
     var context: StageHeaderContext = .stage
+    /// Inscritos de un día: identidad grande, como la de Competición, en
+    /// lugar de los datos de la etapa.
+    var identity: AnyView? = nil
     @Binding var safariURL: URL?
     @Binding var quickLookURL: URL?
     @Binding var offlineAlert: OfflineAccessAlert?
@@ -395,7 +367,11 @@ struct StageHeaderCard: View {
     var body: some View {
         if let rd = viewModel.raceDay {
             VStack(alignment: .leading, spacing: 8) {
-                StageInfoHeader(raceDay: rd, race: viewModel.race)
+                if let identity {
+                    identity
+                } else {
+                    StageInfoHeader(raceDay: rd, race: viewModel.race)
+                }
 
                 // Enlaces de documentación — integrados en la primera card para
                 // exponerlos arriba del todo, como hace la web. Sin titular.
@@ -410,8 +386,7 @@ struct StageHeaderCard: View {
     /// Chips de documentación (web oficial, inscritos, assets R2). Viven dentro
     /// de la primera card, debajo de los badges, para replicar la disposición
     /// de la web, donde estos enlaces aparecen en la parte superior de la
-    /// jornada. No llevan titular propio; un divider los separa del bloque
-    /// previo de datos de la etapa.
+    /// jornada. No llevan titular propio ni filete encima.
     private var icalSubscribeURL: URL? {
         guard RaceLogic.hasCalendarForYear(viewModel.race?.year),
               let slug = viewModel.raceDay?.slug,
@@ -428,52 +403,32 @@ struct StageHeaderCard: View {
         // Cuando existen AMBOS (perfil interactivo GPX + asset estático) se
         // ofrecen los dos chips: "Perfil interactivo" (nativo) + "Perfil oficial"
         // (asset). Con uno solo, la etiqueta es simplemente "Perfil".
-        let hasStaticProfile = viewModel.assets.contains(where: { $0.type == "profile" })
+        let hasStaticProfile = !rd.profileNotViewable
+            && viewModel.assets.contains(where: { $0.type == "profile" && !($0.url ?? "").isEmpty })
         let bothProfiles = hasGPXProfile && hasStaticProfile
         let hasStaticMap = viewModel.assets.contains(where: { $0.type == "map" && !($0.url ?? "").isEmpty })
         let bothMaps = hasRouteMap && hasStaticMap
         let isStartOrder = context == .startOrder
-        // Dividimos los assets en dos grupos respecto al índice de "profile"
-        // en assetOrder para que el chip web SVG aparezca siempre después
-        // del rutómetro y antes (o junto) al asset estático de perfil. En el
-        // orden de salida se omite su propio acceso.
+        let isStartlist = context == .startlist
+        let linksStage = context != .stage
+        // Documentos de la jornada por tipo, en el orden común de las tres
+        // plataformas (docs/plans/web-tableta.md, «Tira de botones»).
         let allAssets = viewModel.sortedAssets.filter {
             $0.type != "live_text" && !(rd.profileNotViewable && $0.type == "profile")
-                && !(isStartOrder && $0.type == "startOrder")
+                && !($0.url ?? "").isEmpty
         }
-        let profileIdx = Constants.assetOrder.firstIndex(of: "profile") ?? Constants.assetOrder.count
-        // El Libro de Ruta pertenece a toda la competición y, igual que en la
-        // web, ocupa la posición fija entre la web oficial y los dorsales.
-        // Se extrae del resto para no heredarlo en la posición anterior.
-        let technicalGuideAsset = allAssets.first {
-            $0.type == "technicalGuide" && !($0.url ?? "").isEmpty
-        }
-        let assetsBeforeProfile = allAssets.filter { a in
-            a.type != "technicalGuide" &&
-            (Constants.assetOrder.firstIndex(of: a.type ?? "") ?? Constants.assetOrder.count) < profileIdx
-        }
-        let assetsFromProfile = allAssets.filter { a in
-            let idx = Constants.assetOrder.firstIndex(of: a.type ?? "") ?? Constants.assetOrder.count
-            // El asset estático de tipo "profile" NO se muestra en este grupo:
-            //  - Si solo hay perfil SVG web (sin ambos), se oculta por completo.
-            //  - Si están ambos ("Perfil oficial" + "Perfil interactivo"), el
-            //    oficial se renderiza aparte, JUSTO ANTES del interactivo (para
-            //    que el orden sea Rutómetro → oficial → interactivo → Mapa), así
-            //    que también se excluye de aquí.
-            if a.type == "profile" && hasGPXProfile { return false }
-            // Con mapa interactivo y oficial, el oficial se renderiza aparte,
-            // justo antes del interactivo, como sucede con los perfiles.
-            if a.type == "map" && bothMaps { return false }
-            return idx >= profileIdx
-        }
-        // Asset estático de perfil que se muestra como "Perfil oficial" cuando
-        // coexisten ambos perfiles (se renderiza antes del interactivo).
-        let officialProfileAsset: Asset? = bothProfiles
-            ? viewModel.sortedAssets.first(where: { $0.type == "profile" && !($0.url ?? "").isEmpty })
-            : nil
-        let officialMapAsset: Asset? = bothMaps
-            ? viewModel.sortedAssets.first(where: { $0.type == "map" && !($0.url ?? "").isEmpty })
-            : nil
+        let asset: (String) -> Asset? = { type in allAssets.first { $0.type == type } }
+        let technicalGuideAsset = asset("technicalGuide")
+        let startOrderAsset = isStartOrder ? nil : asset("startOrder")
+        let roadbookAsset = asset("roadbook")
+        let profileAsset = asset("profile")
+        let mapAsset = asset("map")
+        let portsAsset = asset("ports")
+        // Puertos: «Sterrato» (o «Ribinou» en Francia) en las jornadas de
+        // sterrato, haya o no perfil estático.
+        let portsType = rd.primaryType == "sterrato"
+            ? (viewModel.race?.countryCode?.uppercased() == "FR" ? "ribinou" : "sterrato")
+            : "ports"
         // Clasificaciones propias (in-house): de esta jornada si ya están
         // volcadas; en su defecto, la GENERAL de la etapa anterior (vueltas por
         // etapas). Se ofrece como PRIMER chip de la tira; sin clasificaciones
@@ -483,11 +438,27 @@ struct StageHeaderCard: View {
             && viewModel.prevHasInhouse && !viewModel.hasInhouseResults
         let hasResultsChip = (showCurrentResults || showPrevResults) && viewModel.race != nil
         let hasNotificationsChip = !rd.isRestDay && !rd.isCancelledDay
-        if isStartOrder || !allAssets.isEmpty || viewModel.hasStartlist || viewModel.race?.websiteUrl != nil || icalSubscribeURL != nil || hasNotificationsChip || hasGPXProfile || hasRouteMap || hasResultsChip {
-            Divider()
+        if linksStage || !allAssets.isEmpty || viewModel.hasStartlist || viewModel.race?.websiteUrl != nil || icalSubscribeURL != nil || hasNotificationsChip || hasGPXProfile || hasRouteMap || hasResultsChip {
+            // Sin filete sobre la tira, como en el resto de cabeceras.
             ResultsFittingRail(height: 60) {
-                // Clasificaciones propias (in-house) — primer chip de la tira,
-                // en azul de marca. Sin clasificaciones no hay chip.
+                // Orden común: acceso a la jornada · Clasificaciones · Web
+                // oficial · Libro de Ruta · Dorsales · Orden de salida ·
+                // Rutómetro · Perfil oficial · Perfil interactivo · Mapa ·
+                // Mapa 3D · Puertos · Notificaciones · Añadir al calendario.
+                // El de la vista actual no se muestra.
+                if linksStage {
+                    NavigationLink(destination: StageDetailView(
+                        raceDayId: rd.id,
+                        raceIdHint: rd.raceId,
+                        titleHint: StageDetailView.title(raceName: viewModel.race?.localizedName, raceDay: rd)
+                    )) {
+                        ActionStripTile(icon: "cc.cursor", label: goToStageLabel)
+                    }
+                    .accessibilityLabel(goToStageLabel)
+                }
+
+                // Clasificaciones propias: las de la jornada, destacadas; si no,
+                // la general de la etapa anterior, sin destacar.
                 if let race = viewModel.race {
                     if showCurrentResults {
                         NavigationLink(destination: ResultsView(
@@ -519,7 +490,6 @@ struct StageHeaderCard: View {
                     }
                 }
 
-                // Web oficial — siempre primero si existe
                 if let websiteStr = viewModel.race?.websiteUrl,
                    let websiteURL = URL(string: websiteStr) {
                     Button { tapExternal(url: websiteURL) } label: {
@@ -528,37 +498,12 @@ struct StageHeaderCard: View {
                     .accessibilityLabel(LocaleService.t("Web oficial", "Official website"))
                     .accessibilityHint(LocaleService.t("Se abrirá en el navegador", "Will open in browser"))
                 }
-                // Libro de Ruta: fijo tras la web oficial, antes de Dorsales.
-                if let asset = technicalGuideAsset,
-                   let urlStr = asset.url,
-                   let url = URL(string: urlStr) {
-                    let displayLabel = Constants.assetTexts["technicalGuide"] ?? asset.typeLabel
-                    Button {
-                        tapAsset(asset, remote: url)
-                    } label: {
-                        ActionStripTile(icon: assetIcon(for: "technicalGuide"), label: displayLabel)
-                    }
-                    .accessibilityLabel("Ver \(displayLabel)")
-                    .accessibilityHint(asset.isDownloadableR2
-                                       ? "Se abrirá en la app"
-                                       : "Se abrirá en el navegador")
+
+                if let technicalGuideAsset {
+                    documentTile(technicalGuideAsset, type: "technicalGuide")
                 }
 
-                // Orden de salida: vuelta a la jornada tras el Libro de Ruta,
-                // en la posición que ocupa en Clasificaciones.
-                if isStartOrder {
-                    NavigationLink(destination: StageDetailView(
-                        raceDayId: rd.id,
-                        raceIdHint: rd.raceId,
-                        titleHint: StageDetailView.title(raceName: viewModel.race?.localizedName, raceDay: rd)
-                    )) {
-                        ActionStripTile(icon: "cc.cursor", label: goToStageLabel)
-                    }
-                    .accessibilityLabel(goToStageLabel)
-                }
-
-                // Dorsales van tras el Libro de Ruta cuando está disponible.
-                if viewModel.hasStartlist, let race = viewModel.race {
+                if viewModel.hasStartlist, !isStartlist, let race = viewModel.race {
                     let provisional = race.startlistProvisional == true
                     let startlistLabel = provisional
                         ? LocaleService.t("Lista provisional", "Provisional Startlist")
@@ -569,59 +514,29 @@ struct StageHeaderCard: View {
                     .accessibilityLabel(provisional ? LocaleService.t("Ver lista provisional", "View Provisional Startlist") : LocaleService.t("Ver dorsales", "View Startlist"))
                 }
 
-                // Otros assets antes de la posición de "profile" (orden de
-                // salida, rutómetro); el Libro de Ruta ya se ha renderizado.
-                ForEach(assetsBeforeProfile) { asset in
-                    // Caso especial: el asset startOrder ahora abre la vista nativa
-                    // de orden de salida en vez de la web.
-                    if asset.type == "startOrder" {
-                        NavigationLink(destination: StartOrderView(raceDayId: rd.id)) {
-                            ActionStripTile(icon: "timer", label: LocaleService.t("Orden de salida", "Start order"))
-                        }
-                        .accessibilityLabel(LocaleService.t("Ver orden de salida", "View start order"))
-                    } else if let urlStr = asset.url, let url = URL(string: urlStr) {
-                        let hasProfile = viewModel.assets.contains(where: { $0.type == "profile" })
-                        let isSterratiPorts = asset.type == "ports" && !hasProfile
-                            && rd.primaryType == "sterrato"
-                        let isFrance = viewModel.race?.countryCode?.uppercased() == "FR"
-                        let effectiveType = isSterratiPorts
-                            ? (isFrance ? "ribinou" : "sterrato")
-                            : (asset.type ?? "")
-                        let displayLabel = Constants.assetTexts[effectiveType] ?? asset.typeLabel
-                        let displayIcon  = assetIcon(for: effectiveType.isEmpty ? asset.type : effectiveType)
-                        Button {
-                            tapAsset(asset, remote: url)
-                        } label: {
-                            ActionStripTile(icon: displayIcon, label: displayLabel)
-                        }
-                        .accessibilityLabel("Ver \(displayLabel)")
-                        .accessibilityHint(asset.isDownloadableR2
-                                           ? "Se abrirá en la app"
-                                           : "Se abrirá en el navegador")
+                // Orden de salida: abre la vista nativa.
+                if startOrderAsset != nil {
+                    NavigationLink(destination: StartOrderView(raceDayId: rd.id)) {
+                        ActionStripTile(icon: "asset.startOrder", label: LocaleService.t("Orden de salida", "Start order"))
                     }
+                    .accessibilityLabel(LocaleService.t("Ver orden de salida", "View start order"))
                 }
 
-                // Perfil oficial (asset estático) — solo cuando coexisten ambos.
-                // Va JUSTO DESPUÉS del rutómetro y ANTES del perfil interactivo.
-                if let asset = officialProfileAsset, let urlStr = asset.url, let url = URL(string: urlStr) {
-                    Button {
-                        tapAsset(asset, remote: url)
-                    } label: {
-                        ActionStripTile(icon: "chart.line.uptrend.xyaxis", label: LocaleService.t("Perfil oficial", "Official profile"))
-                    }
-                    .accessibilityLabel(LocaleService.t("Ver perfil oficial", "View official profile"))
-                    .accessibilityHint(asset.isDownloadableR2
-                                       ? "Se abrirá en la app"
-                                       : "Se abrirá en el navegador")
+                if let roadbookAsset {
+                    documentTile(roadbookAsset, type: "roadbook")
                 }
 
-                // Perfil SVG — abre la vista nativa del perfil; aparece siempre
-                // después del rutómetro (y del perfil oficial, si lo hay). Con
-                // asset estático además, este es el "Perfil interactivo"; si no,
-                // solo "Perfil".
-                if hasGPXProfile {
+                // Perfil oficial (documento): «Perfil oficial» si también hay
+                // perfil interactivo; si no, «Perfil».
+                if let profileAsset {
+                    documentTile(profileAsset, type: "profile",
+                                 label: bothProfiles ? LocaleService.t("Perfil oficial", "Official profile") : LocaleService.t("Perfil", "Profile"),
+                                 icon: "mountain.2")
+                }
+
+                if hasGPXProfile, context != .profile {
                     NavigationLink(destination: ElevationProfileView(raceDay: rd, race: viewModel.race)) {
-                        ActionStripTile(icon: "chart.line.uptrend.xyaxis", label: bothProfiles
+                        ActionStripTile(icon: "mountain.2", label: bothProfiles
                                         ? LocaleService.t("Perfil interactivo", "Interactive profile")
                                         : LocaleService.t("Perfil", "Profile"))
                     }
@@ -629,22 +544,12 @@ struct StageHeaderCard: View {
                     .accessibilityHint(LocaleService.t("Abre el perfil interactivo de la etapa", "Opens the interactive stage profile"))
                 }
 
-                // Mapa oficial — cuando también existe mapa interactivo, va primero.
-                if let asset = officialMapAsset, let urlStr = asset.url, let url = URL(string: urlStr) {
-                    Button {
-                        tapAsset(asset, remote: url)
-                    } label: {
-                        ActionStripTile(icon: "map", label: LocaleService.t("Mapa", "Map"))
-                    }
-                    .accessibilityLabel(LocaleService.t("Ver mapa oficial", "View official map"))
-                    .accessibilityHint(asset.isDownloadableR2
-                                       ? "Se abrirá en la app"
-                                       : "Se abrirá en el navegador")
+                // Mapa oficial (documento): siempre «Mapa».
+                if let mapAsset {
+                    documentTile(mapAsset, type: "map", label: LocaleService.t("Mapa", "Map"), icon: "map")
                 }
 
-                // Mapa interactivo nativo. Con el oficial, se etiqueta como
-                // "Mapa interactivo" y queda inmediatamente después.
-                if hasRouteMap {
+                if hasRouteMap, context != .map {
                     NavigationLink(destination: RouteMapView(raceDay: rd, race: viewModel.race)) {
                         ActionStripTile(icon: "map", label: bothMaps
                                         ? LocaleService.t("Mapa 3D", "3D Map")
@@ -654,29 +559,8 @@ struct StageHeaderCard: View {
                     .accessibilityHint(LocaleService.t("Abre el mapa interactivo de la etapa", "Opens the interactive stage map"))
                 }
 
-                // Assets desde la posición de "profile" en adelante
-                // (profile estático, ports, map, live_text)
-                ForEach(assetsFromProfile) { asset in
-                    if let urlStr = asset.url, let url = URL(string: urlStr) {
-                        let hasProfile = viewModel.assets.contains(where: { $0.type == "profile" })
-                        let isSterratiPorts = asset.type == "ports" && !hasProfile
-                            && rd.primaryType == "sterrato"
-                        let isFrance = viewModel.race?.countryCode?.uppercased() == "FR"
-                        let effectiveType = isSterratiPorts
-                            ? (isFrance ? "ribinou" : "sterrato")
-                            : (asset.type ?? "")
-                        let displayLabel = Constants.assetTexts[effectiveType] ?? asset.typeLabel
-                        let displayIcon  = assetIcon(for: effectiveType.isEmpty ? asset.type : effectiveType)
-                        Button {
-                            tapAsset(asset, remote: url)
-                        } label: {
-                            ActionStripTile(icon: displayIcon, label: displayLabel)
-                        }
-                        .accessibilityLabel("Ver \(displayLabel)")
-                        .accessibilityHint(asset.isDownloadableR2
-                                           ? "Se abrirá en la app"
-                                           : "Se abrirá en el navegador")
-                    }
+                if let portsAsset {
+                    documentTile(portsAsset, type: portsType)
                 }
 
                 // La acción también sirve de entrada a las notificaciones: no
@@ -694,7 +578,7 @@ struct StageHeaderCard: View {
                         Haptics.play(.primaryAction)
                     } label: {
                         ActionStripTile(
-                            icon: "calendar.badge.plus",
+                            icon: "calendar",
                             label: LocaleService.t("Añadir al calendario", "Add to calendar"),
                             tint: AppTheme.textMuted
                         )
@@ -709,6 +593,22 @@ struct StageHeaderCard: View {
             .padding(.top, 4)
             .accessibilityIdentifier(AccessibilityID.assetSection)
         }
+    }
+
+    /// Botón de un documento de la jornada (Libro de Ruta, rutómetro,
+    /// perfil y mapa oficiales, puertos). `type` decide el rótulo y el icono
+    /// salvo que se indiquen.
+    private func documentTile(_ asset: Asset, type: String, label: String? = nil, icon: String? = nil) -> some View {
+        let displayLabel = label ?? Constants.assetTexts[type] ?? asset.typeLabel
+        return Button {
+            if let urlStr = asset.url, let url = URL(string: urlStr) { tapAsset(asset, remote: url) }
+        } label: {
+            ActionStripTile(icon: icon ?? assetIcon(for: type), label: displayLabel)
+        }
+        .accessibilityLabel(displayLabel)
+        .accessibilityHint(asset.isDownloadableR2
+                           ? LocaleService.t("Se abre en la app", "Opens in the app")
+                           : LocaleService.t("Se abre en el navegador", "Opens in the browser"))
     }
 
     /// Acceso de vuelta a la jornada desde el orden de salida, rotulado como
@@ -732,13 +632,16 @@ struct StageHeaderCard: View {
 
     private func assetIcon(for type: String?) -> String {
         switch type {
-        case "startOrder": return "timer"
-        case "profile": return "chart.line.uptrend.xyaxis"
+        // Los iconos de la tira de la web (`_ACT_SVGS` de js/shared.js).
+        case "startOrder": return "asset.startOrder"
+        case "profile": return "mountain.2"
         case "map": return "map"
-        case "roadbook": return "doc.text"
-        case "ports": return "mountain.2"
+        case "roadbook": return "asset.roadbook"
+        case "technicalGuide": return "asset.technicalGuide"
+        case "ports": return "asset.ports"
         case "live_text": return "text.bubble"
-        case "sterrato", "ribinou": return "circle.grid.3x3.fill"
+        case "pave": return "square.grid.3x3.fill"
+        case "sterrato", "ribinou": return "asset.sterrato"
         default: return "doc"
         }
     }
@@ -769,6 +672,8 @@ struct StageDetailView: View {
     @State private var showAllBroadcasts = false
     /// Selección del perfil compartida con Puntos clave.
     @State private var profileSelection = ProfileSelection()
+    /// Ficha de puerto abierta desde el perfil o desde Puntos clave.
+    @State private var climbRoute: ClimbRoute?
     @AppStorage("cc_profile_mode") private var preferredProfileMode = StageProfileMode.interactive.rawValue
     /// Formato elegido en esta visita al pulsar un punto clave con el perfil
     /// oficial a la vista; no cambia la preferencia guardada.
@@ -781,6 +686,7 @@ struct StageDetailView: View {
     private let manager  = NotificationManager.shared
     private let raceFollow = RaceFollowService.shared
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Carrera y etapa de la jornada que se abre: de la caché si ya hay datos,
     /// si no de la pista del llamador y, en último caso, «Jornada».
@@ -812,7 +718,8 @@ struct StageDetailView: View {
                                 // La revisión cambia solo después de una respuesta
                                 // remota completa.
                                 .id(viewModel.refreshToken)
-                                .padding()
+                                .padding([.horizontal, .bottom], AppTheme.Layout.pageSide)
+                                .padding(.top, AppTheme.Layout.pageTop)
                         }
                         .background(AppTheme.background)
                         .onAppear { scrollToSection(reader) }
@@ -855,26 +762,20 @@ struct StageDetailView: View {
             await viewModel.refresh(raceDayId: raceDayId)
             Haptics.play(.success)
         }
-        .navigationTitle(viewModel.title)
+        .ccNavigationTitle(viewModel.title)
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .toolbar {
             if let race = viewModel.race, race.isStageRace {
-                if #available(iOS 26, *) {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        raceToolbarLink(race)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        raceToolbarLink(race)
-                    }
+                CCToolbarItem(placement: .topBarTrailing) {
+                    raceToolbarLink(race)
                 }
             }
         }
         .safariSheet(url: $safariURL)
         .quickLookSheet(url: $quickLookURL)
         .offlineAccessAlert($offlineAlert)
-
+        .climbDetailDestination($climbRoute)
         .task { await viewModel.load(raceDayId: raceDayId, raceIdHint: raceIdHint) }
         .onChange(of: viewModel.raceDay) { _, newRaceDay in
             guard let raceDay = newRaceDay, let race = viewModel.race else { return }
@@ -894,12 +795,11 @@ struct StageDetailView: View {
     }
 
     private func raceToolbarLink(_ race: Race) -> some View {
+        // Icono de la vuelta completa (lista de etapas), no el logo, que ya
+        // está en la cabecera.
         NavigationLink(destination: RaceDetailView(raceId: race.id)) {
-            RaceLogo(race.logoUrl, size: 24)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            CompetitionLinkIcon()
         }
-        .buttonStyle(.plain)
         .accessibilityLabel(LocaleService.t("Ver todas las etapas de \(race.localizedName)", "View all stages of \(race.localizedName)"))
     }
 
@@ -1027,7 +927,12 @@ struct StageDetailView: View {
     }
 
     private func hasTimes(_ rd: RaceDay) -> Bool {
-        !rd.isCancelledDay && (rd.neutralStartTimeUtc != nil || rd.estimatedFinishTimeUtc != nil)
+        !rd.isCancelledDay && (rd.neutralStartTimeUtc != nil || rd.estimatedFinishTimeUtc != nil || weatherDisplay(rd) != nil)
+    }
+
+    /// Columna «Tiempo»: previsión vigente de la jornada, o nil.
+    private func weatherDisplay(_ rd: RaceDay) -> RaceWeatherDisplay? {
+        rd.isCancelledDay ? nil : RaceWeatherLogic.display(viewModel.weather, dateKey: rd.dateKey)
     }
 
     private func hasMetrics(_ rd: RaceDay) -> Bool {
@@ -1060,7 +965,7 @@ struct StageDetailView: View {
         switch rd.primaryType {
         case "itt": return localeService.t(fem ? "Meta última corredora" : "Meta último corredor", "Last rider finish")
         case "ttt": return localeService.t("Meta último equipo", "Last team finish")
-        default: return localeService.t("Meta estimada", "Estimated finish")
+        default: return localeService.t("Llegada prevista", "Estimated finish")
         }
     }
 
@@ -1074,12 +979,9 @@ struct StageDetailView: View {
         let startTitle = startLabel(rd)
         let finishTitle = finishLabel(rd)
 
-        if hasStart || hasFinish {
-            // Mismo panel y titular que Perfil, Puntos clave y Televisión.
-            StagePanel {
-                StagePanelTitle(localeService.t("Horario", "Schedule"))
-            } content: {
-                HStack(spacing: 20) {
+        let weather = weatherDisplay(rd)
+        if hasStart || hasFinish || weather != nil {
+            let times = HStack(spacing: 8) {
                     if hasStart, let start = rd.neutralStartTimeUtc,
                        let formatted = DateFormatting.formatTimeLocal(start) {
                         let day = DateFormatting.otherDayLabel(start, dateKey: rd.dateKey)
@@ -1090,14 +992,17 @@ struct StageDetailView: View {
                             otherDayText(day)
                             Text(startTitle)
                                 .ccFont(.s13)
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(AppTheme.textMuted)
                         }
+                        .frame(maxWidth: .infinity)
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(localeService.t("\(startTitle) a las \(formatted)", "\(startTitle) at \(formatted)") + (day.map { " (\($0))" } ?? ""))
                     }
 
                     if hasStart && hasFinish {
-                        Image(systemName: "arrow.right")
-                            .foregroundStyle(.tertiary)
+                        Image(ccSymbol: "arrow.right")
+                            .foregroundStyle(AppTheme.textMuted)
                             .accessibilityHidden(true)
                     }
 
@@ -1111,16 +1016,107 @@ struct StageDetailView: View {
                             otherDayText(day)
                             Text(finishTitle)
                                 .ccFont(.s13)
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(AppTheme.textMuted)
                         }
+                        .frame(maxWidth: .infinity)
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(localeService.t("\(finishTitle) a las \(formatted)", "\(finishTitle) at \(formatted)") + (day.map { " (\($0))" } ?? ""))
                     }
+                if !hasStart && !hasFinish {
+                    Text(localeService.t("Sin horarios", "No schedule"))
+                        .ccFont(.s14)
+                        .italic()
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
             }
-            .accessibilityIdentifier(AccessibilityID.timeSection)
+            .frame(maxWidth: .infinity)
+            .padding(16)
+            if let weather {
+                weatherPanel(rd, times: times, weather: weather)
+            } else {
+                // Mismo panel y titular que Perfil, Puntos clave y Televisión.
+                StagePanel {
+                    StagePanelTitle(localeService.t("Horario", "Schedule"))
+                        .frame(maxWidth: .infinity)
+                } content: {
+                    times
+                }
+                .accessibilityIdentifier(AccessibilityID.timeSection)
+            }
         }
+    }
+
+    /// Horario y Tiempo en dos columnas dentro de un mismo panel, también en el
+    /// móvil. Los dos titulares comparten altura para que el divisor alinee y
+    /// el contenido de cada columna queda centrado en vertical bajo el suyo.
+    private func weatherPanel(_ rd: RaceDay, times: some View, weather: RaceWeatherDisplay) -> some View {
+        let place = LocaleService.isEnglish
+            ? (rd.startLocationEn?.isEmpty == false ? rd.startLocationEn : rd.startLocation)
+            : rd.startLocation
+        return HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                StagePanelTitle(localeService.t("Horario", "Schedule"))
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                Divider()
+                times
+                    .frame(maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            Divider()
+            VStack(spacing: 0) {
+                StagePanelTitle(localeService.t("Tiempo", "Weather"))
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                Divider()
+                VStack(spacing: 6) {
+                    HStack(spacing: 8) {
+                        Image(ccSymbol: weather.symbolName)
+                            .font(.system(size: 28))
+                            .symbolRenderingMode(.monochrome)
+                        Text("\(weather.approx ? "≈" : "")\(weather.temp)°")
+                            .ccFont(.s20, weight: .semibold)
+                            .monospacedDigit()
+                    }
+                    Text("\(weather.windFromLetters) \(weather.windKmh) km/h")
+                        .ccFont(.s13)
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.textMuted)
+                    if hasRouteMapForWeather(rd), !weather.approx {
+                        NavigationLink(destination: RouteMapView(raceDay: rd, race: viewModel.race)) {
+                            HStack(spacing: 6) {
+                                Image(ccSymbol: "map").font(.system(size: 13))
+                                Text(localeService.t("Mapa del tiempo", "Weather map"))
+                                    .ccFont(.s13)
+                                    .multilineTextAlignment(.center)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(AppTheme.accentText)
+                        .padding(.top, 2)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(RaceWeatherLogic.accessibilityLabel(weather, place: place, english: LocaleService.isEnglish))
+            }
+            .frame(width: 148)
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+        // Las dos columnas toman la altura de la más alta.
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ccCardSurface()
+        .accessibilityIdentifier(AccessibilityID.timeSection)
+    }
+
+    /// «Mapa del tiempo» solo con GPX (el mismo mapa 3D que «Mapa 3D»).
+    private func hasRouteMapForWeather(_ rd: RaceDay) -> Bool {
+        rd.routeGpxUrl?.isEmpty == false
     }
 
     /// Día de la hora cuando cae en otra fecha que la jornada: "(sáb.)" bajo la hora.
@@ -1129,7 +1125,7 @@ struct StageDetailView: View {
         if let day {
             Text("(\(day))")
                 .ccFont(.s13)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
         }
     }
 
@@ -1141,16 +1137,7 @@ struct StageDetailView: View {
         let hasProfile = rd.hasElevationProfile || officialProfileAsset(rd) != nil
         guard !rd.isCancelledDay, hasProfile,
               !(rd.profileSummits ?? []).isEmpty || !(rd.profileWaypoints ?? []).isEmpty else { return ([], [], false) }
-        let guide = SimplifiedGuide.build(
-            distanceKm: rd.distanceKm ?? rd.elevationProfile?.distance,
-            neutralStartTimeUtc: rd.neutralStartTimeUtc,
-            estimatedFinishTimeUtc: rd.estimatedFinishTimeUtc,
-            summits: rd.profileSummits ?? [],
-            waypoints: rd.profileWaypoints ?? [],
-            primaryType: rd.primaryType
-        )
-        let rows = SimplifiedGuide.keyPointRows(guide)
-        return (rows.all, rows.initial, SimplifiedGuide.hasGuide(guide))
+        return KeyPoints.rows(rd)
     }
 
     /// Filas de «Datos del perfil»: perfil interactivo y jornada no cancelada,
@@ -1176,7 +1163,7 @@ struct StageDetailView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(row.label)
                             .ccFont(.s14)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                         Spacer(minLength: 8)
                         Text(row.value)
                             .ccFont(.s14, weight: .semibold)
@@ -1190,20 +1177,11 @@ struct StageDetailView: View {
         }
     }
 
-    /// Pie de cada puerto, por el km de su cima.
-    private func footBySummitKm(_ rd: RaceDay) -> [Double: Double] {
-        var result: [Double: Double] = [:]
-        for summit in rd.profileSummits ?? [] {
-            if let km = summit.km, let start = summit.startKm, start < km { result[km] = start }
-        }
-        return result
-    }
-
     @ViewBuilder
     private func keyPointsSection(_ rd: RaceDay, points: (all: [GuideRow], initial: [GuideRow], passageTimes: Bool), maxHeight: CGFloat?) -> some View {
         if !points.all.isEmpty {
             let rows = showAllCriticalPoints ? points.all : points.initial
-            let feet = footBySummitKm(rd)
+            let feet = KeyPoints.feet(rd)
             let list = VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     if index > 0 { Divider() }
@@ -1240,30 +1218,6 @@ struct StageDetailView: View {
         }
     }
 
-    private func keyPointRowLabel(_ row: GuideRow, rd: RaceDay) -> String {
-        let label: String
-        if let own = row.label, !own.isEmpty {
-            label = own
-        } else if row.type == "finish" {
-            label = finishPlace(rd) ?? guideTypeLabel(type: "finish", label: nil)
-        } else {
-            label = guideTypeLabel(type: row.type, label: nil)
-        }
-        guard let secondaryType = row.secondaryType else { return label }
-        let secondary = row.secondaryLabel.flatMap { $0.isEmpty ? nil : $0 } ?? guideTypeLabel(type: secondaryType, label: nil)
-        return secondary == label ? label : "\(label) · \(secondary)"
-    }
-
-    /// Localidad de meta (o de salida, si es la misma) en el idioma de la interfaz.
-    private func finishPlace(_ rd: RaceDay) -> String? {
-        let en = LocaleService.isEnglish
-        let finish = en && rd.finishLocationEn?.isEmpty == false ? rd.finishLocationEn : rd.finishLocation
-        let start = en && rd.startLocationEn?.isEmpty == false ? rd.startLocationEn : rd.startLocation
-        if let finish, !finish.isEmpty { return finish }
-        if let start, !start.isEmpty { return start }
-        return nil
-    }
-
     private func isKeyRowSelected(_ row: GuideRow) -> Bool {
         if let pressed = profileSelection.pressedRowID { return pressed == row.id }
         guard profileSelection.range == nil, let km = profileSelection.pointKm else { return false }
@@ -1274,11 +1228,17 @@ struct StageDetailView: View {
     /// Pulsar un punto clave marca su tramo en el perfil (el puerto entero si
     /// es una cima) o fija el punto; pulsarlo de nuevo lo retira.
     private func tapKeyRow(_ row: GuideRow, label: String, rd: RaceDay) {
+        // Un puerto abre su ficha; el resto de puntos marca el perfil.
+        if let route = ClimbRoute.make(row: row, raceDay: rd, race: viewModel.race) {
+            Haptics.play(.selection)
+            climbRoute = route
+            return
+        }
         let wasSelected = isKeyRowSelected(row)
         profileSelection = ProfileSelection()
         guard !wasSelected else { return }
         if activeProfileMode(rd) != .interactive { profileModeOverride = .interactive }
-        if let foot = footBySummitKm(rd)[row.km] {
+        if let foot = KeyPoints.feet(rd)[row.km] {
             profileSelection.range = ProfileRange(a: foot, b: row.km, label: label)
         } else {
             profileSelection.pinnedKm = row.km
@@ -1288,98 +1248,10 @@ struct StageDetailView: View {
         Haptics.play(.selection)
     }
 
-    @ViewBuilder
     private func keyPointRow(_ row: GuideRow, rd: RaceDay, feet: [Double: Double], passageTimes: Bool) -> some View {
-        let interactive = rd.hasElevationProfile
-        let time = passageTimes ? row.timeUtc.flatMap { DateFormatting.formatTimeLocal($0) } : nil
-        let timeText = time.map { (row.isEstimated ? "≈ " : "") + $0 }
-        let kmText = row.kmToGo.map { "\(ProfileFormat.km(max(0, $0))) km" } ?? ""
-        let isFoot = row.type == "climb_foot"
-        let label = isFoot ? "" : keyPointRowLabel(row, rd: rd)
-        let content = HStack(alignment: .center, spacing: 8) {
-            Text(kmText)
-                .ccFont(isFoot ? .s12 : .s14)
-                .monospacedDigit()
-                .foregroundStyle(isFoot ? .tertiary : .secondary)
-                .lineLimit(1)
-                .frame(width: 64, alignment: .leading)
-            if isFoot {
-                // Pie de puerto: fila secundaria, más baja y en gris, sin
-                // icono; un hueco ocupa el lugar del marcador.
-                Color.clear.frame(width: 20, height: 1)
-                Text(localeService.t("Pie de \(row.label ?? "puerto")", "Foot of \(row.label ?? "climb")") + (timeText.map { " · \($0)" } ?? ""))
-                    .ccFont(.s12)
-                    .foregroundStyle(.tertiary)
-            } else {
-                HStack(spacing: -3) {
-                    GuideMarkerView(type: row.type, category: row.category)
-                        .frame(width: 20, height: 20)
-                    if let secondaryType = row.secondaryType {
-                        GuideMarkerView(type: secondaryType, category: nil)
-                            .frame(width: 20, height: 20)
-                    }
-                }
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(label)
-                        .ccFont(.s14)
-                        .foregroundStyle(.primary)
-                    let small = [timeText, climbSummary(row, rd: rd, feet: feet)].compactMap { $0 }.joined(separator: " · ")
-                    if !small.isEmpty {
-                        Text(small)
-                            .ccFont(.s12)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .multilineTextAlignment(.leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, isFoot ? 4 : 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isKeyRowSelected(row) ? AppTheme.neutralFill : Color.clear)
-
-        if interactive {
-            Button {
-                tapKeyRow(row, label: isFoot ? (row.label ?? localeService.t("Puerto", "Climb")) : label, rd: rd)
-            } label: {
-                content.contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(isKeyRowSelected(row) ? .isSelected : [])
-        } else {
-            content
-        }
-    }
-
-    /// Longitud y pendiente media del puerto, del pie a la cima
-    /// («8,3 km al 7,1 %»).
-    private func climbSummary(_ row: GuideRow, rd: RaceDay, feet: [Double: Double]) -> String? {
-        guard row.type == "summit", let foot = feet[row.km] else { return nil }
-        let length = "\(ProfileFormat.km(row.km - foot)) km"
-        guard rd.hasElevationProfile, let points = rd.elevationProfile?.points,
-              let gradient = ProfileSegment.climbGradient(points: points, footKm: foot, summitKm: row.km) else { return length }
-        return "\(length) \(localeService.t("al", "at")) \(ProfileFormat.gradient(gradient)) %"
-    }
-
-    private func guideTypeLabel(type: String, label: String?) -> String {
-        switch type {
-        case "start":  return localeService.t("Salida", "Start")
-        case "finish": return localeService.t("Llegada", "Finish")
-        case "climb_foot":
-            return label.map { localeService.t("Pie de \($0)", "Foot of \($0)") }
-                ?? localeService.t("Pie de puerto", "Foot of climb")
-        case "summit": return label ?? localeService.t("Cima", "Summit")
-        case "intermediate_sprint": return label ?? localeService.t("Sprint intermedio", "Intermediate sprint")
-        case "bonus_sprint":        return label ?? localeService.t("Sprint bonificación", "Bonus sprint")
-        case "intermediate_split":  return label ?? localeService.t("Punto intermedio", "Intermediate point")
-        case "cobblestone":         return label ?? localeService.t("Pavé", "Cobbles")
-        case "sterrato":            return label ?? localeService.t("Sterrato", "Gravel")
-        case "town":                return label ?? localeService.t("Localidad", "Town")
-        default:                    return label ?? type
-        }
+        let label = row.type == "climb_foot" ? (row.label ?? localeService.t("Puerto", "Climb")) : KeyPoints.label(row, rd: rd)
+        return KeyPointRowView(row: row, rd: rd, feet: feet, passageTimes: passageTimes, selected: isKeyRowSelected(row),
+                               onTap: rd.hasElevationProfile ? { tapKeyRow(row, label: label, rd: rd) } : nil)
     }
 
     @ViewBuilder
@@ -1403,9 +1275,10 @@ struct StageDetailView: View {
 
     private func metricRow(_ label: String, _ value: String) -> some View {
         GridRow {
-            Text(label).ccFont(.s13).foregroundStyle(.secondary)
+            Text(label).ccFont(.s13).foregroundStyle(AppTheme.textMuted)
             Text(value).ccFont(.s14, weight: .semibold).monospacedDigit()
         }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Perfil
@@ -1433,6 +1306,11 @@ struct StageDetailView: View {
                 mode: activeProfileMode(rd),
                 readoutInline: readoutInline,
                 selection: $profileSelection,
+                onOpenClimb: { index in
+                    if let route = ClimbRoute.make(raceDay: rd, race: viewModel.race, summitIndex: index) {
+                        climbRoute = route
+                    }
+                },
                 onSelectMode: { mode in
                     profileModeOverride = nil
                     preferredProfileMode = mode.rawValue
@@ -1472,7 +1350,7 @@ struct StageDetailView: View {
                     if rd.isDescriptionAutoTranslated && !paragraphs.isEmpty {
                         Text("AI translated from Spanish, might contain errors")
                             .ccFont(.s12)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                     }
                 }
             } content: {
@@ -1494,12 +1372,12 @@ struct StageDetailView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(row.0)
                             .ccFont(.s13)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                             .frame(width: 160, alignment: .leading)
                             .accessibilityAddTraits(.isHeader)
                         Text(row.1)
                             .ccFont(.s14)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.horizontal, 12)
@@ -1511,15 +1389,25 @@ struct StageDetailView: View {
 
     // MARK: - Vídeos
 
-    /// Desplaza una vez la jornada a su panel Vídeos si se abrió con esa sección.
+    /// Desplaza una vez la jornada al panel pedido («tv», «videos») si se abrió
+    /// con esa sección desde Próximas.
     private func scrollToSection(_ reader: ScrollViewProxy) {
-        guard initialSection == "videos", !didScrollToSection, let rd = viewModel.raceDay,
-              !mediaState(rd).entries.isEmpty else { return }
+        guard let initialSection, !didScrollToSection, let rd = viewModel.raceDay else { return }
+        let target: String?
+        switch initialSection {
+        case "videos":
+            target = mediaState(rd).entries.isEmpty ? nil : "videos"
+        case "tv":
+            target = "tv"
+        default:
+            target = nil
+        }
+        guard let target else { return }
         didScrollToSection = true
         Task { @MainActor in
             // El panel se coloca tras la primera pasada de maquetación.
             try? await Task.sleep(for: .milliseconds(200))
-            withAnimation(.easeInOut(duration: 0.3)) { reader.scrollTo("videos", anchor: .top) }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { reader.scrollTo(target, anchor: .top) }
         }
     }
 
@@ -1605,7 +1493,7 @@ struct StageDetailView: View {
                        let urlString = asset.url,
                        let url = URL(string: urlString) {
                         Button(localeService.t("Live texto", "Live text")) {
-                            tapExternal(url: url)
+                            tapBroadcast(url: url)
                         }
                         .stagePanelAction()
                         .accessibilityHint(localeService.t("Se abrirá en el navegador", "Will open in browser"))
@@ -1623,14 +1511,14 @@ struct StageDetailView: View {
                 if visibleBroadcasts.isEmpty && hasHiddenBroadcasts && !showAllBroadcasts {
                     Text(localeService.t("No hay TV en tu región", "No TV in your region"))
                         .ccFont(.s14)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                 }
                 if let noTelevisionText {
                     Text(noTelevisionText)
                         .ccFont(.s14)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                 }
@@ -1669,6 +1557,7 @@ struct StageDetailView: View {
             // el ancho.
             .frame(width: single ? singleWidth : nil)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .id("tv")
             .accessibilityIdentifier(AccessibilityID.broadcastSection)
         }
     }
@@ -1682,7 +1571,8 @@ struct StageDetailView: View {
                               quickLookURL: $quickLookURL, offlineAlert: $offlineAlert)
     }
 
-    /// Abre una URL externa (web oficial, broadcast TV, live_text, inscritos web).
+    /// Abre una URL externa que no es una emisión ni live texto (web oficial,
+    /// inscritos web).
     /// Sin red, siempre modal "Enlace externo". Si el host tiene app nativa
     /// preferida (X, YouTube, HBO Max…) intenta su enlace universal. Si la app
     /// correspondiente no está instalada, permanece en el navegador interno.
@@ -1714,10 +1604,10 @@ struct StageDetailView: View {
         tapExternal(url: url)
     }
 
-    /// Abre una retransmisión en su app nativa cuando está instalada; si el
-    /// enlace universal no tiene receptor, usa `SFSafariViewController` in-app.
+    /// Abre una retransmisión o el live texto en su app o en el navegador del
+    /// sistema.
     private func tapBroadcast(url: URL) {
-        ExternalLinkOpener.open(url, safariURL: $safariURL, offlineAlert: $offlineAlert)
+        BroadcastLinkOpener.open(url, offlineAlert: $offlineAlert)
     }
 }
 
@@ -1738,8 +1628,18 @@ private struct StageProfileSection: View {
     let mode: StageProfileMode
     let readoutInline: Bool
     @Binding var selection: ProfileSelection
+    let onOpenClimb: (Int) -> Void
     let onSelectMode: (StageProfileMode) -> Void
     let onOpenOfficial: (Asset) -> Void
+
+    /// Localidades de salida y meta que rotula el perfil, en el idioma de la interfaz.
+    private var stageLocations: (start: String, finish: String) {
+        let en = LocaleService.isEnglish
+        func pick(_ es: String?, _ english: String?) -> String {
+            (en && english?.isEmpty == false ? english : es) ?? ""
+        }
+        return (pick(raceDay.startLocation, raceDay.startLocationEn), pick(raceDay.finishLocation, raceDay.finishLocationEn))
+    }
 
     private var hasInteractive: Bool { raceDay.hasElevationProfile }
     private var points: [ElevationPoint] { raceDay.elevationProfile?.points ?? [] }
@@ -1771,8 +1671,12 @@ private struct StageProfileSection: View {
                             profile: profile,
                             summits: raceDay.profileSummits ?? [],
                             waypoints: raceDay.profileWaypoints ?? [],
-                            profileColor: race?.colorHex.map { Color(hex: $0) } ?? .accentColor,
-                            selection: $selection
+                            colorHex: race?.colorHex,
+                            theme: .of(race: race, raceDay: raceDay),
+                            startLocation: stageLocations.start,
+                            finishLocation: stageLocations.finish,
+                            selection: $selection,
+                            onOpenClimb: onOpenClimb
                         )
                     }
                 case .official:
@@ -1842,7 +1746,7 @@ private struct OfficialStageProfilePreview: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(LocaleService.t("Perfil oficial", "Official profile"))
-        .accessibilityHint(LocaleService.t("Pulsa dos veces para abrirlo a tamaño completo", "Double tap to open it full size"))
+        .accessibilityHint(LocaleService.t("Abre el perfil a tamaño completo", "Opens the profile full size"))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onOpen() }
         .task(id: asset.id) {
@@ -1968,9 +1872,9 @@ struct BroadcastRowView: View {
                     Button {
                         showsNote = true
                     } label: {
-                        Image(systemName: "info.circle")
+                        Image(ccSymbol: "info.circle")
                             .frame(width: 24, height: 24)
-                            .contentShape(Rectangle())
+                            .minimumHitArea(CGSize(width: 24, height: 24))
                     }
                     .buttonStyle(.borderless)
                     .tint(.secondary)
@@ -2002,7 +1906,7 @@ struct BroadcastRowView: View {
                     Text(time)
                         .ccFont(.s14)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
                 if let url {
                     Button("\(LocaleService.t("Ver", "Watch")) ↗") {
@@ -2150,7 +2054,6 @@ struct ActionStripTile: View {
     let label: String
     /// Color del contenido; por defecto, neutro.
     var tint: Color? = nil
-    var showsTrailingSeparator = true
     /// Destaca la celda («Clasificaciones») con el texto en acento y negrita.
     var highlighted = false
 
@@ -2162,51 +2065,46 @@ struct ActionStripTile: View {
     /// Con letra grande la celda crece con ella (las tiras que la alojan, también).
     @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
 
-    private var maximumWidth: CGFloat? {
-        if stretches { return .infinity }
-        return highlighted ? nil : Self.minimumWidth
-    }
+    /// Al repartir, la celda llena su parte; en el carril, mide lo que pida
+    /// su rótulo (al menos `minimumWidth`).
+    private var maximumWidth: CGFloat? { stretches ? .infinity : nil }
 
     var body: some View {
         VStack(spacing: 4) {
             Group {
+                // Los iconos dibujados crecen con la letra, como los símbolos.
                 if icon == "cc.cursor" {
                     Image("ActionCursor")
                         .renderingMode(.template)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 17, height: 17)
+                        .frame(width: 14 * textScale, height: 14 * textScale)
                 } else if icon == StartlistIcon.name {
-                    StartlistIcon(size: 17)
+                    StartlistIcon(size: 14 * textScale)
                 } else {
-                    Image(systemName: icon)
-                        .font(.subheadline)
+                    Image(ccSymbol: icon)
+                        .font(.cc(.caption))
                 }
             }
-            .foregroundStyle(highlighted ? Color.accentColor : (tint ?? AppTheme.textMuted))
+            // Icono de 14 y en el color del texto, como en Android y en la web.
+            .foregroundStyle(highlighted ? Color.accentColor : (tint ?? AppTheme.textPrimary))
             Text(label)
                 .ccFont(.s13, weight: highlighted ? .bold : .semibold)
                 .foregroundStyle(highlighted ? Color.accentColor : (tint ?? AppTheme.textPrimary))
                 .lineLimit(1)
-                .truncationMode(.tail)
+                // El rótulo nunca se corta con puntos suspensivos: la celda
+                // crece con él.
+                .fixedSize(horizontal: true, vertical: false)
         }
-        // La celda destacada ("Clasificaciones") se ensancha con su etiqueta;
-        // el resto conserva el ancho fijo de la tira, salvo en una tira que
-        // reparte el ancho (`ResultsFittingRail`): ancho ideal mínimo y
-        // flexible, para que `ViewThatFits` valore la suma de mínimos.
+        .padding(.horizontal, 8)
+        // Ancho ideal = el del rótulo (al menos `minimumWidth`): en una tira
+        // que reparte el ancho (`ResultsFittingRail`), `ViewThatFits` solo
+        // reparte si caben todos los rótulos enteros; si no, carril con
+        // desplazamiento.
         .frame(minWidth: Self.minimumWidth,
-               idealWidth: stretches ? Self.minimumWidth : nil,
                maxWidth: maximumWidth,
                minHeight: 60 * textScale, maxHeight: 60 * textScale)
-        .padding(.horizontal, highlighted ? 8 : 0)
         .background(AppTheme.railBackground)
-        .overlay(alignment: .trailing) {
-            if showsTrailingSeparator {
-                Rectangle()
-                    .fill(AppTheme.border)
-                    .frame(width: 1)
-            }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
     }
@@ -2252,14 +2150,17 @@ private struct StageNotificationChip: View {
 struct GuideMarkerView: View {
     let type: String
     let category: String?
+    /// Colores de cima, sprint y bonificación de la carrera (los mismos que el
+    /// perfil, `ProfileTheme`).
+    var theme: ProfileTheme = .tour
 
     private var circleColor: Color {
         switch type {
         case "start":               return Color(red: 0.24, green: 0.73, blue: 0.44)
         case "finish":              return Color(red: 0.90, green: 0.24, blue: 0.24)
-        case "climb_foot", "summit": return Color(red: 0.77, green: 0.19, blue: 0.19)
-        case "intermediate_sprint": return Color(red: 0.24, green: 0.73, blue: 0.44)
-        case "bonus_sprint":        return Color(red: 0.90, green: 0.72, blue: 0.0)
+        case "climb_foot", "summit": return theme.colors.cima
+        case "intermediate_sprint": return theme.colors.sprint
+        case "bonus_sprint":        return theme.colors.bonus
         case "intermediate_split":  return Color(red: 0.10, green: 0.36, blue: 0.66)
         case "cobblestone":         return Color(white: 0.55)
         case "sterrato":            return Color(red: 0.77, green: 0.59, blue: 0.35)
@@ -2284,8 +2185,8 @@ struct GuideMarkerView: View {
             Circle().fill(circleColor)
             if let letter {
                 Text(letter)
-                    .font(.system(size: letter.count >= 2 ? 9 : 11, weight: .bold))
-                    .foregroundStyle(type == "bonus_sprint" ? .black : .white)
+                    .font(.cc(letter.count >= 2 ? 9 : 11, weight: .bold))
+                    .foregroundStyle(type == "bonus_sprint" ? theme.colors.bonusText : type == "intermediate_sprint" ? theme.colors.sprintText : .white)
             } else {
                 Canvas { ctx, size in
                     let w = size.width
@@ -2337,9 +2238,9 @@ func drawSurfaceGlyph(type: String, context ctx: GraphicsContext, center: CGPoin
     let white = GraphicsContext.Shading.color(.white)
     switch type {
     case "cobblestone":
-        let pts = [p(-1.6, 4.4), p(-4.4, 0.55), p(-1.6, -2.75), p(2.25, -4.4), p(4.4, -2.75), p(5.5, 0.55), p(3.85, 4.4)]
-        var path = Path(); path.move(to: pts[0]); for i in 1..<pts.count { path.addLine(to: pts[i]) }; path.closeSubpath()
-        ctx.stroke(path, with: white, style: StrokeStyle(lineWidth: 1.2 * u, lineCap: .round, lineJoin: .round))
+        // Rejilla 3 × 3 (Lucide `grid-3x3`), la misma del mapa y del perfil.
+        let grid = paveGridPath(half: 4.4 * u).applying(CGAffineTransform(translationX: cx, y: cy))
+        ctx.stroke(grid, with: white, style: StrokeStyle(lineWidth: 1.2 * u, lineCap: .round, lineJoin: .round))
     case "sterrato":
         let st = StrokeStyle(lineWidth: 1.2 * u)
         func ellipse(_ ecx: CGFloat, _ ecy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) {
@@ -2347,5 +2248,165 @@ func drawSurfaceGlyph(type: String, context ctx: GraphicsContext, center: CGPoin
         }
         ellipse(-3, 2.5, 2.5, 1.65); ellipse(2.5, 2.5, 2.2, 1.55); ellipse(0, -1.7, 2.5, 1.65)
     default: break
+    }
+}
+
+
+// MARK: - Puntos clave (jornada y mapa del recorrido)
+
+/// Filas y textos de Puntos clave, comunes a la ficha de jornada y al mapa del
+/// recorrido (`RouteMapView`). Espejo de `js/stage/profile.js`.
+enum KeyPoints {
+    /// Lista completa (sin la salida), resumida y si hay horas de paso.
+    static func rows(_ rd: RaceDay) -> (all: [GuideRow], initial: [GuideRow], passageTimes: Bool) {
+        let guide = SimplifiedGuide.build(
+            distanceKm: rd.distanceKm ?? rd.elevationProfile?.distance,
+            neutralStartTimeUtc: rd.neutralStartTimeUtc,
+            estimatedFinishTimeUtc: rd.estimatedFinishTimeUtc,
+            summits: rd.profileSummits ?? [],
+            waypoints: rd.profileWaypoints ?? [],
+            primaryType: rd.primaryType
+        )
+        let rows = SimplifiedGuide.keyPointRows(guide)
+        return (rows.all, rows.initial, SimplifiedGuide.hasGuide(guide))
+    }
+
+    /// Pie de cada puerto, por el km de su cima.
+    static func feet(_ rd: RaceDay) -> [Double: Double] {
+        var result: [Double: Double] = [:]
+        for summit in rd.profileSummits ?? [] {
+            if let km = summit.km, let start = summit.startKm, start < km { result[km] = start }
+        }
+        return result
+    }
+
+    static func label(_ row: GuideRow, rd: RaceDay) -> String {
+        let label: String
+        if let own = row.label, !own.isEmpty {
+            label = own
+        } else if row.type == "finish" {
+            label = finishPlace(rd) ?? typeLabel("finish")
+        } else {
+            label = typeLabel(row.type)
+        }
+        guard let secondaryType = row.secondaryType else { return label }
+        let secondary = row.secondaryLabel.flatMap { $0.isEmpty ? nil : $0 } ?? typeLabel(secondaryType)
+        return secondary == label ? label : "\(label) · \(secondary)"
+    }
+
+    /// Localidad de meta (o de salida, si es la misma) en el idioma de la interfaz.
+    static func finishPlace(_ rd: RaceDay) -> String? {
+        let en = LocaleService.isEnglish
+        let finish = en && rd.finishLocationEn?.isEmpty == false ? rd.finishLocationEn : rd.finishLocation
+        let start = en && rd.startLocationEn?.isEmpty == false ? rd.startLocationEn : rd.startLocation
+        if let finish, !finish.isEmpty { return finish }
+        if let start, !start.isEmpty { return start }
+        return nil
+    }
+
+    /// Longitud y pendiente media del puerto, del pie a la cima
+    /// («8,3 km al 7,1 %»).
+    static func climbSummary(_ row: GuideRow, rd: RaceDay, feet: [Double: Double]) -> String? {
+        guard row.type == "summit", let foot = feet[row.km] else { return nil }
+        let length = "\(ProfileFormat.km(row.km - foot)) km"
+        guard rd.hasElevationProfile, let points = rd.elevationProfile?.points,
+              let gradient = ProfileSegment.climbGradient(points: points, footKm: foot, summitKm: row.km) else { return length }
+        return "\(length) \(LocaleService.t("al", "at")) \(ProfileFormat.gradient(gradient)) %"
+    }
+
+    static func typeLabel(_ type: String, label: String? = nil) -> String {
+        switch type {
+        case "start":  return LocaleService.t("Salida", "Start")
+        case "finish": return LocaleService.t("Llegada", "Finish")
+        case "climb_foot":
+            return label.map { LocaleService.t("Pie de \($0)", "Foot of \($0)") }
+                ?? LocaleService.t("Pie de puerto", "Foot of climb")
+        case "summit": return label ?? LocaleService.t("Cima", "Summit")
+        case "intermediate_sprint": return label ?? LocaleService.t("Sprint intermedio", "Intermediate sprint")
+        case "bonus_sprint":        return label ?? LocaleService.t("Sprint bonificación", "Bonus sprint")
+        case "intermediate_split":  return label ?? LocaleService.t("Punto intermedio", "Intermediate point")
+        case "cobblestone":         return label ?? LocaleService.t("Pavé", "Cobbles")
+        case "sterrato":            return label ?? LocaleService.t("Sterrato", "Gravel")
+        case "town":                return label ?? LocaleService.t("Localidad", "Town")
+        default:                    return label ?? type
+        }
+    }
+}
+
+/// Fila de Puntos clave: distancia a meta, marcador, nombre y, debajo, hora de
+/// paso y ficha del puerto. Los pies de puerto, más bajos y en gris. Con
+/// `onTap`, la fila es un botón.
+struct KeyPointRowView: View {
+    let row: GuideRow
+    let rd: RaceDay
+    let feet: [Double: Double]
+    let passageTimes: Bool
+    let selected: Bool
+    let onTap: (() -> Void)?
+    /// Columna de km: crece con la letra hasta 1,6 veces.
+    @ScaledMetric(relativeTo: .subheadline) private var kmScale: CGFloat = 1
+    private var kmWidth: CGFloat { 64 * min(kmScale, 1.6) }
+
+    var body: some View {
+        if let onTap {
+            Button(action: onTap) { content.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+        } else {
+            content.accessibilityElement(children: .combine)
+        }
+    }
+
+    private var content: some View {
+        let time = passageTimes ? row.timeUtc.flatMap { DateFormatting.formatTimeLocal($0) } : nil
+        let timeText = time.map { (row.isEstimated ? "≈ " : "") + $0 }
+        let kmText = row.kmToGo.map { "\(ProfileFormat.km(max(0, $0))) km" } ?? ""
+        let isFoot = row.type == "climb_foot"
+        let label = isFoot ? "" : KeyPoints.label(row, rd: rd)
+        return HStack(alignment: .center, spacing: 8) {
+            Text(kmText)
+                .ccFont(isFoot ? .s12 : .s14)
+                .monospacedDigit()
+                .foregroundStyle(isFoot ? AppTheme.textDim : AppTheme.textMuted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: kmWidth, alignment: .leading)
+            if isFoot {
+                // Pie de puerto: fila secundaria, más baja y en gris, sin
+                // icono; un hueco ocupa el lugar del marcador.
+                Color.clear.frame(width: 20, height: 1)
+                MetaSeparator.text(LocaleService.t("Pie de \(row.label ?? "puerto")", "Foot of \(row.label ?? "climb")") + (timeText.map { " · \($0)" } ?? ""))
+                    .ccFont(.s12)
+                    .foregroundStyle(AppTheme.textDim)
+            } else {
+                HStack(spacing: -3) {
+                    GuideMarkerView(type: row.type, category: row.category, theme: .of(race: nil, raceDay: rd))
+                        .frame(width: 20, height: 20)
+                    if let secondaryType = row.secondaryType {
+                        GuideMarkerView(type: secondaryType, category: nil, theme: .of(race: nil, raceDay: rd))
+                            .frame(width: 20, height: 20)
+                    }
+                }
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    MetaSeparator.text(label)
+                        .ccFont(.s14)
+                        .foregroundStyle(.primary)
+                    let small = [timeText, KeyPoints.climbSummary(row, rd: rd, feet: feet)].compactMap { $0 }.joined(separator: " · ")
+                    if !small.isEmpty {
+                        MetaSeparator.text(small)
+                            .ccFont(.s12)
+                            .monospacedDigit()
+                            .foregroundStyle(AppTheme.textMuted)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, isFoot ? 4 : 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(selected ? AppTheme.neutralFill : Color.clear)
     }
 }

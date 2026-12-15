@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { RESERVA_ANDROID } from './familia-portada.mjs';
+import { RESERVA_ANDROID } from './reserva-android.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const load = file => import(pathToFileURL(join(ROOT, file)).href);

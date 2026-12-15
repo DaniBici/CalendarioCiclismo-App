@@ -11,7 +11,9 @@
 // Por defecto solo planifica (modo sombra). `--apply-sources=` concede escritura
 // por fuente. Nunca elimina filas.
 import { fileURLToPath } from 'node:url';
-import { HBO_SOURCE_URL, dateKeyInZone } from './broadcasts-sync-core.mjs';
+import {
+  HBO_LOOKAHEAD_DAYS, HBO_SOURCE_URL, NEAR_WINDOW_DAYS, beyondNearWindow, dateKeyInZone,
+} from './broadcasts-sync-core.mjs';
 import { SPORZA_LIVESTREAM_URL, sporzaScheduleUrl } from './sporza-collector.mjs';
 import {
   CX_SOURCES, CX_TIME_ZONE, HBO_CX_SOURCE, SPORZA_CX_SOURCE,
@@ -21,7 +23,8 @@ import {
 
 const USER_AGENT = 'CalendarioCiclismo/broadcasts-sync (+https://calendariociclismo.app)';
 const WINDOW_BEFORE_DAYS = 1;
-const WINDOW_AFTER_DAYS = 8;
+// Sporza solo publica la semana próxima; HBO Max, semanas antes.
+const WINDOW_AFTER_DAYS = { [HBO_CX_SOURCE]: HBO_LOOKAHEAD_DAYS, [SPORZA_CX_SOURCE]: NEAR_WINDOW_DAYS };
 
 async function fetchText(url) {
   const response = await fetch(url, {
@@ -56,7 +59,7 @@ export async function collectSporzaCx({ fetcher = fetchText, todayKey } = {}) {
   if (rowCount === 0) {
     throw new Error('El esquema de livestreams de Sporza no contiene filas: contrato de página modificado');
   }
-  const [fromKey, toKey] = [addDays(todayKey, -WINDOW_BEFORE_DAYS), addDays(todayKey, WINDOW_AFTER_DAYS)];
+  const [fromKey, toKey] = [addDays(todayKey, -WINDOW_BEFORE_DAYS), addDays(todayKey, WINDOW_AFTER_DAYS[SPORZA_CX_SOURCE])];
   const inWindow = livestreams.filter((event) => withinWindow(event.dateKey, fromKey, toKey));
   const matchesByDate = new Map();
   for (const dateKey of new Set(inWindow.map((event) => event.dateKey))) {
@@ -71,7 +74,7 @@ export async function collectSporzaCx({ fetcher = fetchText, todayKey } = {}) {
 
 export async function loadCxRaces(db, fromKey, toKey) {
   const { rows } = await db.query(
-    `SELECT r.id, r.name, r."nameEn", r.venue, r."dateKey"::text AS "dateKey",
+    `SELECT r.id, r.name, r."nameEn", r.venue, r."venueEn", r."dateKey"::text AS "dateKey",
             r."endDateKey"::text AS "endDateKey", r."isCancelled",
             t.name AS "tournamentName", t."nameEn" AS "tournamentNameEn",
             coalesce((SELECT jsonb_agg(jsonb_build_object(
@@ -210,7 +213,8 @@ export async function runCxBroadcasts({
 } = {}) {
   const todayKey = dateKeyInZone(now, CX_TIME_ZONE);
   const fromKey = addDays(todayKey, -WINDOW_BEFORE_DAYS);
-  const toKey = addDays(todayKey, WINDOW_AFTER_DAYS);
+  const toKeyFor = (source) => addDays(todayKey, WINDOW_AFTER_DAYS[source]);
+  const toKey = sources.map(toKeyFor).sort().at(-1) || todayKey;
   const report = [];
   const failures = [];
   const events = [];
@@ -222,7 +226,7 @@ export async function runCxBroadcasts({
   for (const source of sources) {
     try {
       const collected = await collect[source]();
-      events.push(...collected.events.filter((event) => withinWindow(event.dateKey, fromKey, toKey)));
+      events.push(...collected.events.filter((event) => withinWindow(event.dateKey, fromKey, toKeyFor(source))));
       report.push(...collected.diagnostics);
     } catch (error) {
       failures.push({ source, error });
@@ -245,9 +249,11 @@ export async function runCxBroadcasts({
         detail: `Categoría no reconocida en «${event.subtitle || event.competition}».` });
       continue;
     }
+    // Un evento lejano sin carrera no es un aviso: puede no estar dada de alta.
+    const far = beyondNearWindow(event.dateKey, todayKey);
     const match = matchCxRace(event, races);
     if (match.status !== 'matched') {
-      report.push({ ...base, action: match.status, category: event.category,
+      report.push({ ...base, action: far ? 'deferred_unmatched' : match.status, category: event.category,
         detail: match.status === 'ambiguous'
           ? `Varias carreras coinciden con la sede «${event.venueLabel}».`
           : `Ninguna carrera CX del ${event.dateKey} coincide con la sede «${event.venueLabel}».`,
@@ -256,14 +262,16 @@ export async function runCxBroadcasts({
     }
     const category = match.race.categories.find((item) => item.category === event.category);
     if (!category || category.isCancelled) {
-      report.push({ ...base, action: 'unmatched', category: event.category, raceId: match.race.id,
+      report.push({ ...base, action: far ? 'deferred_unmatched' : 'unmatched', category: event.category, raceId: match.race.id,
         detail: !category
           ? `La carrera ${match.race.id} no tiene la categoría ${event.category}.`
           : `La categoría ${event.category} de la carrera ${match.race.id} está cancelada.` });
       continue;
     }
     if (!entriesByRace.has(match.race.id)) entriesByRace.set(match.race.id, []);
-    entriesByRace.get(match.race.id).push({ event, desired: desiredRows(event), base, raceId: match.race.id });
+    entriesByRace.get(match.race.id).push({
+      event, desired: desiredRows(event), base, raceId: match.race.id, allowLargeChange: far,
+    });
   }
 
   const currentRows = await loadBroadcasts(client, [...entriesByRace.keys()]);

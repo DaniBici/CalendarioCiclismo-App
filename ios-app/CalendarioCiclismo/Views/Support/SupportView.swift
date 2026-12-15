@@ -35,12 +35,12 @@ struct SupportView: View {
             }
             .background(AppTheme.background.ignoresSafeArea())
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                CCToolbarItem(placement: .topBarTrailing) {
                     Button {
                         premium.dismissSupport()
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark")
+                        Image(ccSymbol: "xmark")
                     }
                     .accessibilityLabel(LocaleService.t("Cerrar", "Close"))
                 }
@@ -94,6 +94,7 @@ struct SupportView: View {
                 "Hazte Amigo de Calendario Ciclismo",
                 "Become a Friend of Calendario Ciclismo"
             ))
+            .accessibilityAddTraits(.isHeader)
             .ccFont(.s20, weight: .bold)
             .multilineTextAlignment(.center)
             Text(LocaleService.t(
@@ -101,7 +102,7 @@ struct SupportView: View {
                 "Voluntarily help cover servers, tools and maintenance."
             ))
             .ccFont(.s14)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
             .multilineTextAlignment(.center)
         }
     }
@@ -110,11 +111,11 @@ struct SupportView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(
                 LocaleService.t("Icono exclusivo mientras seas Amigo", "Exclusive icon while you are a Friend"),
-                systemImage: "app.badge"
+                ccSymbol: "app.badge"
             )
             Label(
                 LocaleService.t("La app completa es gratuita para todos", "The complete app is free for everyone"),
-                systemImage: "checkmark.seal.fill"
+                ccSymbol: "checkmark.seal.fill"
             )
         }
         .ccFont(.s14)
@@ -134,10 +135,11 @@ struct SupportView: View {
                         "See how the project is built and sustained."
                     ))
                     .ccFont(.s12)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
                 }
                 Spacer()
-                Image(systemName: "arrow.up.right")
+                Image(ccSymbol: "arrow.up.right")
+                    .accessibilityHidden(true)
             }
             .padding(16)
             .ccCardSurface()
@@ -147,9 +149,10 @@ struct SupportView: View {
 
     private var legacyPremiumCard: some View {
         VStack(spacing: 8) {
-            Image(systemName: "medal.fill")
-                .font(.title)
+            Image(ccSymbol: "medal.fill")
+                .font(.cc(.title))
                 .foregroundStyle(.orange)
+                .accessibilityHidden(true)
             Text(LocaleService.t("Eres Fundador", "You are a Founder"))
                 .ccFont(.s16, weight: .semibold)
             Text(LocaleService.t(
@@ -157,7 +160,7 @@ struct SupportView: View {
                 "Your Premium remains active until it expires and will not renew again. Once it ends, you can become a Friend. In the meantime, if you want to keep supporting the project, you can make a one-time contribution."
             ))
             .ccFont(.s14)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
             .multilineTextAlignment(.center)
         }
         .padding(16)
@@ -180,12 +183,13 @@ struct SupportView: View {
             selectedPlan = plan
         } label: {
             HStack {
-                Image(systemName: selectedPlan == plan ? "largecircle.fill.circle" : "circle")
+                Image(ccSymbol: selectedPlan == plan ? "largecircle.fill.circle" : "circle")
+                    .accessibilityHidden(true)
                 Text(product(for: plan)?.displayPrice ?? fallback)
                     .ccFont(.s16, weight: .semibold)
                 Text(period)
                     .ccFont(.s14)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
                 Spacer()
                 if plan == .yearly {
                     Text(LocaleService.t("Mejor opción", "Best value"))
@@ -201,6 +205,7 @@ struct SupportView: View {
             .ccCardSurface()
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selectedPlan == plan ? .isSelected : [])
     }
 
     private var subscribeButton: some View {
@@ -230,7 +235,7 @@ struct SupportView: View {
                 "No subscription and no functional advantages."
             ))
             .ccFont(.s12)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
 
             HStack(spacing: 8) {
                 contributionButton(id: PremiumService.contributionSmallID, fallback: "2,99 €")
@@ -288,7 +293,7 @@ struct SupportView: View {
                 "The membership renews automatically at the displayed price until you cancel it from your Apple account. All features remain free."
              ))
         .ccFont(.s12)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(AppTheme.textMuted)
         .multilineTextAlignment(.center)
     }
 

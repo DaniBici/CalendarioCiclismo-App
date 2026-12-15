@@ -14,21 +14,24 @@
 //  (js/results/dom.js).
 // ─────────────────────────────────────────────────────────────────
 
+import { rankTies, rankTieCellHtml } from './results/rank-tie.js';
 import { timeToSeconds, secondsToGap, formatGap, cleanTimeText, secondsToAbsText } from './results/time.js';
-import { stageContextHtml } from './stage/context.js';
+import { stageContextHtml, stageContextTitle } from './stage/context.js';
 import { stageVideoEntries } from './services/stage-videos.js';
 import { stageVideosContextHtml } from './stage/videos-html.js';
 import { stageProfileHtml } from './stage/profile.js';
-import { TEAM_COLUMNS, resultTeamStripes, teamsForSeason, splitStartlistTeams } from './team-appearance.js';
+import { TEAM_COLUMNS, resultTeamStripes, mixesNationalSelections, teamsForSeason, splitStartlistTeams } from './team-appearance.js';
 import { localizedTeamName } from './services/national-team-name.js';
 import { loadNameHistory, riderNameAt } from './rider-name-history.js';
 import { visibleStageClassifications, classificationInventory, classificationLabel, classificationColor, classificationIsUpdating, isTttStageClassification } from './services/race-presentation.js';
 import { arrowHtml } from './scroll-rail.js';
 import { flagIconUrl } from './flag-url.js';
-import { esc, buildRaceHero, buildActionLinks, buildRaceFacts, buildRaceTotalMetrics, raceDateKeys,
+import { riderJerseyHtml } from './jerseys.js';
+import { esc, buildRaceHero, buildActionButtons, raceDateKeys, raceDateRangeText,
          raceLayoutHtml, findMatchingTeam, normalizeTeamName, teamLinkUrl, riderLinkUrl, isNoTeamPlaceholderTeam,
-         raceSideStageList, jornadaUrl } from './shared.js';
+         raceSideStageList, jornadaUrl, conArticulo, deArticulo, seoLongDateWeekday, seoDayMonth, SEP } from './shared.js';
 import { IRM_LABELS, isAbandonIrm, isNonWinnerIrm, irmDescription } from './results/uci-irm.js';
+import { relegationsFor, relegationMarkHtml, relegationValueHtml } from './results/relegations.js';
 import { sectorSuffixMap, resultStageEntryKey, parseResultStageKey } from './services/races.js';
 
 
@@ -231,40 +234,89 @@ export function stageNavigationHtml(keys, activeKey, { canonBase, canonSlug, isE
  * `contextDay`, la de la columna lateral; `contextAssets` y `actionAssets`,
  * sus documentos con la guía técnica (withRaceTechnicalGuide).
  */
-/**
- * Segundos del ganador de la general: el menor tiempo de las filas rank 1 sin
- * irm de sus clasificaciones GC (null si no hay). Navegador y build lo calculan
- * con esta misma función sobre las mismas filas.
- */
-export function gcWinnerSeconds(rows) {
-  const secs = (rows || [])
-    .filter(r => r.rank === 1 && !String(r.irm ?? '').trim())
-    .map(r => timeToSeconds(r.timeText))
-    .filter(s => s > 0);
-  return secs.length ? Math.min(...secs) : null;
-}
-
-/** La general final de una carrera por etapas: su columna lateral lleva los datos de la carrera. */
+/** La general final de una carrera por etapas: muestra la última jornada en la columna lateral, sin vídeos. */
 export const isRaceFinalView = (race, activeKey) => activeKey === 'final' && race.raceFormat !== 'one_day';
 
-export function resultsPageHtml({ race, stages, active, raceDay, contextDay, contextAssets, actionAssets, canonBase, canonSlug, isEn, gcWinnerSecs = null, contextBroadcasts = [], contextVideos = [] }) {
+/**
+ * Descripción de la página de resultados (`<meta name="description">`): ruta,
+ * km y día de la jornada. Espejo del bloque RESULTADOS de
+ * tools/site/gen_og_pages.py. Con `podium` (los tres primeros de la
+ * clasificación ya oficial, de `classificationHtml`) nombra al ganador; en una
+ * etapa añade a `leader`, el primero de la general. Sin `podium`, la misma
+ * cadena sirve con y sin clasificación.
+ */
+export function resultsSeoDescription(race, raceNameStr, raceDay, stageNumber, suffix, isEn, { podium = [], leader = null } = {}) {
+  const hero = `${raceNameStr} ${race.year || ''}`.trim();
+  const start = (isEn && raceDay?.startLocationEn) || raceDay?.startLocation || '';
+  const finish = (isEn && raceDay?.finishLocationEn) || raceDay?.finishLocation || '';
+  const route = start && finish && start !== finish ? `${start} > ${finish}` : (start || finish);
+  const km = raceDay?.distanceKm ? `${isEn ? raceDay.distanceKm : String(raceDay.distanceKm).replace('.', ',')} km` : '';
+  const routeKm = [route, km].filter(Boolean).join(', ');
+  const lang = isEn ? 'en' : 'es';
+  const day = raceDay?.dateKey
+    ? (() => {
+        const weekday = seoLongDateWeekday(raceDay.dateKey, lang).split(',')[0];
+        return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${seoDayMonth(raceDay.dateKey, lang)}`;
+      })()
+    : '';
+  const tail = `${day ? ` ${day}.` : ''}`;
+  const paren = routeKm ? ` (${routeKm})` : '';
+  const isOneDay = race.raceFormat === 'one_day';
+  const [winner, second, third] = podium;
+  if (winner?.name) {
+    const who = `${winner.name}${winner.team ? ` (${winner.team})` : ''}`;
+    // El resto del podio solo donde la clasificación decide la carrera.
+    const rest = second?.name && third?.name
+      ? (isEn ? `, ahead of ${second.name} and ${third.name}` : `, por delante de ${second.name} y ${third.name}`)
+      : '';
+    if (isOneDay) {
+      return isEn ? `${who} wins the ${hero}${paren}${rest}.${tail}`
+        : `${who} gana ${conArticulo(raceNameStr, hero)}${paren}${rest}.${tail}`;
+    }
+    if (stageNumber == null) {
+      return isEn ? `${who} wins the ${hero}${rest}. Final GC, points, KOM, youth and teams.`
+        : `${who} gana ${conArticulo(raceNameStr, hero)}${rest}. General final, puntos, montaña, jóvenes y equipos.`;
+    }
+    const lead = leader?.name ? (isEn ? ` Overall leader: ${leader.name}.` : ` Líder de la general: ${leader.name}.`) : '';
+    if (isEn) return `${who} wins ${stageNumber === 0 ? 'the prologue' : `stage ${stageNumber}${suffix}`} of the ${hero}${paren}.${lead}${tail}`;
+    return `${who} gana ${stageNumber === 0 ? 'el prólogo' : `la etapa ${stageNumber}${suffix}`} ${deArticulo(raceNameStr)} ${hero}${paren}.${lead}${tail}`;
+  }
+  if (isOneDay) {
+    const winnerEs = race.gender === 'female' ? 'ganadora' : 'ganador';
+    return isEn
+      ? `Classification and results of the ${hero}${paren}: full results and winner.${tail}`
+      : `Clasificación ${deArticulo(raceNameStr)} ${hero}${paren}: resultados completos y ${winnerEs}.${tail}`;
+  }
+  if (stageNumber == null) {
+    return isEn
+      ? `Final classification of the ${hero}: GC, points, KOM, youth and teams.`
+      : `Clasificación final ${deArticulo(raceNameStr)} ${hero}: general, puntos, montaña, jóvenes y equipos.`;
+  }
+  if (isEn) {
+    const stage = stageNumber === 0 ? 'the prologue' : `stage ${stageNumber}${suffix}`;
+    return `Classification and results for ${stage} of the ${hero}${paren}: stage results, GC, points, KOM and youth.${tail}`;
+  }
+  const stage = stageNumber === 0 ? 'del prólogo' : `de la ${suffix ? `etapa ${stageNumber}${suffix}` : `${stageNumber}ª etapa`}`;
+  return `Clasificación ${stage} ${deArticulo(raceNameStr)} ${hero}${paren}: resultados de etapa, general, puntos, montaña y jóvenes.${tail}`;
+}
+
+export function resultsPageHtml({ race, stages, active, raceDay, contextDay, contextAssets, actionAssets, canonBase, canonSlug, isEn, contextBroadcasts = [], contextVideos = [] }) {
   const { activeStages, activeStageNumber, activeSuffix, configByKind, activeClass, raceDayId } = active;
   const isOneDay = race.raceFormat === 'one_day';
   const stageLabel = stagePathLabel(activeStageNumber, isEn, activeSuffix);
-  // Datos de la carrera para la columna lateral de escritorio.
   const { start: raceStart, end: raceEnd } = raceDateKeys(race);
-  const facts = buildRaceFacts(race, { startKey: raceStart, endKey: raceEnd, dayKey: raceDay?.dateKey, stage: isOneDay ? '' : stageLabel });
   // País efectivo: la jornada puede transcurrir en un país distinto al de la
   // carrera (p. ej. una etapa del Tour que sale de Italia) → prevalece el de la
   // jornada. Mismo criterio de ocultar bandera que buildRaceHero. En pruebas de
   // un día la etiqueta "Clasificación final" es redundante (no hay etapas que
   // distinguir) → se omite del subtítulo.
-  const heroHtml = buildRaceHero(raceDay || {}, race, { stage: isOneDay ? '' : stageLabel, facts });
+  const heroHtml = buildRaceHero(raceDay || {}, race, { stage: isOneDay ? '' : stageLabel,
+    date: raceDay?.dateKey ? undefined : raceDateRangeText(raceStart, raceEnd) });
 
   // Barra de pestañas: «Información» · «Resultados» (esta página) · web
   // oficial · inscritos. La pestaña activa enlaza a la propia dirección.
   const segment = stageSlugSegment(activeStageNumber, isEn, activeSuffix);
-  const { bar: actionsHtml, side: sideLinksHtml } = buildActionLinks({
+  const actionsHtml = buildActionButtons({
     race,
     rd: raceDay || { id: raceDayId, slug: raceDay?.slug, slugEn: raceDay?.slugEn },
     view: 'resultados',
@@ -276,7 +328,7 @@ export function resultsPageHtml({ race, stages, active, raceDay, contextDay, con
   // Columna principal (tras la cabecera): botones, selector de etapas y
   // resultados. Los datos de la jornada van en la columna lateral
   // (stageMetricsHtml).
-  let html = actionsHtml;
+  let html = '';
 
   html+=`<div class="res-stages cc-rail-shell" id="resStages" ${stages.stageKeys.length<2?'hidden':''}>${arrowHtml('prev',isEn?'Previous stages':'Etapas anteriores','hidden')}<div class="res-stages__inner" id="resStagesInner" data-scroll-rail>${stageNavigationHtml(stages.stageKeys, stages.activeKey, { canonBase, canonSlug, isEn })}</div>${arrowHtml('next',isEn?'Next stages':'Etapas siguientes','hidden')}</div>`;
 
@@ -284,7 +336,8 @@ export function resultsPageHtml({ race, stages, active, raceDay, contextDay, con
   // Las pestañas solo si hay >1 clasificación (un día → 1 sola, sin pestañas).
   // El filtro por equipo (hueco a la derecha) lo rellena la clasificación;
   // la barra se emite si hay pestañas O si la clasif activa es individual.
-  html += `<div class="res-layout${contextDay ? ' res-layout--context' : ''}"><div class="res-main">`;
+  const hasContext = !!contextDay;
+  html += `<div class="res-layout${hasContext ? ' res-layout--context' : ''}"><div class="res-main">`;
   const hasTabs = activeStages.length > 1;
   const activeIsIndividual = !(activeClass.classKind === 'teams' || activeClass.isTeamEvent);
   if (hasTabs || activeIsIndividual) {
@@ -315,28 +368,23 @@ export function resultsPageHtml({ race, stages, active, raceDay, contextDay, con
 
   // Contenedor de la tabla (se rellena con la clasificación).
   html += `<div class="res-publication" id="resPublication" aria-live="polite"></div><div class="res-table-wrap" id="resTableWrap"></div></div>`;
-  if (isRaceFinalView(race, stages.activeKey)) {
-    // La general final no tiene perfil ni datos de una jornada: la columna lateral
-    // lleva los datos de la carrera.
-    const totals = buildRaceTotalMetrics(stages.racedDays, { winnerSecs: gcWinnerSecs });
-    if (totals) html += `<aside class="res-context"><section class="res-stage-data"><h2>${isEn ? 'Race data' : 'Datos de la carrera'}</h2><dl>${totals}</dl></section></aside>`;
-  } else if (contextDay) {
+  if (hasContext) {
     // Panel del perfil con el gráfico vacío: mountStageProfile lo dibuja sobre
     // el mismo marcado.
     // Vídeos de la jornada de contexto (regla común, emisión convertida
     // incluida), sin filtro regional: el navegador oculta las filas que el
-    // visitante no ve.
-    const videoEntries = stageVideoEntries({ broadcasts: contextBroadcasts, videos: contextVideos, hasResults: true, isCancelled: !!contextDay.isCancelledDay });
-    html += stageContextHtml(contextDay, 'resProfile', { profile: stageProfileHtml(contextDay, race, contextAssets), metrics: false,
-      videosHtml: stageVideosContextHtml(videoEntries, race) });
+    // visitante no ve. En la general final de una vuelta se omiten.
+    const isFinal = isRaceFinalView(race, stages.activeKey);
+    const videoEntries = isFinal ? [] : stageVideoEntries({ broadcasts: contextBroadcasts, videos: contextVideos, hasResults: true, isCancelled: !!contextDay.isCancelledDay });
+    html += stageContextHtml(contextDay, 'resProfile', { profile: stageProfileHtml(contextDay, race, contextAssets, { title: stageContextTitle() }), metrics: false,
+      videosHtml: isFinal ? '' : stageVideosContextHtml(videoEntries, race) });
   }
   html += '</div>';
   return raceLayoutHtml({
     headerHtml: heroHtml,
-    sideLinksHtml,
-    sideExtraHtml: isOneDay ? '' : resultsStageListHtml(race, stages, { canonBase, canonSlug, isEn }),
+    cardHtml: actionsHtml,
+    sideHtml: isOneDay ? '' : resultsStageListHtml(race, stages, { canonBase, canonSlug, isEn }),
     mainHtml: html,
-    facts: !!facts,
   });
 }
 
@@ -353,18 +401,20 @@ export function publicationHtml(stageRow, { configByKind, isOneDay, inBar, error
   const provisional = stageRow.publicationStatus === 'provisional';
   const stamp = provisional ? stageRow.lastSyncedAt : null;
   const date = stamp ? new Date(stamp) : null;
-  const time = date && Number.isFinite(date.getTime()) ? date.toLocaleString(isEn ? 'en-GB' : 'es-ES', { day:'numeric',month:'short',hour:'2-digit',minute:'2-digit', ...(timeZone ? { timeZone } : {}) }) : '';
+  // Con la recogida en directo abierta, la lectura es del momento: «Act: hora».
+  const updating = classificationIsUpdating(stageRow, now);
+  const time = date && Number.isFinite(date.getTime()) ? date.toLocaleString(isEn ? 'en-GB' : 'es-ES', { ...(updating ? {} : { day:'numeric',month:'short' }),hour:'2-digit',minute:'2-digit', ...(timeZone ? { timeZone } : {}) }) : '';
   const classHeading = isOneDay ? ''
     : `<strong class="res-class-heading">${esc(classificationLabel(configByKind.get(stageRow.classKind),isEn?'en':'es'))}</strong>`;
   // Clasificación en actualización: solo el indicador giratorio, sin letrero.
   const updatingText = isEn ? 'Classification updating' : 'Clasificación actualizándose';
-  const spinner = classificationIsUpdating(stageRow, now)
+  const spinner = updating
     ? `<span class="res-refreshing" role="status" aria-label="${updatingText}" title="${updatingText}">${statusIcon('refresh')}</span>`
     : '';
   const updateNote = error
-    ? `<div class="res-update-note">${statusIcon('offline')}${isEn ? 'Offline · Saved results' : 'Sin conexión · Datos conservados'}${time ? ' · '+esc(time) : ''}<button type="button" data-results-retry>${isEn ? 'Retry':'Reintentar'}</button></div>`
+    ? `<div class="res-update-note">${statusIcon('offline')}${isEn ? `Offline${SEP}Saved results` : `Sin conexión${SEP}Datos conservados`}${time ? SEP+esc(time) : ''}<button type="button" data-results-retry>${isEn ? 'Retry':'Reintentar'}</button></div>`
     : '';
-  const status = `<span>${stageRow.publicationStatus === 'official' ? (isEn ? 'Official' : 'Oficial') : (isEn ? 'Provisional' : 'Provisional')}</span>${spinner}${time ? `<time datetime="${esc(stamp)}">${isEn ? 'Last updated' : 'Última actualización'}: ${esc(time)}</time>` : ''}`;
+  const status = `<span>${stageRow.publicationStatus === 'official' ? (isEn ? 'Official' : 'Oficial') : (isEn ? 'Provisional' : 'Provisional')}</span>${spinner}${time ? `<time datetime="${esc(stamp)}">${updating ? (isEn ? 'Upd' : 'Act') : (isEn ? 'Last updated' : 'Última actualización')}: ${esc(time)}</time>` : ''}`;
   return {
     status: inBar ? `<div class="res-publication-line">${classHeading}${status}</div>` : '',
     publication: inBar ? updateNote : `<div class="res-publication-line">${classHeading}${status}</div>${updateNote}`,
@@ -457,7 +507,7 @@ export function createResultsResolver({ race, slRiders, slTeamsRows, isEn }) {
     return team ? { teamName: localizedTeamName(team.name, team, isEn), teamHref: teamLinkUrl(team), teamObj: team } : null;
   };
   return {
-    race, isEn, raceTeams, startlistTeams, teamBySlugId,
+    race, isEn, raceTeams, startlistTeams, teamBySlugId, mixedTeams: mixesNationalSelections(raceTeams),
     // Fallback por globalRiderId (carreras SIN startlist), poblado por enrichRiders.
     byRider: new Map(),   // globalRiderId → { name, countryCode, teamName, teamHref, teamObj, riderHref }
     startlistRiderForResult, startlistTeamForResult, teamHrefByName, overrideTeam,
@@ -565,6 +615,16 @@ function secondsToPressTime(sec) {
 
 // Bandera de las filas sin estilo en línea: el tamaño sale de `.so-flag > img`
 // (css/app.css). Una tabla lleva hasta ~180 filas.
+// Nombre con el maillot que lleva el corredor en esta tabla (líder o
+// campeón), en una línea: el nombre se recorta antes que el maillot.
+// `jerseys` = { byRider: Map(globalRiderId → fila de race_jerseys), designs,
+// classLabels, gender }; sin maillot, el nombre queda como estaba.
+function riderNameWithJersey(nameHtml, globalRiderId, jerseys, lang) {
+  const entry = globalRiderId && jerseys?.byRider?.get(globalRiderId);
+  const svg = entry ? riderJerseyHtml(entry, { ...jerseys, lang }) : '';
+  return svg ? `<span class="res-rider-line">${nameHtml}${svg}</span>` : nameHtml;
+}
+
 function flagHtml(code) {
   const c = String(code || '').toLowerCase();
   return c ? `<span class="so-flag"><img src="${flagIconUrl(c)}" alt="${esc(c)}"></span>` : '';
@@ -644,9 +704,9 @@ function tttGapBetween(teamSecs, winnerSecs) {
   if (teamSecs == null || winnerSecs == null) return null;
   return secondsToGap(Math.trunc(teamSecs) - Math.trunc(winnerSecs));
 }
-function tttTableHtml(rows, stageRow, { resolver, race, lang }) {
+function tttTableHtml(rows, stageRow, { resolver, race, lang, jerseys = null }) {
   const isEn = lang === 'en';
-  const { startlistRiderForResult, overrideTeam, byRider } = resolver;
+  const { startlistRiderForResult, overrideTeam, byRider, mixedTeams } = resolver;
   // Agrupar los corredores por equipo. La UCI publica la CRE en DOS variantes y este
   // agrupamiento cubre ambas, recorriendo las filas EN ORDEN (sortOrder ya preserva
   // el orden del volcado UCI) y abriendo un equipo nuevo cada vez que el `rank` CAMBIA
@@ -708,7 +768,7 @@ function tttTableHtml(rows, stageRow, { resolver, race, lang }) {
       </tr></thead><tbody>`;
 
   teamRows.forEach((tr, i) => {
-    const teamColors = tr.teamObj ? resultTeamStripes(tr.teamObj) : '';
+    const teamColors = tr.teamObj ? resultTeamStripes(tr.teamObj, mixedTeams) : '';
     const nameInner = tr.teamHref
       ? `<a class="so-link" href="${esc(tr.teamHref)}">${esc(tr.teamName)}</a>`
       : esc(tr.teamName || '-');
@@ -725,7 +785,7 @@ function tttTableHtml(rows, stageRow, { resolver, race, lang }) {
     // Fila de equipo (pulsable → despliega corredores).
     t += `<tr class="so-row res-team-row" data-key="${esc(`ttt${tr.teamName}`)}" data-ttt-group="${i}" tabindex="0" role="button" aria-expanded="false">`
       + `<td class="so-td res-td--rank">${rankCell}</td>`
-      + `<td class="so-td res-td--rider"><span class="res-ttt-team">${teamColors}<span class="res-ttt-team-name">${nameInner}</span><span class="res-ttt-caret" aria-hidden="true">▾</span></span></td>`
+      + `<td class="so-td res-td--rider" translate="no"><span class="res-ttt-team">${teamColors}<span class="res-ttt-team-name" translate="no">${nameInner}</span><span class="res-ttt-caret" aria-hidden="true">▾</span></span></td>`
       + `${uciPointsCellHtml(showUciPoints, tr)}<td class="so-td res-td--result">${resultCell}</td></tr>`;
     // Sub-filas de corredores (ocultas por defecto): bandera + nombre + tiempo individual.
     tr.riders.forEach((r) => {
@@ -744,9 +804,9 @@ function tttTableHtml(rows, stageRow, { resolver, race, lang }) {
         ? dnfBadge(r.irm, race, lang)
         : (riderTimeText ? `<span class="res-gap">${esc(riderTimeText)}</span>` : '');
       // (El tooltip/enlace de ficha de las sub-filas CRE se retiró; nombre plano.)
-      const nmInner = `<span class="res-rider-name">${esc(nm)}</span>`;
+      const nmInner = riderNameWithJersey(`<span class="res-rider-name" translate="no">${esc(nm)}</span>`, r.globalRiderId || fs?.globalRiderId, jerseys, lang);
       t += `<tr class="so-row res-ttt-rider" data-key="${esc(`ttt${tr.teamName}|${resultRowKey(r)}`)}" data-ttt-member="${i}" hidden><td class="so-td res-td--rank"></td>`
-        + `<td class="so-td res-td--rider res-ttt-rider-cell">${flag}<span class="res-rider-main">${nmInner}</span></td>`
+        + `<td class="so-td res-td--rider res-ttt-rider-cell" translate="no">${flag}<span class="res-rider-main">${nmInner}</span></td>`
         + `${uciPointsCellHtml(showUciPoints, r)}<td class="so-td res-td--result">${indiv}</td></tr>`;
     });
   });
@@ -761,11 +821,14 @@ function tttTableHtml(rows, stageRow, { resolver, race, lang }) {
  * vacío). «m.t.» sale ya calculado para la tabla sin filtro por equipo
  * (applyTeamFilter de js/resultados.js lo recalcula sobre las filas visibles).
  * `resolver`: createResultsResolver() con enrichRiders() y
- * enrichOverrideTeams() aplicados a las filas.
+ * enrichOverrideTeams() aplicados a las filas. `relegations`: las de la carrera
+ * (race_result_relegations); cada una que ya reflejen las filas añade una fila de aviso
+ * en el hueco que dejó el corredor (un elemento más de `rows`) y su puesto en meta junto
+ * al valor de su fila.
  */
-export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, resolver, lang }) {
+export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, resolver, lang, relegations = [], jerseys = null }) {
   const isEn = lang === 'en';
-  const { startlistRiderForResult, startlistTeamForResult, teamHrefByName, overrideTeam, byRider, teamBySlugId, raceTeams } = resolver;
+  const { startlistRiderForResult, startlistTeamForResult, teamHrefByName, overrideTeam, byRider, teamBySlugId, raceTeams, mixedTeams } = resolver;
   // isTeams = clasificación de EQUIPOS ya colapsada (1 fila por equipo): solo cuando
   // el nombre lo dice (classKind='teams'). NO se usa isTeamEvent: la UCI lo marca true
   // en TODAS las clasificaciones de una etapa CRE (incl. la de etapa, la general, los
@@ -790,7 +853,7 @@ export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, re
     rows, classKind: stageRow.classKind, isTeams, raceDay,
     stageNumber: stageRow.stageNumber, isOneDay, stageRaceType: stageRow.raceType,
   });
-  if (isTttStage) return { ttt: true, head: tttTableHtml(rows, stageRow, { resolver, race, lang }), rows: [], tail: '', teamsInClass: new Set(), isTeams };
+  if (isTttStage) return { ttt: true, head: tttTableHtml(rows, stageRow, { resolver, race, lang, jerseys }), rows: [], tail: '', teamsInClass: new Set(), isTeams };
 
   // Puntos/Montaña son clasificaciones por PUNTOS, no por tiempo: la última
   // columna se titula "Pts" y el valor va en gris (sin estilo de tiempo ganador).
@@ -827,6 +890,7 @@ export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, re
   //     el ganador real, si existe, es el primer clasificado SIN irm. Caso real: Vuelta a
   //     Colombia Femenina — rank 1 con DNS, el tiempo de cabeza es el del rank 2.
   // → `winnerRow` solo cuenta como ganadora si su irm admite ganador.
+  const tieByRow = rankTies(rows);
   const rank1Row = rows.find(r => r.rank === 1) || null;
   const winnerRow = (rank1Row && !isNonWinnerIrm(rank1Row.irm)) ? rank1Row : null;
   // Clasificado a efectos de TIEMPO: el ganador (ruido aparte) o cualquier fila con
@@ -876,7 +940,7 @@ export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, re
   const head = carriedNoticeHtml(stageRow, isEn) + `<table class="so-table res-table">
       <thead><tr>
         <th class="so-th res-th--rank">#</th>
-        <th class="so-th res-th--rider">${isTeams ? (isEn ? 'Team' : 'Equipo') : (isEn ? 'Rider' : 'Corredor')}</th>
+        <th class="so-th res-th--rider">${isTeams ? (isEn ? 'Team' : 'Equipo') : (isEn ? 'Rider' : (race?.gender === 'female' ? 'Corredora' : 'Corredor'))}</th>
         ${isTeams ? '' : `<th class="so-th res-th--team">${isEn ? 'Team' : 'Equipo'}</th>`}
         ${uciPointsHeaderHtml(showUciPoints)}
         <th class="so-th res-th--result">${esc(valueHeader)}</th>
@@ -920,6 +984,11 @@ export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, re
   // real y los siguientes con el mismo gap, m.t. (applyTeamFilter repite el
   // cálculo sobre las filas visibles al filtrar por equipo).
   let prevGap = null;
+  const relegated = isTeams ? new Map() : relegationsFor(rows, stageRow, relegations);
+  const marks = new Map();
+  // Tres primeros clasificados con el nombre y el equipo que pinta la tabla, para
+  // la descripción de la página (resultsSeoDescription). Vacío sin ganador claro.
+  const podium = [];
   const rowsHtml = rows.map((r, rowIndex) => {
     const fromSl = startlistRiderForResult(r);
     const teamSnapshot = isTeams ? startlistTeamForResult(r) : null;
@@ -937,6 +1006,8 @@ export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, re
     const ovrTeam = isTeams ? null : overrideTeam(r.teamId);
     const teamName = (ovrTeam && ovrTeam.teamName) || (fromSl && fromSl.teamName) || (fromRider && fromRider.teamName) || '';
     const cc = (fromSl ? fromSl.countryCode : (fromRider ? fromRider.countryCode : '')) || '';
+    if (!isTeams && winnerRow && podium.length < 3 && riderName && isRankedFinisher(r)
+        && (podium.length ? r !== winnerRow : r === winnerRow)) podium.push({ name: riderName, team: teamName });
     const flagCell = flagHtml(cc);
     // Equipos: la fila ES un equipo (riderDisplay = nombre crudo de la fuente,
     // sin dorsal) → se casa por NOMBRE contra los equipos canónicos de la
@@ -1039,7 +1110,8 @@ export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, re
     if (isAbandonIrm(r.irm)) {
       rankCell = dnfBadge(r.irm, race, lang);
     } else if (r.rank != null) {
-      rankCell = r.rank;
+      const tie = tieByRow.get(r);
+      rankCell = tie ? rankTieCellHtml(r.rank, tie, lang, esc) : r.rank;
     } else if (r.irm) {
       rankCell = dnfBadge(r.irm, race, lang);
     } else {
@@ -1050,12 +1122,12 @@ export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, re
       // Casado → nombre canónico del catálogo + colores (como la columna Equipo
       // de las clasificaciones individuales); sin casar → el crudo de la fuente.
       const displayName = localizedTeamName((rowTeamObj && rowTeamObj.name) || riderName, rowTeamObj, isEn);
-      const teamColors = rowTeamObj ? resultTeamStripes(rowTeamObj) : '';
+      const teamColors = rowTeamObj ? resultTeamStripes(rowTeamObj, mixedTeams) : '';
       const nameInner = teamHref
         ? `<a class="so-link" href="${esc(teamHref)}">${esc(displayName)}</a>`
         : esc(displayName);
-      const teamCell = `<span class="res-team-cell">${teamColors}${nameInner}</span>`;
-      return `<tr class="so-row" data-key="${esc(resultRowKey(r, true))}"><td class="so-td res-td--rank">${rankCell}</td><td class="so-td res-td--rider">${teamCell}</td>`
+      const teamCell = `<span class="res-team-cell" translate="no">${teamColors}${nameInner}</span>`;
+      return `<tr class="so-row" data-key="${esc(resultRowKey(r, true))}"><td class="so-td res-td--rank">${rankCell}</td><td class="so-td res-td--rider" translate="no">${teamCell}</td>`
         + `${uciPointsCellHtml(showUciPoints, r)}<td class="so-td res-td--result">${resultCell}</td></tr>`;
     }
     // El corredor enlaza a SU FICHA (/corredor/<id>/) si es de las dos
@@ -1063,31 +1135,40 @@ export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, re
     // texto plano. El equipo enlaza en su propia columna.
     const riderHref = (fromSl && fromSl.riderHref) || (fromRider && fromRider.riderHref) || null;
     const nameLink = (riderHref && riderName)
-      ? `<a class="so-link res-rider-name" href="${esc(riderHref)}">${esc(riderName)}</a>`
+      ? `<a class="so-link res-rider-name" translate="no" href="${esc(riderHref)}">${esc(riderName)}</a>`
       : (riderName
-        ? `<span class="res-rider-name">${esc(riderName)}</span>`
-        : '<span class="res-rider-name" style="opacity:0.45">-</span>');
+        ? `<span class="res-rider-name" translate="no">${esc(riderName)}</span>`
+        : '<span class="res-rider-name" translate="no" style="opacity:0.45">-</span>');
     // Objeto equipo (override manual → por dorsal → equipo actual del
     // enriquecido por globalRiderId; null si nada casó → sin colores).
     const teamObj = (ovrTeam && ovrTeam.teamObj) || (fromSl && fromSl.teamObj) || (fromRider && fromRider.teamObj) || null;
     // Subtítulo de equipo (solo visible en móvil, donde la columna Equipo se
     // oculta) con las franjas del equipo; la columna Equipo de escritorio
     // repite franjas y nombre.
-    const teamSub = teamName ? `<span class="res-rider-team">${resultTeamStripes(teamObj)}${esc(teamName)}</span>` : '';
-    const riderCell = `${flagCell}<span class="res-rider-main">${nameLink}${teamSub}</span>`;
-    const teamColors = teamObj ? resultTeamStripes(teamObj) : '';
+    const teamSub = teamName ? `<span class="res-rider-team" translate="no">${resultTeamStripes(teamObj, mixedTeams)}${esc(teamName)}</span>` : '';
+    const riderLine = isTeams ? nameLink : riderNameWithJersey(nameLink, r.globalRiderId || fromSl?.globalRiderId, jerseys, lang);
+    const riderCell = `${flagCell}<span class="res-rider-main">${riderLine}${teamSub}</span>`;
+    const teamColors = teamObj ? resultTeamStripes(teamObj, mixedTeams) : '';
     const teamInner = teamName
       ? (teamHref ? `<a class="so-link res-team-link" href="${esc(teamHref)}">${esc(teamName)}</a>` : esc(teamName))
       : '';
-    const teamCell = teamName ? `<span class="res-team-cell">${teamColors}${teamInner}</span>` : '';
+    const teamCell = teamName ? `<span class="res-team-cell" translate="no">${teamColors}${teamInner}</span>` : '';
+    const relegation = relegated.get(rowIndex);
+    if (relegation) {
+      resultCell = relegationValueHtml(relegation, resultCell, isEn);
+      marks.set(relegation.before, (marks.get(relegation.before) || '') + relegationMarkHtml(relegation,
+        { riderName: riderName || r.riderDisplay || '', teamName, showUciPoints, isEn, female: race?.gender === 'female' }));
+    }
     // Sin sangrado ni data-gap vacío: applyTeamFilter trata igual un atributo
     // ausente y uno vacío.
-    return `<tr class="so-row" data-key="${esc(resultRowKey(r))}" data-team="${esc(teamName)}"${rowGap ? ` data-gap="${esc(rowGap)}"` : ''}>`
-      + `<td class="so-td res-td--rank">${rankCell}</td><td class="so-td res-td--rider">${riderCell}</td>`
-      + `<td class="so-td res-td--team">${teamCell}</td>${uciPointsCellHtml(showUciPoints, r)}<td class="so-td res-td--result">${resultCell}</td></tr>`;
+    return `<tr class="so-row" data-key="${esc(resultRowKey(r))}" data-team="${esc(teamName)}"${rowGap ? ` data-gap="${esc(rowGap)}"` : ''}${relegation ? ` id="res-rel-${relegation.n}"` : ''}>`
+      + `<td class="so-td res-td--rank">${rankCell}</td><td class="so-td res-td--rider" translate="no">${riderCell}</td>`
+      + `<td class="so-td res-td--team" translate="no">${teamCell}</td>${uciPointsCellHtml(showUciPoints, r)}<td class="so-td res-td--result">${resultCell}</td></tr>`;
   });
 
-  return { ttt: false, head, rows: rowsHtml, tail: '</tbody></table>', teamsInClass, isTeams };
+  // Cada aviso va como un elemento propio delante de la fila ante la que se coloca.
+  const allRows = marks.size ? rowsHtml.flatMap((html, at) => marks.has(at) ? [marks.get(at), html] : [html]) : rowsHtml;
+  return { ttt: false, head, rows: allRows, tail: '</tbody></table>', teamsInClass, isTeams, podium };
 }
 
 /** HTML de la tabla con sus primeras `limit` filas (todas sin límite). */

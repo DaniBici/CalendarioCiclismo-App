@@ -14,6 +14,8 @@ final class StageDetailViewModel {
     var videos: [RaceDayVideo] = []
     /// Todos los vídeos de la jornada: deciden la disposición en dos columnas.
     var allVideos: [RaceDayVideo] = []
+    /// Previsión de la jornada (`race_weather`) para la columna «Tiempo».
+    var weather: RaceWeather?
     var assets: [Asset] = []
     var siblings: [RaceDay] = []
     var isLoading = false
@@ -55,6 +57,7 @@ final class StageDetailViewModel {
             )
             assets = cached.assets
             setVideos(cached.videos)
+            weather = await CacheManager.shared.load(RaceWeather.self, forKey: CacheManager.raceWeatherKey(raceDayId))
             // Pre-cargar siblings, clasificaciones y guía como una sola
             // instantánea. La vista solo se publica cuando puede resolver todas
             // sus secciones sin insertar contenido tras el primer render.
@@ -124,6 +127,7 @@ final class StageDetailViewModel {
         let technicalGuide: Asset?
         let resultsStages: [RaceUciStage]
         let videos: [RaceDayVideo]
+        let weather: RaceWeather?
     }
 
     /// Vídeos ordenados y filtrados por la región del usuario.
@@ -153,6 +157,8 @@ final class StageDetailViewModel {
         async let technicalGuideResult = service.technicalGuide(byRaceId: raceId)
         // Vídeos de la jornada: sin ellos, la jornada se pinta como antes.
         async let videosResult = (try? service.raceDayVideos(byRaceDayId: raceDayId)) ?? []
+        // Previsión: sin ella (o sin red), la tarjeta queda como siempre.
+        async let weatherResult = try? service.raceWeather(byRaceDayId: raceDayId)
 
         let (rd, r, b, a, siblings, technicalGuide, resultsStages) = try await (
             rdResult, raceResult, broadcastsResult, assetsResult, siblingsResult, technicalGuideResult, resultsStagesResult
@@ -160,7 +166,8 @@ final class StageDetailViewModel {
         return RemoteSnapshot(
             raceDay: rd, race: r, broadcasts: b, assets: a,
             siblings: siblings, technicalGuide: technicalGuide, resultsStages: resultsStages,
-            videos: await videosResult
+            videos: await videosResult,
+            weather: await weatherResult ?? nil
         )
     }
 
@@ -219,6 +226,8 @@ final class StageDetailViewModel {
             // expone en cada jornada sin duplicar su fila ni su PDF.
             assets = (snapshot.technicalGuide.map { [$0] } ?? []) + snapshot.assets.filter { $0.type != "technicalGuide" }
             setVideos(snapshot.videos)
+            weather = snapshot.weather
+            await CacheManager.shared.save(snapshot.weather, forKey: CacheManager.raceWeatherKey(rd.id))
             self.siblings = allDays
             updateInhouseGates(raceDay: rd, siblings: allDays, stages: snapshot.resultsStages)
             // Guardar siblings para cargas futuras sin flash

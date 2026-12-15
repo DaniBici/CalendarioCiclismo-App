@@ -27,3 +27,7 @@ navegación desde el 2026-07-17; el buscador de las apps se archivó antes en
 `/en/`. El App Link de Android para `/buscar.html` sigue en
 `AndroidManifest.xml` y `MainActivity.kt`; no se tocó para no publicar una
 versión de la app solo por esto.
+
+## Sustituido
+
+El 2026-12-13 la web recupera el buscador como popup de la cabecera (`js/buscador.js`, `docs/memory/buscador.md`). Esta página no se restaura: el popup no usa nada de este directorio.

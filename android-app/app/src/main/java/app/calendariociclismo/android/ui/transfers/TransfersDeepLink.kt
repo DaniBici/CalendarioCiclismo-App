@@ -7,10 +7,9 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Equipo del mercado pedido por un enlace profundo (`DeepLink.Team`), a la
  * espera de que Fichajes lo abra. `MainActivity` lleva la navegación a la
- * pestaña Fichajes y deja aquí el id; `TransfersScreen` lo consume cuando
- * conoce su disposición: en lista con detalle (tablets) selecciona el equipo en
- * el detalle y, en una columna (teléfonos), empuja la ruta del equipo. Espejo de
- * `transfersTeamId` en `ContentView` (iOS).
+ * pestaña Fichajes y deja aquí el id; `TransfersScreen` lo consume y empuja
+ * la ruta del equipo, en teléfonos y en tablets. Espejo de `transfersTeamId`
+ * en `ContentView` (iOS).
  */
 object TransfersDeepLink {
     private val pending = MutableStateFlow<String?>(null)

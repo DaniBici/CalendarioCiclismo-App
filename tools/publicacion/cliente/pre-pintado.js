@@ -53,7 +53,11 @@
     });
     if (!en) {
       var titulo = raiz.querySelector('.route-grid__block:last-child .route-grid__title[data-tooltip]');
-      if (titulo) titulo.dataset.tooltip = main.dataset.tzTexto;
+      if (titulo) {
+        titulo.dataset.tooltip = main.dataset.tzTexto;
+        var zona = titulo.querySelector('.sr-only');
+        if (zona) zona.textContent = ' (' + main.dataset.tzTexto + ')';
+      }
     }
   }
   // Panel de TV de la región. Sin panel en el HTML: en la mampostería de la
@@ -93,13 +97,9 @@
   }
   function anchoTv(raiz) {
     raiz.querySelectorAll('.tv-panel').forEach(function (p) {
-      var filas = [].filter.call(p.querySelectorAll('.tv-panel__list>.tv-entry,.tv-panel__list>.info-row'), function (el) { return el.style.display !== 'none'; });
-      p.classList.toggle('tv-panel--single', filas.length <= 1);
+      p.classList.toggle('tv-panel--single', p.querySelectorAll('.tv-panel__list>.tv-entry:not(.tv-entry--regional-hidden),.tv-panel__list>.info-row').length <= 1);
     });
   }
   window.ccVisitante = function (raiz) { panel(raiz); videos(raiz); horas(raiz); anchoTv(raiz); };
   window.ccVisitante(doc);
-  var hueco = doc.querySelector('.stage-side__actions');
-  var barra = doc.getElementById('icalBar');
-  if (hueco && barra && matchMedia('(min-width: 761px)').matches) hueco.append(barra);
 })();

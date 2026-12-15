@@ -1,6 +1,7 @@
 package app.calendariociclismo.android.ui.components
 
 import androidx.compose.foundation.layout.Box
+import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Tv
@@ -60,7 +61,7 @@ fun FinishedVideoAction(
     @Composable
     fun TvGlyph(description: String) {
         Icon(
-            imageVector = Icons.Outlined.Tv,
+            imageVector = CCIcons.Tv,
             contentDescription = description,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(glyph),

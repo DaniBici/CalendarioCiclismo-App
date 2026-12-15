@@ -67,18 +67,20 @@ object CyclocrossLogic {
         return race.assets.any { !it.url.isNullOrEmpty() && it.type in docs }
     }
 
-    /** La ficha se abre desde el calendario con la carga mínima completa (un
-     *  documento y algún horario) o si alguna de las pruebas ya publicó sus
-     *  clasificaciones. */
+    /** La ficha se abre desde Hoy, Próximas y los torneos en cuanto tiene algo
+     *  que mostrar: un documento, algún horario, inscritos en alguna de las
+     *  pruebas o clasificaciones publicadas. Solo una prueba sin nada es
+     *  placeholder. */
     fun raceOpen(race: CxRace): Boolean =
-        hasDocuments(race) && race.categories.any { it.startTimeUtc != null } ||
+        hasDocuments(race) ||
+            race.categories.any { it.startTimeUtc != null || it.startlistImportedAt != null } ||
             hasClassifications(race)
 
     /** Estados de `resultsStatus` con clasificación publicada. */
     fun hasClassifications(race: CxRace): Boolean =
         race.categories.any { it.resultsStatus in publishedResultsStatuses }
 
-    private val publishedResultsStatuses = setOf("official", "provisional")
+    val publishedResultsStatuses = setOf("official", "provisional")
 
     fun categoriesOn(race: CxRace, date: String): List<CxCategory> =
         race.categories.filter { it.category in categories && date.take(7) in months(race.seasonKey).map(YearMonth::toString) && (it.dateKey ?: race.dateKey) == date }

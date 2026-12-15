@@ -34,6 +34,9 @@ export const BACK_PLACEHOLDER = '<span class="back-btn back-btn--placeholder" id
 export const PRIMARY_ICONS = {
   // Mismo vector que la pestaña Hoy de Android: Icons.Filled.CalendarToday.
   today: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2Zm0 16H5V9h14v11ZM7 11h5v5H7Z"/></svg>',
+  // Calendario con reloj (Lucide calendar-clock): las citas que vienen. En las apps: calendar.badge.clock (iOS) e
+  // Icons.Outlined.EventUpcoming (Android).
+  upcoming: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M16 2v4M8 2v4M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg>',
   results: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>',
   // Reproducción en un rectángulo: mismo vector que play.rectangle (iOS) e
   // Icons.Outlined.SmartDisplay (Android).
@@ -45,6 +48,8 @@ export const PRIMARY_ICONS = {
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
   // Calendario iCal: calendario con «+» (Lucide calendar-plus), distinto del de la sección.
   ical: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4M16 2v4M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8M3 10h18M16 19h6M19 16v6"/></svg>',
+  // Lupa (Lucide search): abre el buscador, un diálogo sobre la página en curso.
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
   about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 12v7c0 1.66 3.58 3 8 3s8-1.34 8-3v-7"/></svg>',
   support: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg>',
@@ -69,9 +74,12 @@ export const STRINGS = {
     footerDescription: 'Toda la info de las carreras ciclistas profesionales: horarios, recorridos, resultados, dorsales y cómo ver por TV y online. Disponible en iOS, Android y web.',
     supportHref: 'https://ko-fi.com/calendariociclismo', supportText: 'Apoyar',
     appsText: 'Apps', appsLabel: 'Abrir opciones de apps',
+    searchLabel: 'Buscar',
+    themeLabel: 'Cambiar entre tema claro y oscuro',
     viewsAria: 'Vistas',
     skipText: 'Saltar al contenido',
-    today:  { href: '/',              text: 'Hoy' },
+    today:  { href: '/hoy/',          text: 'Hoy' },
+    upcoming:{ href: '/proximas/',    text: 'Próximas' },
     results:{ href: '/resultados/',   text: 'Resultados' },
     videos: { href: '/videos/',      text: 'Vídeos' },
     transfers:{ href: '/fichajes/',   text: 'Fichajes' },
@@ -92,9 +100,12 @@ export const STRINGS = {
     footerDescription: 'All the info on professional cycling races: schedules, routes, results, startlists and how to watch on TV and online. Available on iOS, Android and the web.',
     supportHref: 'https://ko-fi.com/calendariociclismo', supportText: 'Support',
     appsText: 'Apps', appsLabel: 'Open app options',
+    searchLabel: 'Search',
+    themeLabel: 'Switch between light and dark theme',
     viewsAria: 'Views',
     skipText: 'Skip to content',
-    today:  { href: '/en/',           text: 'Home' },
+    today:  { href: '/en/today/',    text: 'Today' },
+    upcoming:{ href: '/en/upcoming/', text: 'Upcoming' },
     results:{ href: '/en/results/',   text: 'Results' },
     videos: { href: '/en/videos/',   text: 'Videos' },
     transfers:{ href: '/en/transfers/', text: 'Transfers' },
@@ -103,12 +114,14 @@ export const STRINGS = {
   },
 };
 
-// Cinco destinos fijos todo el año (docs/plans/videos-5-2.md, D1): Ciclocross
-// vive dentro de Hoy, con el conmutador CX / Ruta, y Hoy está activo en sus
-// páginas. En escritorio comparten fila con la marca y las acciones; en móvil
-// forman la barra inferior, sin desplazamiento. «Acerca de mí» y «Datos
-// abiertos» viven en el pie.
-export const PRIMARY_NAV_ITEMS = ['today', 'results', 'videos', 'transfers', 'calendar'];
+// Cinco destinos fijos todo el año, como la barra de las apps (5.6): Hoy · Próximas · Resultados · Vídeos · Calendario.
+// Fichajes sale de la barra y se abre desde el cintillo y los enlaces de Hoy y Próximas; el pie lo conserva.
+// Ciclocross vive dentro de Hoy, con el conmutador CX / Ruta, y Hoy está activo en sus páginas. En
+// escritorio comparten fila con la marca y las acciones; en móvil forman la barra inferior, sin
+// desplazamiento. «Acerca de mí» y «Datos abiertos» viven en el pie.
+export const PRIMARY_NAV_ITEMS = ['today', 'upcoming', 'results', 'videos', 'calendar'];
+// Secciones del pie: los destinos de la barra más Fichajes.
+export const FOOTER_SECTION_ITEMS = ['today', 'upcoming', 'results', 'videos', 'transfers', 'calendar'];
 
 // Selector ES/EN escrito con la cabecera (también en el HTML generado en el
 // build): montarlo al cargar desplazaba la cabecera. js/lang-switch.js solo le
@@ -120,8 +133,13 @@ function langSwitcherHtml(lang) {
     `${button('es', 'Español')}${button('en', 'English')}</div>`;
 }
 
+// Tema claro / oscuro (js/theme.js). Lleva los dos iconos y css/app.css
+// muestra el del tema al que se pasa: sol en oscuro, luna en claro.
+const THEME_ICONS = '<svg class="theme-toggle__light" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+  '<svg class="theme-toggle__dark" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" fill="currentColor"/></svg>';
+
 /** Interior de <header id="siteHeader">: enlace de salto, marca, vistas y acciones. */
-export function headerHtml({ lang = 'es', hasBack = false, active = null } = {}) {
+export function headerHtml({ lang = 'es', hasBack = false, active = null, topbar = '' } = {}) {
   const s = STRINGS[lang] || STRINGS.es;
   const backBtn = hasBack
     ? `<a class="back-btn" id="backBtn" href="${s.home}" aria-label="${s.backLabel}">${BACK_ICON}</a>`
@@ -139,13 +157,17 @@ export function headerHtml({ lang = 'es', hasBack = false, active = null } = {})
       backBtn +
       `<a class="site-logo" href="${s.home}" aria-label="${s.logoAria}">${logoSvg('site-logo__mark', 'ccLogoMask')}<span class="site-logo__text">Calendario Ciclismo</span></a>` +
       primaryNav +
-      // Cluster de utilidades, SIEMPRE visible: Apps · apoyar · idioma.
+      // Cluster de utilidades, SIEMPRE visible: buscar · Apps · apoyar · tema · idioma.
       '<div class="header-actions">' +
+        `<button class="nav-search-btn" id="navSearchBtn" type="button" title="${s.searchLabel}" aria-label="${s.searchLabel}" aria-keyshortcuts="/ Control+K Meta+K"><span class="header-action-icon">${PRIMARY_ICONS.search}</span></button>` +
         `<button class="nav-apps-btn" id="navAppsBtn" type="button" aria-label="${s.appsLabel}"><span class="header-action-icon">${PRIMARY_ICONS.apps}</span><span>${s.appsText}</span></button>` +
         '<span class="header-actions__divider" aria-hidden="true"></span>' +
         `<a class="header-support-link" href="${s.supportHref}" aria-label="${s.supportText}" target="_blank" rel="noopener"><span class="header-action-icon">${PRIMARY_ICONS.support}</span><span>${s.supportText}</span></a>` +
+        `<button class="theme-toggle" type="button" title="${s.themeLabel}" aria-label="${s.themeLabel}">${THEME_ICONS}</button>` +
         langSwitcherHtml(lang === 'en' ? 'en' : 'es') +
       '</div>' +
+      // Barra superior de las fichas en móvil (shared.mobileTopbarHtml).
+      topbar +
     '</div>';
 }
 
@@ -171,7 +193,7 @@ export function footerHtml(lang = 'es') {
     + enlace('', s.privacyHref, 'privacy', s.privacyText)
     + enlace('', s.termsHref, 'terms', s.termsText)
     + '</p>';
-  const secciones = PRIMARY_NAV_ITEMS.map(clave => `<li>${enlace('', s[clave].href, clave, s[clave].text)}</li>`).join('');
+  const secciones = FOOTER_SECTION_ITEMS.map(clave => `<li>${enlace('', s[clave].href, clave, s[clave].text)}</li>`).join('');
   return `<footer class="site-footer"><div class="site-footer__top">${footerBrandHtml(s)}`
     + `<nav class="site-footer__col" aria-label="${s.footerSections}"><p class="site-footer__heading" aria-hidden="true">${s.footerSections}</p><ul class="site-footer__list">${secciones}</ul></nav>`
     + `<div class="site-footer__col"><p class="site-footer__heading">${s.footerMore}</p>${acciones}</div></div>${creditosPie(lang)}</footer>`;

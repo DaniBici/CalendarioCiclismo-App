@@ -23,11 +23,19 @@ struct Team: Codable, Identifiable {
     var countryCode: String? = nil
     var selectionCode: String? = nil
 
-    /// Selección nacional: en resultados se muestra como país, sin franjas.
+    /// Selección nacional: en resultados se muestra como país, sin franjas,
+    /// salvo en una tabla que mezcla clubes y selecciones.
     var isNationalSelection: Bool { teamKind == "selection" && selectionScope == "national" }
 
-    /// Franjas en una tabla de resultados: cuadrado con colores curados y no selección nacional.
-    var hasResultBadge: Bool { hasVisibleBadge && !isNationalSelection }
+    /// Franjas en una tabla de resultados: cuadrado con colores curados. Una
+    /// selección nacional lo lleva solo si la tabla mezcla clubes y selecciones
+    /// (`mixed`), para que todas las filas queden alineadas.
+    func hasResultBadge(mixed: Bool = false) -> Bool { hasVisibleBadge && (!isNationalSelection || mixed) }
+
+    /// La lista mezcla selecciones nacionales con equipos que no lo son.
+    static func mixesNationalSelections(_ teams: [Team]) -> Bool {
+        teams.contains { $0.isNationalSelection } && teams.contains { !$0.isNationalSelection }
+    }
 
     /// El cuadrado solo se considera disponible cuando los colores del equipo
     /// dejan de ser la paleta predeterminada del catálogo.
@@ -96,6 +104,7 @@ struct Team: Codable, Identifiable {
     private static let nationalNamesEs: [String: String] = [
         "ain": "Deportistas Individuales Neutrales",
         "ci": "Costa de Marfil",
+        "cn": "China",
         "cz": "República Checa",
         "gb": "Gran Bretaña",
         "hk": "Hong Kong",

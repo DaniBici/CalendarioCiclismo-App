@@ -3,7 +3,7 @@
 //  Usado desde mes.js y temporada.js
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, formatTimeUser, timeWithDay, routeBlockDayHtml, countryFlag, effectiveCountryCode, TYPE_LABELS, esc, stageLabel, raceName as getRaceName, rdLocation, filterBroadcastsByRegion, enBase, extractYouTubeId, startOrderUrl, startFinishLabels, femaleMark, needsFemaleMark } from './shared.js';
+import { supabase, formatTimeUser, timeWithDay, routeBlockDayHtml, countryFlag, effectiveCountryCode, TYPE_LABELS, esc, stageLabel, raceName as getRaceName, rdLocation, filterBroadcastsByRegion, enBase, extractYouTubeId, startOrderUrl, startFinishLabels, femaleMark, needsFemaleMark, SEP, stageTypesHtml } from './shared.js';
 import { getBroadcastEmbed } from './broadcast-embed.js';
 import { t, getLang } from './i18n.js';
 import { buildInhouseResultsMatcher } from './services/races.js';
@@ -90,19 +90,19 @@ export async function loadInhouseStageSet(raceIds) {
   }
 }
 
-const _STERRATO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><ellipse cx="7" cy="15" rx="4.5" ry="3"/><ellipse cx="17" cy="15" rx="4" ry="2.8"/><ellipse cx="12.5" cy="9" rx="4.5" ry="3"/></svg>';
+const _STERRATO_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><ellipse cx="7" cy="15" rx="4.5" ry="3"/><ellipse cx="17" cy="15" rx="4" ry="2.8"/><ellipse cx="12.5" cy="9" rx="4.5" ry="3"/></svg>';
 const _ASSET_ICONS = {
-  startOrder: '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M12 5V3"/><path d="M10 2h4"/></svg>',
-  roadbook:  '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>',
-  profile:   '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
-  profileOfficial:    '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
-  profileInteractive: '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
-  ports:     '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="m8 3-4 4 4 4"/><path d="m16 3 4 4-4 4"/><line x1="4" y1="7" x2="20" y2="7"/><path d="m8 17-4 4 4 4"/><path d="m16 17 4 4-4 4"/><line x1="4" y1="21" x2="20" y2="21"/></svg>',
-  pave:      '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M5 20L2 13L6 7L13 4L20 7L22 13L19 20Z"/></svg>',
+  startOrder: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M12 5V3"/><path d="M10 2h4"/></svg>',
+  roadbook:  '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>',
+  profile:   '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
+  profileOfficial:    '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
+  profileInteractive: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
+  ports:     '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="m8 3-4 4 4 4"/><path d="m16 3 4 4-4 4"/><line x1="4" y1="7" x2="20" y2="7"/><path d="m8 17-4 4 4 4"/><path d="m16 17 4 4-4 4"/><line x1="4" y1="21" x2="20" y2="21"/></svg>',
+  pave:      '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
   sterrato:  _STERRATO_SVG,
   ribinou:   _STERRATO_SVG,
-  map:       '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.645v12.21a1 1 0 0 1-.553.894l-4 2a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.355V7.145a1 1 0 0 1 .553-.894l4-2a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15M9 3.236v15"/></svg>',
-  live_text: '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m14 14-4-4-4 4 4 4"/><path d="M5 7H3v14h14v-2"/></svg>',
+  map:       '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.645v12.21a1 1 0 0 1-.553.894l-4 2a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.355V7.145a1 1 0 0 1 .553-.894l4-2a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15M9 3.236v15"/></svg>',
+  live_text: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m14 14-4-4-4 4 4 4"/><path d="M5 7H3v14h14v-2"/></svg>',
 };
 function _assetLabel(key) {
   const icon = _ASSET_ICONS[key] || '';
@@ -127,13 +127,6 @@ function _raceTimeCheck(rd, offsetMinutes) {
 }
 function _typeLabel(t) { return TYPE_LABELS[t] || t || '-'; }
 function _typeColor(t) { return STAGE_COLORS[t] || null; }
-
-function _resolveTypeLabel(p, s, countryCode) {
-  if (p === 'sterrato' && countryCode?.toUpperCase() === 'FR') return _typeLabel('ribinou');
-  if (p === 'flat' && s === 'summit_finish') return _typeLabel('monopuerto');
-  if (p === 'itt'  && s === 'chrono_climb')  return _typeLabel('chrono_climb');
-  return _typeLabel(p) + (s ? ` · ${_typeLabel(s)}` : '');
-}
 
 function _resolveTypeColor(p, s) {
   if (p === 'flat' && s === 'summit_finish') return STAGE_COLORS['high_mountain'];
@@ -166,7 +159,7 @@ function _getOverlay() {
       <div class="rd-modal__bar">
         <div class="rd-modal__header-text" id="rdModalTitle"></div>
         <button class="rd-modal__close" aria-label="${getLang() === 'en' ? 'Close' : 'Cerrar'}">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -310,7 +303,7 @@ export async function openRaceDataModal(rdOrId, raceObj) {
     // Actualizar cabecera con etapa y fecha
     const _stage = rd.stageNumber ? stageLabel(rd.stageNumber, rd._stageSuffix) : '';
     const _date  = rd.dateKey ? _fmtDateLong(rd.dateKey) : '';
-    const _sub   = [_stage, _date].filter(Boolean).join(' · ');
+    const _sub   = [_stage, _date].filter(Boolean).join(SEP);
     if (_sub) headerEl.innerHTML += `<div class="rd-modal__date">${_sub}</div>`;
 
     body.innerHTML = _buildBody(rd, raceObj, broadcasts, assets, hasStartlist, prevRd, inhouseStages);
@@ -432,7 +425,7 @@ export async function openBroadcastTvModal(rdOrId, raceObj, broadcastUrl, embedd
 
     const _stage = label ? esc(label) : rd.stageNumber ? stageLabel(rd.stageNumber, rd._stageSuffix) : '';
     const _date  = rd.dateKey ? _fmtDateLong(rd.dateKey) : '';
-    const _sub   = [_stage, _date].filter(Boolean).join(' · ');
+    const _sub   = [_stage, _date].filter(Boolean).join(SEP);
     if (_sub) headerEl.innerHTML += `<div class="rd-modal__date">${_sub}</div>`;
 
     const externalText = getLang() === 'en' ? `Open on ${embed.externalLabel}` : `Abrir en ${embed.externalLabel}`;
@@ -564,7 +557,7 @@ function _buildBody(rd, race, broadcasts, assets, hasStartlist = false, prevRd =
     .filter(Boolean);
   let websiteBtnHtml = '';
   if (race?.websiteUrl) {
-    websiteBtnHtml = `<a class="asset-btn" href="${race.websiteUrl}" target="_blank" rel="noopener"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> ${t('stage.websiteLabel')}</a>`;
+    websiteBtnHtml = `<a class="asset-btn" href="${race.websiteUrl}" target="_blank" rel="noopener"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> ${t('stage.websiteLabel')}</a>`;
   }
   let startlistBtnHtml = '';
   if (hasStartlist) {
@@ -574,7 +567,7 @@ function _buildBody(rd, race, broadcasts, assets, hasStartlist = false, prevRd =
       ? `${_inscBase}${encodeURIComponent(_inscSlug)}/`
       : `${CONFIG.basePath}/inscritos.html?race=${race?.id}`;
     const startlistLabel = race?.startlistProvisional ? t('stage.startlistProvisional') : (race?.gender === 'female' ? t('stage.startlistLabelFemale') : t('stage.startlistLabel'));
-    startlistBtnHtml = `<a class="asset-btn" href="${inscritosHref}"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg> ${startlistLabel}</a>`;
+    startlistBtnHtml = `<a class="asset-btn" href="${inscritosHref}"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg> ${startlistLabel}</a>`;
   }
   const assetsHtml = (assetBtns.length > 0 || startlistBtnHtml || websiteBtnHtml)
     ? `<div class="asset-links" style="margin-bottom:0.85rem">${websiteBtnHtml}${startlistBtnHtml}${assetBtns.join('')}</div>`
@@ -606,10 +599,10 @@ function _buildBody(rd, race, broadcasts, assets, hasStartlist = false, prevRd =
     : `<div class="route-block__km route-block__km--empty">-</div>`;
   const _elevGain = rd.elevationProfile?.elevationGain;
   const elevHtml = _elevGain != null
-    ? `<div class="route-block__elev">+${String(Math.round(_elevGain / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, _isEnModal ? ',' : '.')}m</div>`
+    ? `<div class="route-block__elev">+${String(Math.round(_elevGain / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, _isEnModal ? ',' : '.')} m</div>`
     : '';
   const tipoHtml = knownPrimaryType
-    ? `<div class="route-block__type">${_resolveTypeLabel(knownPrimaryType, rd.secondaryType, race.countryCode)}</div>`
+    ? `<div class="route-block__type">${stageTypesHtml(knownPrimaryType, rd.secondaryType, race.countryCode)}</div>`
     : '';
   const typeColor = knownPrimaryType ? _resolveTypeColor(knownPrimaryType, rd.secondaryType) : null;
 
@@ -631,8 +624,8 @@ function _buildBody(rd, race, broadcasts, assets, hasStartlist = false, prevRd =
 
   let horariosHtml = '';
   if (hasHorarios) {
-    const startTip  = tzDiffers ? `${startLabel} · Madrid: ${startMadrid}`  : startLabel;
-    const finishTip = tzDiffers ? `${finishLabel} · Madrid: ${finishMadrid}` : finishLabel;
+    const startTip  = tzDiffers ? `${startLabel}, Madrid: ${startMadrid}`  : startLabel;
+    const finishTip = tzDiffers ? `${finishLabel}, Madrid: ${finishMadrid}` : finishLabel;
     if (start && finish) {
       horariosHtml = `<div class="route-block__place" data-tooltip="${startTip}">${start}${startDay}</div>
         ${arrowSvg}

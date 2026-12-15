@@ -65,7 +65,7 @@ export function cxRaceSeo(race,page,dateLabel,lang='es') {
     const dateText=dates.map(date=>dateLabel(date,'en').replace(', ', ' ')).join(' – ');
     const category=race.class==='NAC'?'national':race.class?`UCI ${race.class}`:'';
     const code=(race.countryCode||'').toUpperCase(),country=CX_SEO_COUNTRIES_EN[code]||code;
-    const location=race.venue?` in ${race.venue}${country?` (${country})`:''}`:country?` in ${country}`:'';
+    const venue=race.venueEn||race.venue,location=venue?` in ${venue}${country?` (${country})`:''}`:country?` in ${country}`:'';
     const membership=tournament?` It is part of the ${tournament.nameEn||tournament.name}${race.seasonKey&&!tournament.name.includes(race.seasonKey)?` ${race.seasonKey}`:''}.`:'';
     const description=`${name} (${dateText}) is a ${category?`${category} `:''}cyclocross race${location}.${membership} See the programme, startlist and results, how to watch the race on TV and online streaming, and race videos.`;
     const prefix=page==='startlist'?'Startlist · ':page==='results'?'Results · ':'';

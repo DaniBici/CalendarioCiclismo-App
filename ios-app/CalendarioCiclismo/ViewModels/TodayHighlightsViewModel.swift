@@ -147,7 +147,7 @@ final class TodayHighlightsViewModel {
                     return nil
                 }()
                 // Campeonatos, Fichajes y Calendario: destinos sin carrera (pantalla nativa).
-                if h.targetType == "championships" || h.targetType == "transfers" {
+                if h.targetType == "championships" || h.targetType == "transfers" || h.targetType == "featuredTeams" {
                     return TodayHighlightView(highlight: h, race: nil, raceDay: nil)
                 }
                 if h.targetType == "season" {

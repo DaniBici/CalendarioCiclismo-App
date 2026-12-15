@@ -90,7 +90,7 @@ fun PlaceholderModal(item: PlaceholderItem, onDismiss: () -> Unit) {
         DateFormatting.formatDateRange(race.startDate, race.endDate)
     }
     val detail = listOfNotNull(rd?.stageLabel?.takeIf { it.isNotEmpty() }, dateText.takeIf { it.isNotEmpty() })
-        .joinToString(" · ")
+        .joinToString(", ")
     val websiteUrl = item.websiteUrl
 
     AlertDialog(
@@ -123,8 +123,9 @@ fun PlaceholderModalOverlay(item: PlaceholderItem?, onDismiss: () -> Unit) {
 }
 
 /**
- * Modal de placeholder para carreras CX: la ficha no tiene la carga mínima
- * (Libro de Ruta o Mapa, y horarios) o la prueba está cancelada. Mismo mensaje
+ * Modal de placeholder para carreras CX: la ficha no tiene nada que mostrar
+ * (ni documento, ni horarios, ni inscritos, ni clasificaciones) o la prueba
+ * está cancelada. Mismo mensaje
  * que en Hoy en Carretera; el nombre va localizado.
  */
 @Composable

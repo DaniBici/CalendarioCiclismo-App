@@ -75,7 +75,7 @@
 import { execFileSync } from 'child_process';
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
-import { databaseUrl } from '../db/env.mjs';
+import { databaseUrl, postgresSsl } from '../db/env.mjs';
 import { linkRoadYearByCalendarId } from './uci-calendar-id-links.mjs';
 import { usesCalendarIdLink } from './uci-directory-link.mjs';
 
@@ -238,7 +238,7 @@ async function main() {
   log(`Pasada de tarde — años: [${known.join(', ')}]${DRY ? ' (DRY-RUN)' : ''} · umbral ${THRESHOLD} margen ${MARGIN} min-compartidos ${MIN_SHARED}`);
 
   const { default: pg } = await import('pg');
-  const client = new pg.Client({ connectionString: databaseUrl(env), ssl: { rejectUnauthorized: false } });
+  const client = new pg.Client({ connectionString: databaseUrl(env), ssl: postgresSsl(databaseUrl(env)) });
   await client.connect();
 
   // Estado actual de enlaces (en memoria; se actualiza al insertar para la des-colisión).

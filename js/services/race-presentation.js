@@ -1,11 +1,11 @@
 // Dorsal (lista de inscritos): rectángulo con cuatro imperdibles y una cifra.
-export const startlistIconHtml = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="3" y="4.5" width="18" height="15" rx="1"/><path d="M10.7 10.6 12.6 9.2v6.3"/><g fill="currentColor" stroke="none"><circle cx="6.3" cy="7.8" r="1"/><circle cx="17.7" cy="7.8" r="1"/><circle cx="6.3" cy="16.2" r="1"/><circle cx="17.7" cy="16.2" r="1"/></g></svg>';
+export const startlistIconHtml = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="3" y="4.5" width="18" height="15" rx="1"/><path d="M10.7 10.6 12.6 9.2v6.3"/><g fill="currentColor" stroke="none"><circle cx="6.3" cy="7.8" r="1"/><circle cx="17.7" cy="7.8" r="1"/><circle cx="6.3" cy="16.2" r="1"/><circle cx="17.7" cy="16.2" r="1"/></g></svg>';
 // Busca dorsal: lupa con una cifra en la lente.
 export const bibSearchIconHtml = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m21 21-5.5-5.5"/><path d="M9.2 9.3 11.100 7.900v5.600" stroke-width="1.7"/></svg>';
 // Retroceso (rewind): el Resumen de ciclocross lo lleva junto al de TV cuando su badge queda solo con iconos.
 export const rewindIconHtml = '<svg class="badge__rewind" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em" aria-hidden="true"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>';
-export const tvIconHtml = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
-const tvOffIconHtml = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><line x1="3" y1="2" x2="21" y2="18"/></svg>';
+export const tvIconHtml = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
+const tvOffIconHtml = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><line x1="3" y1="2" x2="21" y2="18"/></svg>';
 // Chip de un estado de TV sin emisión (`none`, `unavailable_es`, `pending`) de
 // Hoy y de la jornada, en carretera y ciclocross. `label`: `tv.status.<estado>`
 // traducido. Otro estado: cadena vacía.
@@ -15,7 +15,7 @@ export function tvStatusChipHtml(status, label) {
   if (status === 'pending') return `<span class="badge badge--pend">${tvIconHtml} ${label}</span>`;
   return '';
 }
-export const resultsTrophyHtml = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg>';
+export const resultsTrophyHtml = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg>';
 const CLASS_ORDER = ['stage', 'gc', 'points', 'kom', 'youth', 'teams'];
 const CLASS_LABELS = {
   stage:{ es:'Etapa', en:'Stage' }, gc:{ es:'General', en:'GC' }, points:{ es:'Puntos', en:'Points' },
@@ -112,13 +112,6 @@ export function formatDurationSeconds(value) {
   const [wholeSeconds, fraction] = String(seconds).split('.');
   const secondsText = `${wholeSeconds.padStart(2, '0')}${fraction ? `.${fraction}` : ''}`;
   return `${hours}:${String(minutes).padStart(2, '0')}:${secondsText}`;
-}
-
-export function parseDurationText(value) {
-  const match = String(value ?? '').trim().match(/^(\d+):([0-5]\d):([0-5]\d(?:[.,]\d+)?)$/);
-  if (!match) return null;
-  const total = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3].replace(',', '.'));
-  return Number.isFinite(total) && total > 0 ? total : null;
 }
 
 export function classificationIsUpdating(row, now = Date.now()) {

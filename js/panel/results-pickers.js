@@ -10,11 +10,10 @@ import {
   riderMatchesSearch, riderSearchTokens, withRiderSearch,
 } from '../results/panel-logic.js';
 import { panelState } from './state.js';
-import { showToast } from './helpers.js';
+import { riderFlagPreview, showToast } from './helpers.js';
 import {
   _teamsFilteredByGender, _validateGenderMismatch, _validateSpecialEditionForRace,
-} from './startlists.js';
-import { _slRiderFlagPreview } from './startlist-picker.js';
+} from './startlist-rules.js';
 
 // ── Picker de corredor para una fila de la clasificación (override manual) ──
 // Con startlist publicada solo permite elegir entre sus inscritos y fija dorsal,
@@ -63,7 +62,7 @@ export function _ruOpenRiderMatchPicker(tr, gender, onChange, startlistRiders = 
           return `
             <div data-startlist-index="${index}" role="button" tabindex="0" class="ru-pick-row${isCurrent ? ' ru-pick-row--current' : ''}">
               <strong class="u-minw-220 u-right">#${esc(resultRiderDorsalText(rider.dorsal))}</strong>
-              ${_slRiderFlagPreview(rider.countryCode)}
+              ${riderFlagPreview(rider.countryCode)}
               <span class="u-grow u-min0 u-clip u-ellipsis"><strong>${esc(rider.lastName)}</strong>, ${esc(rider.firstName)}${rider.teamDisplay ? ` <span class="u-c-dim u-fs-1">· ${esc(rider.teamDisplay)}</span>` : ''}</span>
             </div>`;
         }).join('');
@@ -99,7 +98,7 @@ export function _ruOpenRiderMatchPicker(tr, gender, onChange, startlistRiders = 
     if (!matchingData.length) { results.innerHTML = '<div class="u-c-dim u-fs-1 u-p-030">Sin resultados.</div>'; return; }
     results.innerHTML = matchingData.map(rd2 => `
       <div data-pick="${esc(rd2.id)}" role="button" tabindex="0" class="ru-pick-row${rd2.id === currentId ? ' ru-pick-row--current' : ''}">
-        ${_slRiderFlagPreview(rd2.nationality)}
+        ${riderFlagPreview(rd2.nationality)}
         <span class="u-grow u-min0 u-clip u-ellipsis"><strong>${esc(rd2.lastName)}</strong>, ${esc(rd2.firstName)}${rd2.otherNames ? ` <span class="u-c-dim u-fs-1">(${esc(rd2.otherNames)})</span>` : ''}</span>
         ${rd2.verified === false ? '<span title="Sin verificar" class="sl-verify-mark u-c-warn">?</span>' : ''}
       </div>`).join('');
@@ -156,7 +155,7 @@ export function _ruOpenRiderMatchPicker(tr, gender, onChange, startlistRiders = 
 //   validate,             // (team) => {ok, reason}; bloquea al confirmar (opcional)
 //   onPick,               // (teamIdOrEmpty) => void
 // }
-export function _openTeamCombo(opts) {
+function _openTeamCombo(opts) {
   const { title = 'Asignar equipo', teams = [], currentId = '',
           suggestionId = '', allowNone = true, validate, onPick } = opts;
   const sorted = [...teams].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -255,7 +254,7 @@ export function _openTeamCombo(opts) {
 // contra la carrera de la jornada (mismo guard que inscritos). Guarda en tr.dataset.teamId.
 export function _ruOpenTeamPicker(tr, race, onPicked) {
   if (!panelState._teamsCache || panelState._teamsCache.length === 0) {
-    alertDialog('No hay equipos globales. Crea equipos en la pestaña Equipos primero.');
+    alertDialog('No hay equipos globales. Los equipos se crean con la skill cc-startlists-corredores.');
     return;
   }
   const current = tr.dataset.teamId || '';

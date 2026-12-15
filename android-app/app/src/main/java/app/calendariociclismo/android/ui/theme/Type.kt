@@ -3,15 +3,18 @@ package app.calendariociclismo.android.ui.theme
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import app.calendariociclismo.android.R
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 /**
- * Tipografía M3 basada en la familia por defecto del sistema (San Francisco
- * en iOS / Roboto en Android). Tamaños alineados con la web.
+ * Tipografía M3 con Cronometro Sans, la letra de la web. Tamaños alineados con
+ * la web.
  *
  * Todos los estilos desactivan el "font padding" legacy de Android
  * (`includeFontPadding=false`) y recortan ambos lados del line-height
@@ -28,12 +31,35 @@ private val tightLineHeightStyle = LineHeightStyle(
     trim = LineHeightStyle.Trim.Both,
 )
 
+/**
+ * Cronometro Sans, la letra de la web (`--font-body`), en los cuatro pesos de la
+ * escala. Los caracteres que no cubre el subconjunto (latín, latín extendido y
+ * vietnamita) caen en la letra del sistema.
+ */
+val CronometroSans = FontFamily(
+    Font(R.font.cronometro_sans_regular, FontWeight.Normal),
+    Font(R.font.cronometro_sans_medium, FontWeight.Medium),
+    Font(R.font.cronometro_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.cronometro_sans_bold, FontWeight.Bold),
+)
+
+/**
+ * Idioma neutro para el texto. Desde Android 15 el sistema da a cada línea el
+ * alto mínimo de la fuente que elegiría para el idioma del texto; con una
+ * fuente propia toma el de una fuente de reserva, un 15 % mayor que el de
+ * Roboto, y todas las filas crecen. Sin idioma no hay mínimo y la línea mide
+ * lo que dicen las métricas de Cronometro Sans, que en `res/font` llevan los
+ * valores verticales de Roboto. No afecta al idioma de la interfaz.
+ */
+private val neutralLocaleList = LocaleList("und")
+
 internal fun ccTextStyle(
     weight: FontWeight,
     size: TextUnit,
     lineHeight: TextUnit,
 ): TextStyle = TextStyle(
-    fontFamily = FontFamily.Default,
+    fontFamily = CronometroSans,
+    localeList = neutralLocaleList,
     fontWeight = weight,
     fontSize = size,
     lineHeight = lineHeight,
@@ -68,6 +94,8 @@ val CCTypography = Typography(
  * que cada componente lo declare individualmente.
  */
 val CCDefaultTextStyle: TextStyle = TextStyle.Default.copy(
+    fontFamily = CronometroSans,
+    localeList = neutralLocaleList,
     platformStyle = tightPlatformStyle,
     lineHeightStyle = tightLineHeightStyle,
 )

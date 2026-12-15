@@ -67,9 +67,9 @@ enum SeasonChallengeLogic {
     }
 
     /// Pruebas que se agrupan: campeonatos continentales, mundiales y nacionales,
-    /// y las que llevan «Panamericano» o «Juegos» en el nombre.
+    /// Juegos Olímpicos, continentales y regionales, y las que llevan «Panamericano» o «Juegos» en el nombre.
     private static func isGroupedEvent(_ race: Race) -> Bool {
-        ["CC", "CN", "WC"].contains(race.uciCategory ?? "")
+        ["CC", "CN", "WC", "JO", "JC", "JR"].contains(race.uciCategory ?? "")
             || race.name.range(of: #"\b(?:panamericanos?|juegos)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 

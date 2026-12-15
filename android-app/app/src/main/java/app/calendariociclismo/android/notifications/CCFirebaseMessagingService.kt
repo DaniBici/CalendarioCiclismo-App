@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
@@ -30,6 +31,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *   - `title` / `body` en `notification.*` o `data.*`
  *   - `deepLink` en `data` (ej. "race/abc", "stage/xyz")
  *   - `image` en `data` (opcional, URL de imagen para BigPictureStyle)
+ *   - `imageStyle` en `data` (opcional): `thumbnail` en los avisos
+ *     automáticos, que llegan solo con datos y llevan el logo de la carrera
+ *     como icono grande, sin ampliarlo al desplegar.
  */
 class CCFirebaseMessagingService : FirebaseMessagingService() {
 
@@ -67,10 +71,11 @@ class CCFirebaseMessagingService : FirebaseMessagingService() {
             ?: ""
         val deepLink = message.data["deepLink"] ?: message.data["deep_link"]
         val imageUrl = message.data["image"] ?: message.notification?.imageUrl?.toString()
+        val thumbnailOnly = message.data["imageStyle"] == "thumbnail"
 
         scope.launch {
             val bitmap = imageUrl?.let { loadBitmap(it) }
-            showNotification(title, body, deepLink, bitmap)
+            showNotification(title, body, deepLink, bitmap, thumbnailOnly)
         }
     }
 
@@ -85,6 +90,7 @@ class CCFirebaseMessagingService : FirebaseMessagingService() {
         body: String,
         deepLink: String?,
         bigPicture: Bitmap?,
+        thumbnailOnly: Boolean,
     ) {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -104,7 +110,11 @@ class CCFirebaseMessagingService : FirebaseMessagingService() {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(pending)
 
-        if (bigPicture != null) {
+        if (bigPicture != null && thumbnailOnly) {
+            builder
+                .setLargeIcon(squareThumbnail(bigPicture))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        } else if (bigPicture != null) {
             builder
                 .setLargeIcon(bigPicture)
                 .setStyle(
@@ -119,6 +129,14 @@ class CCFirebaseMessagingService : FirebaseMessagingService() {
 
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(nextNotificationId(), builder.build())
+    }
+
+    /** Logo centrado en un cuadrado transparente de 256 px: el icono grande no se recorta. */
+    private fun squareThumbnail(source: Bitmap): Bitmap {
+        val side = maxOf(source.width, source.height)
+        val square = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        Canvas(square).drawBitmap(source, (side - source.width) / 2f, (side - source.height) / 2f, null)
+        return if (side > 256) Bitmap.createScaledBitmap(square, 256, 256, true) else square
     }
 
     companion object {

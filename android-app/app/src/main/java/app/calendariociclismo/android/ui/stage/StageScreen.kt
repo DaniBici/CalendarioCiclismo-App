@@ -1,6 +1,14 @@
 package app.calendariociclismo.android.ui.stage
 
+import app.calendariociclismo.android.ui.components.CompetitionLinkAction
+import app.calendariociclismo.android.ui.theme.CCIcons
+import app.calendariociclismo.android.ui.theme.CCLayout
+import app.calendariociclismo.android.ui.components.MetaText
 import app.calendariociclismo.android.data.model.RaceDayVideo
+import app.calendariociclismo.android.util.RaceWeatherDisplay
+import app.calendariociclismo.android.util.RaceWeatherCache
+import app.calendariociclismo.android.util.RaceWeatherLogic
+import androidx.compose.ui.text.font.FontStyle
 import app.calendariociclismo.android.util.StageVideoLogic
 import android.content.Context
 import android.content.Intent
@@ -16,18 +24,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +55,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -114,10 +124,13 @@ import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.MarkdownText
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.components.RouteLoadingView
+import app.calendariociclismo.android.ui.components.StageTypeText
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.components.TVBadge
 import app.calendariociclismo.android.ui.navigation.Routes
+import app.calendariociclismo.android.ui.components.DetailTopBar
+import androidx.compose.foundation.layout.statusBarsPadding
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.util.Constants
 import app.calendariociclismo.android.util.DateFormatting
@@ -130,6 +143,7 @@ import app.calendariociclismo.android.util.CachedRacePolicy
 import app.calendariociclismo.android.util.InhouseStageMap
 import app.calendariociclismo.android.data.model.RaceUciStage
 import app.calendariociclismo.android.util.RegionDetector
+import app.calendariociclismo.android.util.openBroadcastLink
 import app.calendariociclismo.android.util.openExternalLink
 import app.calendariociclismo.android.util.SimplifiedGuide
 import app.calendariociclismo.android.util.rememberHaptics
@@ -163,6 +177,10 @@ import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.theme.neutralFill
 import app.calendariociclismo.android.ui.theme.stageTypeBadgeColor
 import app.calendariociclismo.android.util.ProfileSegment
+import app.calendariociclismo.android.ui.components.metaSeparatorContent
+import app.calendariociclismo.android.ui.components.appendMetaSeparator
+import app.calendariociclismo.android.ui.components.MetaSeparator
+import app.calendariociclismo.android.ui.components.MetaSeparatorGap
 
 /**
  * Detalle de una jornada / etapa — equivalente a `StageDetailView.swift`.
@@ -203,20 +221,32 @@ fun StageScreen(
     // lista, solo o en la columna lateral de la mampostería.
     val listState = rememberLazyListState()
     val videosRequester = remember { BringIntoViewRequester() }
+    val tvRequester = remember { BringIntoViewRequester() }
     var pendingSection by rememberSaveable(stageId) { mutableStateOf(section) }
     // Clave solo el estado: limpiar la sección pendiente no reinicia el efecto
     // ni cancela el desplazamiento; la caché sin vídeos espera a la red.
     LaunchedEffect(state) {
         val ready = state as? StageState.Ready ?: return@LaunchedEffect
-        if (pendingSection != "videos") return@LaunchedEffect
-        val media = StageVideoLogic.mediaState(ready.data.broadcasts, ready.data.videos,
-            ready.data.hasActualResults, ready.data.raceDay.isCancelledDay)
-        if (media.entries.isEmpty()) return@LaunchedEffect
-        val count = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
-        listState.scrollToItem(count - 1)
-        withFrameNanos { }
-        videosRequester.bringIntoView()
-        pendingSection = null
+        when (pendingSection) {
+            "videos" -> {
+                val media = StageVideoLogic.mediaState(ready.data.broadcasts, ready.data.videos,
+                    ready.data.hasActualResults, ready.data.raceDay.isCancelledDay)
+                if (media.entries.isEmpty()) return@LaunchedEffect
+                val count = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+                listState.scrollToItem(count - 1)
+                withFrameNanos { }
+                videosRequester.bringIntoView()
+                pendingSection = null
+            }
+            // Próximas → TV: la jornada se desplaza a su panel de Televisión.
+            "tv" -> {
+                val count = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+                listState.scrollToItem((count - 1).coerceAtLeast(0))
+                withFrameNanos { }
+                tvRequester.bringIntoView()
+                pendingSection = null
+            }
+        }
     }
     LaunchedEffect(stageId) {
         state = StageState.Loading
@@ -251,7 +281,22 @@ fun StageScreen(
         )
     }
 
-    Scaffold { padding ->
+    Scaffold(
+        topBar = {
+            val ready = (state as? StageState.Ready)?.data
+            DetailTopBar(
+                onBack = { navController.popBackStack() },
+                title = ready?.let { Routes.jornadaTitle(it.race?.localizedName, it.raceDay) } ?: titleHint,
+                modifier = Modifier.statusBarsPadding(),
+            ) {
+                ready?.race?.takeIf { it.isStageRace }?.let { race ->
+                    CompetitionLinkAction(LocaleHolder.t("Ver todas las etapas de " + race.localizedName, "View all stages of " + race.localizedName)) {
+                        navController.navigate(Routes.race(race.id))
+                    }
+                }
+            }
+        },
+    ) { padding ->
         when (val s = state) {
             StageState.Loading -> {
                 RouteLoadingView(
@@ -306,7 +351,7 @@ fun StageScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(12.dp),
+                    contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, top = CCLayout.PageTop, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val race = s.data.race
@@ -326,8 +371,9 @@ fun StageScreen(
                     val hasInteractiveProfile = rd.hasElevationProfile &&
                         (rd.elevationProfile?.points?.size ?: 0) >= 2
                     val hasProfile = hasInteractiveProfile || officialProfile != null
+                    val weather = if (rd.isCancelledDay) null else RaceWeatherLogic.display(s.data.weather, rd.dateKey)
                     val hasTime = !rd.isCancelledDay &&
-                        (rd.neutralStartTimeUtc != null || rd.estimatedFinishTimeUtc != null)
+                        (rd.neutralStartTimeUtc != null || rd.estimatedFinishTimeUtc != null || weather != null)
                     val keyPoints = keyPointsFor(rd)
                     val hasMetrics = rd.competitiveDistanceKm != null || rd.hasValidTimeLimit
                     val description = rd.localizedDescription?.takeIf { it.isNotEmpty() }
@@ -350,9 +396,11 @@ fun StageScreen(
                     val openOfficialProfile: (Asset) -> Unit = { asset ->
                         scope.launch { onAssetTap(app, context, asset, offlineEnabled) { offlineAlert = it } }
                     }
-                    val onKeyRowTap: (GuideRow, String) -> Unit = { row, label ->
-                        // Un punto clave pulsado marca su tramo (el puerto entero
-                        // si es una cima); pulsarlo de nuevo lo retira.
+                    val openClimb: (Int) -> Unit = { index -> navController.navigate(Routes.climb(rd.id, index)) }
+                    val onKeyRowTap: (GuideRow, String) -> Unit = tap@{ row, label ->
+                        // Un puerto con pie abre su ficha. Cualquier otro punto
+                        // clave marca su tramo; pulsarlo de nuevo lo retira.
+                        climbIndexForKeyRow(rd, row)?.let { openClimb(it); return@tap }
                         val wasMarked = selection.isMarked(row.km)
                         selection.clearAll()
                         if (!wasMarked) {
@@ -398,7 +446,9 @@ fun StageScreen(
                             sectionAllBroadcasts.isNotEmpty() ||
                             rd.tvStatus == "pending" ||
                             liveTextUrl != null)
-                    val onExternal: (String) -> Unit = { url -> openExternal(context, url) { offlineAlert = it } }
+                    val onBroadcast: (String) -> Unit = { url ->
+                        openBroadcastLink(context, url) { offlineAlert = OfflineAccessAlert.ExternalLinkOffline }
+                    }
                     val broadcastPanel: @Composable (Dp, Boolean) -> Unit = { inset, fill ->
                         BroadcastSection(
                             raceDay = rd,
@@ -410,7 +460,7 @@ fun StageScreen(
                             liveTextUrl = liveTextUrl,
                             profileWidthInset = inset,
                             columnGap = sideGap,
-                            onExternalLinkTap = onExternal,
+                            onExternalLinkTap = onBroadcast,
                             fillWidth = fill,
                         )
                     }
@@ -431,11 +481,17 @@ fun StageScreen(
                         }
                     }
                     val videosPanel: @Composable () -> Unit = {
-                        StageVideosPanel(media.entries, race?.isOneDay == true, stateKey = rd.id, onExternalLinkTap = onExternal,
+                        StageVideosPanel(media.entries, race?.isOneDay == true, stateKey = rd.id, onExternalLinkTap = onBroadcast,
                             modifier = Modifier.bringIntoViewRequester(videosRequester))
                     }
 
-                    if (hasTime) item { TimeSection(rd, race) }
+                    if (hasTime) item {
+                        TimeSection(
+                            rd, race, weather,
+                            onOpenWeatherMap = if (rd.routeGpxUrl.isNullOrEmpty()) null
+                            else { { navController.navigate(Routes.routeMap(rd.id)) } },
+                        )
+                    }
                     if (masonry) {
                         if (hasMetrics) item { RaceMetricsSection(rd) }
                         item(key = "videos") {
@@ -453,15 +509,16 @@ fun StageScreen(
                                             race = race,
                                             officialProfile = officialProfile,
                                             onOfficialProfileTap = openOfficialProfile,
+                                            onOpenClimb = openClimb,
                                             selection = selection,
                                             modifier = Modifier.onSizeChanged { profileHeightPx = it.height },
                                         )
                                     }
                                     if (infoFirst) {
                                         if (hasEditorial) descriptionPanel(0.dp)
-                                        if (hasBroadcastSection) broadcastPanel(0.dp, true)
+                                        if (hasBroadcastSection) Box(Modifier.bringIntoViewRequester(tvRequester)) { broadcastPanel(0.dp, true) }
                                     } else {
-                                        if (hasBroadcastSection) broadcastPanel(0.dp, true)
+                                        if (hasBroadcastSection) Box(Modifier.bringIntoViewRequester(tvRequester)) { broadcastPanel(0.dp, true) }
                                         if (hasEditorial) descriptionPanel(0.dp)
                                     }
                                 }
@@ -501,6 +558,7 @@ fun StageScreen(
                                             race = race,
                                             officialProfile = officialProfile,
                                             onOfficialProfileTap = openOfficialProfile,
+                                            onOpenClimb = openClimb,
                                             selection = selection,
                                             modifier = Modifier
                                                 .weight(1f)
@@ -539,6 +597,7 @@ fun StageScreen(
                                         race = race,
                                         officialProfile = officialProfile,
                                         onOfficialProfileTap = openOfficialProfile,
+                                        onOpenClimb = openClimb,
                                         selection = selection,
                                     )
                                 }
@@ -562,9 +621,9 @@ fun StageScreen(
                         // (sin terminar, la TV va encima de la Información).
                         if (infoFirst) {
                             if (hasEditorial) item { descriptionPanel(profileWidthInset) }
-                            if (hasBroadcastSection) item { broadcastPanel(profileWidthInset, false) }
+                            if (hasBroadcastSection) item { Box(Modifier.bringIntoViewRequester(tvRequester)) { broadcastPanel(profileWidthInset, false) } }
                         } else {
-                            if (hasBroadcastSection) item { broadcastPanel(profileWidthInset, false) }
+                            if (hasBroadcastSection) item { Box(Modifier.bringIntoViewRequester(tvRequester)) { broadcastPanel(profileWidthInset, false) } }
                             if (hasEditorial) item { descriptionPanel(profileWidthInset) }
                         }
                         if (media.entries.isNotEmpty()) item(key = "videos") { videosPanel() }
@@ -644,7 +703,13 @@ private suspend fun loadStageData(
     val inhouseDeferred = targetRaceId?.takeIf { reusable?.raceId != it }?.let { rid ->
         async { InhouseForRace(rid, app.repository.inhouseStages(rid)) }
     }
+    // Previsión (race_weather): sin red o sin fila, la tarjeta queda como siempre.
+    val weatherDeferred = async {
+        runCatching { app.supabaseService.raceWeatherByRaceDay(stageId) }
+            .onSuccess { RaceWeatherCache.put(stageId, it) }
+    }
     targetRaceId?.let { app.repository.refreshRaceComplete(it, profileDayIds = setOf(stageId)) }
+    weatherDeferred.await()
 
     val latestRaceId = app.database.raceDaysDao().getById(stageId)?.raceId
     val inhouse = listOfNotNull(reusable, inhouseDeferred?.await())
@@ -716,6 +781,7 @@ private suspend fun buildStageData(
         allBroadcasts = allBroadcasts,
         assets = assets,
         videos = videos,
+        weather = RaceWeatherCache.get(stageId),
         hasStartlist = hasStartlist,
         siblings = siblings,
         hasInhouseResults = inhouseByDay.containsKey(latest.id) || latest.isCancelledDay,
@@ -955,7 +1021,7 @@ private fun buildCalendarTitle(race: Race?, rd: RaceDay): String {
     val base = listOf(raceName, year).filter { it.isNotEmpty() }.joinToString(" ")
     val stage = rd.stageLabel
     return if (stage.isNotEmpty() && race?.isStageRace == true) {
-        if (base.isEmpty()) stage else "$base · $stage"
+        if (base.isEmpty()) stage else "$base, $stage"
     } else {
         base.ifEmpty { stage }
     }
@@ -967,7 +1033,7 @@ private fun buildCalendarDescription(context: Context, rd: RaceDay): String {
     rd.distanceFormatted?.let { parts += it }
     val typeLabel = RaceLogic.resolveTypeLabel(context, rd.primaryType, rd.secondaryType)
     if (typeLabel.isNotEmpty()) parts += typeLabel
-    val header = parts.joinToString(" · ")
+    val header = parts.joinToString(", ")
     val slug = rd.slug
     val url = if (!slug.isNullOrEmpty()) {
         "https://calendariociclismo.app/jornada/$slug/"
@@ -1050,43 +1116,42 @@ internal fun StageActionButton(
  */
 @Composable
 internal fun RaceDayHeading(
-    name: String?, logoUrl: String?, countryCode: String?, dateLabel: String, onBack: () -> Unit,
+    name: String?, logoUrl: String?, countryCode: String?, dateLabel: String, onBack: (() -> Unit)?,
     showFlag: Boolean = true, stageLabel: String = "", onRaceTap: (() -> Unit)? = null,
     categoryName: String? = null,
     nameMaxLines: Int = 3,
     /** Sin logo, el hueco de la marca (no en los Campeonatos Nacionales). */
     logoPlaceholder: Boolean = false,
 ) {
-    // Línea de detalle como `buildRaceHero` de la web: etapa y categoría
-    // escrita completa («Etapa 5 · UCI WorldTour»).
-    val detailLine = listOfNotNull(stageLabel.takeIf { it.isNotEmpty() }, categoryName?.takeIf { it.isNotEmpty() })
-        .joinToString(" · ")
-    val hasStageLabel = detailLine.isNotEmpty()
-    // Fila superior: flecha integrada + nombre de carrera + logo con la bandera debajo
-    // (como las tarjetas de Hoy: con letra grande la bandera no resta ancho al
-    // nombre). Flecha y nombre comparten el centro vertical de la columna del logo
-    // con la bandera (36 + 4 + 15) en carretera y ciclocross; con varias líneas, el
-    // nombre crece hacia abajo.
+    // Igual que `RaceDayHeading` de iOS: logo con la bandera debajo a la
+    // izquierda y, a su lado, el nombre con la categoría debajo; un filete y,
+    // debajo, la etapa con la fecha. El bloque de texto se centra en vertical
+    // respecto a la columna del logo (32 + 4 + 15) mientras quepa; con más
+    // líneas, crece hacia abajo.
     val showsLogo = !logoUrl.isNullOrBlank() || logoPlaceholder
     val showsFlag = showFlag && !countryCode.isNullOrBlank()
-    val leadingHeight = ((if (showsLogo) 36.dp else 0.dp) + (if (showsLogo && showsFlag) 4.dp else 0.dp) + (if (showsFlag) 15.dp else 0.dp)).coerceAtLeast(36.dp)
-    Row(
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(Modifier.height(leadingHeight), contentAlignment = Alignment.Center) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(32.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.stage_action_back_cd),
-                    modifier = Modifier.size(18.dp),
-                )
+    val leadingHeight = ((if (showsLogo) 32.dp else 0.dp) + (if (showsLogo && showsFlag) 4.dp else 0.dp) + (if (showsFlag) 15.dp else 0.dp)).coerceAtLeast(32.dp)
+    if (name != null) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Sin [onBack] (fichas con la flecha en la fila superior, detalle de
+            // lista y detalle), sin flecha.
+            if (onBack != null) {
+                Box(Modifier.height(leadingHeight), contentAlignment = Alignment.Center) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = CCIcons.ArrowLeft,
+                            contentDescription = stringResource(R.string.stage_action_back_cd),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
-        }
-        if (name != null) {
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -1097,46 +1162,44 @@ internal fun RaceDayHeading(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.weight(1f).heightIn(min = leadingHeight), contentAlignment = Alignment.CenterStart) {
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.titleLarge,
-                        // Peso igualado al titular del cintillo (Medium) en
-                        // lugar de Bold; se mantiene el tamaño titleLarge de
-                        // cabecera. Compartido por jornada, perfil y orden de
-                        // salida (todas reutilizan StageInfoBlock).
-                        fontWeight = FontWeight.Medium,
-                        maxLines = nameMaxLines,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    RaceLogo(url = logoUrl, size = 36.dp, placeholder = logoPlaceholder)
+                    RaceLogo(url = logoUrl, size = 32.dp, placeholder = logoPlaceholder)
                     // Override puramente cosmético de la jornada (etapas en el
                     // extranjero p.ej.). El override vence al hideFlag de la carrera.
                     if (showFlag) CountryFlag(countryCode = countryCode)
+                }
+                Box(Modifier.weight(1f).heightIn(min = leadingHeight), contentAlignment = Alignment.CenterStart) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = name,
+                            style = CCText.S16,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = nameMaxLines,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        if (!categoryName.isNullOrEmpty()) {
+                            Text(
+                                text = categoryName,
+                                style = CCText.S13,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
-    if (hasStageLabel) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-    // Etapa + fecha forman un par tipográfico (título y subtítulo), por eso
-    // van juntos en una Column con spacing reducido — el mismo patrón que en
-    // iOS (VStack spacing: 4 dentro del VStack spacing: 8 exterior). Si no se
-    // agrupasen, el ritmo vertical quedaría irregular porque hereda el
-    // spacing de 8dp del contenedor exterior.
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (hasStageLabel) {
+    // Etapa y fecha: título y subtítulo, a 4 dp como en iOS.
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (stageLabel.isNotEmpty()) {
             Text(
-                text = detailLine,
-                style = MaterialTheme.typography.titleMedium,
-                // Peso igualado al titular del cintillo (Medium, no Bold).
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = stageLabel,
+                style = CCText.S20,
+                fontWeight = FontWeight.Bold,
             )
         }
         Text(
@@ -1147,26 +1210,33 @@ internal fun RaceDayHeading(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-
 }
 
+/** Recorrido o sede con su icono, como `RaceDayLocation` de iOS: lugar a 16 y detalle a 13. */
 @Composable
 internal fun RaceDayLocation(location: String, detail: String? = null, category: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         category?.let { CategoryBadge(it) }
-        Column {
-            if (location.isNotEmpty()) Text(location, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            detail?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (location.isNotEmpty()) {
+            Icon(
+                imageVector = CCIcons.MapPin,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (location.isNotEmpty()) Text(location, style = CCText.S16)
+            detail?.let { Text(it, style = CCText.S13, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StageInfoBlock(
     raceDay: RaceDay,
     race: Race?,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onRaceTap: (() -> Unit)? = null,
 ) {
     val rd = raceDay
@@ -1181,50 +1251,42 @@ internal fun StageInfoBlock(
         RaceDayLocation(route, detail = if (rd.isSingleCity) stringResource(R.string.stage_label_start_finish) else null)
     }
 
-    // Badge + km/desnivel: FlowRow para que km/desnivel salten a una segunda
-    // fila cuando la pastilla (primaryType + secondaryType) es muy larga, en
-    // vez de comprimirse.
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    // Tipo, distancia y desnivel en una sola fila, separados por filetes como
+    // en iOS. Si el tipo es muy largo se parte en dos líneas dentro de su
+    // hueco; la distancia y el desnivel no se comprimen.
+    val showType = !rd.isRestDay && !rd.isCancelledDay && !rd.primaryType.isNullOrBlank()
+    val hasFigures = rd.distanceFormatted != null || rd.elevationGainFormatted != null
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MetaSeparatorGap),
     ) {
-        if (!rd.isRestDay && !rd.isCancelledDay) {
+        if (showType) {
             StageTypeText(
                 primaryType = rd.primaryType,
                 secondaryType = rd.secondaryType,
                 countryCode = race?.countryCode,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
-        // Bloque km · desnivel se mantiene como una unidad en la misma fila —
-        // si entra junto al badge, queda al lado; si no, salta entero a la
-        // siguiente línea sin partirse entre km y desnivel.
-        if (rd.distanceFormatted != null || rd.elevationGainFormatted != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                rd.distanceFormatted?.let { dist ->
-                    Text(
-                        text = dist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (rd.distanceFormatted != null && rd.elevationGainFormatted != null) {
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                rd.elevationGainFormatted?.let { elev ->
-                    Text(
-                        text = elev,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+        if (showType && hasFigures) {
+            MetaSeparator(style = CCText.S13)
+        }
+        rd.distanceFormatted?.let { dist ->
+            Text(
+                text = dist,
+                style = CCText.S13,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (rd.distanceFormatted != null && rd.elevationGainFormatted != null) {
+            MetaSeparator(style = CCText.S13)
+        }
+        rd.elevationGainFormatted?.let { elev ->
+            Text(
+                text = elev,
+                style = CCText.S13,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 
@@ -1243,7 +1305,7 @@ internal fun StageInfoBlock(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Cancel,
+                imageVector = CCIcons.CircleX,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(16.dp),
@@ -1270,7 +1332,7 @@ internal fun StageInfoBlock(
 internal fun StageInfoHeaderCard(
     raceDay: RaceDay,
     race: Race?,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onRaceTap: (() -> Unit)? = null,
 ) {
     SectionCard {
@@ -1295,6 +1357,19 @@ internal enum class StageHeaderContext {
      * jornada («Ir a la carrera» o «Ir a la etapa»).
      */
     START_ORDER,
+
+    /**
+     * Inscritos de una prueba de un día: identidad propia (nombre, fecha,
+     * equipos y corredores, nivel), tira sin filete y sin su acceso, y con el
+     * de vuelta a la carrera.
+     */
+    STARTLIST,
+
+    /** Perfil interactivo: la tira omite su acceso y añade el de vuelta a la jornada, como `perfil.html`. */
+    PROFILE,
+
+    /** Mapa interactivo: la tira omite su acceso y añade el de vuelta a la jornada, como `mapa.html`. */
+    MAP,
 }
 
 /**
@@ -1333,6 +1408,8 @@ internal fun StageHeader(
     navController: NavController,
     onOfflineAlert: (OfflineAccessAlert) -> Unit,
     headerContext: StageHeaderContext = StageHeaderContext.STAGE,
+    /** Sustituye al bloque de datos de la etapa (inscritos). */
+    identity: (@Composable () -> Unit)? = null,
 ) {
     val app = rememberApp()
     val context = LocalContext.current
@@ -1378,7 +1455,7 @@ internal fun StageHeader(
         data = data,
         navController = navController,
         headerContext = headerContext,
-        onBack = { navController.popBackStack() },
+        identity = identity,
         // Solo las carreras por etapas enlazan a la pantalla de competición
         // ("ver todas las etapas"). Una carrera de un día no tiene lista de
         // etapas, así que su cabecera no es tappable (paridad con iOS, que
@@ -1410,6 +1487,8 @@ internal fun StageHeader(
             }
         },
         onResultsTap = resultsNav,
+        // La general de la etapa anterior va sin destacar, como en iOS y la web.
+        resultsHighlighted = data.hasInhouseResults,
     )
 }
 
@@ -1419,32 +1498,42 @@ private fun StageHeaderCard(
     data: StageData,
     navController: NavController,
     headerContext: StageHeaderContext,
-    onBack: () -> Unit,
+    identity: (@Composable () -> Unit)? = null,
     onRaceTap: (() -> Unit)? = null,
     onAssetTap: (Asset) -> Unit = {},
     onExternalLinkTap: (String) -> Unit = {},
     onWebProfileTap: (String) -> Unit = onExternalLinkTap,
     onResultsTap: (() -> Unit)? = null,
+    resultsHighlighted: Boolean = true,
 ) {
     val rd = data.raceDay
     val race = data.race
     val context = LocalContext.current
     val app = rememberApp()
     val isStartOrder = headerContext == StageHeaderContext.START_ORDER
-    // En el orden de salida se omite su propio acceso.
+    val isStartlist = headerContext == StageHeaderContext.STARTLIST
+    // Orden de salida, inscritos, perfil y mapa: vuelta a la jornada en la tira.
+    val linksStage = headerContext != StageHeaderContext.STAGE
+    // Documentos de la jornada por tipo, en el orden común de las tres
+    // plataformas (docs/plans/web-tableta.md, «Tira de botones»).
     val assets = data.assets.filter {
-        it.type != "live_text" && !(rd.profileNotViewable && it.type == "profile") &&
-            !(isStartOrder && it.type == "startOrder")
+        it.type != "live_text" && !(rd.profileNotViewable && it.type == "profile") && !it.url.isNullOrEmpty()
     }
+    fun assetOf(type: String) = assets.firstOrNull { it.type == type }
+    val technicalGuideAsset = assetOf("technicalGuide")
+    // En el orden de salida se omite su propio acceso.
+    val hasStartOrder = !isStartOrder && data.assets.any { it.type == "startOrder" }
+    val roadbookAsset = assetOf("roadbook")
+    val profileAsset = assetOf("profile")
+    val mapAsset = assetOf("map")
+    val portsAsset = assetOf("ports")
     val hasGpxProfile = rd.hasElevationProfile
-    val hasProfile = assets.any { it.type == "profile" }
-    // Cuando existen AMBOS (perfil interactivo GPX + asset estático) se ofrecen
-    // los dos chips: "Perfil interactivo" (nativo) + "Perfil oficial" (asset).
-    // Con uno solo, la etiqueta es simplemente "Perfil".
-    val bothProfiles = hasGpxProfile && hasProfile
+    // Con perfil oficial y GPX, «Perfil oficial» y «Perfil interactivo»; con
+    // uno solo, «Perfil». Igual con el mapa: «Mapa» y «Mapa 3D», o «Mapa».
+    val bothProfiles = hasGpxProfile && profileAsset != null
     val hasRouteMap = !rd.routeGpxUrl.isNullOrEmpty()
-    val hasStaticMap = assets.any { it.type == "map" && !it.url.isNullOrEmpty() }
-    val bothMaps = hasRouteMap && hasStaticMap
+    val bothMaps = hasRouteMap && mapAsset != null
+    // Puertos: «Sterrato» (o «Ribinou» en Francia) en las jornadas de sterrato.
     val isSterrato = rd.primaryType == "sterrato"
     val isFrance = race?.countryCode?.uppercase() == "FR"
     val followedStageIds by app.preferences.followedStageIds.collectAsState(initial = emptySet())
@@ -1452,86 +1541,34 @@ private fun StageHeaderCard(
     // los permisos: es el punto de entrada para personalizar esta jornada.
     val showNotifChip = !rd.isRestDay && !rd.isCancelledDay
     val hasICalSubscribe = RaceLogic.hasCalendarForYear(race?.year) && !rd.slug.isNullOrEmpty() && !rd.isRestDay && !rd.isCancelledDay
-    val hasDocs = isStartOrder || hasGpxProfile || hasRouteMap || assets.isNotEmpty() || data.hasStartlist || !race?.websiteUrl.isNullOrEmpty() || hasICalSubscribe || showNotifChip || onResultsTap != null
-    // Dividimos los assets respecto al índice de "profile" en ASSET_ORDER para
-    // que el chip SVG web aparezca siempre después del rutómetro.
-    val profileOrderIdx = Constants.ASSET_ORDER.indexOf("profile").let { if (it < 0) Constants.ASSET_ORDER.size else it }
-    // El Libro de Ruta es común a toda la competición y mantiene una posición
-    // fija: web oficial → Libro de Ruta → dorsales. Lo apartamos del grupo
-    // genérico para que no vuelva a aparecer en su posición histórica.
-    val technicalGuideAsset = assets.firstOrNull {
-        it.type == "technicalGuide" && !it.url.isNullOrEmpty()
-    }
-    val assetsBeforeProfile = assets.filter { a ->
-        a.type != "technicalGuide" &&
-            Constants.ASSET_ORDER.indexOf(a.type ?: "").let { i -> if (i < 0) Int.MAX_VALUE else i } < profileOrderIdx
-    }
-    // Asset estático de mapa = "Mapa oficial" cuando coexisten ambos.
-    val officialMapAsset = if (bothMaps) assets.firstOrNull { it.type == "map" && !it.url.isNullOrEmpty() } else null
-    // Asset estático de perfil = "Perfil oficial" cuando coexisten ambos.
-    // Se renderiza APARTE, justo tras el rutómetro y ANTES del interactivo
-    // (orden: Rutómetro → oficial → interactivo → Mapa), por eso se excluye
-    // de assetsFromProfile.
-    val officialProfileAsset = if (bothProfiles) assets.firstOrNull { it.type == "profile" && !it.url.isNullOrEmpty() } else null
-    val assetsFromProfile = assets.filter { a ->
-        // El asset estático de tipo "profile" NUNCA va en este grupo cuando hay
-        // perfil SVG web: si solo está el interactivo se oculta; si están ambos,
-        // el oficial se renderiza aparte (arriba).
-        if (a.type == "profile" && hasGpxProfile) return@filter false
-        // Con mapa interactivo y oficial, el oficial se renderiza aparte
-        // inmediatamente antes del interactivo, como sucede con perfiles.
-        if (a.type == "map" && bothMaps) return@filter false
-        Constants.ASSET_ORDER.indexOf(a.type ?: "").let { i -> if (i < 0) Int.MAX_VALUE else i } >= profileOrderIdx
-    }
+    val hasDocs = linksStage || hasGpxProfile || hasRouteMap || assets.isNotEmpty() || hasStartOrder || data.hasStartlist || !race?.websiteUrl.isNullOrEmpty() || hasICalSubscribe || showNotifChip || onResultsTap != null
 
     SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StageInfoBlock(
-                raceDay = rd,
-                race = race,
-                onBack = onBack,
-                onRaceTap = onRaceTap,
-            )
+            if (identity != null) {
+                identity()
+            } else {
+                // La flecha va en la fila superior de la pantalla (DetailTopBar).
+                StageInfoBlock(
+                    raceDay = rd,
+                    race = race,
+                    onBack = null,
+                    onRaceTap = onRaceTap,
+                )
+            }
 
             // Chips de documentación dentro de la primera card, sin titular —
             // igual que en iOS y equivalente a la disposición de la web, donde
-            // estos enlaces aparecen en la parte superior de la jornada. El
-            // divider previo replica el que separa la cabecera de carrera del
-            // bloque de etapa.
+            // estos enlaces aparecen en la parte superior de la jornada.
             if (hasDocs) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                // Sin filete sobre la tira, como en el resto de cabeceras.
                 AssetActionStrip {
-                    // Clasificaciones propias (in-house) — primer chip de la tira,
-                    // en azul de marca. Sin clasificaciones no hay chip.
-                    onResultsTap?.let { tap ->
-                        AssetChip(
-                            icon = Icons.Filled.EmojiEvents,
-                            label = stringResource(R.string.stage_doc_classifications),
-                            onClick = tap,
-                            highlighted = true,
-                        )
-                    }
-
-                    val websiteUrl = race?.websiteUrl
-                    if (!websiteUrl.isNullOrEmpty()) {
-                        AssetChip(
-                            icon = Icons.Outlined.Language,
-                            label = stringResource(R.string.stage_doc_web_official),
-                            onClick = { onExternalLinkTap(websiteUrl) },
-                        )
-                    }
-
-                    technicalGuideAsset?.let { asset ->
-                        AssetChip(
-                            icon = assetIcon(asset.type),
-                            label = asset.typeLabel(context),
-                            onClick = { onAssetTap(asset) },
-                        )
-                    }
-
-                    // Orden de salida: vuelta a la jornada tras el Libro de
-                    // Ruta, en la posición que ocupa en Clasificaciones.
-                    if (isStartOrder) {
+                    // Orden común: acceso a la jornada · Clasificaciones · Web
+                    // oficial · Libro de Ruta · Dorsales · Orden de salida ·
+                    // Rutómetro · Perfil oficial · Perfil interactivo · Mapa ·
+                    // Mapa 3D · Puertos · Notificaciones · Añadir al calendario.
+                    // El de la vista actual no se muestra.
+                    if (linksStage) {
                         AssetChip(
                             iconPainter = painterResource(R.drawable.ic_action_cursor),
                             label = if (race?.isOneDay == true) {
@@ -1547,7 +1584,33 @@ private fun StageHeaderCard(
                         )
                     }
 
-                    if (data.hasStartlist && race != null) {
+                    onResultsTap?.let { tap ->
+                        AssetChip(
+                            icon = CCIcons.Trophy,
+                            label = stringResource(R.string.stage_doc_classifications),
+                            onClick = tap,
+                            highlighted = resultsHighlighted,
+                        )
+                    }
+
+                    val websiteUrl = race?.websiteUrl
+                    if (!websiteUrl.isNullOrEmpty()) {
+                        AssetChip(
+                            icon = CCIcons.Globe,
+                            label = stringResource(R.string.stage_doc_web_official),
+                            onClick = { onExternalLinkTap(websiteUrl) },
+                        )
+                    }
+
+                    technicalGuideAsset?.let { asset ->
+                        AssetChip(
+                            icon = assetIcon(asset.type),
+                            label = asset.typeLabel(context),
+                            onClick = { onAssetTap(asset) },
+                        )
+                    }
+
+                    if (data.hasStartlist && race != null && !isStartlist) {
                         val label = when {
                             race.startlistProvisional -> stringResource(R.string.stage_doc_startlist_provisional)
                             race.isFemale -> stringResource(R.string.stage_doc_startlist_female)
@@ -1560,45 +1623,33 @@ private fun StageHeaderCard(
                         )
                     }
 
-                    // Resto de assets antes de "profile" (orden de salida,
-                    // rutómetro). El Libro de Ruta ya ocupa su posición fija.
-                    assetsBeforeProfile.forEach { asset ->
-                        // El asset startOrder ahora abre la vista nativa
-                        if (asset.type == "startOrder") {
-                            AssetChip(
-                                icon = Icons.Filled.Timer,
-                                label = stringResource(R.string.start_order_title),
-                                onClick = { navController.navigate(Routes.startOrder(rd.id)) },
-                            )
-                            return@forEach
-                        }
-                        if (asset.url.isNullOrEmpty()) return@forEach
-                        val isSterratiPorts = asset.type == "ports" && !hasProfile && isSterrato
-                        val icon = if (isSterratiPorts) Icons.Filled.Grain else assetIcon(asset.type)
-                        val label = if (isSterratiPorts) (
-                            if (isFrance) stringResource(R.string.stage_doc_ribinou)
-                            else stringResource(R.string.stage_doc_sterrato)
-                        ) else asset.typeLabel(context)
-                        AssetChip(icon = icon, label = label, onClick = { onAssetTap(asset) })
+                    // Orden de salida: abre la vista nativa.
+                    if (hasStartOrder) {
+                        AssetChip(
+                            icon = CCIcons.AssetStartOrder,
+                            label = stringResource(R.string.start_order_title),
+                            onClick = { navController.navigate(Routes.startOrder(rd.id)) },
+                        )
                     }
 
-                    // Perfil oficial (asset estático) — solo cuando coexisten
-                    // ambos. Va JUSTO DESPUÉS del rutómetro y ANTES del interactivo.
-                    officialProfileAsset?.let { asset ->
+                    roadbookAsset?.let { asset ->
+                        AssetChip(icon = assetIcon(asset.type), label = asset.typeLabel(context), onClick = { onAssetTap(asset) })
+                    }
+
+                    // Perfil oficial (documento): «Perfil oficial» con GPX; si no, «Perfil».
+                    profileAsset?.let { asset ->
                         AssetChip(
                             icon = assetIcon(asset.type),
-                            label = stringResource(R.string.stage_doc_profile_official),
+                            label = stringResource(
+                                if (bothProfiles) R.string.stage_doc_profile_official else R.string.stage_doc_profile
+                            ),
                             onClick = { onAssetTap(asset) },
                         )
                     }
 
-                    // Perfil SVG — navega a la vista nativa del perfil; siempre
-                    // después del rutómetro (y del perfil oficial, si lo hay). Con
-                    // asset estático además, este es el "Perfil interactivo"; si
-                    // no, solo "Perfil".
-                    if (hasGpxProfile) {
+                    if (hasGpxProfile && headerContext != StageHeaderContext.PROFILE) {
                         AssetChip(
-                            icon = Icons.AutoMirrored.Filled.ShowChart,
+                            icon = CCIcons.Mountain,
                             label = stringResource(
                                 if (bothProfiles) R.string.stage_doc_profile_interactive
                                 else R.string.stage_doc_profile
@@ -1607,20 +1658,18 @@ private fun StageHeaderCard(
                         )
                     }
 
-                    // Mapa oficial — cuando también existe el interactivo, va primero.
-                    officialMapAsset?.let { asset ->
+                    // Mapa oficial (documento): siempre «Mapa».
+                    mapAsset?.let { asset ->
                         AssetChip(
-                            icon = Icons.Filled.Map,
-                            label = stringResource(R.string.stage_doc_map_official),
+                            icon = CCIcons.Map,
+                            label = stringResource(R.string.stage_doc_map),
                             onClick = { onAssetTap(asset) },
                         )
                     }
 
-                    // Mapa del recorrido nativo. Con ambos recursos, se etiqueta
-                    // como interactivo y queda inmediatamente después del oficial.
-                    if (hasRouteMap) {
+                    if (hasRouteMap && headerContext != StageHeaderContext.MAP) {
                         AssetChip(
-                            icon = Icons.Filled.Map,
+                            icon = CCIcons.Map,
                             label = stringResource(
                                 if (bothMaps) R.string.stage_doc_map_interactive
                                 else R.string.stage_doc_map
@@ -1629,19 +1678,16 @@ private fun StageHeaderCard(
                         )
                     }
 
-                    // Assets desde "profile" en adelante (ports, map; el
-                    // profile estático se renderiza arriba como "Perfil oficial").
-                    assetsFromProfile.forEach { asset ->
-                        if (asset.url.isNullOrEmpty()) return@forEach
-                        val isSterratiPorts = asset.type == "ports" && !hasProfile && isSterrato
-                        val icon = if (isSterratiPorts) Icons.Filled.Grain else assetIcon(asset.type)
-                        val label = when {
-                            isSterratiPorts ->
-                                if (isFrance) stringResource(R.string.stage_doc_ribinou)
-                                else stringResource(R.string.stage_doc_sterrato)
-                            else -> asset.typeLabel(context)
-                        }
-                        AssetChip(icon = icon, label = label, onClick = { onAssetTap(asset) })
+                    portsAsset?.let { asset ->
+                        AssetChip(
+                            icon = if (isSterrato) CCIcons.AssetSterrato else assetIcon(asset.type),
+                            label = when {
+                                isSterrato && isFrance -> stringResource(R.string.stage_doc_ribinou)
+                                isSterrato -> stringResource(R.string.stage_doc_sterrato)
+                                else -> asset.typeLabel(context)
+                            },
+                            onClick = { onAssetTap(asset) },
+                        )
                     }
 
                     if (showNotifChip) {
@@ -1672,7 +1718,7 @@ private fun StageNotificationChip(
     val scope = rememberCoroutineScope()
     val haptic = rememberHaptics()
     val label = stringResource(R.string.race_notifications)
-    val icon = if (isFollowing) Icons.Filled.Notifications else Icons.Outlined.NotificationsNone
+    val icon = if (isFollowing) CCIcons.BellFilled else CCIcons.Bell
 
     AssetChip(
         icon = icon,
@@ -1696,7 +1742,12 @@ private fun StageNotificationChip(
  * Televisión; horas a 16 seminegrita y rótulos a 13.
  */
 @Composable
-private fun TimeSection(rd: RaceDay, race: Race?) {
+private fun TimeSection(
+    rd: RaceDay,
+    race: Race?,
+    weather: RaceWeatherDisplay? = null,
+    onOpenWeatherMap: (() -> Unit)? = null,
+) {
     val startStr = rd.neutralStartTimeUtc?.let { DateFormatting.formatTimeLocal(it) }
     val finishStr = rd.estimatedFinishTimeUtc?.let { DateFormatting.formatTimeLocal(it) }
     val isItt = rd.primaryType == "itt"
@@ -1718,8 +1769,7 @@ private fun TimeSection(rd: RaceDay, race: Race?) {
             else -> R.string.stage_label_estimated_finish
         },
     )
-    StagePanel {
-        PanelHeader(title = stringResource(R.string.stage_section_schedule))
+    val times: @Composable () -> Unit = {
         Column(Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1735,7 +1785,7 @@ private fun TimeSection(rd: RaceDay, race: Race?) {
                 }
                 if (startStr != null && finishStr != null) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        imageVector = CCIcons.ArrowRight,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -1750,14 +1800,59 @@ private fun TimeSection(rd: RaceDay, race: Race?) {
                     )
                 }
             }
+            if (startStr == null && finishStr == null) {
+                Text(
+                    text = stringResource(R.string.stage_weather_no_schedule),
+                    style = CCText.S14,
+                    fontStyle = FontStyle.Italic,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
+    if (weather == null) {
+        StagePanel {
+            CenteredPanelHeader(stringResource(R.string.stage_section_schedule))
+            times()
+        }
+    } else {
+        // Horario y Tiempo en dos columnas dentro de un mismo panel, también en
+        // el móvil; los dos titulares comparten altura para alinear el divisor
+        // y el contenido de cada columna queda centrado en vertical.
+        StagePanel {
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    CenteredPanelHeader(stringResource(R.string.stage_section_schedule))
+                    HorizontalDivider()
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { times() }
+                }
+                VerticalDivider()
+                Column(Modifier.width(148.dp).fillMaxHeight()) {
+                    CenteredPanelHeader(stringResource(R.string.stage_weather_title))
+                    HorizontalDivider()
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        WeatherColumnBody(rd, weather, onOpenWeatherMap)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Titular de panel centrado (Horario, Tiempo), con la altura común de las cabeceras. */
+@Composable
+private fun CenteredPanelHeader(title: String) {
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = PanelHeaderMinHeight).padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) { PanelTitle(title) }
 }
 
 /** Hora, el día "(sáb.)" cuando cae en otra fecha que la jornada, y rótulo. */
 @Composable
 private fun TimeBlock(time: String, day: String?, label: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = time,
             style = CCText.S16.copy(fontFeatureSettings = "tnum"),
@@ -1779,47 +1874,13 @@ private fun TimeBlock(time: String, day: String?, label: String, modifier: Modif
     }
 }
 
-/**
- * Texto del tipo de etapa en el color de su tipo, sin caja de etiqueta; tipo
- * principal y secundario unidos con un punto centrado en gris («Alta montaña ·
- * Final en alto»). Espejo de `.route-block__type` de la web.
- */
-@Composable
-private fun StageTypeText(primaryType: String?, secondaryType: String?, countryCode: String?) {
-    if (primaryType.isNullOrBlank()) return
-    val context = LocalContext.current
-    val parts: List<Pair<String, String?>> = when {
-        primaryType == "sterrato" && countryCode?.uppercase() == "FR" ->
-            listOf(RaceLogic.resolveTypeLabel(context, primaryType, secondaryType, countryCode) to "sterrato")
-        primaryType == "flat" && secondaryType == "summit_finish" ->
-            listOf(RaceLogic.resolveTypeLabel(context, primaryType, secondaryType, countryCode) to "high_mountain")
-        primaryType == "itt" && (secondaryType == "chrono_climb" || secondaryType == "summit_finish") ->
-            listOf(RaceLogic.typeLabel(context, "chrono_climb") to "chrono_climb")
-        primaryType == "itt" || primaryType == "ttt" || secondaryType.isNullOrEmpty() ->
-            listOf(RaceLogic.typeLabel(context, primaryType) to primaryType)
-        else -> listOf(
-            RaceLogic.typeLabel(context, primaryType) to primaryType,
-            RaceLogic.typeLabel(context, secondaryType) to secondaryType,
-        )
-    }
-    val colors = parts.map { stageTypeBadgeColor(it.second).foreground }
-    val separator = MaterialTheme.colorScheme.onSurfaceVariant
-    val text = buildAnnotatedString {
-        parts.forEachIndexed { index, part ->
-            if (index > 0) withStyle(SpanStyle(color = separator)) { append(" · ") }
-            withStyle(SpanStyle(color = colors[index])) { append(part.first) }
-        }
-    }
-    Text(text = text, style = CCText.S13, fontWeight = FontWeight.SemiBold)
-}
-
 // ─── Puntos clave del recorrido ────────────────────────────────
 
 /** Ancho de la columna lateral de Puntos clave en pantallas anchas (330 px en la web). */
-private val StageSideColumnWidth = 330.dp
+internal val StageSideColumnWidth = 330.dp
 
 /** Filas de Puntos clave: lista completa, resumida y pie de cada cima. */
-private class KeyPointsData(
+internal class KeyPointsData(
     val all: List<GuideRow>,
     val initial: List<GuideRow>,
     val passageTimes: Boolean,
@@ -1832,7 +1893,7 @@ private class KeyPointsData(
  * pies; si no, las filas relevantes sin pies ni poblaciones, las seis
  * últimas). Los pies aparecen solo con «Ver todos».
  */
-private fun keyPointsFor(rd: RaceDay): KeyPointsData? {
+internal fun keyPointsFor(rd: RaceDay): KeyPointsData? {
     if (rd.isCancelledDay) return null
     val summits = rd.profileSummits.orEmpty()
     val waypoints = rd.profileWaypoints.orEmpty()
@@ -1865,7 +1926,7 @@ private fun keyPointsFor(rd: RaceDay): KeyPointsData? {
 }
 
 @Composable
-private fun KeyPointsPanel(
+internal fun KeyPointsPanel(
     raceDay: RaceDay,
     data: KeyPointsData,
     selection: ProfileSelection,
@@ -1875,6 +1936,7 @@ private fun KeyPointsPanel(
     modifier: Modifier = Modifier,
 ) {
     var showAll by remember(raceDay.id) { mutableStateOf(false) }
+    val theme = ProfileThemes.colors(ProfileThemes.name(null, raceDay.slug))
     val rows = if (showAll) data.all else data.initial
     val points = raceDay.elevationProfile?.points.orEmpty()
     val finishLabel = raceDay.localizedFinishLocation?.takeIf { it.isNotEmpty() }
@@ -1933,6 +1995,7 @@ private fun KeyPointsPanel(
                         label = label,
                         small = small,
                         marked = marked,
+                        theme = theme,
                         onClick = if (interactive) ({ onRowTap(row, label) }) else null,
                     )
                 }
@@ -1955,58 +2018,56 @@ private fun KeyPointRow(
     small: String?,
     marked: Boolean,
     onClick: (() -> Unit)?,
+    theme: ProfileThemeColors,
 ) {
-    ListItem(
+    // Relleno de `.stage-key-row` de la web (10 px arriba y abajo, 12 a los
+    // lados) y de iOS, sin el alto mínimo de 72 dp de `ListItem`.
+    Row(
         modifier = Modifier
+            .fillMaxWidth()
+            .then(if (marked) Modifier.background(neutralFill) else Modifier)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .semantics { selected = marked },
-        colors = ListItemDefaults.colors(
-            containerColor = if (marked) neutralFill else Color.Transparent,
-        ),
-        leadingContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = keyPointKmText(row),
-                    style = CCText.S14.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier.width(KeyPointKmWidth),
-                )
-                Box(
+            .semantics { selected = marked }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = keyPointKmText(row),
+            style = CCText.S14.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.width(KeyPointKmWidth),
+        )
+        Box(
+            modifier = Modifier
+                .width(if (row.secondaryType == null) 20.dp else 37.dp)
+                .height(20.dp)
+                .clearAndSetSemantics { },
+        ) {
+            GuideMarker(type = row.type, category = row.category, modifier = Modifier.size(20.dp), theme = theme)
+            row.secondaryType?.let { secondaryType ->
+                GuideMarker(
+                    type = secondaryType,
+                    category = null,
+                    theme = theme,
                     modifier = Modifier
-                        .width(if (row.secondaryType == null) 20.dp else 37.dp)
-                        .height(20.dp)
-                        .clearAndSetSemantics { },
-                ) {
-                    GuideMarker(type = row.type, category = row.category, modifier = Modifier.size(20.dp))
-                    row.secondaryType?.let { secondaryType ->
-                        GuideMarker(
-                            type = secondaryType,
-                            category = null,
-                            modifier = Modifier
-                                .offset(x = 17.dp)
-                                .size(20.dp),
-                        )
-                    }
-                }
+                        .offset(x = 17.dp)
+                        .size(20.dp),
+                )
             }
-        },
-        headlineContent = {
-            Text(text = label, style = CCText.S14, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        },
-        supportingContent = small?.let {
-            {
-                Text(
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            MetaText(text = label, style = CCText.S14, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            small?.let {
+                MetaText(
                     text = it,
                     style = CCText.S12.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        },
-    )
+        }
+    }
 }
 
 /**
@@ -2030,7 +2091,7 @@ private fun KeyPointFootRow(
             .then(if (marked) Modifier.background(neutralFill) else Modifier)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .semantics { selected = marked }
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -2040,9 +2101,9 @@ private fun KeyPointFootRow(
             maxLines = 1,
             modifier = Modifier.width(KeyPointKmWidth),
         )
-        // Hueco del marcador (8 + 20 dp) y separación de ListItem (16 dp).
-        Spacer(Modifier.width(44.dp))
-        Text(
+        // Hueco del marcador: 8 + 20 + 8 dp, como en las filas de puntos.
+        Spacer(Modifier.width(36.dp))
+        MetaText(
             text = listOfNotNull(name, time).joinToString(" · "),
             style = CCText.S12,
             color = muted,
@@ -2075,7 +2136,7 @@ private fun ICalChip(onClick: () -> Unit) {
         TextButton(
             onClick = onClick,
             modifier = Modifier
-                .width(100.dp)
+                .widthIn(min = 100.dp)
                 .height(60.dp),
             shape = RectangleShape,
             colors = ButtonDefaults.textButtonColors(contentColor = gray),
@@ -2085,13 +2146,13 @@ private fun ICalChip(onClick: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             ) {
-                Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(14.dp))
+                Icon(CCIcons.Calendar, contentDescription = null, modifier = Modifier.size(14.dp))
                 Text(
                     text = label,
                     style = CCText.S13,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
                 )
             }
         }
@@ -2150,18 +2211,19 @@ private fun RaceMetricsSection(rd: RaceDay) {
 
 @Composable
 private fun MetricRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = CCText.S13, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = CCText.S14.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
     }
 }
 
-private fun guideMarkerColor(type: String): Color = when (type) {
+private fun guideMarkerColor(type: String, theme: ProfileThemeColors): Color = when (type) {
     "start" -> Color(0xFF3DBA6F)
     "finish" -> Color(0xFFE63D3D)
-    "climb_foot", "summit" -> Color(0xFFC53030)
-    "intermediate_sprint" -> Color(0xFF3DBA6F)
-    "bonus_sprint" -> Color(0xFFE6B800)
+    // Cima, sprint y bonificación llevan los colores del tema de la carrera.
+    "climb_foot", "summit" -> theme.cima
+    "intermediate_sprint" -> theme.sprint
+    "bonus_sprint" -> theme.bonus
     "intermediate_split" -> Color(0xFF1A5CA8)
     "cobblestone" -> Color(0xFF8C8C8C)
     "sterrato" -> Color(0xFFC4975A)
@@ -2175,8 +2237,13 @@ private fun guideMarkerColor(type: String): Color = when (type) {
  * Espejo del `guideMarkerSVG` de la web (js/elevation-profile.js).
  */
 @Composable
-internal fun GuideMarker(type: String, category: String?, modifier: Modifier = Modifier) {
-    val circleColor = guideMarkerColor(type)
+internal fun GuideMarker(
+    type: String,
+    category: String?,
+    modifier: Modifier = Modifier,
+    theme: ProfileThemeColors = ProfileThemes.colors(ProfileThemes.DEFAULT),
+) {
+    val circleColor = guideMarkerColor(type, theme)
     // Categoría de puerto o letra de sprint/bonif → texto centrado.
     val letter: String? = when (type) {
         "summit" -> category?.trim()?.takeIf { it.isNotEmpty() } ?: "M"
@@ -2184,7 +2251,11 @@ internal fun GuideMarker(type: String, category: String?, modifier: Modifier = M
         "bonus_sprint" -> "B"
         else -> null
     }
-    val letterColor = if (type == "bonus_sprint") Color.Black else Color.White
+    val letterColor = when (type) {
+        "bonus_sprint" -> theme.bonusText
+        "intermediate_sprint" -> theme.sprintText
+        else -> Color.White
+    }
     Box(
         modifier = modifier.background(circleColor, CircleShape),
         contentAlignment = Alignment.Center,
@@ -2545,7 +2616,7 @@ private fun BroadcastNoteButton(note: String) {
             modifier = Modifier.size(32.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Info,
+                imageVector = CCIcons.Info,
                 contentDescription = note,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
@@ -2559,17 +2630,18 @@ private fun BroadcastNoteButton(note: String) {
 // en RaceScreen (web oficial, inscritos) con paridad total con StageScreen.
 
 @Composable
+// Los iconos de la tira de la web (`_ACT_SVGS` de js/shared.js).
 private fun assetIcon(type: String?): ImageVector = when (type) {
-    "technicalGuide" -> Icons.AutoMirrored.Outlined.InsertDriveFile
-    "startOrder" -> Icons.Filled.Timer
-    "profile" -> Icons.AutoMirrored.Filled.ShowChart
-    "map" -> Icons.Filled.Map
-    "roadbook" -> Icons.Filled.Description
-    "ports" -> Icons.Filled.Terrain
-    "live_text" -> Icons.Outlined.ChatBubbleOutline
-    "pave" -> Icons.Filled.Terrain
+    "technicalGuide" -> CCIcons.AssetTechnicalGuide
+    "startOrder" -> CCIcons.AssetStartOrder
+    "profile" -> CCIcons.Mountain
+    "map" -> CCIcons.Map
+    "roadbook" -> CCIcons.AssetRoadbook
+    "ports" -> CCIcons.AssetPorts
+    "live_text" -> CCIcons.Message
+    "pave" -> CCIcons.Grid3x3
     "startlist" -> ImageVector.vectorResource(R.drawable.ic_startlist_bib)
-    else -> Icons.AutoMirrored.Outlined.InsertDriveFile
+    else -> CCIcons.File
 }
 
 // ─── Descripción / Bonificaciones / Notas ─────────────────────────
@@ -2627,19 +2699,30 @@ private fun DescriptionPanel(
         ).forEach { (label, value) ->
             if (hasContent) PanelDivider()
             hasContent = true
-            ListItem(
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                overlineContent = {
-                    Text(label, style = CCText.S13, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                },
-                headlineContent = {
-                    MarkdownText(
-                        source = value,
-                        style = CCText.S14,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-            )
+            // Rótulo en su columna a la izquierda, como en iOS y la web: encima
+            // del texto, con el mismo gris, no se distinguía de él.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    label,
+                    style = CCText.S13,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .width(160.dp)
+                        .alignByBaseline()
+                        .semantics { heading() },
+                )
+                MarkdownText(
+                    source = value,
+                    style = CCText.S14,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).alignByBaseline(),
+                )
+            }
         }
     }
 }
@@ -2653,6 +2736,7 @@ internal data class StageData(
     val allBroadcasts: List<Broadcast>,
     val assets: List<Asset>,
     val videos: List<RaceDayVideo> = emptyList(),
+    val weather: app.calendariociclismo.android.data.model.RaceWeather? = null,
     val hasStartlist: Boolean = false,
     val siblings: List<RaceDay> = emptyList(),
     val hasInhouseResults: Boolean = false,
@@ -2681,17 +2765,9 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSurfaceGlyph(
     fun p(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(cx + x * u, cy + y * u)
     when (type) {
         "cobblestone" -> {
-            // Pavé: heptágono (mismo trazo que el asset).
+            // Pavé: rejilla 3 × 3, la misma del mapa y del perfil.
             val sw = 1.2f * u
-            val pts = listOf(
-                p(-1.6f, 4.4f), p(-4.4f, 0.55f), p(-1.6f, -2.75f),
-                p(2.25f, -4.4f), p(4.4f, -2.75f), p(5.5f, 0.55f), p(3.85f, 4.4f))
-            val path = androidx.compose.ui.graphics.Path().apply {
-                moveTo(pts[0].x, pts[0].y)
-                for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-                close()
-            }
-            drawPath(path, white, style = androidx.compose.ui.graphics.drawscope.Stroke(
+            drawPath(paveGridPath(4.4f * u, cx, cy), white, style = androidx.compose.ui.graphics.drawscope.Stroke(
                 width = sw, cap = androidx.compose.ui.graphics.StrokeCap.Round,
                 join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }

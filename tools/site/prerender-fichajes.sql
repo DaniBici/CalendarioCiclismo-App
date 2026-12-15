@@ -1,10 +1,10 @@
 -- Volcado local de tools/site/prerender-fichajes.mjs --data (solo lectura):
 --   node scripts/db/sql.mjs --read-only --file tools/site/prerender-fichajes.sql > datos.json
 -- Mismas filas y columnas que la lectura por API del build (fetchMarket() de
--- js/fichajes.js) para la temporada de mercado 2027 y la temporada en curso
+-- js/services/page-snapshots.js) para la temporada de mercado 2027 y la temporada en curso
 -- 2026, y el mismo JSON que devuelve PostgREST (horas en UTC con +00:00). Las
 -- fichas no llevan fecha de nacimiento (ningún filtro usa la edad). Al
--- cambiar SEASON en js/fichajes-html.js, cambiar aquí los dos años.
+-- cambiar SEASON en js/services/fichajes-season.js, cambiar aquí los dos años.
 set local timezone = 'UTC';
 with params as (
   select 2027 as season, 2026 as prev_season

@@ -1,24 +1,18 @@
 // Acordeón de vídeos de la jornada y de la columna de clasificaciones
-// (docs/plans/videos-5-2.md, D10). El reproductor se crea al abrir una fila,
-// sin reproducción automática (decisión de Dani, 2026-11-11; el modal de TV sí
-// arranca solo), y se retira al plegarla, para que el vídeo deje de sonar. Abrir una fila pliega la abierta:
+// (docs/plans/videos-5-2.md, D10). Al abrir una fila aparece la miniatura del
+// vídeo; el reproductor se crea al pulsarla y arranca entonces
+// (js/video-facade.js). Plegar la fila retira la miniatura o el reproductor,
+// para que el vídeo deje de sonar. Abrir una fila pliega la abierta:
 // <details name> lo hace en los navegadores que lo admiten y este oyente, en el
-// resto. El primero nace abierto con su reproductor y el «toggle» inicial no lo
+// resto. El primero nace abierto con su miniatura y el «toggle» inicial no la
 // recrea. Un panel que el usuario ha tocado lleva data-touched: la jornada no
 // lo repinta mientras tanto.
-// Sin dependencias: lo carga también la isla de la jornada del publicador.
+// Lo carga también la isla de la jornada del publicador.
+import { bindVideoFacades, videoFacade } from '../video-facade.js';
 
-// Mismos atributos que videoFrameHtml() de js/stage/videos-html.js.
+// Miniatura con botón de videoFrameHtml() (js/stage/videos-html.js); el reproductor se crea al pulsarla.
 function videoFrame(src, title) {
-  const frame = document.createElement('iframe');
-  frame.className = 'video-frame';
-  frame.src = src;
-  frame.title = title;
-  frame.loading = 'lazy';
-  frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
-  frame.referrerPolicy = 'strict-origin-when-cross-origin';
-  frame.allowFullscreen = true;
-  return frame;
+  return videoFacade(src, title);
 }
 
 const PLATFORMS = [
@@ -48,6 +42,7 @@ const bound = new WeakSet();
 export function bindStageVideos(root) {
   if (!root || bound.has(root)) return;
   bound.add(root);
+  bindVideoFacades(root);
   root.addEventListener('click', event => {
     const link = event.target.closest?.('.video-row--external .video-link');
     if (link) trackOpen(link.closest('.video-row')?.dataset.kind, link.href);
@@ -57,7 +52,7 @@ export function bindStageVideos(root) {
     if (!fold?.classList?.contains('video-fold')) return;
     const body = fold.querySelector('.video-fold__body');
     if (!body) return;
-    const frame = body.querySelector('iframe');
+    const frame = body.firstElementChild;
     if (fold.open) {
       root.querySelectorAll('details.video-fold[open]').forEach(other => { if (other !== fold) other.open = false; });
       if (frame || !fold.dataset.src) return;

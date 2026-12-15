@@ -644,12 +644,19 @@ class CyclocrossAgendaState(
         if (nowSeason != season) open(nowSeason, initialFilter = filter) else navigateTo(nowKey)
     }
 
-    /** Cambio de filtro sobre los datos en memoria: conserva el día y, si queda
-     *  sin carreras, avanza al siguiente día que las tenga. */
+    /** Cambio de filtro sobre los datos en memoria: vuelve al día en curso (en
+     *  un torneo conserva el día) y, si queda sin carreras, avanza al siguiente
+     *  día que las tenga. */
     fun selectFilter(value: CxRaceFilter) {
         if (value == filter) return
         filter = value
-        if (loaded) autoNavigate()
+        if (!loaded) return
+        if (tournamentId == null) {
+            val nowKey = todayKey()
+            val nowSeason = CyclocrossLogic.season(LocalDate.parse(nowKey))
+            if (nowSeason == season) { lastTodayKey = nowKey; show(nowKey) }
+        }
+        autoNavigate()
     }
 
     /**

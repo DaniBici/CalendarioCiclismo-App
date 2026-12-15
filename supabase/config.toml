@@ -1,8 +1,14 @@
 # Supabase Edge Functions configuration
-# verify_jwt = false because each function verifies auth internally via verifyAuth()
-
-[functions.parse-startlist]
-verify_jwt = false
+# verify_jwt queda en false donde la función autentica ella misma o acepta
+# una credencial que no es un JWT. Cambiarlo aquí no redespliega nada.
+#   send-push     valida la sesión de administrador o acepta la clave de
+#                 servicio / CRON_SECRET, que no son JWT.
+#   r2-upload     verifyAuth(): usuario y private.is_admin().
+#   ga-analytics  verifyAuth() en todos los informes salvo el GET público
+#                 portfolio_stats.
+# parse-startlist se retiró del repositorio (f3824c0265a, 2026-05-21) y Dani
+# autorizó borrarla del proyecto. El paso está en
+# docs/informes/seguridad-grants-20261209.md. Este archivo ya no la declara.
 
 [functions.r2-upload]
 verify_jwt = false
@@ -10,11 +16,5 @@ verify_jwt = false
 [functions.ga-analytics]
 verify_jwt = false
 
-[functions.report-jornada]
-verify_jwt = false
-
 [functions.send-push]
 verify_jwt = false
-
-[functions.cx-calendar]
-verify_jwt = true

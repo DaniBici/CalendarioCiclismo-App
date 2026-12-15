@@ -87,20 +87,6 @@ enum ChampionshipsConfig {
             }
         }
 
-        /// Etiqueta compacta para las celdas de la rejilla (género + disciplina).
-        var shortLabel: String {
-            switch self {
-            case .lineaMasc:    return LocaleService.t("M · Línea", "M · RR")
-            case .criMasc:      return LocaleService.t("M · CRI", "M · ITT")
-            case .lineaFem:     return LocaleService.t("F · Línea", "F · RR")
-            case .criFem:       return LocaleService.t("F · CRI", "F · ITT")
-            case .lineaSub23M:  return LocaleService.t("M23 · Línea", "M23 · RR")
-            case .criSub23M:    return LocaleService.t("M23 · CRI", "M23 · ITT")
-            case .lineaSub23F:  return LocaleService.t("F23 · Línea", "F23 · RR")
-            case .criSub23F:    return LocaleService.t("F23 · CRI", "F23 · ITT")
-            }
-        }
-
         var isFemale: Bool {
             self == .lineaFem || self == .criFem || self == .lineaSub23F || self == .criSub23F
         }

@@ -1,7 +1,11 @@
 // Isla del calendario: la lista ya está completa y las filas ya llevan sus enlaces. Aquí
 // solo lo que no necesita datos: mes, grupos, modal y avisos. Al primer filtro, otro año o
 // la vista Mes se carga el JS completo con los datos de la temporada.
+// Pantalla de carga de marca si la página tarda: se monta sin marcador y se retira al terminar
+// load y asentar fuentes e imágenes (js/page-loading.js).
+import '../../../js/page-loading.js';
 import { initPhTooltip } from '../../../js/ph-tooltip.js';
+import { bindSearch } from '../../../js/header-search.js';
 
 const raiz = document.documentElement;
 const cabecera = document.getElementById('siteHeader');
@@ -10,6 +14,7 @@ new ResizeObserver(() => {
   raiz.style.setProperty('--site-header-h', `${fija ? cabecera.getBoundingClientRect().height : 0}px`);
 }).observe(cabecera);
 document.getElementById('navAppsBtn')?.addEventListener('click', event => window.openAppsModal?.(event));
+bindSearch(cabecera);
 initPhTooltip();
 
 const lista = document.getElementById('temporadaContent');
@@ -53,15 +58,16 @@ for (const boton of document.querySelectorAll('[data-cal-switch]')) {
   alPrimerUso(boton, 'click', () => { cargarCompleto().then(() => boton.click()); });
 }
 
-// Mes: lleva al bloque, como js/temporada.js.
-document.getElementById('filterMonth').addEventListener('change', function () {
-  if (cargadoCompleto || !this.value) return;
-  const bloque = document.getElementById(`mes-${anio}-${this.value}`);
-  if (bloque) {
-    const top = bloque.getBoundingClientRect().top + scrollY - cabecera.offsetHeight - filtros.offsetHeight - 8;
-    scrollTo({ top, behavior: 'smooth' });
-  }
-  this.value = '';
+// Fila de meses: deja solo el mes elegido, como js/temporada.js (que toma el
+// relevo con su propio manejador cuando carga el calendario completo).
+document.getElementById('filterMonth').addEventListener('click', evento => {
+  const chip = evento.target.closest('.cal-month-chip');
+  if (cargadoCompleto || !chip) return;
+  const mes = chip.dataset.month;
+  chip.parentElement.querySelectorAll('.cal-month-chip').forEach(otro => otro.classList.toggle('cal-month-chip--active', otro === chip));
+  const id = mes ? `mes-${anio}-${mes}` : null;
+  lista.querySelectorAll('.temporada-month').forEach(bloque => { bloque.hidden = !!id && bloque.id !== id; });
+  scrollTo({ top: 0, behavior: 'instant' });
 });
 
 lista.addEventListener('click', evento => {

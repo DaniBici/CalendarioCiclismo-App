@@ -41,21 +41,11 @@ internal class BandCell(
     val content: @Composable (Modifier) -> Unit,
 )
 
-/** Filete entre celdas: 1 dp a altura completa, el de la tira de documentos. */
-@Composable
-internal fun BandSeparator() {
-    Box(
-        Modifier
-            .width(1.dp)
-            .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.outlineVariant),
-    )
-}
-
 /**
  * Banda enmarcada de celdas: superficie y separadores de la tira de documentos.
- * Si las celdas caben en el ancho, la banda ocupa el 100 % y cada una el 1/n
- * (con cuatro categorías, el 25 %); si no caben, es un carril con flechas que
+ * Si las celdas caben en el ancho, la banda ocupa el 100 % y cada una su ancho
+ * natural más una parte igual del sobrante (con cuatro categorías, el 25 %); si
+ * no caben, es un carril con flechas que
  * centra la celda activa. Paridad: iOS `ResultsStageSelector` y
  * `ResultsClassTabsBar`.
  */
@@ -78,10 +68,13 @@ internal fun ResultsBand(
         val needed = cells.fold(0.dp) { sum, cell -> sum + cell.naturalWidth } +
             1.dp * (cells.size - 1).coerceAtLeast(0)
         if (needed <= maxWidth) {
+            // Cada celda, su ancho natural más una parte igual del sobrante: con
+            // anchos naturales iguales (etapas, categorías) quedan iguales, y una
+            // de texto largo («Contrarrelojistas» en el orden de salida) no se recorta.
+            val extra = (maxWidth - needed) / cells.size.coerceAtLeast(1)
             Row(Modifier.fillMaxSize()) {
-                cells.forEachIndexed { index, cell ->
-                    cell.content(Modifier.weight(1f).fillMaxHeight())
-                    if (index < cells.lastIndex) BandSeparator()
+                cells.forEach { cell ->
+                    cell.content(Modifier.width(cell.naturalWidth + extra).fillMaxHeight())
                 }
             }
         } else {
@@ -124,14 +117,13 @@ private fun ScrollingBand(
         Row(
             modifier = Modifier.weight(1f).fillMaxHeight().horizontalScroll(scrollState),
         ) {
-            cells.forEachIndexed { index, cell ->
+            cells.forEach { cell ->
                 Box(
                     Modifier
                         .width(cell.naturalWidth)
                         .fillMaxHeight()
                         .onGloballyPositioned { bounds[cell.key] = it.positionInParent().x.toInt() to it.size.width },
                 ) { cell.content(Modifier.fillMaxSize()) }
-                if (index < cells.lastIndex) BandSeparator()
             }
         }
         if (hasOverflow) {

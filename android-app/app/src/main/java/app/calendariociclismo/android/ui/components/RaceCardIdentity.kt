@@ -1,5 +1,7 @@
 package app.calendariociclismo.android.ui.components
 
+import androidx.compose.ui.semantics.heading
+import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.*
 import androidx.compose.runtime.*
@@ -30,7 +32,7 @@ fun RowScope.RaceCardIdentity(logoUrl: String?, title: @Composable () -> Unit, d
 @Composable
 fun WaitingResultsIndicator() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Icon(Icons.Outlined.SportsScore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Icon(CCIcons.Flag, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         WaitingDots()
     }
 }
@@ -58,11 +60,11 @@ private fun WaitingDots() {
 
 @Composable
 fun RaceCardChevron() {
-    Icon(Icons.Filled.ChevronRight, contentDescription = null,
+    Icon(CCIcons.ChevronRight, contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
 }
 
-/** «12 rondas», «6 etapas»: el recuento completo (número y nombre) en negrita. */
+/** «12 pruebas», «6 etapas»: el recuento completo (número y nombre) en negrita. */
 fun boldCountText(text: String): androidx.compose.ui.text.AnnotatedString =
     androidx.compose.ui.text.buildAnnotatedString {
         pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
@@ -71,27 +73,42 @@ fun boldCountText(text: String): androidx.compose.ui.text.AnnotatedString =
     }
 
 @Composable
-fun RaceCompetitionIdentity(name: String, logoUrl: String?, countryCode: String?, hideFlag: Boolean = false, showFemale: Boolean = false, logoPlaceholder: Boolean = false, subtitle: (@Composable () -> Unit)? = null, onBack: () -> Unit) {
+fun RaceCompetitionIdentity(name: String, logoUrl: String?, countryCode: String?, hideFlag: Boolean = false, showFemale: Boolean = false, logoPlaceholder: Boolean = false, subtitle: (@Composable () -> Unit)? = null, onBack: (() -> Unit)?, trailing: (@Composable () -> Unit)? = null) {
+    // `trailing` (nota de nivel de inscritos) va a la derecha y el resto queda
+    // centrado en vertical respecto a ella.
+    if (trailing != null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f)) {
+                RaceCompetitionIdentity(name, logoUrl, countryCode, hideFlag, showFemale, logoPlaceholder, subtitle, onBack)
+            }
+            trailing()
+        }
+        return
+    }
     // Todo arriba aunque el nombre ocupe varias líneas, como en Hoy de Ciclocross.
     // La flecha, el logo con la bandera debajo y el bloque de texto comparten el centro
     // vertical: la flecha y el texto viven en cajas de la altura de la columna del logo
-    // (44 + 4 + 15 con bandera); con más líneas, el texto crece hacia abajo.
+    // (48 + 4 + 15 con bandera); con más líneas, el texto crece hacia abajo. Mismas
+    // medidas que iOS: logo de 48 y nombre a 20 en negrita.
     val showsLogo = !logoUrl.isNullOrBlank() || logoPlaceholder
     val showsFlag = !hideFlag && !countryCode.isNullOrBlank()
-    val leadingHeight = (if (showsLogo) 44.dp else 0.dp) + (if (showsLogo && showsFlag) 4.dp else 0.dp) + (if (showsFlag) 15.dp else 0.dp)
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.height(leadingHeight.coerceAtLeast(44.dp)), contentAlignment = Alignment.Center) {
-            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, androidx.compose.ui.res.stringResource(app.calendariociclismo.android.R.string.action_back), Modifier.size(18.dp))
+    val leadingHeight = (if (showsLogo) 48.dp else 0.dp) + (if (showsLogo && showsFlag) 4.dp else 0.dp) + (if (showsFlag) 15.dp else 0.dp)
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Sin [onBack] (inscritos, con su propia fila de acciones), sin flecha.
+        if (onBack != null) {
+            Box(Modifier.height(leadingHeight.coerceAtLeast(48.dp)), contentAlignment = Alignment.Center) {
+                IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
+                    Icon(CCIcons.ArrowLeft, androidx.compose.ui.res.stringResource(app.calendariociclismo.android.R.string.action_back), Modifier.size(18.dp))
+                }
             }
         }
         // Logo con la bandera debajo, como las tarjetas de Hoy: con letra grande la
         // bandera no resta ancho al nombre.
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            RaceLogo(url = logoUrl, size = 44.dp, placeholder = logoPlaceholder)
+            RaceLogo(url = logoUrl, size = 48.dp, placeholder = logoPlaceholder)
             if (!hideFlag) CountryFlag(countryCode)
         }
-        Box(Modifier.weight(1f).heightIn(min = leadingHeight.coerceAtLeast(44.dp)), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).heightIn(min = leadingHeight.coerceAtLeast(48.dp)), contentAlignment = Alignment.CenterStart) {
           // `subtitle`: línea bajo el nombre (rondas de un torneo de ciclocross; categoría, etapas y fechas de una carrera).
           Column {
             // El símbolo femenino va al final del mismo texto: no resta un hueco aparte al nombre.
@@ -109,11 +126,14 @@ fun RaceCompetitionIdentity(name: String, logoUrl: String?, countryCode: String?
                         pop()
                     }
                 },
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                style = app.calendariociclismo.android.ui.theme.CCText.S20,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 maxLines = 3,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { femaleDescription?.let { contentDescription = "$name, $it" } },
+                modifier = Modifier.semantics {
+                    heading()
+                    femaleDescription?.let { contentDescription = "$name, $it" }
+                },
             )
             subtitle?.invoke()
           }

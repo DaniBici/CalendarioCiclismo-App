@@ -81,7 +81,8 @@
 }
 .res-stage-btn:hover { color: var(--text); background: var(--hover-bg); }
 .res-stage-btn--active, .res-stage-btn--active:hover { color: var(--text); font-weight: 700; box-shadow: inset 0 -2px 0 var(--text); }
-@media (max-width: 760px) {
+/* Celdas que se reparten el ancho en móvil y en tableta, como en las apps. */
+@media (max-width: 760px), (min-width: 601px) and (max-width: 1439px) and (pointer: coarse) {
   .res-stage-btn { flex: 1 0 36px; min-width: max-content; min-height: 48px; padding: 0 8px; }
 }
 
@@ -276,7 +277,7 @@ html:not(.light) .res-tabs__scroll { border-radius: 0; border-bottom: 1px solid 
   margin: 2.5rem auto;
   padding: 0.55rem 0.9rem;
   width: fit-content;
-  background: rgba(229,85,85,0.1);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
   border-radius: var(--radius);
   color: var(--red);
   font-family: var(--font-display);
@@ -393,7 +394,13 @@ html.light .res-table thead .so-th { background: #fff; }
 }
 .res-td--rider { font-weight: 500; }
 .res-rider-main { display: inline; }
-.res-rider-name { font-weight: 600; }
+.res-rider-name {
+  font-weight: 600;
+  word-spacing: -0.03em;
+}
+/* Nombre y maillot en una línea: el nombre se recorta antes que el maillot. */
+.res-rider-line { display: inline-flex; align-items: center; max-width: 100%; min-width: 0; vertical-align: bottom; }
+.res-rider-line > .res-rider-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* El equipo va en su propia columna en escritorio: el subtítulo se oculta. */
 .res-rider-team { display: none; font-weight: 400; color: var(--text-muted); }
 .res-td--team { font-size: var(--fs-2); color: var(--text-muted); }
@@ -419,6 +426,49 @@ html.light .res-table thead .so-th { background: #fff; }
 .res-table .res-lap { color: var(--text-muted); font-style: italic; }
 .res-table .res-pts { font-weight: 600; color: var(--text); }
 .res-rank-dnf { color: var(--text-muted); font-weight: 600; }
+/* Relegación de los comisarios (js/results/relegations.js). Fila de aviso de media
+   altura en el hueco que dejó el corredor: flecha roja en la columna # y el texto en el
+   resto. Va en dos variantes porque un colspan que cruza la columna Equipo oculta la
+   vuelve a abrir: «wide» con la columna Equipo a la vista y «narrow» sin ella. */
+.res-rel-mark { cursor: pointer; border-bottom: 1px solid var(--border); }
+.res-rel-mark > td {
+  height: 20px;
+  padding: 0 0.55rem;
+  background: color-mix(in srgb, var(--red) 7%, transparent);
+  transition: background-color 0.4s;
+  vertical-align: middle;
+}
+.res-rel-mark--narrow { display: none; }
+.res-rel-mark__icon { text-align: center; color: var(--red); line-height: 0; }
+.res-rel-mark__icon svg { width: 13px; height: 13px; }
+.res-rel-mark__text { max-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.res-rel-mark__link {
+  font-size: var(--fs-1);
+  line-height: 16px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.res-rel-mark__link b { font-weight: 600; color: var(--text); }
+.res-rel-mark__link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
+/* Puesto con el que cruzó la meta, junto al valor de la fila del relegado: a su
+   izquierda en las filas de una línea y debajo en las de dos (móvil). */
+.res-rel-value { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.res-rel-from {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  color: var(--red);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.res-rel-from svg { flex: none; width: 11px; height: 11px; }
+/* Resaltado de un solo paso al llegar desde el aviso o desde la marca. */
+.res-table tr.res-rel-hit > td { background: color-mix(in srgb, var(--accent) 14%, transparent); transition: background-color 0.4s; }
+.res-table tr.res-rel-hit--out > td { background: transparent; }
+.res-table tr.res-rel-mark.res-rel-hit--out > td { background: color-mix(in srgb, var(--red) 7%, transparent); }
 .res-team-link { color: var(--text-muted); }
 /* Celda de equipo con cuadrado de colores, en línea y sin elevar la fila. */
 .res-team-cell {
@@ -446,15 +496,26 @@ html.light .res-table thead .so-th { background: #fff; }
   flex: 0 0 auto;
   font-size: var(--fs-1);
   color: var(--text-muted);
-  transition: transform 0.18s ease;
+  transition: transform var(--dur-fast) ease;
   transform: rotate(0deg);
 }
 .res-team-row--open .res-ttt-caret { transform: rotate(180deg); color: var(--accent-text); }
-.res-ttt-rider { background: var(--bg-subtle, rgba(127,127,127,0.04)); }
+.res-ttt-rider { background: color-mix(in srgb, var(--text) 4%, transparent); }
 .res-ttt-rider .res-td--rider { font-weight: 400; font-size: var(--fs-3); }
 .res-ttt-rider-cell { padding-left: 1.4rem !important; }
 .res-ttt-rider .res-gap { color: var(--text-muted); font-size: var(--fs-2); }
 
+/* Columna lateral: perfil y datos de la jornada en una sola tarjeta, como
+   «Perfil y datos» en las apps; cada pieza pierde su superficie propia. */
+.res-context-card {
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow);
+}
+.res-context-card .stage-profile-panel,
+.res-context-card .res-stage-data { border-radius: 0; background: none; box-shadow: none; }
+.res-context-card .res-stage-data { padding: 4px 12px 12px; border-top: 1px solid var(--border); }
 /* Columna lateral: datos de la jornada. */
 .res-stage-data {
   box-shadow: var(--card-shadow);
@@ -501,11 +562,44 @@ html.light .res-table thead .so-th { background: #fff; }
   text-decoration: none;
 }
 .video-card__go:hover { background: var(--hover-bg); text-decoration: underline; text-underline-offset: 3px; }
-/* Una sola columna de hasta 760px, centrada, a cualquier ancho, como la lista
-   de Vídeos de las apps en iPad y tabletas: sin la rejilla de dos columnas de
-   .feed-day desde 761px. El conmutador se alinea con la columna. */
+/* Una sola columna, sin la rejilla de dos columnas de .feed-day. En móvil, la
+   tarjeta se despliega hacia abajo; la cabecera repetida del panel no se ve. */
 .feed-day.feed-day--videos { display: block; max-width: 760px; }
 #videosContent > .feed-hero { max-width: 760px; }
+.video-card__head { display: none; }
+/* Desde 761 px, lista y panel como en el iPad: las carreras a la izquierda y
+   el cuerpo de la abierta, con la cabecera de su carrera, en un panel fijo a la
+   derecha. El cuerpo se coloca sobre el contenedor de la lista y el panel se
+   queda fijo bajo la barra al desplazar. */
+@media (min-width: 761px) {
+  #videosContent > .feed-hero { max-width: none; }
+  #videosFeedPanel { --videos-list-w: 42%; position: relative; width: var(--page-width); max-width: var(--content-max); margin: 0 auto; }
+  #videosFeedPanel > :is(.feed-day.feed-day--videos, .feed-more-wrap) { width: var(--videos-list-w); max-width: none; margin-inline: 0; }
+  #videosFeedPanel details.video-card { overflow: visible; }
+  #videosFeedPanel details.video-card > summary { border-radius: var(--radius-lg); }
+  #videosFeedPanel details.video-card[open] > summary { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, var(--bg-card)); }
+  #videosFeedPanel .video-card__chevron { display: none; }
+  #videosFeedPanel details.video-card[open] > .video-card__body {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: calc(var(--videos-list-w) + var(--gap-block));
+    border-top: 0;
+  }
+  #videosFeedPanel .video-card__panel {
+    position: sticky;
+    top: calc(var(--site-header-h, 56px) + var(--primary-nav-h, 0px) + var(--gap-block));
+    max-height: calc(100vh - var(--site-header-h, 56px) - var(--primary-nav-h, 0px) - 2 * var(--gap-block));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-lg);
+    background: var(--bg-card);
+    box-shadow: var(--card-shadow);
+  }
+  #videosFeedPanel .video-card__head { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+  #videosFeedPanel .video-card__head { padding: 12px; gap: 12px; }
+}
 
 /* Vídeos de la jornada bajo sus datos: el acordeón de la jornada
    (js/stage/videos-html.js, estilos en app.css), con el primero desplegado. */
@@ -566,13 +660,13 @@ html.light .res-table thead .so-th { background: #fff; }
   color: var(--text-muted);
   font: 500 var(--fs-2)/1.3 var(--font-body);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 /* Mismo aspecto que los filtros de Hoy y las divisiones de Fichajes. */
 .feed-view-tab:hover { color: var(--text); background: var(--bg-card-hover); }
 .feed-view-tab--active, .feed-view-tab--active:hover {
-  background: color-mix(in srgb, var(--accent) 15%, var(--bg));
-  color: var(--accent-text, var(--accent));
+  background: var(--segment-active-bg);
+  color: var(--accent-text);
   font-weight: 700;
 }
 .feed-day {
@@ -602,7 +696,7 @@ html.light .res-table thead .so-th { background: #fff; }
   border-radius: var(--radius-lg);
   text-decoration: none;
   color: var(--text);
-  transition: background 0.12s ease;
+  transition: background var(--dur-fast) ease;
 }
 .feed-row:hover { background: var(--bg-card-hover); }
 button.feed-row {
@@ -614,13 +708,6 @@ button.feed-row {
   cursor: pointer;
 }
 .feed-row__gclabel { font-weight: 600; color: var(--text); }
-/* Distintivos de tipo, en tamaño reducido. */
-.feed-row__badges {
-  display: inline-flex;
-  gap: 0.25rem;
-  margin-left: 0.4rem;
-  vertical-align: 1px;
-}
 .feed-row__winner {
   display: block;
   font-size: var(--fs-2);
@@ -631,9 +718,15 @@ button.feed-row {
   white-space: nowrap;
 }
 .feed-row__winner strong { font-weight: 650; }
-/* Código de categoría de ciclocross junto al ganador: sin relleno vertical,
-   para que la línea mida lo mismo que la del ganador de carretera. */
-.feed-row__winner .badge { padding-block: 0; }
+/* Código de categoría de ciclocross junto al ganador, en texto como en las
+   apps; ancho mínimo para que los nombres queden alineados (MU es más ancho que ME). */
+.feed-row__cat {
+  display: inline-block;
+  min-width: 1.5rem;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  color: var(--text-muted);
+}
 /* Equipo del ganador o del líder, entre paréntesis y en peso normal. */
 .feed-row__team { font-weight: 400; color: var(--text-muted); }
 .feed-row__flag { display: inline-flex; flex-shrink: 0; width: 1.4em; }
@@ -765,7 +858,6 @@ button.feed-row {
 .uci-ranking-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.35rem 0 0.75rem; }
 .uci-ranking-gender-tabs { margin: 0; }
 .uci-ranking-updated { margin: 0; color: var(--text-muted); font-size: var(--fs-1); }
-.uci-ranking-basis { margin: -0.35rem 0 0.75rem; color: var(--text-muted); font-size: var(--fs-1); }
 /* Explicación de las etiquetas: panel a la izquierda desde 761 px, encima
    de la lista en una columna. */
 .uci-ranking-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
@@ -836,7 +928,7 @@ html.light .uci-ranking-table { background: #fff; }
   padding: 6px 0.55rem;
   border-bottom: 1px solid var(--border);
   font-size: var(--fs-3);
-  transition: background 0.1s;
+  transition: background var(--dur-fast);
 }
 .uci-ranking-row:last-child { border-bottom: 0; }
 .uci-ranking-row:hover { background: var(--hover-bg); }
@@ -869,7 +961,7 @@ html.light .uci-ranking-table { background: #fff; }
 .uci-ranking-row--explained::after {
   content: attr(data-tooltip);
   position: absolute;
-  z-index: 60;
+  z-index: var(--z-dropdown);
   left: 2.8rem;
   bottom: calc(100% + 0.45rem);
   width: min(24rem, calc(100vw - 5rem));
@@ -882,7 +974,7 @@ html.light .uci-ranking-table { background: #fff; }
   pointer-events: none;
   opacity: 0;
   transform: translateY(0.2rem);
-  transition: opacity 0.12s ease, transform 0.12s ease;
+  transition: opacity var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
 .uci-ranking-row--explained:hover::after,
 .uci-ranking-row--explained:focus-visible::after,
@@ -1079,7 +1171,10 @@ html.light .uci-ranking-table { background: #fff; }
   #startOrderContent .so-table { table-layout: fixed; }
   #startOrderContent .so-th,
   #startOrderContent .so-td { padding-inline: 0.5rem; }
-  #startOrderContent .so-th--time { width: 5.5rem; }
+  #startOrderContent .so-th--time { width: 4rem; }
+  #startOrderContent .so-table--secs .so-th--time { width: 5.25rem; }
+  #startOrderContent .so-table--shift .so-th--time { width: 6rem; }
+  #startOrderContent .so-table--secs.so-table--shift .so-th--time { width: 7.25rem; }
   #startOrderContent .so-th--rider { min-width: 0; }
   #startOrderContent .so-table:not(.so-table--teams) .so-th--team { min-width: 0; width: 40%; }
   #startOrderContent .so-td--rider { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1097,17 +1192,17 @@ html.light .uci-ranking-table { background: #fff; }
 
 @media (min-width: 1360px) {
   /* Clasificaciones con las tres columnas: al desplazar la tabla, la ficha de
-     carrera, la barra de documentos, el selector de etapas, las pestañas y la
-     columna de perfil y datos no se mueven de donde nacen; la fila de columnas
-     se fija bajo las pestañas. Encima de estas quedan el respiro de
-     .race-layout (0,75rem), la barra de documentos (50px, .asset-btn) y, si hay
-     varias etapas, su selector (40px, .res-stage-btn) con 8px de separación. */
+     carrera (con la barra de documentos, que va dentro y se desplaza con ella)
+     no se fija; el selector de etapas, las pestañas y la columna de perfil y
+     datos no se mueven de donde nacen y la fila de columnas se fija bajo las
+     pestañas. Encima de estas quedan el respiro de .race-layout (0,75rem) y,
+     si hay varias etapas, su selector (40px, .res-stage-btn) con 8px de
+     separación. */
   #resultsContent .race-layout {
     --res-actions-h: 0px;
     --res-fixed-top: calc(var(--site-header-h, 56px) + var(--primary-nav-h) + 0.75rem);
   }
-  #resultsContent .race-layout:has(.cc-assets-standalone:not(.asset-links-wrap--side-only)) { --res-actions-h: 50px; }
-  #resultsContent .race-layout:has(#resStages:not([hidden])) { --res-actions-h: 98px; }
+  #resultsContent .race-layout:has(#resStages:not([hidden])) { --res-actions-h: 48px; }
   #resultsContent .race-layout__side {
     top: var(--res-fixed-top);
     max-height: calc(100svh - var(--res-fixed-top) - 0.5rem);
@@ -1124,8 +1219,7 @@ html.light .uci-ranking-table { background: #fff; }
     margin: -0.75rem 0 calc(-1 * var(--res-actions-h) - 1px);
     background: var(--bg);
   }
-  #resultsContent .cc-assets-standalone { position: sticky; top: var(--res-fixed-top); z-index: 22; }
-  #resStages { position: sticky; top: calc(var(--res-fixed-top) + var(--res-actions-h) - 40px); z-index: 22; }
+  #resStages { position: sticky; top: var(--res-fixed-top); z-index: 22; }
   #resultsContent .res-tabs-bar { top: calc(var(--res-fixed-top) + var(--res-actions-h)); }
   #resultsContent .res-table thead .so-th { top: calc(var(--res-fixed-top) + var(--res-actions-h) + var(--res-tabs-h, 0px) - 1px); }
   #resultsContent .res-layout--context > .res-context { --res-context-top: calc(var(--res-fixed-top) + var(--res-actions-h) + 0.45rem); }
@@ -1135,3 +1229,26 @@ html.light .uci-ranking-table { background: #fff; }
   .res-refreshing .res-status-icon { animation: none; }
 }
 
+
+/* Relegaciones donde la columna Equipo se oculta y las filas tienen dos líneas: la
+   variante «narrow» del aviso, de 24 px (la mitad de la fila de 49), y el puesto en
+   meta bajo el valor. */
+@media (max-width: 600px) {
+  .res-rel-mark--wide { display: none; }
+  .res-rel-mark--narrow { display: table-row; }
+  .res-rel-mark > td { height: 24px; padding: 0 0.35rem; }
+  .res-rel-value { flex-direction: column-reverse; align-items: flex-end; gap: 2px; }
+}
+@media (min-width: 761px) and (max-width: 899px) {
+  .res-layout--context .res-rel-mark--wide { display: none; }
+  .res-layout--context .res-rel-mark--narrow { display: table-row; }
+  .res-layout--context .res-rel-mark > td { height: 24px; }
+  .res-layout--context .res-rel-value { flex-direction: column-reverse; align-items: flex-end; gap: 2px; }
+}
+/* Ex aequo: el «=» queda fuera del eje del número para que la columna siga
+   alineada; foto-finish reutiliza el rótulo gris de los abandonos. */
+.res-rank-eq { position: relative; display: inline-block; cursor: help; }
+.res-rank-eq i { position: absolute; right: 100%; margin-right: 1px; font-style: normal; font-weight: 600; opacity: .8; }
+.res-rank-tie { cursor: help; }
+/* Empate en la primera plaza: rótulo gris tras los nombres (el nombre se recorta antes que el rótulo). */
+.feed-row__tie { flex-shrink: 0; margin-left: 0.3rem; font-weight: 400; color: var(--text-muted); cursor: help; }

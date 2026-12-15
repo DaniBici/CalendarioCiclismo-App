@@ -1,6 +1,50 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Créditos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Credits"
+          }
+        }
+      }
+    },
+    "Datos de MET Norway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data from MET Norway"
+          }
+        }
+      }
+    },
+    "Mapa del tiempo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather map"
+          }
+        }
+      }
+    },
+    "Tiempo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather"
+          }
+        }
+      }
+    },
     "" : {
 
     },
@@ -528,13 +572,13 @@
         }
       }
     },
-    "Avisos de ciclocross y de las carreras que sigues" : {
+    "Primera emisión y resultados oficiales de las carreras que sigues" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cyclo-cross alerts and updates for races you follow"
+            "value" : "First broadcast and official results for races you follow"
           }
         }
       }
@@ -1190,24 +1234,24 @@
         }
       }
     },
-    "Inicio de carrera" : {
+    "Salida" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Race start"
+            "value" : "Start"
           }
         }
       }
     },
-    "Inicio de emisión TV" : {
+    "Emisión en TV" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TV broadcast start"
+            "value" : "TV broadcast"
           }
         }
       }
@@ -1527,13 +1571,13 @@
         }
       }
     },
-    "Podio y clasificaciones tras la meta" : {
+    "En cuanto hay clasificaciones, sin desvelar el ganador" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Podium and standings after the finish"
+            "value" : "As soon as standings are in, without revealing the winner"
           }
         }
       }
@@ -1731,17 +1775,6 @@
         }
       }
     },
-    "Resultados al cerrar la jornada" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Results when the day closes"
-          }
-        }
-      }
-    },
     "Retornos hápticos" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1915,24 +1948,24 @@
     "Switches the app to English." : {
 
     },
-    "T-5 min antes de cada retransmisión" : {
+    "5 minutos antes de cada emisión, con el canal de tu país" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "T-5 min before each broadcast"
+            "value" : "5 minutes before each broadcast, with the channel in your country"
           }
         }
       }
     },
-    "T-30 min antes del banderazo" : {
+    "30 minutos antes de la salida neutralizada" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "T-30 min before the start"
+            "value" : "30 minutes before the neutral start"
           }
         }
       }

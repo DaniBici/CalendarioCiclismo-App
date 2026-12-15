@@ -11,6 +11,8 @@ import android.net.Uri
  */
 sealed class DeepLink {
     data class Tab(val name: String) : DeepLink()
+    /** Próximas (disciplina opcional: "cx" o "road", usada en enlaces y capturas). */
+    data class Upcoming(val discipline: String? = null) : DeepLink()
     data class Race(val id: String) : DeepLink()
     /** `anchor` «videos»: la jornada desplazada a su panel Vídeos. */
     data class Stage(val id: String, val anchor: String? = null) : DeepLink()
@@ -48,7 +50,7 @@ sealed class DeepLink {
          * guiones y guiones bajos para prevenir inyección de rutas.
          */
         private val VALID_ID_REGEX = Regex("^[a-zA-Z0-9_-]+$")
-        private val VALID_CX_ANCHOR = Regex("^(ME|WE|MU|WU|MJ|WJ|general|programme|videos|(?:general|inscritos)-(?:ME|WE|MU|WU|MJ|WJ))$")
+        private val VALID_CX_ANCHOR = Regex("^(ME|WE|MU|WU|MJ|WJ|general|programme|tv|videos|(?:general|inscritos)-(?:ME|WE|MU|WU|MJ|WJ))$")
         private val CX_CATEGORY = Regex("^(ME|WE|MU|WU|MJ|WJ)$")
 
         /** Única sección de la jornada con ancla: el panel Vídeos (`#videos`). */
@@ -72,7 +74,8 @@ sealed class DeepLink {
         private fun cxWebAnchor(section: String?, fragment: String?): String? {
             val category = fragment?.takeIf { CX_CATEGORY.matches(it) }
             return when (section) {
-                "programme", "tv" -> "programme"
+                "programme" -> "programme"
+                "tv" -> "tv"
                 "videos" -> "videos"
                 "general" -> category?.let { "general-$it" } ?: "general"
                 "startlist" -> "inscritos-${category ?: "ME"}"
@@ -131,6 +134,9 @@ sealed class DeepLink {
                 if (id.isEmpty() || !VALID_ID_REGEX.matches(id)) return null
                 return Team(id)
             }
+            if (value == "upcoming") return Upcoming(null)
+            if (value == "upcoming/cx" || value == "upcoming/cyclocross") return Upcoming("cx")
+            if (value == "upcoming/road") return Upcoming("road")
             if (value in TAB_NAMES) return Tab(value)
             return null
         }
@@ -180,7 +186,12 @@ sealed class DeepLink {
                 }
                 "tab" -> {
                     if (firstSegment.isEmpty()) null
+                    else if (firstSegment == "upcoming" && uri.pathSegments.size >= 2) parse("upcoming/${uri.pathSegments[1]}")
                     else parse(firstSegment)
+                }
+                "upcoming" -> {
+                    if (firstSegment.isNotEmpty()) parse("upcoming/$firstSegment")
+                    else parse("upcoming")
                 }
                 // Forma corta: calendariociclismo://today → "today"
                 else -> parse(host)
@@ -205,11 +216,22 @@ sealed class DeepLink {
             val segments = uri.pathSegments
             val english = segments.firstOrNull() == "en"
             val path = if (english) segments.drop(1) else segments
-            if (path.isEmpty()) return Tab("today")
+            if (path.isEmpty()) return Upcoming(null)
             if (path.size == 1) {
+                if (path[0] == if (english) "upcoming" else "proximas") return Upcoming(null)
+                if (path[0] == if (english) "road" else "carretera") return Upcoming("road")
+                if (path[0] == if (english) "today" else "hoy") return Tab("today")
                 if (path[0] == if (english) "calendar" else "calendario") return Tab("calendar")
                 if (!english && path[0] == "mes.html") return Tab("month")
                 if (!english && path[0] == "temporada.html") return Tab("season")
+            }
+            if (path.size == 2 && path[0] == if (english) "upcoming" else "proximas") {
+                if (path[1] == if (english) "cyclocross" else "ciclocross") return Upcoming("cx")
+                if (path[1] == if (english) "road" else "carretera") return Upcoming("road")
+            }
+            if (path.size == 2 && path[0] == if (english) "today" else "hoy") {
+                if (path[1] == if (english) "cyclocross" else "ciclocross") return Tab("cyclocross")
+                if (path[1] == if (english) "road" else "carretera") return Tab("today")
             }
             if (path.size == 2 && WEB_SLUG.matches(path[1])) {
                 when (path[0]) {

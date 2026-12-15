@@ -1,43 +1,54 @@
 import SwiftUI
 
-/// Badge de tipo de etapa: "Llana", "Alta montaña", "CRI", etc.
-struct StageTypeBadge: View {
+/// Tipo de etapa como texto en su color y seminegrita, sin caja: es un dato
+/// fijo de la jornada, no un distintivo.
+/// Principal y secundario van unidos por el filete («Alta montaña | Final en
+/// alto»). Espejo de `stageTypesHtml` (web, js/shared.js).
+struct StageTypeText: View {
     let primaryType: String?
     let secondaryType: String?
     var countryCode: String? = nil
-    var compact: Bool = false
-    @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
-
-    private var isHighContrast: Bool { showButtonShapes }
+    @Environment(\.accessibilityShowButtonShapes) private var highContrast
 
     var body: some View {
-        if let primary = primaryType, !primary.isEmpty {
-            let label = RaceLogic.resolveTypeLabel(primary: primary, secondary: secondaryType, countryCode: countryCode)
-            let resolvedColorType = resolveColorType(primary: primary, secondary: secondaryType)
-            let colors = AppTheme.stageTypeBadgeColor(for: resolvedColorType, highContrast: isHighContrast)
-
-            Text(label)
-            .ccFont(.s12, weight: .semibold)
-            .padding(.horizontal, compact ? 6 : 8)
-            .padding(.vertical, compact ? 1 : 3)
-            .background(colors.background)
-            .foregroundStyle(colors.foreground)
-            .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
-            .overlay(
-                isHighContrast
-                    ? RoundedRectangle(cornerRadius: AppTheme.Radius.control).strokeBorder(colors.foreground, lineWidth: 1)
-                    : nil
-            )
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(AccessibilityStageType.description(primary: primary, secondary: secondaryType) ?? label)
+        if let text = Self.text(primaryType: primaryType, secondaryType: secondaryType, countryCode: countryCode, highContrast: highContrast) {
+            text
+                .ccFont(.s13, weight: .semibold)
+                .accessibilityLabel(AccessibilityStageType.description(primary: primaryType, secondary: secondaryType) ?? "")
         }
     }
 
-    /// Resuelve el tipo de color: monopuerto (flat+summit_finish) y
-    /// cronoescalada (itt+chrono_climb) usan colores especiales.
-    private func resolveColorType(primary: String, secondary: String?) -> String {
-        if primary == "flat" && secondary == "summit_finish" { return "high_mountain" }
-        if primary == "itt" && (secondary == "chrono_climb" || secondary == "summit_finish") { return "chrono_climb" }
-        return primary
+    /// El tipo como `Text` para concatenarlo en una línea de datos; `nil` sin tipo.
+    /// Lleva su color y su peso; el tamaño lo pone la línea.
+    static func text(primaryType: String?, secondaryType: String?, countryCode: String? = nil, highContrast: Bool = false) -> Text? {
+        let parts = parts(primaryType: primaryType, secondaryType: secondaryType, countryCode: countryCode)
+        return MetaSeparator.joined(parts.map { part in
+            Text(part.label)
+                .fontWeight(.semibold)
+                .foregroundStyle(AppTheme.stageTypeBadgeColor(for: part.colorType, highContrast: highContrast).foreground)
+        })
+    }
+
+    private struct Part {
+        let label: String
+        let colorType: String
+    }
+
+    private static func parts(primaryType: String?, secondaryType: String?, countryCode: String?) -> [Part] {
+        guard let primary = primaryType, !primary.isEmpty else { return [] }
+        if primary == "sterrato" && countryCode?.uppercased() == "FR" {
+            return [Part(label: RaceLogic.resolveTypeLabel(primary: primary, secondary: secondaryType, countryCode: countryCode), colorType: "sterrato")]
+        }
+        if primary == "flat" && secondaryType == "summit_finish" {
+            return [Part(label: RaceLogic.resolveTypeLabel(primary: primary, secondary: secondaryType), colorType: "high_mountain")]
+        }
+        if primary == "itt" && (secondaryType == "chrono_climb" || secondaryType == "summit_finish") {
+            return [Part(label: RaceLogic.typeLabel("chrono_climb"), colorType: "chrono_climb")]
+        }
+        var result = [Part(label: RaceLogic.typeLabel(primary), colorType: primary)]
+        if primary != "itt", primary != "ttt", let secondary = secondaryType, !secondary.isEmpty {
+            result.append(Part(label: RaceLogic.typeLabel(secondary), colorType: secondary))
+        }
+        return result
     }
 }

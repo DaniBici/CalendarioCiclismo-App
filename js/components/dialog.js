@@ -10,8 +10,6 @@
 //       title, confirmText, cancelText, danger:true })
 //   await alertDialog('Hecho')                  → Promise<void>
 //   await alertDialog('Error: …', { title, confirmText })
-//   await promptDialog('Nueva fecha:', {        → Promise<string|null>
-//       title, confirmText, cancelText, placeholder, value, inputType })
 //
 // El mensaje respeta saltos de línea (\n) — se renderiza con white-space.
 // ════════════════════════════════════════════════════════════════════
@@ -27,7 +25,6 @@ function _ensureHost() {
     <div class="cc-dialog" role="dialog" aria-modal="true" aria-labelledby="ccDialogTitle">
       <h2 class="cc-dialog__title" id="ccDialogTitle"></h2>
       <div class="cc-dialog__msg"></div>
-      <input type="text" class="cc-dialog__input" style="display:none">
       <div class="cc-dialog__actions">
         <button class="btn btn--ghost cc-dialog__cancel"></button>
         <button class="btn btn--primary cc-dialog__ok"></button>
@@ -45,28 +42,16 @@ function _open(mode, message, opts = {}) {
     const dialog = host.querySelector('.cc-dialog');
     const titleEl = host.querySelector('.cc-dialog__title');
     const msgEl = host.querySelector('.cc-dialog__msg');
-    const inputEl = host.querySelector('.cc-dialog__input');
     const okBtn = host.querySelector('.cc-dialog__ok');
     const cancelBtn = host.querySelector('.cc-dialog__cancel');
     const scrim = host.querySelector('.cc-dialog__scrim');
 
-    const isPrompt = mode === 'prompt';
-    const showCancel = mode === 'confirm' || isPrompt;
+    const showCancel = mode === 'confirm';
 
     const title = opts.title || (mode === 'alert' ? 'Aviso' : 'Confirmar');
     titleEl.textContent = title;
     titleEl.style.display = title ? '' : 'none';
     msgEl.textContent = message || '';
-
-    // Campo de texto solo en modo prompt
-    if (isPrompt) {
-      inputEl.type = opts.inputType || 'text';
-      inputEl.placeholder = opts.placeholder || '';
-      inputEl.value = opts.value || '';
-      inputEl.style.display = '';
-    } else {
-      inputEl.style.display = 'none';
-    }
 
     okBtn.textContent = opts.confirmText || (mode === 'alert' ? 'Entendido' : 'Aceptar');
     okBtn.classList.toggle('btn--danger', !!opts.danger);
@@ -90,9 +75,8 @@ function _open(mode, message, opts = {}) {
       }, 0);
       resolve(result);
     };
-    // En prompt: OK resuelve con el valor del campo; Cancel/Esc/scrim → null.
-    const onOk = () => close(isPrompt ? inputEl.value : true);
-    const onCancel = () => close(isPrompt ? null : false);
+    const onOk = () => close(true);
+    const onCancel = () => close(false);
     const onKey = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); onCancel(); }
       else if (e.key === 'Enter') { e.stopPropagation(); onOk(); }
@@ -105,8 +89,7 @@ function _open(mode, message, opts = {}) {
 
     host.classList.add('is-open');
     requestAnimationFrame(() => {
-      (isPrompt ? inputEl : okBtn).focus({ preventScroll: true });
-      if (isPrompt) inputEl.select();
+      okBtn.focus({ preventScroll: true });
     });
   });
 }
@@ -119,9 +102,4 @@ export function confirmDialog(message, opts = {}) {
 /** Aviso → Promise<void> (se resuelve al cerrar). */
 export function alertDialog(message, opts = {}) {
   return _open('alert', message, opts).then(() => undefined);
-}
-
-/** Entrada de texto → Promise<string|null> (null = cancelar). */
-export function promptDialog(message, opts = {}) {
-  return _open('prompt', message, opts);
 }

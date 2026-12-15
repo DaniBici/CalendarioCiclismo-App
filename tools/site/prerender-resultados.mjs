@@ -81,20 +81,26 @@ const MIN_RATIO = 0.99;
 export const ROW_LIMIT = 20;
 // Con 20 filas, la página más grande ronda 39 KB. La columna lateral de etapas
 // (carretera) añade la lista completa de la vuelta: las páginas de etapa de Giro
-// y Tour pasan de 48 KB (49 KB), por eso el tope sube a 64 KB.
-const MAX_PAGE_BYTES = 64 * 1024;
+// y Tour pasan de 48 KB (49 KB), por eso el tope sube a 64 KB. Los maillots de
+// campeones y líderes añaden hasta 12 KB (etapa 18 de La Vuelta 2026: 66 KB),
+// por eso el tope sube a 80 KB.
+const MAX_PAGE_BYTES = 80 * 1024;
 // Formato de la caché (ficheros y manifiesto). Cambiarlo la descarta.
 const CACHE_FORMAT = 1;
 // Versión de los datos de la firma: RESULTADOS_CACHE_CONTRACT de site_data.py.
 // 2: las páginas llevan los vídeos de la jornada de contexto (2026-11-11).
 // 3: el catálogo de cada carrera lleva el historial de nombres de sus fichas (2026-11-28).
-const SIGNATURE_CONTRACT = 3;
+// 4: los datos de cada carrera llevan sus maillots de líder y de campeón (2026-12-13).
+const SIGNATURE_CONTRACT = 4;
 // Carreras leídas por build como máximo: RESULTADOS_MAX_READS de site_data.py.
 const RESULTADOS_MAX_READS = 150;
 // RESULTADOS_ROTATION_DAYS de site_data.py.
 const ROTATION_DAYS = 28;
 const DAY_MS = 86400000;
 const API_IN_CHUNK = 100;
+// Carreras por consulta de maillots: cada página repite el cálculo
+// (RESULTADOS_JERSEYS_CHUNK de site_data.py).
+const JERSEYS_CHUNK = 10;
 
 const SCOPES = { off: [], es: ['es'], all: ['es', 'en'] };
 
@@ -178,12 +184,19 @@ const BASE_QUERIES = {
   guides: 'assets?select=*,race_days!inner(raceId,dateKey)&type=eq.technicalGuide&order=id.asc',
   resultados_stages: 'race_uci_stages?select=*&keepForWeb=eq.true&rowCount=gt.0&order=id.asc',
   resultados_classifications: 'race_classifications?select=*&order=raceId.asc,classKind.asc',
+  resultados_relegations: 'race_result_relegations?select=raceId,stageNumber,classKind,globalRiderId,bib,fromRank&order=id.asc',
+  resultados_jersey_designs: 'champion_jersey_designs?select=key,spec&order=key.asc',
 };
 const RACE_QUERIES = {
   resultados_riders: filter => `startlist_riders_resolved?select=raceId,dorsal,firstName,lastName,countryCode,teamId,globalRiderId&${filter}&order=id.asc`,
   resultados_teams: (filter, year) => `startlist_teams?select=id,raceId,teamId,teamName,team:teams(${TEAM_COLUMNS},team_seasons(${SEASON_COLUMNS}))&${filter}&team.team_seasons.year=eq.${year}&order=id.asc`,
-  resultados_results: filter => `race_uci_results?select=stageRef,rank,rankText,bib,riderDisplay,globalRiderId,teamId,resultValue,timeText,gapText,points,uciPoints,irm,sortOrder&${filter}&order=id.asc`,
+  resultados_results: filter => `race_uci_results?select=stageRef,rank,rankText,bib,riderDisplay,globalRiderId,teamId,resultValue,timeText,gapText,points,uciPoints,irm,rankTie,sortOrder&${filter}&order=id.asc`,
+  resultados_jerseys: raceIds => `rpc/race_jerseys_for_races?p_race_ids=${arrayParam(raceIds)}&order=raceId.asc,stageRef.asc,globalRiderId.asc`,
 };
+// Argumento de matriz de PostgREST (array_param de site_data.py).
+function arrayParam(values) {
+  return encodeURIComponent(`{${values.map(value => `"${String(value).replace(/["\\]/g, '\\$&')}"`).join(',')}}`);
+}
 const CATALOG_QUERIES = {
   resultados_riders_men: 'riders_men?select=id,firstName,lastName,nationality,currentTeamId&order=id.asc',
   resultados_riders_women: 'riders_women?select=id,firstName,lastName,nationality,currentTeamId&order=id.asc',
@@ -215,6 +228,7 @@ async function loadApiRaces(raceIds, { races, stages }, key) {
   const wanted = new Set(raceIds);
   const stageIds = stages.filter(stage => wanted.has(stage.raceId)).map(stage => stage.id);
   for (const chunk of chunked(stageIds)) add('resultados_results', RACE_QUERIES.resultados_results(inFilter('stageRef', chunk)));
+  for (let at = 0; at < raceIds.length; at += JERSEYS_CHUNK) add('resultados_jerseys', RACE_QUERIES.resultados_jerseys(raceIds.slice(at, at + JERSEYS_CHUNK)));
   add('resultados_riders_men', CATALOG_QUERIES.resultados_riders_men);
   add('resultados_riders_women', CATALOG_QUERIES.resultados_riders_women);
   add('resultados_rider_name_history', CATALOG_QUERIES.resultados_rider_name_history);
@@ -325,6 +339,8 @@ export function raceData(tables, raceIds, index) {
   const ridersByRace = groupBy(tables.resultados_riders || [], 'raceId');
   const teamsByRace = groupBy(tables.resultados_teams || [], 'raceId');
   const resultsByStage = groupBy(tables.resultados_results || [], 'stageRef');
+  const relegationsByRace = groupBy(tables.resultados_relegations || [], 'raceId');
+  const jerseysByRace = groupBy(tables.resultados_jerseys || [], 'raceId');
   const men = new Map((tables.resultados_riders_men || []).map(row => [row.id, row]));
   const women = new Map((tables.resultados_riders_women || []).map(row => [row.id, row]));
   const nameHistory = groupBy(tables.resultados_rider_name_history || [], 'riderId');
@@ -354,6 +370,10 @@ export function raceData(tables, raceIds, index) {
       teams: (teamsByRace.get(raceId) || []).map(row => without(row, 'raceId')),
       results,
       catalog,
+      relegations: (relegationsByRace.get(raceId) || []).map(row => without(row, 'raceId')),
+      // Maillots por tabla ('' = Inscritos), como los agrupa js/jerseys.js.
+      jerseys: Object.fromEntries([...groupBy(jerseysByRace.get(raceId) || [], row => row.stageRef || '')]
+        .map(([stageRef, list]) => [stageRef, list.map(row => without(without(row, 'raceId'), 'stageRef'))])),
     });
   }
   return data;
@@ -404,7 +424,7 @@ export function localClient(tables) {
 // Columnas de las filas de resultados (las de js/resultados.js): en la caché,
 // cada fila es la lista de sus valores.
 const RESULT_COLUMNS = ['rank', 'rankText', 'bib', 'riderDisplay', 'globalRiderId', 'teamId', 'resultValue', 'timeText',
-  'gapText', 'points', 'uciPoints', 'irm', 'sortOrder'];
+  'gapText', 'points', 'uciPoints', 'irm', 'sortOrder', 'rankTie'];
 const packData = data => ({ ...data, results: Object.fromEntries(Object.entries(data.results)
   .map(([stageRef, rows]) => [stageRef, rows.map(row => RESULT_COLUMNS.map(column => row[column] ?? null))])) });
 const unpackData = data => ({ ...data, results: Object.fromEntries(Object.entries(data.results)
@@ -543,7 +563,8 @@ function validatePage(page, { rows, navHrefs }) {
   // Filas de la primera tabla tras el hueco de la tabla (sin tabla: avisos).
   const start = page.indexOf('id="resTableWrap"');
   const close = start < 0 ? -1 : page.indexOf('</table>', start);
-  const painted = close < 0 ? 0 : page.slice(start, close).match(/<tr class="so-row[ "]/g)?.length || 0;
+  // Cada aviso de relegación ocupa un puesto de la lista (dos <tr>, variantes ancha y estrecha).
+  const painted = close < 0 ? 0 : page.slice(start, close).match(/<tr class="(?:so-row[ "]|res-rel-mark res-rel-mark--wide)/g)?.length || 0;
   if (painted !== rows) errors.push(`${painted} filas en la tabla de ${rows}`);
   const bytes = Buffer.byteLength(page);
   if (bytes >= MAX_PAGE_BYTES) errors.push(`${bytes} bytes (máximo ${MAX_PAGE_BYTES})`);
@@ -623,7 +644,13 @@ async function renderPage(html, env, { race, stages, active, inputs }, data) {
       const client = localClient(data.catalog);
       await html.enrichRiders(client, resolver, list.map(row => row.globalRiderId).filter(Boolean), env.now);
       await html.enrichOverrideTeams(client, resolver, list.map(row => row.teamId).filter(Boolean));
-      const classification = html.classificationHtml(list, activeClass, { race, raceDay, isOneDay, resolver, lang });
+      const jerseys = {
+        byRider: new Map((data.jerseys?.[activeClass.id] || []).map(row => [row.globalRiderId, row])),
+        designs: env.jerseyDesigns,
+        gender: race.gender,
+        classLabels: env.classLabels(race.id, lang),
+      };
+      const classification = html.classificationHtml(list, activeClass, { race, raceDay, isOneDay, resolver, lang, relegations: data.relegations, jerseys });
       if (classification.ttt) return { out: 'CRE' };
       const limit = classification.rows.length > ROW_LIMIT ? ROW_LIMIT : null;
       rows = limit ?? classification.rows.length;
@@ -631,12 +658,9 @@ async function renderPage(html, env, { race, stages, active, inputs }, data) {
       filter = html.teamFilterHtml(classification, '', isEn);
     }
   }
-  // Tiempo del ganador de la general: las mismas filas GC que lee el navegador (solo en la general final).
-  const gcRows = stages.activeKey === 'final' && !isOneDay
-    ? inputs.stagesAll.filter(s => s.classKind === 'gc' && s.stageNumber == null).flatMap(s => data.results[s.id] || []) : [];
   const skeleton = html.resultsPageHtml({
     race, stages, active, raceDay, contextDay, contextAssets, actionAssets,
-    canonBase: LANGS[lang].canonBase, canonSlug: LANGS[lang].slug(race), isEn, gcWinnerSecs: html.gcWinnerSeconds(gcRows),
+    canonBase: LANGS[lang].canonBase, canonSlug: LANGS[lang].slug(race), isEn,
     contextBroadcasts: inputs.broadcasts || [], contextVideos: inputs.videos || [],
   });
   const hasTabs = activeStages.length > 1;
@@ -647,8 +671,7 @@ async function renderPage(html, env, { race, stages, active, inputs }, data) {
     filter: bar && filter != null ? { html: filter } : null,
     publication: { html: publication.publication },
     table,
-    // La general final de una carrera por etapas lleva los datos de la carrera (sin hueco de jornada).
-    metrics: contextDay && !html.isRaceFinalView(race, stages.activeKey) ? { html: env.stageMetricsHtml(contextDay, { timeZoneLabel: LANGS[lang].timeZoneLabel }) } : null,
+    metrics: contextDay ? { html: env.stageMetricsHtml(contextDay, { timeZoneLabel: LANGS[lang].timeZoneLabel }) } : null,
   };
   return { html: fillSlots(skeleton, slots, htmlFingerprint), fingerprint: htmlFingerprint(skeleton), rows };
 }
@@ -670,6 +693,7 @@ async function run(site, { lang, source, cache, key, now, limit }) {
   const { withRaceTechnicalGuide } = await load('js/shared.js');
   const { stageMetricsHtml } = await load('js/stage/context.js');
   const html = await load('js/resultados-html.js');
+  const { designsMap } = await load('js/jerseys.js');
   await initI18n();
   const env = { lang, withRaceTechnicalGuide, stageMetricsHtml, now };
   const navHrefs = PRIMARY_NAV_ITEMS.map(name => STRINGS[lang][name].href);
@@ -710,7 +734,16 @@ async function run(site, { lang, source, cache, key, now, limit }) {
   const code = codeVersion();
   const year = new Intl.DateTimeFormat('en', { timeZone: TIME_ZONE, year: 'numeric' }).format(now);
   const fresh = raceData(source.tables, read, index);
-  const pageKey = (sig, inputs) => createHash('sha1').update(`${CACHE_FORMAT}|${code}|${sig}|${year}|${JSON.stringify(inputs)}`).digest('hex').slice(0, 20);
+  // Diseños de los maillots de campeón y rótulos propios de las clasificaciones
+  // (los de jerseysFor en js/resultados.js). Los diseños entran en la clave de
+  // cada página: cambiar uno regenera las páginas.
+  const designRows = source.tables.resultados_jersey_designs || [];
+  env.jerseyDesigns = designsMap(designRows);
+  env.classLabels = (raceId, pageLang) => new Map((index.classificationsByRace.get(raceId) || [])
+    .filter(row => row?.[pageLang === 'en' ? 'labelEn' : 'labelEs'])
+    .map(row => [row.classKind, row[pageLang === 'en' ? 'labelEn' : 'labelEs']]));
+  const designsVersion = createHash('sha1').update(JSON.stringify(designRows)).digest('hex').slice(0, 12);
+  const pageKey = (sig, inputs) => createHash('sha1').update(`${CACHE_FORMAT}|${code}|${sig}|${year}|${designsVersion}|${JSON.stringify(inputs)}`).digest('hex').slice(0, 20);
   // Datos de una carrera: los leídos en este build o los de la caché con su misma firma.
   const dataOf = raceId => fresh.get(raceId) ?? (cache.races[raceId]?.sig === sigs[raceId] ? cache.data(raceId) : null);
   // Si traen las filas de la clasificación que muestra la página.
@@ -735,11 +768,6 @@ async function run(site, { lang, source, cache, key, now, limit }) {
     result.scope++;
     if (!used.has(raceId)) used.set(raceId, new Set());
     used.get(raceId).add(scoped.active.activeClass.id);
-    // La general final lee el tiempo del ganador de la general (velocidad media de los datos de la
-    // carrera): sus filas deben quedar en la caché aunque la clasificación activa sea otra.
-    if (scoped.stages.activeKey === 'final' && scoped.race.raceFormat !== 'one_day') {
-      for (const stage of scoped.inputs.stagesAll) if (stage.classKind === 'gc' && stage.stageNumber == null) used.get(raceId).add(stage.id);
-    }
     const pageKeyValue = pageKey(sigs[raceId], scoped.inputs);
     const entry = cache.pages[name];
     const fragment = entry?.key === pageKeyValue && entry.race === raceId ? cache.fragment(raceId, name) : null;
@@ -810,6 +838,7 @@ async function run(site, { lang, source, cache, key, now, limit }) {
       const prior = cache.races[raceId]?.sig === sigs[raceId] ? cache.data(raceId) : null;
       const shown = new Set([...(used.get(raceId) || []), ...Object.keys(prior?.results || {})]);
       data.results = Object.fromEntries(Object.entries(data.results).filter(([stageRef]) => shown.has(stageRef)));
+      data.jerseys = Object.fromEntries(Object.entries(data.jerseys || {}).filter(([stageRef]) => shown.has(stageRef)));
     } else if (cache.races[raceId]?.sig === sigs[raceId]) {
       races[raceId] = cache.races[raceId];
     }

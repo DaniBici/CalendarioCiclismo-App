@@ -1,10 +1,11 @@
 [Unit]
-Description=Calendario Ciclismo - comprobar cada 2 minutos si hay código nuevo en main
+Description=Calendario Ciclismo - comprobar cada 10 segundos si hay código nuevo en main
 Documentation=file:///opt/calendario-ciclismo/docs/runbooks/publicador-vps.md
 
 [Timer]
-OnCalendar=*-*-* *:00/2:15
-AccuracySec=5s
+# A los 5, 15, 25… s de cada minuto: fuera del segundo 0, en que arrancan los workers de resultados.
+OnCalendar=*-*-* *:*:05/10
+AccuracySec=1s
 Unit=cc-publicador-codigo.service
 
 [Install]

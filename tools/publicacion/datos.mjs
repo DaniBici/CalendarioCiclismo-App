@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { escribirVolcado, planVolcado } from '../../scripts/db/volcado-filas.mjs';
 import { STAGE_SIBLING_COLUMNS, firstTechnicalGuide, stageSiblings } from '../../js/services/races.js';
-import { PG_CONNECTION_LIMITS, databaseUrl, loadEnv } from '../../scripts/db/env.mjs';
+import { PG_CONNECTION_LIMITS, databaseUrl, loadEnv, postgresSsl } from '../../scripts/db/env.mjs';
 
 const sortOrderOf = row => row.sortOrder ?? Infinity;
 // Orden estable por sortOrder: con el mismo valor, el de llegada (id), como en el navegador.
@@ -214,7 +214,7 @@ export function archivosCalendario(volcado) {
   return archivos;
 }
 
-/** Archivos publicados que lee el navegador: temporada y cintillo. */
+/** Archivos publicados que lee el navegador: temporada, cintillo y Próximas de carretera. */
 export function archivosPortada(volcado) {
   const destacadas = new Set(volcado.featured.map(fila => fila.cxRaceId));
   const archivos = { 'd/cintillo.json': null };
@@ -225,6 +225,8 @@ export function archivosPortada(volcado) {
       rondas: volcado.rondas.filter(race => race.seasonKey === seasonKey),
     });
   }
+  // Carreras de carretera de Próximas (js/services/proximas-road.js), que el navegador filtra sin Supabase.
+  archivos['d/proximas-ruta.json'] = JSON.stringify(volcado.ruta || []);
   archivos['d/cintillo.json'] = JSON.stringify({
     today_highlights: volcado.today_highlights, races: volcado.races, race_days: volcado.race_days, cx_tournaments: volcado.cx_tournaments,
     cx_races: volcado.agenda.filter(race => volcado.today_highlights.some(fila => fila.cxRaceId === race.id)),
@@ -277,7 +279,7 @@ select
 //    100 ms de consulta. No sirven los contadores de pg_stat_user_tables: están a cero.
 // 2. Solo en las tablas cuya firma cambió, la comparación fila a fila o, en las
 //    grandes, carrera a carrera, para saber qué carreras o fichas CX volver a pintar.
-export const TABLAS_PORTADA = ['cx_races', 'cx_race_categories', 'cx_broadcasts', 'cx_videos', 'cx_tournaments', 'cx_race_featured', 'today_highlights', 'races', 'race_days'];
+export const TABLAS_PORTADA = ['cx_races', 'cx_race_categories', 'cx_broadcasts', 'cx_videos', 'cx_tournaments', 'cx_race_featured', 'today_highlights', 'races', 'race_days', 'race_day_videos', 'race_uci_stages'];
 
 const TABLAS = {
   race_days: { raza: 'd."raceId"', de: 'race_days d' },
@@ -299,6 +301,7 @@ const TABLAS = {
               from startlist_riders d where d."raceId" is not null group by d."raceId"`,
   },
   race_classifications: { raza: 'd."raceId"', de: 'race_classifications d', id: 'd."raceId"::text || d."classKind"' },
+  race_result_relegations: { raza: 'd."raceId"', de: 'race_result_relegations d' },
   start_order_entries: { raza: 'j."raceId"', de: 'start_order_entries d left join race_days j on j.id = d."raceDayId"' },
   // Sin carrera: Últimos resultados, calendario y sitio base las vuelven a leer enteras.
   uci_team_rankings: { raza: 'null', de: 'uci_team_rankings d', id: 'd.gender::text || d.rank::text' },
@@ -308,6 +311,7 @@ const TABLAS = {
   race_featured_overrides: { raza: 'null', de: 'race_featured_overrides d', id: 'd."raceId"::text' },
   cx_results: { raza: 'null', de: 'cx_results d' },
   cx_startlist_riders: { raza: 'null', de: 'cx_startlist_riders d' },
+  cx_teams: { raza: 'null', de: 'cx_teams d' },
   cx_standings_state: { raza: 'null', de: 'cx_standings_state d', id: 'd.ctid::text' },
   cx_tournament_standings: { raza: 'null', de: 'cx_tournament_standings d' },
   // Portada: cualquier cambio la vuelve a leer entera, sin carrera.
@@ -318,6 +322,8 @@ const TABLAS = {
   cx_tournaments: { raza: 'null', de: 'cx_tournaments d', portada: true },
   cx_race_featured: { raza: 'null', de: 'cx_race_featured d', portada: true, id: 'd."cxRaceId"::text' },
   today_highlights: { raza: 'null', de: 'today_highlights d', portada: true },
+  // Previsión de las jornadas: solo d/tiempo.json, sin repintar páginas.
+  race_weather: { raza: 'null', de: 'race_weather d', id: `coalesce(d."raceDayId", 'cx:' || d."cxRaceId")` },
   // Abanico: la fila no lleva carrera; se buscan las carreras que la usan.
   teams: { raza: 'd.id', de: 'teams d', abanico: 'select distinct "raceId"::text as r, "teamId"::text as origen from startlist_teams where "teamId" = any($1)' },
   team_seasons: { raza: 'd."teamId"', de: 'team_seasons d', abanico: 'select distinct "raceId"::text as r, "teamId"::text as origen from startlist_teams where "teamId" = any($1)' },
@@ -339,7 +345,7 @@ export async function conectar() {
   const { default: pg } = await import('pg');
   // Un reinicio de la base puede dejar el socket medio abierto: sin límites, el proceso esperaría
   // para siempre. Mismos límites que los workers del VPS (scripts/db/env.mjs).
-  const client = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false }, ...PG_CONNECTION_LIMITS, query_timeout: 60_000 });
+  const client = new pg.Client({ connectionString: url, ssl: postgresSsl(url), ...PG_CONNECTION_LIMITS, query_timeout: 60_000 });
   // La caída se ve en la consulta siguiente; sin oyente, el evento terminaría el proceso.
   client.on('error', () => {});
   await client.connect();
@@ -353,6 +359,29 @@ export const leerTodo = client => leerPorFilas(client, '../site/prerender-jornad
 export async function leerCarrera(client, raceId) {
   const { rows } = await client.query(CONSULTA_CARRERA, [raceId]);
   return rows[0];
+}
+
+/**
+ * d/tiempo.json: resúmenes de race_weather de las jornadas de carretera que pueden mostrarse
+ * (js/stage/weather.js los oculta pasado el día siguiente). Lo lee tools/publicacion/cliente/tiempo.js.
+ */
+export async function leerTiempo(client) {
+  const { rows } = await client.query(`select "raceDayId", status, summary from race_weather
+    where "raceDayId" is not null and summary is not null and "windowStartUtc" > now() - interval '3 days'
+    order by "raceDayId"`);
+  return JSON.stringify({ race_weather: rows });
+}
+
+/**
+ * d/tiempo-mapa.json: capa del «Mapa del tiempo» (segments y points) de las jornadas que la
+ * llevan, aparte de d/tiempo.json para no cargarla en cada jornada. Lo lee
+ * tools/publicacion/cliente/mapa.js.
+ */
+export async function leerTiempoMapa(client) {
+  const { rows } = await client.query(`select "raceDayId", status, summary, segments, points, "forecastIssuedAt" from race_weather
+    where "raceDayId" is not null and segments is not null and points is not null and "windowStartUtc" > now() - interval '3 days'
+    order by "raceDayId"`);
+  return JSON.stringify({ race_weather: rows });
 }
 
 /** Señal de cambio: detecta qué carreras tienen filas nuevas, tocadas o borradas. */

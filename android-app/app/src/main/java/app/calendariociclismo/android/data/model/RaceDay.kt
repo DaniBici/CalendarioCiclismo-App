@@ -212,7 +212,8 @@ data class RaceDay(
     val elevationGainFormatted: String?
         get() {
             val gain = elevationProfile?.elevationGain ?: return null
-            val rounded = (gain / 10) * 10
+            // Redondeo a la decena más próxima, como la web.
+            val rounded = Math.round(gain / 10.0).toInt() * 10
             val sep = if (LocaleHolder.shouldShowEnglishContent) ',' else '.'
             val formatted = rounded.toString()
                 .reversed()

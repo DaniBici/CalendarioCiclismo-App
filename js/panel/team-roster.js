@@ -9,11 +9,9 @@ import { setGenderToggleActive, wireGenderToggle } from '../components/gender-to
 import { automaticTeamHeaderText } from '../team-appearance.js';
 import { panelState } from './state.js';
 import { CURRENT_TEAM_SEASON, MARKET_SEASON } from './constants.js';
-import { showToast, panelIconSvg } from './helpers.js';
-import { _slRiderFlagPreview } from './startlist-picker.js';
+import { showToast, panelIconSvg, riderFlagPreview } from './helpers.js';
 import {
-  closeTeamEditor, DEFAULT_TEAM, fetchTeamSeasonsForYear, fetchTeamSeasonYears,
-  populateTeamsYearSelect, renderTeamsList,
+  closeTeamEditor, DEFAULT_TEAM, fetchTeamSeasonsForYear,
 } from './teams.js';
 import { openRiderEditor } from './riders.js';
 import { riderSearchTokens, withRiderSearch } from '../results/panel-logic.js';
@@ -160,7 +158,7 @@ function renderTeamRoster() {
     // La prueba no es un traspaso ni modifica la pertenencia habitual.
     const isTrainee = row.affiliationType === 'trainee';
     return `<div class="roster-row u-wrap" data-affiliation-id="${esc(row.id)}" data-rider-id="${esc(r.id)}" data-gender="${esc(row.riderGender)}">
-      <span class="u-shrink-0 u-w-160em u-center">${_slRiderFlagPreview(r.nationality)}</span>
+      <span class="u-shrink-0 u-w-160em u-center">${riderFlagPreview(r.nationality)}</span>
       <span class="u-grow u-minw-800 u-fs-3">
         <strong>${esc(r.lastName)}</strong>, ${esc(r.firstName)}
         ${isTrainee ? '<span class="badge roster-stagiaire-badge">Stagiaire</span>' : ''}
@@ -334,7 +332,7 @@ async function _rosterSearchRiders(q) {
       const already = inRoster.has(r.id);
       const team = r.currentTeamId ? (panelState._teamsCache || []).find(t => t.id === r.currentTeamId) : null;
       return `<div class="roster-add-option" data-rid="${esc(r.id)}">
-        <span class="u-w-150em u-center">${_slRiderFlagPreview(r.nationality)}</span>
+        <span class="u-w-150em u-center">${riderFlagPreview(r.nationality)}</span>
         <span class="u-grow u-min0 u-fs-2"><strong>${esc(r.lastName)}</strong>, ${esc(r.firstName)}
           ${r.birthDate ? `<span class="u-c-dim u-fs-1">'${esc(String(r.birthDate).slice(2,4))}</span>` : ''}
           ${team ? `<span class="u-block u-fs-1 u-c-dim">${esc(team.name)}</span>` : ''}
@@ -655,10 +653,7 @@ async function saveTeamSeason27() {
     if (error) throw error;
     status.textContent = 'Guardado.';
     showToast(`Temporada ${panelState._editingTeamSeasonYear} guardada`, 'success', 2500);
-    await fetchTeamSeasonYears({ force: true });
     await fetchTeamSeasonsForYear(panelState._editingTeamSeasonYear, { force: true });
-    populateTeamsYearSelect();
-    if (panelState._teamsListYear === panelState._editingTeamSeasonYear) renderTeamsList();
     await loadTeamSeason27(panelState._editingTeamId);
     if (panelState._editingTeamSeasonYear === MARKET_SEASON) await _refreshMarketTeamsIfVisible();
   } catch (err) {
@@ -670,7 +665,7 @@ async function saveTeamSeason27() {
 /**
  * Refresca la lista de equipos de la vista Fichajes si está montada — un
  * renombre 2027 o un cambio de colores/duda debe verse al cerrar el editor.
- * No-op fuera de esa vista (el editor de equipo también vive en Equipos).
+ * No-op si la vista no está montada.
  */
 async function _refreshMarketTeamsIfVisible() {
   if (!document.getElementById('marketTeamsList')) return;
@@ -699,10 +694,7 @@ export async function discontinueTeamSeason27() {
     });
     if (error) throw error;
     showToast(`Marcado: el equipo no continúa en ${MARKET_SEASON}`, 'success', 3000);
-    await fetchTeamSeasonYears({ force: true });
     await fetchTeamSeasonsForYear(MARKET_SEASON, { force: true });
-    populateTeamsYearSelect();
-    if (panelState._teamsListYear === MARKET_SEASON) renderTeamsList();
     await _refreshMarketTeamsIfVisible();
     closeTeamEditor();
   } catch (err) {

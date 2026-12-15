@@ -77,6 +77,9 @@ object ResultsFeedLogic {
         /** Equipo del ganador en la carrera (solo corredores; en CRE el ganador
          *  ya es el equipo). Espejo de `winnerTeam` en la web. */
         val winnerTeam: String? = null,
+        /** Empate en la primera plaza (`ex_aequo` o `photo_finish`): [winner] lleva
+         *  los dos nombres unidos por « / ». Espejo de `winnerTie` en la web. */
+        val winnerTie: String? = null,
         /** Orden dentro de la MISMA carrera: la general final (0) SIEMPRE por
          *  delante de la etapa (1). Solo lo consulta el comparador. */
         val subOrder: Int = 1,

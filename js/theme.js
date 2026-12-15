@@ -1,11 +1,27 @@
 // ─────────────────────────────────────────────────────────────────
-//  THEME — claro / oscuro, según el dispositivo
+//  THEME — claro / oscuro: elección del botón de la cabecera o, sin ella,
+//  el tema del dispositivo
 //  Carga antes de pintar la página (inline en <head>) para evitar flash
 // ─────────────────────────────────────────────────────────────────
 
 (function () {
+  // Elección del botón de la cabecera: «light» o «dark» en `cc-theme`
+  // (almacenamiento esencial). Sin elección, el tema del dispositivo.
+  const KEY = 'cc-theme';
+
   function systemTheme() {
     return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+
+  function savedTheme() {
+    try {
+      const saved = localStorage.getItem(KEY);
+      return saved === 'light' || saved === 'dark' ? saved : null;
+    } catch { return null; }
+  }
+
+  function currentTheme() {
+    return savedTheme() || systemTheme();
   }
 
   // Colores de fondo base — deben coincidir con --bg de css/app.css
@@ -25,18 +41,50 @@
     root.style.colorScheme = theme === 'light' ? 'light' : 'dark';
   }
 
-  // Aplicar inmediatamente al cargar
-  apply(systemTheme());
+  // Favicon: /favicon.svg sigue al tema del navegador con su propio media
+  // query. Con una elección guardada se usa la variante fija de ese tema. Se
+  // sustituye el <link> entero porque Chrome no siempre repinta la pestaña al
+  // cambiar solo el href. Safari usa los PNG, que no cambian.
+  function syncFavicon() {
+    const saved = savedTheme();
+    const href = saved ? `/favicon-${saved === 'light' ? 'claro' : 'oscuro'}.svg` : '/favicon.svg';
+    document.querySelectorAll('link[rel="icon"][type="image/svg+xml"]').forEach(link => {
+      if (link.getAttribute('href') === href) return;
+      const nuevo = link.cloneNode();
+      nuevo.setAttribute('href', href);
+      link.replaceWith(nuevo);
+    });
+  }
 
-  // Seguir el tema del sistema con la página abierta (p. ej. cambio
-  // automático al anochecer).
-  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => apply(systemTheme()));
+  function toggle() {
+    const next = currentTheme() === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem(KEY, next); } catch {}
+    apply(next);
+    syncFavicon();
+  }
 
-  // Claves del antiguo selector de tema: ya no se leen.
-  try {
-    localStorage.removeItem('cc-theme');
-    localStorage.removeItem('cc-theme-auto');
-  } catch {}
+  // Aplicar inmediatamente al cargar. Los <link> del favicon pueden ir
+  // después de este script: también al terminar el análisis del documento.
+  apply(currentTheme());
+  syncFavicon();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncFavicon);
+
+  // Sin elección guardada, seguir el tema del sistema con la página abierta
+  // (p. ej. cambio automático al anochecer).
+  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+    if (savedTheme()) return;
+    apply(systemTheme());
+  });
+
+  // Clave del antiguo modo automático: ya no se lee.
+  try { localStorage.removeItem('cc-theme-auto'); } catch {}
+
+  // La cabecera la escriben el build o js/header.js: delegación en el
+  // documento. El botón trae los dos iconos y css/app.css muestra el del
+  // tema al que se pasa.
+  document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('.theme-toggle')) toggle();
+  });
 
   // Cortina anti-flash de la pantalla de carga: este script corre síncrono
   // ANTES del primer paint, pero js/page-loading.js (módulo, vía header.js)
@@ -50,9 +98,80 @@
   }
 })();
 
+// ── Fundido entre páginas ──────────────────────────────────────
+// La regla @view-transition del <head> funde la página anterior con la nueva,
+// pero el navegador captura la nueva en su primer pintado, cuando casi todas
+// aún esperan a su JS (cortina, marcador de carga o lista oculta hasta los
+// filtros): el fundido acababa en el fondo vacío y el contenido entraba de
+// golpe después. Aquí, antes del primer pintado, se deja la página anterior
+// quieta hasta que js/page-loading.js da la nueva por pintada
+// (window.ccPageReady) y han llegado sus fuentes; entonces corre el fundido
+// completo. La imagen nueva es la página viva, así que lo que se pinte durante
+// la espera ya entra en el fundido. Tope HOLD_MAX_MS: sin aviso, el fundido
+// sale con lo que haya.
+(function () {
+  if (window.location.pathname.startsWith('/panel')) return;
+  const HOLD_MAX_MS = 1500;
+  const ACTIVE_CLASS = 'cc-vt-page';
+  let ready = false;
+  let release = null;
+
+  // Devuelve true si había un fundido esperando: js/page-loading.js retira
+  // entonces su capa sin desvanecerla, porque ya se funde la página entera.
+  window.ccPageReady = () => {
+    ready = true;
+    if (!release) return false;
+    release();
+    return true;
+  };
+
+  window.addEventListener('pagereveal', event => {
+    const transition = event.viewTransition;
+    if (!transition) return;
+    const root = document.documentElement;
+    root.classList.add(ACTIVE_CLASS);
+    transition.finished.then(() => root.classList.remove(ACTIVE_CLASS), () => root.classList.remove(ACTIVE_CLASS));
+    // Página ya pintada (vuelta desde la caché del historial o carga muy rápida).
+    if (ready) return;
+
+    const deadline = performance.now() + HOLD_MAX_MS;
+    let paused = null;
+    let playing = false;
+    const play = () => {
+      if (playing) return;
+      playing = true;
+      if (paused) paused.forEach(animation => animation.play());
+    };
+    const timer = setTimeout(() => (release ? release() : play()), HOLD_MAX_MS);
+    release = () => {
+      release = null;
+      clearTimeout(timer);
+      // El layout pide las fuentes que cubren el texto recién pintado.
+      void document.body.offsetHeight;
+      const fonts = document.fonts;
+      if (!fonts || fonts.status !== 'loading') { play(); return; }
+      const left = Math.max(0, deadline - performance.now());
+      Promise.race([fonts.ready, new Promise(resolve => setTimeout(resolve, left))]).then(play, play);
+    };
+    transition.ready.then(() => {
+      if (playing) return;
+      paused = document.getAnimations().filter(animation => {
+        const pseudo = animation.effect && animation.effect.pseudoElement;
+        return typeof pseudo === 'string' && pseudo.startsWith('::view-transition');
+      });
+      paused.forEach(animation => animation.pause());
+    }, () => {
+      release = null;
+      clearTimeout(timer);
+    });
+  });
+})();
+
 // ── Hover bandera regional → bandera nacional ──────────────────
 (function () {
-  const FLAG_BASE = 'https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/flags/4x3/';
+  // Mismo origen y formato que js/flag-url.js (la de España, en WebP).
+  const PARENT_SRC = '/flags/es.webp';
+  const flagFile = (src, code) => new RegExp('/' + code + '\\.(svg|webp)(\\?|$)').test(src);
   const REGIONAL  = ['es-an', 'es-ar', 'es-as', 'es-cb', 'es-ce', 'es-cl', 'es-cm', 'es-cn',
                      'es-ct', 'es-ex', 'es-ga', 'es-ib', 'es-mc', 'es-md', 'es-ml', 'es-nc',
                      'es-pv', 'es-ri', 'es-vc'];
@@ -61,16 +180,16 @@
   document.addEventListener('mouseover', e => {
     const img = e.target;
     if (img.tagName !== 'IMG') return;
-    const code = REGIONAL.find(r => img.src.includes('/' + r + '.svg'));
+    const code = REGIONAL.find(r => flagFile(img.src, r));
     if (!code) return;
     img.dataset.originalSrc = img.src;
-    img.src = FLAG_BASE + PARENT + '.svg';
+    img.src = PARENT_SRC;
   });
 
   document.addEventListener('mouseout', e => {
     const img = e.target;
     if (img.tagName !== 'IMG' || !img.dataset.originalSrc) return;
-    if (!REGIONAL.some(r => img.dataset.originalSrc.includes('/' + r + '.svg'))) return;
+    if (!REGIONAL.some(r => flagFile(img.dataset.originalSrc, r))) return;
     img.src = img.dataset.originalSrc;
     delete img.dataset.originalSrc;
   });
@@ -80,11 +199,11 @@
     if (window.innerWidth >= 600) return;
     const img = e.target;
     if (img.tagName !== 'IMG') return;
-    const isRegional = REGIONAL.some(r => img.src.includes('/' + r + '.svg'));
-    const isParent   = img.src.includes('/' + PARENT + '.svg') && img.dataset.regionalSrc;
+    const isRegional = REGIONAL.some(r => flagFile(img.src, r));
+    const isParent   = flagFile(img.src, PARENT) && img.dataset.regionalSrc;
     if (isRegional) {
       img.dataset.regionalSrc = img.src;
-      img.src = FLAG_BASE + PARENT + '.svg';
+      img.src = PARENT_SRC;
       e.stopPropagation();
     } else if (isParent) {
       img.src = img.dataset.regionalSrc;

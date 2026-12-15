@@ -14,13 +14,15 @@ import { isNearToday } from './services/refresh-window.js';
 import { t, getLang, initI18n } from './i18n.js';
 import { writeCalendarParams } from './calendario-query.js';
 import { getBroadcastEmbed } from './broadcast-embed.js';
-import { STAGE_SIBLING_COLUMNS, buildInhouseResultsMatcher, hasCalendarForYear, stageSiblings } from './services/races.js';
+import { STAGE_SIBLING_COLUMNS, buildInhouseResultsMatcher, stageSiblings } from './services/races.js';
+import { bindIcalButton } from './stage/ical-modal.js';
 import { jornadaHtml } from './jornada-html.js';
-import { visitorTimeZoneLabel } from './shared.js';
+import { visitorTimeZoneLabel, mountMobileTopbar, raceUrl, stageTopbarParts } from './shared.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
 import { enableGcFinalRow } from './race-gc-final.js';
 import { RACE_DAY_VIDEO_COLUMNS } from './services/stage-videos.js';
 import { bindStageVideos, revealStageVideos } from './stage/videos-panel.js';
+import { mountStageWeather } from './stage/weather-mount.js';
 
 function render(rd, race, broadcasts, assets, siblings = [], hasStartlist = false, allBroadcasts = broadcasts, inhouseStages = new Set(), allVideos = []) {
   const color  = race.colorHex || '#888';
@@ -75,21 +77,23 @@ function render(rd, race, broadcasts, assets, siblings = [], hasStartlist = fals
   const { html, hasActualResults } = jornadaHtml(rd, race, broadcasts, assets, siblings, hasStartlist, allBroadcasts, inhouseStages,
     { timeZoneLabel, videos: filterBroadcastsByRegion(allVideos), allVideos });
 
-  // Reportar se mueve al ical-bar (setupIcalModal) para quedar junto a Suscribirse
-
   content.querySelector('[data-integrated-profile]')?._profileCleanup?.();
   // Página generada en el build con el mismo HTML: se conserva el DOM y solo
   // se monta lo interactivo.
   applyPrerenderedHtml(content, html);
+  // Móvil: volver, título y competición en la barra superior, como en las apps.
+  mountMobileTopbar(stageTopbarParts(rd, race));
   enableGcFinalRow(document, race);
   const profileHost = content.querySelector('[data-integrated-profile]');
   mountStageProfile(profileHost, { day:{ ...rd, _hasInhouse:hasActualResults }, race, assets, points:true, temporal:true, timeZoneLabel });
   syncTvPanelWidth(content);
   bindStageVideos(content);
   revealStageVideos(content);
-
-  // ── Setup report modal con datos de la jornada ─────────────────
-  setupReportModal(rd.id, name, stage);
+  // Enlaces de Próximas al panel de TV o al perfil de la jornada.
+  const focus=location.hash.slice(1);
+  if(focus==='tv'||focus==='perfil') {
+    requestAnimationFrame(()=>content.querySelector(`#${CSS.escape(focus)}`)?.scrollIntoView({block:'start'}));
+  }
 
   // ── Emisiones embebibles inline (solo escritorio) ──────────────
   if (window.innerWidth >= 768) {
@@ -155,6 +159,7 @@ function render(rd, race, broadcasts, assets, siblings = [], hasStartlist = fals
     });
   }
 
+  mountStageWeather(document.getElementById('jornadaContent'), rd);
 }
 
 // ── SEO dinámico — jornada ────────────────────────────────────────
@@ -206,10 +211,10 @@ function updateSeoJornada(rd, race) {
     const route = sameOrOne
       ? startLoc
       : `${startLoc} › ${finishLoc}`;
-    // «Etapa 20 del Tour de Francia 2026: A › B · 172,1 km»: orden y año de la consulta.
+    // «Etapa 20 del Tour de Francia 2026: A › B, 172,1 km»: orden y año de la consulta.
     const searchName = raceSearchName(race, raceNameStr);
     const head = `${stageLabelStr ? stageLabelStr + ' ' + raceDeArt + ' ' : ''}${searchName}${raceYear ? ' ' + raceYear : ''}`;
-    const kmTitle = km ? ` · ${String(km).replace('.', ',')} km` : '';
+    const kmTitle = km ? `, ${String(km).replace('.', ',')} km` : '';
     title = `${head}${route ? ': ' + route : ''}${kmTitle} - ${t('seo.siteName')}`;
   }
 
@@ -275,7 +280,7 @@ function updateSeoJornada(rd, race) {
   setMetaPropJ('og:description', description);
 
   // og:image: imagen única de la marca
-  const ogImage = 'https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg';
+  const ogImage = 'https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg';
   setMetaPropJ('og:image', ogImage);
   setMetaPropJ('og:image:width',  '1200');
   setMetaPropJ('og:image:height', '630');
@@ -530,19 +535,15 @@ document.addEventListener('click', e => {
     const isShowingMine = tvBtn.dataset.tvFilter === 'mine';
     const content = document.getElementById('jornadaContent');
     if (!content) return;
+    // «Todas» marca el panel con `.tv-panel--all`; la hoja de estilos decide qué se ve.
+    content.querySelectorAll('.tv-panel').forEach(panel => panel.classList.toggle('tv-panel--all', isShowingMine));
     if (isShowingMine) {
       // estamos en Mi País → pasar a Todas
-      content.querySelectorAll('.tv-entry--regional-hidden').forEach(el => { el.style.display = ''; });
-      content.querySelectorAll('.tv-region-badge').forEach(el => { el.style.display = 'inline-flex'; });
-      content.querySelectorAll('.tv-no-region-msg').forEach(el => { el.style.display = 'none'; });
       tvBtn.dataset.tvFilter = 'all';
       tvBtn.textContent = t('tv.filterMine');
       tvBtn.classList.add('tv-filter-btn--active');
     } else {
       // estamos en Todas → volver a Mi País
-      content.querySelectorAll('.tv-entry--regional-hidden').forEach(el => { el.style.display = 'none'; });
-      content.querySelectorAll('.tv-region-badge').forEach(el => { el.style.display = 'none'; });
-      content.querySelectorAll('.tv-no-region-msg').forEach(el => { el.style.display = ''; });
       tvBtn.dataset.tvFilter = 'mine';
       tvBtn.textContent = t('tv.filterAll');
       tvBtn.classList.remove('tv-filter-btn--active');
@@ -554,169 +555,13 @@ document.addEventListener('click', e => {
 // Panel de televisión a media anchura en escritorio cuando solo se ve una fila.
 function syncTvPanelWidth(content) {
   content.querySelectorAll('.tv-panel').forEach(panel => {
-    const rows = [...panel.querySelectorAll('.tv-panel__list>:is(.tv-entry,.info-row)')].filter(el => el.style.display !== 'none');
+    const all = panel.classList.contains('tv-panel--all');
+    const rows = panel.querySelectorAll(all
+      ? '.tv-panel__list>.tv-entry,.tv-panel__list>.info-row:not(.tv-no-region-msg)'
+      : '.tv-panel__list>.tv-entry:not(.tv-entry--regional-hidden),.tv-panel__list>.info-row');
     panel.classList.toggle('tv-panel--single', rows.length <= 1);
   });
 }
-
-// ── Modal de reporte de cambios (Supabase Edge Function) ──────────
-function setupReportModal(raceDayId, raceName, stageStr) {
-  let overlay = document.getElementById('reportModalOverlay');
-  if (overlay) overlay.remove();
-
-  // <dialog> modal: foco dentro, resto de la página inerte, Escape y
-  // devolución del foco los resuelve el navegador.
-  overlay = document.createElement('dialog');
-  overlay.id = 'reportModalOverlay';
-  overlay.className = 'report-modal-overlay';
-  overlay.setAttribute('aria-labelledby', 'reportModalTitle');
-  overlay.innerHTML = `
-    <div class="report-modal" id="reportModal">
-      <div class="report-modal__bar">
-        <span class="report-modal__title" id="reportModalTitle">${t('report.title')}</span>
-        <button class="report-modal__close" onclick="closeReportModal()">
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
-      </div>
-      <form class="report-modal__form" id="reportForm">
-        <div class="report-modal__row">
-          <div class="report-modal__field">
-            <label class="report-modal__label" for="reporterName">${t('report.nameLabel')}</label>
-            <input class="report-modal__input" type="text" id="reporterName" name="reporter-name"
-                   placeholder="${t('report.namePlaceholder')}" required autocomplete="name">
-          </div>
-          <div class="report-modal__field">
-            <label class="report-modal__label" for="reporterEmail">${t('report.emailLabel')}</label>
-            <input class="report-modal__input" type="email" id="reporterEmail" name="reporter-email"
-                   placeholder="${t('report.emailPlaceholder')}" required autocomplete="email">
-          </div>
-        </div>
-
-        <label class="report-modal__label" for="reportType">${t('report.typeLabel')}</label>
-        <select class="report-modal__select" id="reportType" name="report-type" required>
-          <option value="" disabled selected>${t('report.typeSelect')}</option>
-          <option value="horario">${t('report.typeSchedule')}</option>
-          <option value="tv">${t('report.typeTV')}</option>
-          <option value="recorrido">${t('report.typeRoute')}</option>
-          <option value="cancelacion">${t('report.typeCancellation')}</option>
-          <option value="otro">${t('report.typeOther')}</option>
-        </select>
-
-        <label class="report-modal__label" for="reportMessage">${t('report.messageLabel')}</label>
-        <textarea class="report-modal__textarea" id="reportMessage" name="message" rows="3"
-                  placeholder="${t('report.messagePlaceholder')}" required></textarea>
-
-        <!-- honeypot: oculto para humanos, los bots lo rellenan -->
-        <input type="text" name="_hp" id="reportHp" autocomplete="off"
-               style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"
-               tabindex="-1" aria-hidden="true">
-
-        <p style="font-size:0.75rem;line-height:1.45;color:var(--text-muted);margin:0.75rem 0 0">
-          ${document.documentElement.lang === 'en'
-            ? 'We use your contact and technical data to review this report and keep it for up to 12 months. <a href="/en/privacy/">Privacy policy</a>.'
-            : 'Usamos tus datos de contacto y técnicos para revisar este aviso y los conservamos hasta 12 meses. <a href="/privacidad.html">Política de privacidad</a>.'}
-        </p>
-
-        <button class="report-modal__submit" type="submit">${t('report.submit')}</button>
-      </form>
-      <div class="report-modal__success" id="reportSuccess" style="display:none">
-        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-        <p style="margin:0.75rem 0 0;font-weight:600">${t('report.successTitle')}</p>
-        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:var(--text-muted)">${t('report.successDesc')}</p>
-      </div>
-    </div>
-  `;
-
-  overlay.addEventListener('click', e => { if (e.target === overlay) closeReportModal(); });
-  document.body.appendChild(overlay);
-
-  const form = document.getElementById('reportForm');
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const submitBtn = form.querySelector('.report-modal__submit');
-
-    const reporterName = document.getElementById('reporterName').value.trim();
-    const reporterEmail = document.getElementById('reporterEmail').value.trim();
-
-    // Validar que el nombre no esté vacío
-    if (!reporterName) {
-      alert(t('report.nameRequired') || 'Por favor ingresa tu nombre.');
-      return;
-    }
-
-    // Validar email con expresión regular
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(reporterEmail)) {
-      alert(t('report.emailInvalid') || 'Por favor ingresa un correo válido.');
-      return;
-    }
-
-    // ── Cooldown por navegador: máx. 1 envío cada 2 minutos ────────
-    const COOLDOWN_MS  = 2 * 60 * 1000;
-    const LS_KEY       = 'report_last_sent';
-    const lastSent     = parseInt(localStorage.getItem(LS_KEY) ?? '0', 10);
-    const msSinceLast  = Date.now() - lastSent;
-    if (msSinceLast < COOLDOWN_MS) {
-      const secsLeft = Math.ceil((COOLDOWN_MS - msSinceLast) / 1000);
-      alert(t('report.cooldown', { secs: secsLeft }));
-      return;
-    }
-
-    submitBtn.disabled = true;
-    submitBtn.textContent = t('report.submitting');
-
-    try {
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/report-jornada`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': SUPABASE_ANON_KEY,
-          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-        },
-        body: JSON.stringify({
-          raceDayId,
-          raceDayName:   raceName + (stageStr ? ' \u2013 ' + stageStr : ''),
-          reportType:    document.getElementById('reportType').value,
-          message:       document.getElementById('reportMessage').value,
-          reporterName:  document.getElementById('reporterName').value.trim(),
-          reporterEmail: document.getElementById('reporterEmail').value.trim(),
-          _hp:           document.getElementById('reportHp').value,
-        }),
-      });
-      if (res.status === 429) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = t('report.submit');
-        alert(t('report.tooMany'));
-        return;
-      }
-      if (!res.ok) throw new Error('server error');
-      localStorage.setItem(LS_KEY, String(Date.now()));
-      form.style.display = 'none';
-      document.getElementById('reportSuccess').style.display = 'flex';
-    } catch (_) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = t('report.submit');
-      alert(t('report.error'));
-    }
-  });
-}
-
-window.openReportModal = function() {
-  const overlay = document.getElementById('reportModalOverlay');
-  if (!overlay) return;
-  const form = document.getElementById('reportForm');
-  const success = document.getElementById('reportSuccess');
-  if (form) { form.reset(); form.style.display = ''; }
-  if (success) success.style.display = 'none';
-  const submitBtn = form?.querySelector('.report-modal__submit');
-  if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = t('report.submit'); }
-  if (!overlay.open) overlay.showModal();
-};
-
-window.closeReportModal = function() {
-  const overlay = document.getElementById('reportModalOverlay');
-  if (overlay?.open) overlay.close();
-};
 
 // La jornada lleva la carrera embebida: un viaje menos antes de pintar.
 const DAY_WITH_RACE = '*,race:races(*)';
@@ -859,7 +704,7 @@ async function init() {
     let previous=stateKey(rd,uciResult?.data || []), refreshing=false;
     const refreshState=async()=> {
       const content=document.getElementById('jornadaContent');
-      if(document.hidden || refreshing || !content?.isConnected || document.querySelector('.tv-embed-block,.video-panel[data-touched],.rd-modal-overlay[open],.report-modal-overlay[open]')) return;
+      if(document.hidden || refreshing || !content?.isConnected || document.querySelector('.tv-embed-block,.video-panel[data-touched],.rd-modal-overlay[open]')) return;
       if(!isNearToday(rd.dateKey)) return;
       refreshing=true;
       try {
@@ -899,167 +744,11 @@ async function init() {
   }
 }
 
-// ── Modal de suscripción iCal por jornada ─────────────────────────────────────
-
-let _icalOverlay = null;
-
-function closeIcalModal() {
-  if (_icalOverlay?.open) _icalOverlay.close();
-}
-
-// Con Puntos clave al lado del perfil (desde 761 px, css/app.css): las acciones
-// van bajo ese panel; en una columna, sobre el pie.
-const _sideActionsQuery = window.matchMedia('(min-width: 761px)');
-function placeIcalBar(bar) {
-  const slot = document.querySelector('.stage-side__actions');
-  const footer = document.querySelector('footer.site-footer');
-  if (slot && _sideActionsQuery.matches) { if (bar.parentElement !== slot) slot.append(bar); }
-  else if (footer && bar.nextElementSibling !== footer) footer.before(bar);
-}
-_sideActionsQuery.addEventListener('change', () => {
-  const bar = document.getElementById('icalBar');
-  if (bar) placeIcalBar(bar);
-});
-
+// ── «Añadir al calendario» ───────────────────────────────────────────────────
+// El botón va en la tira de acciones de la tarjeta (shared.buildActionButtons)
+// y abre el modal de js/stage/ical-modal.js.
 function setupIcalModal(rd, race) {
-  const showSubscribe = hasCalendarForYear(race?.year) && !!rd.slug && !rd.isRestDay && !rd.isCancelledDay;
-
-  let bar = document.getElementById('icalBar');
-  if (!bar) {
-    bar = document.createElement('div');
-    bar.id = 'icalBar';
-    bar.className = 'ical-bar';
-    const footer = document.querySelector('footer.site-footer');
-    if (footer) footer.before(bar); else document.body.appendChild(bar);
-  } else {
-    bar.style.display = '';
-  }
-
-  const CAL_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-    + '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>'
-    + '<line x1="16" y1="2" x2="16" y2="6"/>'
-    + '<line x1="8" y1="2" x2="8" y2="6"/>'
-    + '<line x1="3" y1="10" x2="21" y2="10"/>'
-    + '</svg>';
-  const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>';
-
-  let barHTML = '';
-  if (showSubscribe) {
-    barHTML += '<button type="button" class="btn-ical" id="icalOpenBtn">' + CAL_SVG + ' ' + t('stage.addToCalendar') + '</button>';
-  }
-  barHTML += '<button type="button" class="btn-ical btn-ical--report" id="reportBarBtn">' + FLAG_SVG + ' ' + t('stage.reportChanges') + '</button>';
-  bar.innerHTML = barHTML;
-  placeIcalBar(bar);
-
-  const reportBarBtn = document.getElementById('reportBarBtn');
-  if (reportBarBtn) reportBarBtn.onclick = openReportModal;
-
-  if (!showSubscribe) return;
-
-  const openBtn = document.getElementById('icalOpenBtn');
-  if (!openBtn) return;
-
-  openBtn.onclick = function () {
-    if (!_icalOverlay) {
-      const _icalIsEn = getLang() === 'en';
-      const _icalSlug = _icalIsEn ? (rd.slugEn || rd.slug) : rd.slug;
-      const hasEventFeed = !!_icalSlug;
-      const eventUrl = hasEventFeed
-        ? 'https://calendariociclismo.app/' + (_icalIsEn ? 'en/' : '') + 'feed/event/' + encodeURIComponent(_icalSlug) + '.ics'
-        : null;
-      const year = new Date().getUTCFullYear();
-      const sn = rd.stageNumber;
-      const stageLabel = sn === 0 ? t('stage.prologue') : sn != null ? (t('stage.stage') + ' ' + sn) : '';
-      const raceName = _icalIsEn ? (race.nameEn || race.name || '') : (race.name || '');
-      const eventLabel = stageLabel
-        ? (raceName + ' - ' + stageLabel)
-        : (raceName || t('ical.thisStageDefault'));
-
-      const FEEDS = [
-        { key: 'todo',  label: t('ical.feeds.todo'),  desc: t('ical.feeds.todoDesc') },
-        { key: 'pro',   label: t('ical.feeds.pro'),   desc: t('ical.feeds.proDesc') },
-        { key: 'wt',    label: t('ical.feeds.wt'),    desc: t('ical.feeds.wtDesc') },
-        { key: 'wwt',   label: t('ical.feeds.wwt'),   desc: t('ical.feeds.wwtDesc') },
-        { key: 'masc',  label: t('ical.feeds.masc'),  desc: t('ical.feeds.mascDesc') },
-        { key: 'fem',   label: t('ical.feeds.fem'),   desc: t('ical.feeds.femDesc') },
-      ];
-
-      const _icalFeedBase = 'https://calendariociclismo.app/' + (_icalIsEn ? 'en/' : '') + 'feed/';
-      const feedUrl = key => key === 'todo'
-        ? _icalFeedBase + year + '.ics'
-        : _icalFeedBase + year + '-' + key + '.ics';
-
-      const ICON_COPY  = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-      const ICON_CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
-      const ICON_ARROW = '<svg class="sus-feed__arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
-      const ICON_CLOSE = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
-
-      const feedCard = (url, label, desc, extra) =>
-        '<div class="sus-feed' + (extra ? ' ' + extra : '') + '">' +
-          '<a class="sus-feed__link" href="' + url + '" aria-label="' + t('ical.subscribeLabel') + ': ' + label + '">' +
-            '<div class="sus-feed__body">' +
-              '<p class="sus-feed__label">' + label + '</p>' +
-              '<p class="sus-feed__desc">' + desc + '</p>' +
-            '</div>' +
-            ICON_ARROW +
-          '</a>' +
-          '<button type="button" class="sus-feed__copy" aria-label="' + t('ical.copyLabel') + '" data-url="' + url + '">' + ICON_COPY + '</button>' +
-        '</div>';
-
-      const seasonFeeds = FEEDS.map(f => feedCard(feedUrl(f.key), f.label + ' ' + year, f.desc, '')).join('');
-
-      // <dialog> modal: foco dentro, resto de la página inerte, Escape y
-      // devolución del foco los resuelve el navegador.
-      _icalOverlay = document.createElement('dialog');
-      _icalOverlay.className = 'rd-modal-overlay';
-      _icalOverlay.setAttribute('aria-label', t('ical.title'));
-      _icalOverlay.innerHTML =
-        '<div class="rd-modal">' +
-          '<div class="rd-modal__bar">' +
-            '<div class="rd-modal__header-text">' +
-              '<span class="rd-modal__race-name">' + t('ical.title') + '</span>' +
-            '</div>' +
-            '<button class="rd-modal__close" id="icalModalClose" aria-label="' + t('ical.closeLabel') + '">' + ICON_CLOSE + '</button>' +
-          '</div>' +
-          '<div class="ical-modal__body">' +
-            (hasEventFeed
-              ? '<p class="ical-modal__section">' + t('ical.thisStageSection') + '</p>' +
-                feedCard(eventUrl, eventLabel, t('ical.onlyThisStage'), 'sus-feed--event') +
-                '<div class="ical-modal__or">' + t('ical.orSubscribeSeason') + '</div>'
-              : '<p class="ical-modal__section">' + t('ical.season') + ' ' + year + '</p>') +
-            '<div class="sus-feeds">' + seasonFeeds + '</div>' +
-          '</div>' +
-        '</div>';
-
-      document.body.appendChild(_icalOverlay);
-
-      _icalOverlay.addEventListener('click', function (e) {
-        const copyBtn = e.target.closest('.sus-feed__copy');
-        if (copyBtn) {
-          const url = copyBtn.dataset.url;
-          const doFallback = () => {
-            const ta = document.createElement('textarea');
-            ta.value = url;
-            ta.style.cssText = 'position:fixed;opacity:0';
-            document.body.appendChild(ta);
-            ta.select();
-            try { document.execCommand('copy'); } catch (_) {}
-            document.body.removeChild(ta);
-          };
-          (navigator.clipboard ? navigator.clipboard.writeText(url).catch(doFallback) : Promise.resolve(doFallback()));
-          copyBtn.classList.add('copied');
-          copyBtn.innerHTML = ICON_CHECK;
-          setTimeout(() => { copyBtn.classList.remove('copied'); copyBtn.innerHTML = ICON_COPY; }, 1600);
-          return;
-        }
-        if (e.target === _icalOverlay) closeIcalModal();
-      });
-
-      document.getElementById('icalModalClose').addEventListener('click', closeIcalModal);
-    }
-
-    if (!_icalOverlay.open) _icalOverlay.showModal();
-  };
+  bindIcalButton(document.getElementById('jornadaContent'), rd, race);
 }
 
 init();

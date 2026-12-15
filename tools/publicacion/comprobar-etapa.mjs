@@ -46,9 +46,9 @@ const informe = await comprobar({
       return { ok: mapa > 0, detalle: { mapa, global } };
     }],
     ['Filtro del orden de salida', ESCRITORIO, `orden-salida/${(conFiltros || { slug: ORDEN }).slug}/`, 'Europe/Madrid', async tab => {
-      const hay = await tab.valor(`document.querySelectorAll('#soFilters .tcat-btn').length`);
+      const hay = await tab.valor(`document.querySelectorAll('#soFilters .so-filter-btn').length`);
       if (!hay) return { ok: true, detalle: 'sin filtros' };
-      await tab.valor(clic('#soFilters .tcat-btn[data-filter="gc"], #soFilters .tcat-btn[data-filter="tt"]'));
+      await tab.valor(clic('#soFilters .so-filter-btn[data-filter="gc"], #soFilters .so-filter-btn[data-filter="tt"]'));
       const clase = await tab.valor(`document.querySelector('.so-table-wrap').className`);
       return { ok: /so-filter--/.test(clase), detalle: clase };
     }],

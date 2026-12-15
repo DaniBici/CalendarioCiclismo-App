@@ -156,7 +156,7 @@ async function runLanguage(lang, site, data) {
   const { jornadaUrl } = await load('js/shared.js');
   const { roadVideoEntries, cxVideoEntries, videoFeedDays, latestVideoDate } = await load('js/services/video-feed-entries.js');
   const H = await load('js/videos-feed-html.js');
-  const { cyclocrossHome } = await load('js/services/today-season.js');
+  const { cyclocrossAvailable, cyclocrossHome } = await load('js/services/today-season.js');
   const { RESULTS_SEASON_START, initialResultsFromKey } = await load('js/services/result-feed-pagination.js');
   const { cxListedInAgenda, cxTournamentRounds } = await load('js/services/cx-data.js');
   const { cxRacePageUrl } = await load('js/cx/presentation.js');
@@ -192,7 +192,7 @@ async function runLanguage(lang, site, data) {
   const render = header => {
     let body = days.length ? H.videoDaysHtml(days, { isEn, locale, rounds }) : H.videosEmptyHtml(isEn, view === 'cx');
     if (from[view] > RESULTS_SEASON_START) body += H.videosMoreHtml(isEn);
-    const html = `${H.videosHeroHtml(H.videosSwitchHtml({ view, pinned: false, isEn }), H.videosFilterSlotHtml(view))}<div id="videosFeedPanel" data-view="${view}">${body}</div>`;
+    const html = `${H.videosHeroHtml(cyclocrossAvailable(today) ? H.videosSwitchHtml({ view, pinned: false, isEn }) : '', H.videosFilterSlotHtml(view))}<div id="videosFeedPanel" data-view="${view}">${body}</div>`;
     // Carreras de las dos disciplinas, de la más reciente a la más antigua; una
     // prueba CX de varios días, una vez. En carretera, con la etapa.
     const stageLabel = rd => (rd.stageNumber == null || rd.stageNumber === '' ? ''
@@ -204,7 +204,7 @@ async function runLanguage(lang, site, data) {
         const path = entry.discipline === 'cx' ? cxRacePageUrl(entry.race, lang, 'videos') : `${jornadaUrl(entry.rd)}#videos`;
         const raceName = isEn ? (entry.race.nameEn || entry.race.name) : entry.race.name;
         const stage = entry.discipline === 'road' && entry.race.raceFormat !== 'one_day' ? stageLabel(entry.rd) : '';
-        return { url: new URL(path, ORIGIN).href, name: stage ? `${raceName} · ${stage}` : raceName };
+        return { url: new URL(path, ORIGIN).href, name: stage ? `${raceName} - ${stage}` : raceName };
       })
       .filter(item => !seen.has(item.url) && seen.add(item.url))
       .slice(0, MAX_ITEMS)

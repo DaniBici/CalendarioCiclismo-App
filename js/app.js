@@ -25,7 +25,7 @@ import { mountDisciplineSwitch } from './components/discipline-switch.js';
 import { bindMenuButtons } from './components/menu-button.js';
 import { bindFilterMenu } from './components/filter-menu.js';
 import { scheduleTodayTips } from './components/today-tip.js';
-import { bindSortMenu, loadSort, saveSort, ROAD_SORT_KEY } from './components/sort-menu.js';
+import { bindSortMenu, loadSort, saveSort, ROAD_SORT_KEY, ROAD_SORT_MODES } from './components/sort-menu.js';
 import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, loadRoadFilters, roadFiltersActive, roadRaceMatches, femaleMarkCat, filterLabels } from './race-filters.js';
 
 // ── Progress bar / elevation sparkline en cards de carrera en curso ─
@@ -115,6 +115,8 @@ function syncDayUrl(dateKey) {
 // ── Cargar jornadas de un día ─────────────────────────────────────
 // Jornada con su carrera, emisiones, assets y filas de resultados propios.
 const DAY_SELECT = '*,race:races(*,race_uci_stages(raceId,raceDayId,stageNumber)),broadcasts(*),assets(id,raceDayId,type,url),race_day_videos(id,kind,title,titleEn,channel,url,embeddable,country,sortOrder,raceDayId)';
+const LOADING_DELAY_MS = 400;
+const dayLoadingHtml = () => `<div class="loading"><div class="loading__icons"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg></div><p class="loading__text">${t('loading.stages')}</p><div class="loading__dots"><span></span><span></span><span></span></div></div>`;
 let dayRequest = 0;
 let dayLoading = false;
 // Un día sin carreras que pasen el filtro salta siempre al siguiente día que
@@ -145,14 +147,29 @@ async function loadDay(dateKey, { refresh = false } = {}) {
   // queda delante como título de la página (js/static-text.js).
   retireStaticText(list.querySelector('.static-prerender'), title => list.before(title));
 
-  // El día anterior sigue a la vista hasta que llega el nuevo; sin él, el marcador de carga.
-  if (!refresh && !list.querySelector('.race-card')) list.innerHTML = `<div class="loading"><div class="loading__icons"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg></div><p class="loading__text">${t('loading.stages')}</p><div class="loading__dots"><span></span><span></span><span></span></div></div>`;
+  // El día anterior sigue a la vista hasta que llega el nuevo; si tarda más de
+  // unas décimas en cargar, se muestra el marcador de carga (y sin tarjetas previas, al instante).
+  let loadingTimer = null;
+  if (!refresh) {
+    if (!list.querySelector('.race-card')) {
+      list.innerHTML = dayLoadingHtml();
+    } else {
+      loadingTimer = setTimeout(() => {
+        if (request === dayRequest) list.innerHTML = dayLoadingHtml();
+      }, LOADING_DELAY_MS);
+    }
+  }
 
   try {
     // Estas lecturas no dependen de las jornadas del día: iniciarlas ya evita
     // esperas en serie antes del primer render de la agenda.
     const currentYear = parseInt(dateKey.slice(0, 4));
+    const nextSpanYear = parseInt(addDaysKey(dateKey, 180).slice(0, 4));
+    const prevSpanYear = parseInt(addDaysKey(dateKey, -180).slice(0, 4));
     const yearRacesPromise = ensureYearRacesCached(currentYear);
+    // Precalentar el año adyacente cuando la ventana de 180 días cruza de año.
+    if (nextSpanYear !== currentYear) ensureYearRacesCached(nextSpanYear);
+    if (prevSpanYear !== currentYear) ensureYearRacesCached(prevSpanYear);
     const activeRacesPromise = fetchActiveRaces(dateKey);
     const featuredPromise = loadFeaturedRaces(supabase, [dateKey]);
     featuredPromise.catch(() => {}); // el error se propaga en el `await` de abajo
@@ -194,9 +211,9 @@ async function loadDay(dateKey, { refresh = false } = {}) {
 
     if (dayItems.length === 0) {
       await yearRacesPromise;
+      const nextDateBtn = await findNextDayAcrossYears(dateKey, _agendaFilters);
       if (request !== dayRequest) return;
       // Siguiente día con carreras que pasen el filtro activo: se salta siempre.
-      const nextDateBtn = findNextDayWithRaces(dateKey, _agendaFilters);
       if (nextDateBtn) {
         loadDay(nextDateBtn);
         return;
@@ -212,8 +229,8 @@ async function loadDay(dateKey, { refresh = false } = {}) {
 
     if (allItems.length === 0) {
       await yearRacesPromise;
+      const nextFilteredDate = await findNextDayAcrossYears(dateKey, _agendaFilters);
       if (request !== dayRequest) return;
-      const nextFilteredDate = findNextDayWithRaces(dateKey, _agendaFilters);
       if (nextFilteredDate) {
         loadDay(nextFilteredDate);
         return;
@@ -236,7 +253,10 @@ async function loadDay(dateKey, { refresh = false } = {}) {
     error.querySelector('button').onclick=()=>loadDay(dateKey,{refresh});
     if(!refresh) list.replaceChildren(error);
     else list.prepend(error);
-  } finally { if(request===dayRequest) dayLoading=false; }
+  } finally {
+    clearTimeout(loadingTimer);
+    if (request === dayRequest) dayLoading = false;
+  }
 
 }
 
@@ -302,8 +322,8 @@ async function loadPlaceholders(dateKey, existingRaceDays, racesPromise = fetchA
   return agendaPlaceholders(racesData, existingRaceDays, dateKey);
 }
 
-let _cachedYear = null;
-let _yearRacesRequest = null;
+const _yearRacesCache = new Map();
+const _yearRacesRequests = new Map();
 /**
  * Carga y cachea todas las carreras del año para navegación filter-aware.
  * Paginado: las carreras de un año se acercan al tope de filas por respuesta
@@ -311,11 +331,10 @@ let _yearRacesRequest = null;
  * la red.
  */
 async function ensureYearRacesCached(year) {
-  if (_cachedYear === year && _cachedYearRaces.length) return;
-  if (_yearRacesRequest?.year === year) return _yearRacesRequest.promise;
+  if (_yearRacesCache.has(year)) return;
+  if (_yearRacesRequests.has(year)) return _yearRacesRequests.get(year);
   const apply = races => {
-    _cachedYearRaces = races || [];
-    _cachedYear = year;
+    _yearRacesCache.set(year, races || []);
   };
   // Con copia local, `apply` ya se ha ejecutado al volver de la llamada y la
   // navegación no espera a la revalidación.
@@ -323,9 +342,9 @@ async function ensureYearRacesCached(year) {
     () => fetchAllRowsParallel(() => supabase.from('races').select(YEAR_NAV_COLUMNS).eq('year', year).order('id')),
     apply);
   revalidation.catch(() => {});
-  const promise = (_cachedYear === year ? Promise.resolve() : revalidation.then(() => {}, () => {}))
-    .finally(() => { if (_yearRacesRequest?.promise === promise) _yearRacesRequest = null; });
-  _yearRacesRequest = { year, promise };
+  const promise = (_yearRacesCache.has(year) ? Promise.resolve() : revalidation.then(() => {}, () => {}))
+    .finally(() => { if (_yearRacesRequests.get(year) === promise) _yearRacesRequests.delete(year); });
+  _yearRacesRequests.set(year, promise);
   return promise;
 }
 
@@ -440,12 +459,37 @@ function _announceDay(n, dateKey) {
 // Menú «Filtros» (js/race-filters.js): nivel (WorldTour, Profesional, Campeonatos, .2) y
 // género, recordados y compartidos con Mes y Temporada.
 let _agendaFilters = loadRoadFilters();
-let _agendaSort    = loadSort(ROAD_SORT_KEY); // orden recordado: 'category' | 'tvtime' | 'finishtime'
+let _agendaSort    = loadSort(ROAD_SORT_KEY, ROAD_SORT_MODES); // orden recordado: 'level' | 'category' | 'tvtime' | 'finishtime'
 window._icalYear   = new Date().getFullYear();
 // ── Caché de carreras del año para navegación filter-aware ───────
-let _cachedYearRaces = [];
-const findNextDayWithRaces = (afterDateKey, filters) => nextDayWithRaces(afterDateKey, filters, _cachedYearRaces);
-const findPrevDayWithRaces = (beforeDateKey, filters) => prevDayWithRaces(beforeDateKey, filters, _cachedYearRaces);
+function racesForSpan(fromYear, toYear) {
+  const first = _yearRacesCache.get(fromYear) || [];
+  if (toYear === fromYear) return first;
+  const second = _yearRacesCache.get(toYear) || [];
+  return second.length ? [...first, ...second] : first;
+}
+
+const findNextDayWithRaces = (afterDateKey, filters) => {
+  const startYear = parseInt(afterDateKey.slice(0, 4));
+  const endYear = parseInt(addDaysKey(afterDateKey, 180).slice(0, 4));
+  return nextDayWithRaces(afterDateKey, filters, racesForSpan(startYear, endYear));
+};
+
+const findPrevDayWithRaces = (beforeDateKey, filters) => {
+  const endYear = parseInt(beforeDateKey.slice(0, 4));
+  const startYear = parseInt(addDaysKey(beforeDateKey, -180).slice(0, 4));
+  return prevDayWithRaces(beforeDateKey, filters, racesForSpan(startYear, endYear));
+};
+
+async function findNextDayAcrossYears(dateKey, filters) {
+  const currentYear = parseInt(dateKey.slice(0, 4));
+  const nextSpanYear = parseInt(addDaysKey(dateKey, 180).slice(0, 4));
+  await ensureYearRacesCached(currentYear);
+  const inYear = findNextDayWithRaces(dateKey, filters);
+  if (inYear || nextSpanYear === currentYear) return inYear;
+  await ensureYearRacesCached(nextSpanYear);
+  return findNextDayWithRaces(dateKey, filters);
+}
 
 /** Destino de «día siguiente»: el próximo día con carreras del filtro o, si no
  *  lo hay, el día contiguo. */
@@ -466,7 +510,7 @@ function initAgendaFilters() {
       getFilters: () => _agendaFilters,
       setFilters: filters => { _agendaFilters = filters; },
       patch: patchHtml,
-      onChange: () => loadDay(currentDateKey),
+      onChange: () => loadDay(todayKeyNow()),
     });
     menu.render();
   }
@@ -475,7 +519,8 @@ function initAgendaFilters() {
   if (sortSlot) bindSortMenu(sortSlot, {
     idPrefix: 'agendaSort',
     getCurrent: () => _agendaSort,
-    onChange: mode => { _agendaSort = mode; saveSort(ROAD_SORT_KEY, mode); loadDay(currentDateKey); },
+    modes: ROAD_SORT_MODES,
+    onChange: mode => { _agendaSort = mode; saveSort(ROAD_SORT_KEY, mode, ROAD_SORT_MODES); loadDay(currentDateKey); },
   }).render();
   scheduleTodayTips(document.getElementById('agendaFilterBtn'), document.getElementById('agendaSortBtn'), 'road');
 
@@ -542,7 +587,6 @@ function initTodaySwipe() {
 }
 
 // ── Init ──────────────────────────────────────────────────────────
-initAgendaFilters();
 initDateBarEvents();
 initAgendaCardEvents();
 initCintillo();
@@ -550,13 +594,15 @@ initTodaySwipe();
 initPhTooltip();
 window.loadDay = loadDay;
 initI18n().then(() => {
+  // Filtros y orden se vuelven a pintar con t(): en inglés, solo con el diccionario ya cargado.
+  initAgendaFilters();
   // Aplicar traducciones a elementos data-i18n del HTML estático
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const val = t(el.getAttribute('data-i18n'));
     if (typeof val === 'string') el.textContent = val;
   });
-  // El conmutador CX / Ruta abre la franja de filtros todo el año (Ciclocross
-  // vive dentro de Hoy). Su chincheta fija Carretera como vista de `/` mientras
+  // El conmutador CX / Ruta abre la franja de filtros salvo del primer lunes de
+  // marzo al tercer lunes de agosto (Ciclocross vive dentro de Hoy). Su chincheta fija Carretera como vista de `/` mientras
   // la home es Ciclocross: el día de hoy pierde o recupera `?date=`.
   mountDisciplineSwitch(document.querySelector('#agendaFilters .agenda-filters__inner'),
     'road', today, () => syncDayUrl(currentDateKey));

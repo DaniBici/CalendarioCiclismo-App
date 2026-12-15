@@ -30,7 +30,7 @@ struct RoadRaceFilter: Equatable {
     private static let worldTour: Set<String> = ["1.UWT", "2.UWT", "1.WWT", "2.WWT"]
     private static let professional: Set<String> = ["1.Pro", "2.Pro", "1.1", "2.1"]
     /// Del Mundo, Continentales y Nacionales.
-    private static let championships: Set<String> = ["WC", "CC", "CN"]
+    private static let championships: Set<String> = ["WC", "JO", "CC", "CN", "JC", "JR"]
     /// .2 y las clases sueltas de una lista cerrada: una categoría nueva no
     /// entra sola; sin nivel, solo se ve con el grupo entero marcado.
     private static let development: Set<String> = ["1.2", "2.2", "1.2U", "2.2U", "1.Ncup", "2.Ncup", "1.NE", "2.NE"]
@@ -264,7 +264,7 @@ struct TodaySortLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "arrow.up.arrow.down")
+            Image(ccSymbol: "arrow.up.arrow.down")
             Text(label)
         }
         .ccFont(.s13, weight: .semibold)
@@ -280,7 +280,7 @@ struct RaceFiltersMenuLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            Image(ccSymbol: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
             Text(localeService.t("Filtros", "Filters"))
         }
         .ccFont(.s13, weight: .semibold)

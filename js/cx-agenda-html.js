@@ -16,16 +16,16 @@ import {cxRaceLevel} from './race-filters.js';
 import {waitingResultsHtml,resultsTrophyHtml,startlistIconHtml,tvIconHtml,rewindIconHtml,tvStatusChipHtml} from './services/race-presentation.js';
 import {cxLogoHtml} from './components/cx-logo.js';
 import {raceCardHtml,overviewButtonHtml} from './components/race-card.js';
-import {countryFlag,categoryBadge,buildRaceHeader,raceLayoutHtml,raceDateRangeText,formatDateLabel,filterBroadcastsByRegion,seoShortMonth} from './shared.js';
+import {countryFlag,categoryBadge,buildRaceHeader,raceLayoutHtml,raceDateRangeText,formatDateLabel,filterBroadcastsByRegion,seoShortMonth, SEP } from './shared.js';
 import {t,getLang,getLocale} from './i18n.js';
 import {cxListedInAgenda,CX_SPANISH_AUDIENCE} from './services/cx-data.js';
-import {cxEsc as esc,cxMonthDays,cxCategories,cxColor,cxRaceName,cxRaceUrl,cxTournamentUrl,cxTournamentPageUrl,cxRacePageUrl,cxAgendaTv,CX_TV_STATUS_CHIPS,cxAgendaVideo,cxAgendaStartlistCategory,cxCategoryCardState,cxUsesCategoryBadges,cxTime,cxClassLabel,cxRoundBadge,cxRoundLabel,cxRacePlaceholder,cxPlaceholderMessage} from './cx/presentation.js';
+import {cxEsc as esc,cxMonthDays,cxCategories,cxColor,cxRaceName,cxVenueLabel,cxRaceUrl,cxTournamentUrl,cxTournamentPageUrl,cxRacePageUrl,cxAgendaTv,CX_TV_STATUS_CHIPS,cxAgendaVideo,cxAgendaStartlistCategory,cxCategoryCardState,cxUsesCategoryBadges,cxTime,cxClassLabel,cxRoundBadge,cxRoundLabel,cxRacePlaceholder,cxPlaceholderMessage} from './cx/presentation.js';
 import {CX_CATEGORIES} from './cx/editor-logic.js';
 import {cxTvEmbedAttrs} from './cx/tv-modal.js';
 import {logoPlaceholderHtml} from './components/logo-placeholder.js';
 
 // Estado vacío con la presentación de Hoy en Carretera (icono + texto).
-export const CX_EMPTY_ICON_HTML='<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>';
+export const CX_EMPTY_ICON_HTML='<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>';
 const cxEmptyStateHtml=()=>`<div class="empty-state"><div class="empty-state__icon">${CX_EMPTY_ICON_HTML}</div><div class="empty-state__text">${esc(t('cx.noRaces'))}</div></div>`;
 
 function cellMeta(race,c) {
@@ -94,9 +94,9 @@ export function cxAgendaCardEntries(race,date) {
  */
 export function cxAgendaCardHtml(race,date,{rounds=null,inTournament=false,dynamic=true}={}) {
   const lang=getLang(),url=cxRaceUrl(race,lang),color=cxColor(race);
-  // Sin documento (Libro de Ruta o Mapa) o sin horarios, la ficha no está
-  // lista: card placeholder de Hoy, no enlaza a la carrera ni a sus categorías
-  // y abre el aviso de información (tooltip/modal).
+  // Sin documento, horarios, inscritos ni clasificaciones, la ficha no tiene
+  // nada que mostrar: card placeholder de Hoy, no enlaza a la carrera ni a sus
+  // categorías y abre el aviso de información (tooltip/modal).
   const placeholder=cxRacePlaceholder(race),open=!placeholder;
   // La card (nombre y toque en cualquier zona) abre siempre la jornada
   // (Programa), también con resultados; las categorías y las insignias
@@ -112,7 +112,12 @@ export function cxAgendaCardHtml(race,date,{rounds=null,inTournament=false,dynam
   const sep='<span class="race-card__sep">·</span>';
   // Torneo y sede en su propio elemento para recortarse con puntos suspensivos.
   const metaText=(text,venue=false,strong=false)=>`<span class="cx-card-meta-text${venue?' cx-card-meta-text--venue':''}${strong?' cx-card-meta-text--tournament':''}">${esc(text)}</span>`;
-  const meta=[tournamentUrl?metaText(cxRaceName(tournament,lang),false,true):'',round,race.venue&&race.venue!==cxRaceName(race,lang)?metaText(race.venue,true):''].filter(Boolean).join(sep);
+  // Cada dato tras el primero lleva su separador dentro: si no cabe, la línea
+  // lo deja fuera entero (primero la sede, después la manga; ciclocross.css).
+  const venueLabel=cxVenueLabel(race,lang);
+  const meta=[[tournamentUrl?metaText(cxRaceName(tournament,lang),false,true):'','tournament'],[round,'round'],[venueLabel?metaText(venueLabel,true):'','venue']]
+    .filter(([html])=>html)
+    .map(([html,kind],i)=>i?`<span class="cx-card-meta-part cx-card-meta-part--${kind}">${sep}${html}</span>`:html).join('');
   // Datos del aviso placeholder (mismo banner/tooltip que Hoy en Carretera).
   // Día y mes abreviado con tablas fijas, igual que toLocaleDateString.
   const shortDate=`${Number(date.slice(8))} ${seoShortMonth(Number(date.slice(5,7))-1,lang==='en'?'en':'es')}`;
@@ -143,12 +148,12 @@ export function cxAgendaCardHtml(race,date,{rounds=null,inTournament=false,dynam
   // categorías con su horario o su resultado.
   const inner=raceCardHtml({
     logo:`<div class="race-card__logo${logo?'':' race-card__logo--without-logo'}"><span data-cx-logo-race="${esc(race.id)}">${logo}</span><span>${countryFlag(race.countryCode,{outline:true})}</span></div>`,
-    name:`${href}${esc(cxRaceName(race,lang))}${hrefEnd}${menu}`,
+    name:`${href}${esc(cxRaceName(race,lang))}${hrefEnd}<span class="race-card__name-cat">${categoryBadge(cxClassLabel(race.class,lang))}</span>${menu}`,
     sub:meta,
-    badges:`<span class="race-card__name-cat">${categoryBadge(cxClassLabel(race.class,lang))}</span><span class="cx-card-badges" data-cx-badges="${esc(`${race.id}:${date}`)}">${dynamic?cxCardBadgesHtml(race,date,open):''}</span>`,
+    badges:`<span class="cx-card-badges" data-cx-badges="${esc(`${race.id}:${date}`)}">${dynamic?cxCardBadgesHtml(race,date,open):''}</span>`,
     metaBlock:categoriesHtml,
   });
-  return `<article class="race-card race-card--cx${placeholder?' race-card--placeholder':''}" data-level="${cxRaceLevel(race)}" ${color?`style="--card-color:${color}"`:''}${open?` data-href="${esc(jornada)}"`:''}${phData}>${inner}${open?'<span class="feed-row__chevron cx-card-chevron" aria-hidden="true">›</span>':`<a class="race-card__seo-link" href="${esc(url)}">${esc(cxRaceName(race,lang))}</a>`}</article>`;
+  return `<article class="race-card race-card--cx${placeholder?' race-card--placeholder':''}" data-level="${cxRaceLevel(race)}" ${color?`style="--card-color:${color}"`:''}${open?` data-href="${esc(jornada)}"`:''}${phData}>${inner}${open?'':`<a class="race-card__seo-link" href="${esc(url)}">${esc(cxRaceName(race,lang))}</a>`}</article>`;
 }
 
 /**
@@ -168,8 +173,8 @@ export const cxTournamentStandingCategories=tournament=>CX_CATEGORIES.filter(cod
 
 /**
  * Esqueleto de la página de torneo, en el marco de columnas de carretera
- * (raceLayoutHtml): cabecera, datos y lista de pruebas en la columna lateral;
- * secciones (ocultas hasta saber si hay generales; `standingsVisible` las
+ * (raceLayoutHtml): cabecera con sus datos a todo el ancho, lista de pruebas
+ * en la columna lateral y secciones (ocultas hasta saber si hay generales; `standingsVisible` las
  * muestra), aviso de error, lista y general en la principal. `list`, `facts` y
  * `races`: contenido de la lista, de los datos de la cabecera y de la lista
  * lateral ({ inner, prerendered }), vacíos por defecto; los tres salen de las
@@ -187,7 +192,7 @@ export function cxTournamentSkeletonHtml(tournament,{standingsVisible=false,list
   // general al final cuando hay generales publicadas.
   const generalRow=hasStandings?`<div class="stage-list__gc" data-cx-tournament-general${standingsVisible?'':' hidden'}><a class="stage-list__all" data-cx-tournament-link="general" href="${esc(cxTournamentPageUrl(tournament,lang,'general'))}">${esc(t('cx.standings'))}</a></div>`:'';
   const raceNav=`<nav class="stage-list cx-tournament-nav" aria-label="${esc(t('cx.roundList'))}"><ol data-cx-tournament-races${slot(races)}>${races.inner}</ol>${generalRow}</nav>`;
-  return raceLayoutHtml({headerHtml:heading,sideExtraHtml:raceNav,mainHtml:`<div class="cx-agenda-sticky">${sectionNavHtml}</div><p id="cxAgendaError" role="alert"></p><div id="cxAgendaList"${slot(list)}>${list.inner}</div><div class="cx-tournament-standings" id="cxStandings" hidden></div>`});
+  return raceLayoutHtml({headerHtml:heading,sideHtml:raceNav,mainHtml:`<div class="cx-agenda-sticky">${sectionNavHtml}</div><p id="cxAgendaError" role="alert"></p><div id="cxAgendaList"${slot(list)}>${list.inner}</div><div class="cx-tournament-standings" id="cxStandings" hidden></div>`});
 }
 
 /**
@@ -212,7 +217,7 @@ export function cxTournamentListHtml(tournament,{ownRows,tournamentRows,days},ca
 // Pruebas del torneo en el orden de la lista: una vez cada una, en su primer día.
 const cxTournamentRaces=({days})=>[...new Map(days.flatMap(day=>day.races.map(race=>[race.id,race]))).values()];
 
-/** Datos de la cabecera en la columna lateral: número de pruebas y fechas del torneo (la categoría varía entre pruebas). */
+/** Datos de la cabecera del torneo (solo desde 1360 px): número de pruebas y fechas (la categoría varía entre pruebas). */
 export function cxTournamentFactsHtml(tournamentList) {
   const lang=getLang(),races=cxTournamentRaces(tournamentList);
   if(!races.length)return '';
@@ -225,7 +230,7 @@ export function cxTournamentFactsHtml(tournamentList) {
 export function cxTournamentRacesHtml(tournamentList,{rounds=null}={}) {
   const lang=getLang();
   return cxTournamentRaces(tournamentList).map(race=>{
-    const number=cxRoundLabel(rounds?.get(race.id))?.text,venue=race.venue&&race.venue!==cxRaceName(race,lang)?race.venue:'';
-    return `<li><a class="stage-list__item" href="${esc(cxRaceUrl(race,lang))}">${number?`<span class="stage-list__n">${esc(number)}</span>`:''}<span class="stage-list__route">${esc([cxRaceName(race,lang),venue].filter(Boolean).join(' · '))}</span></a></li>`;
+    const number=cxRoundLabel(rounds?.get(race.id))?.text,venue=cxVenueLabel(race,lang);
+    return `<li><a class="stage-list__item" href="${esc(cxRaceUrl(race,lang))}">${number?`<span class="stage-list__n">${esc(number)}</span>`:''}<span class="stage-list__route">${[cxRaceName(race,lang),venue].filter(Boolean).map(esc).join(SEP)}</span></a></li>`;
   }).join('');
 }

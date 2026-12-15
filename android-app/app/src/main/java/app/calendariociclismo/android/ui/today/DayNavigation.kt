@@ -1,5 +1,8 @@
 package app.calendariociclismo.android.ui.today
 
+import androidx.compose.foundation.layout.heightIn
+import app.calendariociclismo.android.ui.theme.CCIcons
+import androidx.compose.ui.semantics.heading
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -171,7 +174,7 @@ internal fun DateBarWithControls(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onPrevious, enabled = canGoPrevious) {
-            Icon(Icons.Filled.ChevronLeft, contentDescription = stringResource(R.string.today_prev_day_cd))
+            Icon(CCIcons.ChevronLeft, contentDescription = stringResource(R.string.today_prev_day_cd))
         }
 
         if (!isToday) {
@@ -228,7 +231,7 @@ internal fun DateBarWithControls(
         }
 
         IconButton(onClick = onNext, enabled = canGoNext) {
-            Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.today_next_day_cd))
+            Icon(CCIcons.ChevronRight, contentDescription = stringResource(R.string.today_next_day_cd))
         }
     }
 }
@@ -272,7 +275,7 @@ private fun DateBarItem(
         selected = isSelected,
         onClick = onClick,
         modifier = modifier
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .semantics { contentDescription = cellLabel },
         shape = RoundedCornerShape(CCRadius.Surface),
         color = if (isSelected) selectedFill else Color.Transparent,
@@ -316,7 +319,7 @@ internal fun DayEmptyState(
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
-            imageVector = Icons.Outlined.EventBusy,
+            imageVector = CCIcons.CalendarX,
             contentDescription = null,
             modifier = Modifier.size(52.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
@@ -324,6 +327,7 @@ internal fun DayEmptyState(
         Spacer(Modifier.height(12.dp))
         Text(
             text = title,
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -331,7 +335,7 @@ internal fun DayEmptyState(
         Text(
             text = body,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (nextRaceDate != null) {
             Spacer(Modifier.height(16.dp))
@@ -339,7 +343,7 @@ internal fun DayEmptyState(
                 Text(nextLabel)
                 Spacer(Modifier.width(4.dp))
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = CCIcons.ArrowRight,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

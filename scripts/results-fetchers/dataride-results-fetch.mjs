@@ -162,7 +162,13 @@ function splitUciDisplay(display) {
     if (_PARTICLE.test(tokens[i]) && i + 1 < tokens.length && isUpper(tokens[i + 1])) { lastTokens.push(tokens[i]); i++; continue; }
     break;
   }
-  if (lastTokens.length === 0) { lastTokens.push(tokens[0]); i = 1; }
+  if (lastTokens.length === 0) {
+    // «Nombre APELLIDO»: la federación tecleó el orden natural.
+    let j = tokens.length;
+    while (j > 1 && isUpper(tokens[j - 1])) j--;
+    if (j < tokens.length) return { first: tokens.slice(0, j).join(' '), last: tokens.slice(j).map(titleCaseName).join(' ') };
+    lastTokens.push(tokens[0]); i = 1;
+  }
   if (i >= tokens.length && lastTokens.length > 1) { i = lastTokens.length - 1; lastTokens.length = i; }
   return { first: tokens.slice(i).join(' '), last: lastTokens.map(titleCaseName).join(' ') };
 }
@@ -528,6 +534,11 @@ export function normalizeRow(r) {
   const rawDisplay = clean(r.DisplayName) || clean(r.IndividualDisplayName) || null;
   const fName = clean(r.DisplayFirstName) || clean(r.IndividualFirstName) || null;
   const lName = clean(r.DisplayLastName) || clean(r.IndividualLastName) || null;
+  // Sin campos separados, el nombre se parte aquí, sobre el «APELLIDO Nombre»
+  // original: con --reorder-names, riderDisplay ya no conserva ese orden y
+  // results-upsert.mjs, que parte riderDisplay cuando faltan estos campos,
+  // tomaría el nombre por apellido al crear la ficha.
+  const split = REORDER_NAMES && rawDisplay && (!fName || !lName) ? splitUciDisplay(rawDisplay) : null;
   return {
     rank: rankNum,
     rankText,
@@ -535,8 +546,8 @@ export function normalizeRow(r) {
     // riderDisplay: con --reorder-names, "Nombre Apellido" (CN sin startlist); si no,
     // el "APELLIDO Nombre" verbatim de la UCI (el resto del pipeline lo resuelve por dorsal).
     riderDisplay: (REORDER_NAMES && rawDisplay) ? naturalName(rawDisplay, fName, lName) : rawDisplay,
-    firstName: fName,
-    lastName: lName,
+    firstName: fName || split?.first || null,
+    lastName: lName || split?.last || null,
     isoCode2: (clean(r.IsoCode2) || clean(r.IndividualCountryIsoCode2) || '').toLowerCase() || null,
     birthDate: dotnetToISODate(r.BirthDate),
     age: clean(r.Age) ? parseInt(r.Age, 10) : null,

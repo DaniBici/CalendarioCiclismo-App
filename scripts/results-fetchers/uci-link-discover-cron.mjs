@@ -71,7 +71,7 @@
 import { spawn } from 'child_process';
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
-import { databaseUrl, PG_CONNECTION_LIMITS } from '../db/env.mjs';
+import { databaseUrl, PG_CONNECTION_LIMITS, postgresSsl } from '../db/env.mjs';
 import { linkRoadYearByCalendarId } from './uci-calendar-id-links.mjs';
 
 const args = process.argv.slice(2);
@@ -145,7 +145,7 @@ async function main() {
   if (databaseUrl(env)) {
     const { default: pg } = await import('pg');
     const url = databaseUrl(env);
-    const client = new pg.Client({ connectionString: url, ssl: url.includes('localhost') ? undefined : { rejectUnauthorized: false }, ...PG_CONNECTION_LIMITS });
+    const client = new pg.Client({ connectionString: url, ssl: postgresSsl(url), ...PG_CONNECTION_LIMITS });
     await client.connect();
     try {
       for (const y of years) {

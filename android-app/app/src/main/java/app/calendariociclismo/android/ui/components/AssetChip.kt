@@ -1,5 +1,6 @@
 package app.calendariociclismo.android.ui.components
 
+import app.calendariociclismo.android.ui.theme.scaledByFont
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
 import androidx.compose.foundation.background
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,9 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.painter.Painter
@@ -35,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import app.calendariociclismo.android.R
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.Layout
@@ -72,31 +70,20 @@ fun AssetChip(
     iconPainter: Painter? = null,
     label: String,
     onClick: () -> Unit,
-    showTrailingSeparator: Boolean = true,
     highlighted: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val tileColor = colors.railBackground
     val iconColor = if (highlighted) colors.primary else colors.onSurfaceVariant
     val labelColor = if (highlighted) colors.primary else colors.onSurface
-    // La celda destacada ("Clasificaciones") se ensancha con su etiqueta; el
-    // resto conserva el ancho fijo de la tira. Cuando la tira reparte el ancho,
-    // el que impone la tira prevalece sobre estos.
-    val widthModifier = if (highlighted) Modifier.widthIn(min = AssetTileMinWidth) else Modifier.width(AssetTileMinWidth)
+    // La celda mide lo que pida su rótulo, al menos `AssetTileMinWidth`: el
+    // rótulo nunca se corta. Cuando la tira reparte el ancho, el que impone la
+    // tira prevalece (solo reparte si todos los rótulos caben enteros).
+    val widthModifier = Modifier.widthIn(min = AssetTileMinWidth)
     Column(
         modifier = widthModifier
-            .height(60.dp)
+            .height(60.dp.scaledByFont())
             .background(tileColor)
-            .drawBehind {
-                if (showTrailingSeparator) {
-                    drawLine(
-                        color = colors.outlineVariant,
-                        start = Offset(size.width, 0f),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                }
-            }
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -107,14 +94,16 @@ fun AssetChip(
                 painter = iconPainter,
                 contentDescription = null,
                 tint = iconColor,
-                modifier = Modifier.size(14.dp),
+                // Crece con la letra, como el rótulo.
+                modifier = Modifier.size(14.dp.scaledByFont()),
             )
         } else if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconColor,
-                modifier = Modifier.size(14.dp),
+                // Crece con la letra, como el rótulo.
+                modifier = Modifier.size(14.dp.scaledByFont()),
             )
         }
         Text(
@@ -123,7 +112,7 @@ fun AssetChip(
             fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
             color = labelColor,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
         )
     }
 }
@@ -148,7 +137,10 @@ fun AssetActionStrip(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .height(60.dp.scaledByFont())
+            // La sombra de las tarjetas separa la tira de la tarjeta que la
+            // aloja, del mismo color. Paridad: iOS `ccCardSurface`.
+            .ccCardShadow(RoundedCornerShape(CCRadius.Surface))
             .clip(RoundedCornerShape(CCRadius.Surface))
             .background(cardColor),
     ) {
@@ -158,7 +150,7 @@ fun AssetActionStrip(
 
 /**
  * Celdas de la tira: reparten `stripWidthPx` a partes iguales si caben a
- * `AssetTileMinWidth`; si no, cada una mide su ancho natural (mínimo
+ * `AssetTileMinWidth` y con el rótulo entero; si no, cada una mide su ancho natural (mínimo
  * `AssetTileMinWidth`). Al repartir, se desborda 1 px por la derecha para que
  * el filete final de la última celda quede fuera de la tira.
  */
@@ -169,7 +161,12 @@ private fun AssetTiles(stripWidthPx: Int, content: @Composable () -> Unit) {
         val height = constraints.maxHeight
         if (count == 0) return@Layout layout(0, 0) {}
         val minWidth = AssetTileMinWidth.roundToPx()
-        val distribute = count * minWidth <= stripWidthPx
+        // Se reparte solo si cada celda cabe en su parte con el rótulo entero:
+        // nunca puntos suspensivos. Si no, cada una a su ancho natural y la
+        // tira se desplaza.
+        val share = (stripWidthPx + 1) / count
+        val distribute = count * minWidth <= stripWidthPx &&
+            measurables.all { it.maxIntrinsicWidth(height) <= share }
         val placeables = if (distribute) {
             val width = (stripWidthPx + 1) / count
             measurables.map { it.measure(Constraints.fixed(width, height)) }
@@ -222,7 +219,7 @@ private fun ScrollingAssetStrip(stripWidthPx: Int, content: @Composable () -> Un
             modifier = Modifier
                 .weight(1f)
                 .horizontalScroll(scrollState)
-                .height(60.dp),
+                .height(60.dp.scaledByFont()),
         ) {
             AssetTiles(stripWidthPx, content)
         }

@@ -179,7 +179,7 @@ function individualRow(line, general = false) {
   const source = clean(line);
   // Vuelta a Colombia 2026: el cronometraje incluye UCI-ID y nacionalidad entre
   // dorsal y equipo. `mt.` significa mismo tiempo que el ganador del grupo.
-  const uciLayout = source.match(/^(\d+)\.?-?\s*(?:(Fc)\s+)?(\d+)\s+\d{11}\s+(.+?)\s+(SUB\s?23|ELITE|JUVENIL|PREJUVENIL|MASTER\s?[A-Z0-9]*)\s+([A-Z]{3})\s+(.+?)\s+(mt\.|\d{1,2}:\d{2}:\d{2})(?:\s+(.*))?$/i);
+  const uciLayout = source.match(/^(\d+)(?:[.-]+\s*|\s+)(?:(Fc)\s+)?(\d+)\s+\d{11}\s+(.+?)\s+(SUB\s?23|ELITE|JUVENIL|PREJUVENIL|MASTER\s?[A-Z0-9]*)\s+([A-Z]{3})\s+(.+?)\s+(mt\.|\d{1,2}:\d{2}:\d{2})(?:\s+(.*))?$/i);
   if (uciLayout) {
     const [, rankText, fcMarker, bib, riderDisplay, , nac, teamName, value, tail = ''] = uciLayout;
     const sameTime = /^mt\.$/i.test(value);
@@ -371,8 +371,17 @@ function irmRow(line, irm = null) {
     source = source.slice(0, trailing.index);
   }
   const match = source.match(/^(?:--\s+)?(\d+)\s+(?:(\d{11})\s+)?(.+?)\s+(SUB\s?23|ELITE|JUVENIL|PREJUVENIL|MASTER\s?[A-Z0-9]*)\s+(?:(\w{3})\s+)?(.+)$/i);
-  if (!match) return null;
-  const [, bib, , riderDisplay, , nac, teamName] = match;
+  if (!match) {
+    // Vuelta a Costa Rica 2026: los retirados llevan dorsal, UCI-ID, nombre y
+    // nación, sin categoría ni equipo.
+    const bare = source.match(/^(\d+)\s+\d{11}\s+(.+?)\s+([A-Z]{3})$/);
+    if (!bare) return null;
+    return { rank: null, rankText: irm, bib: bare[1], riderDisplay: clean(bare[2]), teamName: null,
+      isoCode2: countryCode(bare[3]), resultValue: null, timeText: null, gapText: null, points: null, irm };
+  }
+  const [, bib, , riderDisplay, , nac, rawTeam] = match;
+  // Los fuera de control de Costa Rica 2026 conservan tiempo y diferencia tras el equipo.
+  const teamName = rawTeam.replace(/\s+\d{1,2}:\d{2}:\d{2}(?:\s.*)?$/, '');
   return { rank: null, rankText: irm, bib, riderDisplay: clean(riderDisplay), teamName: clean(teamName),
     isoCode2: nac ? countryCode(nac.toUpperCase()) : null, resultValue: null, timeText: null, gapText: null, points: null, irm };
 }
@@ -426,12 +435,17 @@ function stageRowsWithIrms(text, mainRows) {
   const shortIrmBibs = (irm) => bibsFromIrmSection(sectionAfter(text,
     new RegExp(`^\\s*${irm}\\s*:\\s*$`, 'im'),
     /\n\s*(?:(?:DNS|DNF|OTL|DSQ)\s*:|CLASIFICACI[OÓ]N|FDO\b)/i));
-  const dnsBlock = sectionAfter(text, /CORREDORES QUE NO TOMARON LA PARTIDA\/DNS[^\n]*/i,
-    /\n\s*(?:CORREDORES FUERA\b|CORREDORES RETIRADOS\b|CORREDORES EXPULSADOS\b|FDO\b)/i);
-  const otlBlock = sectionAfter(text, /CORREDORES FUERA DEL LIMITE DE TIEMPO\/OTL[^\n]*/i,
-    /\n\s*(?:CORREDORES RETIRADOS\b|CORREDORES EXPULSADOS\b|FDO\b)/i);
-  const dnfBlock = sectionAfter(text, /CORREDORES RETIRADOS\/DNF[^\n]*/i,
-    /\n\s*(?:CORREDORES EXPULSADOS\b|FDO\b)/i);
+  // Vuelta a Costa Rica 2026 (etapa 3): la cabecera DNS va sin el sufijo `/DNS`
+  // y la sección cierra en la clasificación siguiente, no en otro anexo IRM.
+  const dnsBlock = sectionAfter(text, /CORREDORES QUE NO TOMARON LA PARTIDA(?:\/DNS)?[^\n]*/i,
+    /\n\s*(?:CORREDORES FUERA\b|CORREDORES RETIRADOS\b|CORREDORES EXPULSADOS\b|CLASIFICACI[OÓ]N|FDO\b)/i);
+  // Vuelta a Costa Rica 2026: `CORREDORES FUERA DEL LIMITE DE CLASIFICACION/OTL`
+  // y `CORREDORES FUERA RETIRADOS EN LA ETAPA/DNF` (la etapa 1 omite `FUERA`),
+  // ambos tras la tabla y antes de la clasificación sub-23.
+  const otlBlock = sectionAfter(text, /CORREDORES FUERA DEL LIMITE DE (?:TIEMPO|CLASIFICACION)\/OTL[^\n]*/i,
+    /\n\s*(?:CORREDORES (?:FUERA )?RETIRADOS\b|CORREDORES EXPULSADOS\b|CLASIFICACI[OÓ]N|FDO\b)/i);
+  const dnfBlock = sectionAfter(text, /CORREDORES (?:FUERA )?RETIRADOS(?: EN LA ETAPA)?\/DNF[^\n]*/i,
+    /\n\s*(?:CORREDORES EXPULSADOS\b|CLASIFICACI[OÓ]N|FDO\b)/i);
   const dsqBlock = sectionAfter(text, /CORREDORES EXPULSADOS\/DSQ[^\n]*/i, /\n\s*FDO\b/i);
   // Vuelta a Venezuela 2026: retiros y fueras de control solo figuran en el
   // boletín del jurado (`RETIROS DORSAL 83`, `RETIROS: CORREDORES 83 – 165`,
@@ -450,6 +464,7 @@ function stageRowsWithIrms(text, mainRows) {
   const listedRows = [
     ...irmRowsFromSection(dnsBlock, 'DNS'),
     ...otlRows,
+    ...irmRowsFromSection(otlBlock, 'OTL'),
     ...bulletinOtlBibs.map((bib) => asIrm({ bib }, 'OTL')),
     ...irmRowsFromSection(dnfBlock, 'DNF'),
     ...bulletinDnfBibs.map((bib) => asIrm({ bib }, 'DNF')),
@@ -496,8 +511,8 @@ export function parseOneDayPdfText(code, text, sourcePdfUrl = null, expectedYear
   const declared = declaredCount(mainBlock);
   validateRows(mainRows, declared, 'carrera de un día');
 
-  const dnsBlock = sectionAfter(text, /CORREDORES QUE NO TOMARON LA PARTIDA\/DNS[^\n]*/i,
-    /\n\s*(?:CORREDORES FUERA\b|CORREDORES RETIRADOS\b|FDO\b)/i);
+  const dnsBlock = sectionAfter(text, /CORREDORES QUE NO TOMARON LA PARTIDA(?:\/DNS)?[^\n]*/i,
+    /\n\s*(?:CORREDORES FUERA\b|CORREDORES RETIRADOS\b|CLASIFICACI[OÓ]N|FDO\b)/i);
   const otlBlock = sectionAfter(text, /CORREDORES FUERA DEL LIMITE DE TIEMPO\/OTL[^\n]*/i,
     /\n\s*(?:CORREDORES RETIRADOS\b|FDO\b)/i);
   const dnfBlock = sectionAfter(text, /CORREDORES RETIRADOS\/DNF[^\n]*/i, /\n\s*FDO\b/i);
@@ -545,7 +560,7 @@ export function parsePdfText(code, stageNumber, rawText, totalStages = null, exp
   // El encabezado de etapa se repite en CADA página. Solo los bloques que ya no
   // son la llegada (equipos, puntos, general, montaña...) la pueden cerrar.
   const stageBlock = sectionAfter(text, /CLASIFICACI[OÓ]N\s+(?:(?:[A-ZÁÉÍÓÚ]+|\d+(?:RA|DA|A|ª|º)?)\s+)?ETAPA[^\n]*/i,
-    /\n\s*(?:CLASIFICACI[OÓ]N\s+(?:POR\s+EQUIPOS|POR\s+PUNTOS|GENERAL|.*MONTA[ÑN]A|.*(?:SUB\s?23|JOVENES))|PASOS? DE |CORREDORES QUE |PORTADORES |FDO\b)/i);
+    /\n\s*(?:CLASIFICACI[OÓ]N\s+(?:POR\s+EQUIPOS|POR\s+PUNTOS|GENERAL|.*MONTA[ÑN]A|.*(?:SUB\s?23|JOVENES))|PASOS? DE |CORREDORES (?:QUE|FUERA|RETIRADOS)\b|PORTADORES |FDO\b)/i);
   if (!stageBlock) throw new Error(`etapa ${stageNumber}: falta la clasificación principal`);
   // Detectarlo por cada fila, no por el encabezado: algunos PDFs separan
   // `T.Inter` con espacios y otros lo repiten sólo en páginas posteriores.
@@ -571,7 +586,7 @@ export function parsePdfText(code, stageNumber, rawText, totalStages = null, exp
     const rows = listed.length ? validateRows(listed, null, `puntos etapa ${stageNumber}`) : twoColumnRowsOrSkip(pointsBlock, `puntos etapa ${stageNumber}`);
     if (rows.length) classifications.push(classification(code, stageNumber, 'points', 'overall', 'Overall Points Classification', rows));
   }
-  const komBlock = sectionAfter(text, /CLASIFICACI[OÓ]N\s+GENERAL\s+(?:PREMIOS\s+DE\s+|DE\s+)?MONTA[ÑN]A[^\n]*/i)
+  const komBlock = sectionAfter(text, /CLASIFICACI[OÓ]N\s+GENERAL\s+(?:PREMIOS\s+DE\s+|DE\s+(?:LA\s+)?)?MONTA[ÑN]A[^\n]*/i)
     ?? sectionAfter(text, /CLASIFICACI[OÓ]N\s+(?:PREMIOS\s+DE\s+|DE\s+)?MONTA[ÑN]A(?![^\n]*DE LA ETAPA(?! Y GENERAL))[^\n]*/i);
   if (komBlock) {
     const listed = parseRows(komBlock, pointsRow);

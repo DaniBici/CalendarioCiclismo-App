@@ -32,7 +32,4 @@ data class UciTeamRankingRow(
      *  las invitaciones del año siguiente. */
     val invitationSeason: Int
         get() = (seasonYear ?: rankingDate.take(4).toIntOrNull() ?: java.time.LocalDate.now().year) + 1
-
-    val isAdjusted: Boolean
-        get() = (provisionalPoints ?: 0.0) != 0.0 || (penaltyPoints ?: 0.0) != 0.0
 }

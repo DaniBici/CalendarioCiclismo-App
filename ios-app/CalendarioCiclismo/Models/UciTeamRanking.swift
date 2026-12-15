@@ -33,10 +33,6 @@ struct UciTeamRankingRow: Codable, Identifiable {
         let season = seasonYear ?? Int(rankingDate.prefix(4))
         return (season ?? Calendar.current.component(.year, from: Date())) + 1
     }
-
-    var isAdjusted: Bool {
-        (provisionalPoints ?? 0) != 0 || (penaltyPoints ?? 0) != 0
-    }
 }
 
 enum UciTeamRankingTier: Equatable {
@@ -159,22 +155,6 @@ enum UciTeamRankingLogic {
     static func invitationYear(_ rows: [UciTeamRankingPresentation]) -> Int {
         if let first = rows.first { return first.row.invitationSeason }
         return Calendar.current.component(.year, from: Date()) + 1
-    }
-
-    /// Origen de los puntos cuando el ránking suma clasificaciones o
-    /// penalizaciones posteriores a la última publicación oficial; nil si
-    /// coincide con ella. Paridad con `uciRankingBasisText` de la web.
-    static func basisText(_ rows: [UciTeamRankingPresentation], isEnglish: Bool) -> String? {
-        guard rows.contains(where: { $0.row.isAdjusted }) else { return nil }
-        guard let officialDate = rows.lazy.compactMap(\.row.officialRankingDate).first else {
-            return isEnglish
-                ? "Points from official results until the UCI publishes this season's ranking."
-                : "Puntos de las clasificaciones oficiales hasta que la UCI publique el ránking de esta temporada."
-        }
-        let date = DateFormatting.formatUciRankingDate(officialDate, isEnglish: isEnglish)
-        return isEnglish
-            ? "UCI ranking of \(date) plus later official results and commissaires' penalties."
-            : "Ránking UCI del \(date) más las clasificaciones oficiales y las sanciones del jurado posteriores."
     }
 
     /// Fecha y hora local de la última reescritura del ránking; sin

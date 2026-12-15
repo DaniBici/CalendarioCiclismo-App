@@ -94,9 +94,10 @@ final class ContributionPromptService {
     }
 
     private let eligibleScreens: Set<String> = [
-        "today", "results_feed", "results", "race_detail", "stage_detail",
-        "startlist", "start_order", "elevation_profile", "route_map",
-        "month", "season", "transfers", "transfers_team"
+        "today", "cyclocross", "upcoming", "upcoming_cx", "results_feed",
+        "results", "race_detail", "stage_detail", "startlist", "start_order",
+        "elevation_profile", "route_map", "videos", "videos_cx", "month",
+        "season", "transfers", "transfers_team"
     ]
 
     private(set) var shouldPresent = false
@@ -104,8 +105,8 @@ final class ContributionPromptService {
     private init() {}
 
     func recordContentScreenView(_ screenName: String) {
-        let home = RoadTodayAvailability.homeScreenName()
-        guard eligibleScreens.contains(screenName) || screenName == home,
+        let isHome = RoadTodayAvailability.homeScreenNames().contains(screenName)
+        guard eligibleScreens.contains(screenName) || isHome,
               !PremiumService.shared.isSubscribed,
               !PremiumService.shared.legacyPremiumEntitlementActive else { return }
 
@@ -120,7 +121,7 @@ final class ContributionPromptService {
 
         // Solo se presenta al volver a la portada, nunca durante una consulta
         // concreta ni inmediatamente al abrir la app.
-        guard screenName == home, isEligibleToPresent else { return }
+        guard isHome, isEligibleToPresent else { return }
         shouldPresent = true
         AnalyticsService.shared.logEvent("contribution_prompt_view", parameters: [
             "prompt_number": defaults.integer(forKey: Key.promptCount) + 1,
@@ -215,9 +216,10 @@ final class ReviewPromptService {
     }
 
     private let eligibleScreens: Set<String> = [
-        "today", "results_feed", "results", "race_detail", "stage_detail",
-        "startlist", "start_order", "elevation_profile", "route_map",
-        "month", "season", "transfers", "transfers_team"
+        "today", "cyclocross", "upcoming", "upcoming_cx", "results_feed",
+        "results", "race_detail", "stage_detail", "startlist", "start_order",
+        "elevation_profile", "route_map", "videos", "videos_cx", "month",
+        "season", "transfers", "transfers_team"
     ]
     private let meaningfulScreens: Set<String> = [
         "race_detail", "stage_detail", "results", "startlist", "start_order",
@@ -242,8 +244,8 @@ final class ReviewPromptService {
     }
 
     func recordContentScreenView(_ screenName: String) {
-        let home = RoadTodayAvailability.homeScreenName()
-        guard eligibleScreens.contains(screenName) || screenName == home, !shouldRequest else { return }
+        let isHome = RoadTodayAvailability.homeScreenNames().contains(screenName)
+        guard eligibleScreens.contains(screenName) || isHome, !shouldRequest else { return }
 
         let defaults = UserDefaults.standard
         if defaults.object(forKey: Key.firstContentView) == nil {
@@ -256,7 +258,7 @@ final class ReviewPromptService {
 
         shouldRequest = ReviewPromptPolicy.shouldRequest(
             now: Date(),
-            isToday: screenName == home,
+            isToday: isHome,
             firstContentView: defaults.object(forKey: Key.firstContentView) as? Date,
             contentViews: defaults.integer(forKey: Key.contentViews),
             meaningfulAction: defaults.bool(forKey: Key.meaningfulAction),

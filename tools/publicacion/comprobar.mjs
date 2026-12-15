@@ -32,9 +32,8 @@ const ZONAS = ['Europe/Madrid', 'Atlantic/Canary', 'Europe/London', 'Europe/Pari
 const normalizar = texto => texto.replace(/\s+/g, ' ').trim();
 const LEER = `(() => {
   const main = document.querySelector('main');
-  const barra = document.getElementById('icalBar');
-  return { main: main.innerText, barra: barra ? barra.innerText : '', titulo: document.title,
-    tv: [...main.querySelectorAll('.tv-panel .tv-entry')].filter(el => el.style.display !== 'none').map(el => el.innerText.replace(/\\s+/g, ' ').trim()) };
+  return { main: main.innerText, titulo: document.title,
+    tv: [...main.querySelectorAll('.tv-panel .tv-entry')].filter(el => getComputedStyle(el).display !== 'none').map(el => el.innerText.replace(/\\s+/g, ' ').trim()) };
 })()`;
 
 function primeraDiferencia(a, b) {
@@ -68,10 +67,10 @@ for (const pagina of PAGINAS) {
     }
     const [a, b] = lecturas;
     informe.paridad.total++;
-    if (normalizar(a.main) === normalizar(b.main) && normalizar(a.barra) === normalizar(b.barra)) {
+    if (normalizar(a.main) === normalizar(b.main)) {
       informe.paridad.iguales++;
     } else {
-      const diferencia = { pagina, zona, ...primeraDiferencia(normalizar(a.main), normalizar(b.main)), tvActual: a.tv.length, tvPrototipo: b.tv.length, barra: normalizar(a.barra) === normalizar(b.barra) };
+      const diferencia = { pagina, zona, ...primeraDiferencia(normalizar(a.main), normalizar(b.main)), tvActual: a.tv.length, tvPrototipo: b.tv.length };
       informe.paridad.diferencias.push(diferencia);
       console.log('DIFERENCIA', JSON.stringify(diferencia));
     }
@@ -117,13 +116,8 @@ await funcion('Volver con origen del calendario', ESCRITORIO, `${GIRO}?from=mes&
   const href = await tab.valor(`document.getElementById('backBtn')?.getAttribute('href')`);
   return { ok: /calendario/.test(href || '') && /2026-05/.test(href || ''), detalle: href };
 });
-await funcion('Diálogo de aviso', ESCRITORIO, GIRO, 'Europe/Madrid', async tab => {
-  await tab.valor(clic('#reportBarBtn'));
-  await espera(800);
-  return { ok: await tab.valor(`!!document.querySelector('#reportModalOverlay[open]')`) };
-});
 await funcion('Diálogo de calendario', ESCRITORIO, 'jornada/tour-de-francia-2027-etapa-16/', 'Europe/Madrid', async tab => {
-  await tab.valor(clic('#icalOpenBtn'));
+  await tab.valor(clic('[data-ical-open]'));
   await espera(800);
   return { ok: await tab.valor(`!!document.querySelector('.rd-modal-overlay[open]')`) };
 });
@@ -133,14 +127,6 @@ await funcion('Modo oficial del perfil', ESCRITORIO, GIRO, 'Europe/Madrid', asyn
   await tab.valor(clic('[data-mode="official"]'));
   await espera(500);
   return { ok: dibujado && await tab.valor(`!!document.querySelector('.stage-profile-graphic img, .stage-profile-graphic iframe')`), detalle: { dibujado } };
-});
-await funcion('Barra de acciones junto al perfil en escritorio', ESCRITORIO, GIRO, 'Europe/Madrid', async tab => {
-  await espera(600);
-  return { ok: await tab.valor(`document.getElementById('icalBar')?.parentElement?.classList.contains('stage-side__actions')`) };
-});
-await funcion('Barra de acciones sobre el pie en móvil', MOVIL, GIRO, 'Europe/Madrid', async tab => {
-  await espera(1500);
-  return { ok: await tab.valor(`document.getElementById('icalBar')?.nextElementSibling?.matches('footer.site-footer')`) };
 });
 await funcion('Visor de documentos', ESCRITORIO, GIRO, 'Europe/Madrid', async tab => {
   await espera(800);
@@ -156,7 +142,7 @@ await funcion('Visor de documentos', ESCRITORIO, GIRO, 'Europe/Madrid', async ta
   await isla.publicador.publicar([input], { transformar: entrada => ({ ...entrada, broadcasts: [fila('zz-es', 'ES', 'Canal ES'), fila('zz-fr', 'FR', 'Canal FR')] }) });
 }
 await funcion('Filtro de televisión', ESCRITORIO, 'jornada/tour-de-francia-2027-etapa-16/', 'Europe/Madrid', async tab => {
-  const visibles = () => tab.valor(`[...document.querySelectorAll('.tv-panel .tv-entry')].filter(el => el.style.display !== 'none').length`);
+  const visibles = () => tab.valor(`[...document.querySelectorAll('.tv-panel .tv-entry')].filter(el => getComputedStyle(el).display !== 'none').length`);
   const insignia = () => tab.valor(`[...document.querySelectorAll('.tv-region-badge')].some(el => getComputedStyle(el).display !== 'none')`);
   const antes = await visibles();
   const hay = await tab.valor(clic('[data-tv-filter]'));
@@ -169,7 +155,7 @@ await funcion('Filtro de televisión', ESCRITORIO, 'jornada/tour-de-francia-2027
   return { ok: hay && antes === 1 && despues === 2 && conInsignia && vuelta === 1, detalle: { hay, antes, despues, conInsignia, vuelta } };
 });
 await funcion('Variante de televisión de otra región', ESCRITORIO, 'jornada/tour-de-francia-2027-etapa-16/', 'Europe/Paris', async tab => {
-  const texto = await tab.valor(`[...document.querySelectorAll('.tv-panel .tv-entry')].filter(el => el.style.display !== 'none').map(el => el.innerText.trim().split('\\n')[0]).join('|')`);
+  const texto = await tab.valor(`[...document.querySelectorAll('.tv-panel .tv-entry')].filter(el => getComputedStyle(el).display !== 'none').map(el => el.innerText.replace(/\\s+/g, ' ').trim()).join('|')`);
   return { ok: texto.includes('Canal FR') && !texto.includes('Canal ES'), detalle: texto };
 });
 {

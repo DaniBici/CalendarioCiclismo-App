@@ -29,9 +29,12 @@ data class Team(
     val isNationalSelection: Boolean
         get() = teamKind == "selection" && selectionScope == "national"
 
-    /** Franjas en una tabla de resultados: cuadrado con colores curados y no selección nacional. */
-    val hasResultBadge: Boolean
-        get() = hasVisibleBadge && !isNationalSelection
+    /**
+     * Franjas en una tabla de resultados: cuadrado con colores curados. Una
+     * selección nacional lo lleva solo si la tabla mezcla clubes y selecciones
+     * (`mixed`), para que todas las filas queden alineadas.
+     */
+    fun hasResultBadge(mixed: Boolean = false): Boolean = hasVisibleBadge && (!isNationalSelection || mixed)
 
     /** El cuadrado solo se muestra con colores curados del equipo. */
     val hasVisibleBadge: Boolean

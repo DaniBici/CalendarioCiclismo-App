@@ -5,6 +5,11 @@ private struct FeaturedDatesParams: Encodable {
     let date_keys: [String]
 }
 
+/// Solo la jornada de un vídeo: basta para saber qué jornadas tienen vídeos.
+private struct RaceDayVideoRef: Decodable, Sendable {
+    let raceDayId: String
+}
+
 /// Servicio centralizado para acceso a datos de Supabase.
 /// Equivalente a `js/services/api.js`.
 @MainActor
@@ -102,7 +107,8 @@ final class SupabaseService {
     static let raceColumns =
         "id,name,nameEn,uciCategory,gender,raceFormat,countryCode,colorHex,logoUrl,websiteUrl," +
         "hideFlag,isGrandTour,isCancelled,startDate,endDate,year,slug,originalName," +
-        "startlistImportedAt,startlistProvisional"
+        "startlistImportedAt,startlistProvisional," +
+        "startlistScore,startlistGrade,startlistScoreRankingDate,startlistScoreFrozen,levelSortIndex,eventClass"
 
     /// Todas las carreras de un año. Pagina en bloques de 1.000 (2026 supera
     /// las 1.200 carreras) para no depender del tope de filas por respuesta de
@@ -407,6 +413,39 @@ final class SupabaseService {
         return all
     }
 
+    /// Jornadas publicadas ligeras para Próximas de carretera: los campos
+    /// necesarios para derivar materiales (`hasProfile`, `hasRoute`, `tvStatus`),
+    /// la meta estimada (fin de la ventana de la prueba) y la sede de pruebas de
+    /// un día, sin descargar el array completo de puntos
+    /// del perfil de elevación (`elevationProfile->points->1` basta para saber
+    /// si hay al menos dos puntos). Espejo de `tools/publicacion/portada.sql`.
+    func upcomingRoadDays(from startKey: String, to endKey: String, forceNetwork: Bool = false) async throws -> [UpcomingRoadDay] {
+        try await sharedRequest("upcomingRoadDays:\(startKey):\(endKey)", forceNetwork: forceNetwork) {
+            let columns =
+                "id,raceId,dateKey,stageNumber,isRestDay,isCancelledDay,tvStatus,estimatedFinishTimeUtc," +
+                "routeGpxUrl,profileNotViewable,finishLocation,finishLocationEn," +
+                "profilePoint:elevationProfile->points->1"
+            var all: [UpcomingRoadDay] = []
+            var offset = 0
+            let chunk = 1000
+            while true {
+                let page: [UpcomingRoadDay] = try await self.client.from("race_days")
+                    .select(columns)
+                    .eq("editorialStatus", value: "published")
+                    .gte("dateKey", value: startKey)
+                    .lte("dateKey", value: endKey)
+                    .order("id")
+                    .range(from: offset, to: offset + chunk - 1)
+                    .execute()
+                    .value
+                all.append(contentsOf: page)
+                if page.count < chunk { break }
+                offset += chunk
+            }
+            return all
+        }
+    }
+
     /// Una jornada por ID con todas las columnas que decodifica `RaceDay`.
     func raceDay(byId id: String) async throws -> RaceDay {
         try await client.from("race_days")
@@ -487,6 +526,40 @@ final class SupabaseService {
             .value
     }
 
+    /// Previsión de la jornada (`race_weather`, lectura anónima). Nil sin fila.
+    func raceWeather(byRaceDayId id: String) async throws -> RaceWeather? {
+        let rows: [RaceWeather] = try await client.from("race_weather")
+            .select("raceDayId,status,summary")
+            .eq("raceDayId", value: id)
+            .limit(1)
+            .execute()
+            .value
+        return rows.first
+    }
+
+    /// Previsión de una carrera de ciclocross (`race_weather.cxRaceId`). Nil sin fila.
+    func raceWeather(byCxRaceId id: String) async throws -> RaceWeather? {
+        let rows: [RaceWeather] = try await client.from("race_weather")
+            .select("cxRaceId,status,summary")
+            .eq("cxRaceId", value: id)
+            .limit(1)
+            .execute()
+            .value
+        return rows.first
+    }
+
+    /// Previsión con la capa del «Mapa del tiempo» (`segments` y `points`). Solo la
+    /// pide la pantalla del mapa. Nil sin fila.
+    func raceWeatherMap(byRaceDayId id: String) async throws -> RaceWeatherMapRow? {
+        let rows: [RaceWeatherMapRow] = try await client.from("race_weather")
+            .select("status,summary,segments,points,forecastIssuedAt")
+            .eq("raceDayId", value: id)
+            .limit(1)
+            .execute()
+            .value
+        return rows.first
+    }
+
     /// Vídeos de las jornadas publicadas de una fecha.
     func raceDayVideos(byPublishedDate dateKey: String) async throws -> [RaceDayVideo] {
         try await client.from("race_day_videos")
@@ -507,6 +580,29 @@ final class SupabaseService {
             .order("sortOrder", ascending: true)
             .execute()
             .value
+    }
+
+    /// Jornadas de un lote que tienen al menos un vídeo en `race_day_videos`.
+    /// Bloques de 40 jornadas, paginados por `id`: un bloque puede superar el
+    /// tope de filas por respuesta de PostgREST.
+    func raceDayIdsWithVideos(dayIds: [String]) async throws -> Set<String> {
+        let refs: [RaceDayVideoRef] = try await inChunks(dayIds, size: 40) { chunk in
+            var rows: [RaceDayVideoRef] = []
+            var offset = 0
+            while true {
+                let page: [RaceDayVideoRef] = try await self.client.from("race_day_videos")
+                    .select("id,raceDayId")
+                    .in("raceDayId", values: chunk)
+                    .order("id")
+                    .range(from: offset, to: offset + 999)
+                    .execute()
+                    .value
+                rows.append(contentsOf: page)
+                if page.count < 1000 { return rows }
+                offset += 1000
+            }
+        }
+        return Set(refs.map(\.raceDayId))
     }
 
     // MARK: - Assets
@@ -694,7 +790,7 @@ final class SupabaseService {
 
     /// Elimina permanentemente el registro de push del dispositivo (derecho de supresión).
     /// Vía RPC SECURITY DEFINER: anon no tiene acceso directo a push_subscriptions
-    /// (migración 125). Ver también set_push_subscription_v3 para el registro.
+    /// (migración 125). El registro va por set_push_subscription_v4.
     func deletePushToken(_ token: String) async throws {
         try await client
             .rpc("delete_push_subscription", params: ["p_token": token])

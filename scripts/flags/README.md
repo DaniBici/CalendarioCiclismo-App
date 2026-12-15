@@ -1,17 +1,34 @@
 # Banderas — pipeline iOS (CoreSVG)
 
-Las tres plataformas usan el mismo set: **lipis/flag-icons v7.2.3, formato 4x3** (270 códigos), más **16 banderas de comunidades autónomas de España** que flag-icons no incluye (`es-an`, `es-ar`, `es-as`, `es-cb`, `es-ce`, `es-cl`, `es-cm`, `es-cn`, `es-ex`, `es-ib`, `es-mc`, `es-md`, `es-ml`, `es-nc`, `es-ri`, `es-vc`; 286 en total). Esas 16 proceden de **iso3166-flags** y se sirven autoalojadas desde `/flags/` en la web, no desde el CDN.
+Las tres plataformas usan el mismo set: **lipis/flag-icons v7.2.3, formato 4x3** (270 códigos), más **16 banderas de comunidades autónomas de España** que flag-icons no incluye (`es-an`, `es-ar`, `es-as`, `es-cb`, `es-ce`, `es-cl`, `es-cm`, `es-cn`, `es-ex`, `es-ib`, `es-mc`, `es-md`, `es-ml`, `es-nc`, `es-ri`, `es-vc`; 286 en total). Esas 16 proceden de **iso3166-flags**. En la web, las 286 se sirven autoalojadas desde `/flags/`, optimizadas para pesar menos (sección «Web»).
 
 | Plataforma | Dónde viven | Motor de render |
 |---|---|---|
-| Web | CDN jsdelivr (`js/shared.js` → `countryFlag()`) | navegador (SVG completo) |
+| Web | `flags/` (SVG optimizado o WebP; `js/flag-url.js`) | navegador (SVG completo) |
 | Android | `android-app/app/src/main/assets/flags/*.svg` (byte-idéntico al canónico) | Coil + AndroidSVG (completo) |
 | iOS | `ios-app/Shared/Flags.xcassets/Flags/<code>.imageset/<code>.svg` (`preserves-vector-representation`) | **CoreSVG (parcial — ver bugs)** |
 
-**Regla:** web y Android llevan SIEMPRE el SVG canónico sin tocar. Los SVG de
-iOS son los únicos que se normalizan, porque CoreSVG no es un renderer completo.
-Al actualizar el set (nueva versión de flag-icons), copiar los canónicos a iOS
-y pasar el pipeline completo de abajo.
+**Regla:** Android lleva siempre el SVG canónico sin tocar. Los SVG de iOS se
+normalizan porque CoreSVG no es un renderer completo. Al actualizar el set
+(nueva versión de flag-icons), copiar los canónicos a iOS y pasar el pipeline
+completo de abajo, y rehacer los de la web.
+
+## Web
+
+Decisión de Dani del 2026-12-06: la web sirve las banderas comprimidas. Cada
+bandera se muestra como mucho a 2em (Campeonatos Nacionales) y las de escudo
+pesaban hasta 750 KB (`es-ml`).
+
+- Las 33 que tras optimizar seguían por encima de 8 KB con gzip se sirven en
+  WebP de 128×96 px, calidad 0,92, rasterizadas con Chrome desde el SVG
+  canónico. La lista está en `RASTER_FLAG_CODES` de `js/flag-url.js`; su SVG
+  sigue en `flags/` sin uso en la web.
+- El resto, SVG pasado por svgo 3 (`preset-default` sin `removeViewBox`,
+  `floatPrecision: 2`, `multipass`) cuando su render a 480×360 en Chrome es
+  idéntico al del canónico (ningún píxel con diferencia mayor que 32 en un
+  canal). Las autonómicas que cambiaban conservan el canónico.
+- Al actualizar el set: copiar los canónicos de Android a `flags/`, repetir
+  svgo con esa comparación y rasterizar de nuevo las de la lista.
 
 ## Bugs de CoreSVG conocidos (auditoría 2026-06-10, las 270 banderas)
 

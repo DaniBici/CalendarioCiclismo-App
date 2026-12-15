@@ -10,10 +10,19 @@ import { supabase, toDateKey, jornadaUrl, raceUrl, startlistUrl, startOrderUrl }
 import { t, getLang, initI18n } from './i18n.js';
 import { writeCalendarParams } from './calendario-query.js';
 
-// Color de los iconos de los destinos sin logotipo (Fichajes, Temporada): el
-// azul de acento del sitio. La franja no lleva tinte de carrera, como en las
-// apps.
-const _customAccent = '#1a73e8';
+// Logos de los cuatro equipos del cintillo «featuredTeams»: UAE, Lease a Bike,
+// Movistar y Lidl-Trek (flags/equipos-destacados/). UAE y Lease a Bike llevan
+// una variante para la vista oscura (sufijo -oscuro). Las apps llevan los mismos
+// archivos (FeaturedTeamsIcon).
+const FEATURED_TEAM_LOGOS = [
+  ['uae', true],
+  ['lease-a-bike', true],
+  ['movistar', false],
+  ['lidl-trek', false],
+];
+const featuredTeamsIconHtml = () => `<span class="giro-countdown__teams" aria-hidden="true">${FEATURED_TEAM_LOGOS.map(([name, dark]) => dark
+  ? `<img class="giro-countdown__team giro-countdown__team--claro" src="/flags/equipos-destacados/${name}.png" alt="" loading="lazy"><img class="giro-countdown__team giro-countdown__team--oscuro" src="/flags/equipos-destacados/${name}-oscuro.png" alt="" loading="lazy">`
+  : `<img class="giro-countdown__team" src="/flags/equipos-destacados/${name}.png" alt="" loading="lazy">`).join('')}</span>`;
 
 function _buildGcSlide({ href, logoUrl, iconSvg, name, detail }) {
   return {
@@ -24,7 +33,7 @@ function _buildGcSlide({ href, logoUrl, iconSvg, name, detail }) {
       <span class="giro-countdown__body">
         <span class="giro-countdown__title-row">
           <span class="giro-countdown__name">${name}</span>
-          <svg class="giro-countdown__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          <svg aria-hidden="true" class="giro-countdown__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
         <span class="giro-countdown__days">${detail}</span>
       </span>
@@ -157,11 +166,28 @@ export async function initCintillo(scope = 'road') {
       const detail = _isEn ? (h.customDetailEn || h.customDetail || '') : (h.customDetail || '');
       const iconSvg = h.customLogo
         ? null
-        : `<svg class="giro-countdown__logo giro-countdown__logo--transfers" viewBox="0 0 24 24" fill="none" stroke="${_customAccent}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7H4"/><polyline points="8 3 4 7 8 11"/><path d="M4 17h16"/><polyline points="16 13 20 17 16 21"/></svg>`;
+        : `<svg class="giro-countdown__logo giro-countdown__logo--transfers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7H4"/><polyline points="8 3 4 7 8 11"/><path d="M4 17h16"/><polyline points="16 13 20 17 16 21"/></svg>`;
       slides.push(_buildGcSlide({
         href,
         iconSvg,
         logoUrl: h.customLogo || null,
+        name,
+        detail,
+      }));
+      return;
+    }
+
+    // Cuatro equipos destacados del mercado: abre Fichajes (/fichajes/, EN
+    // /en/transfers/). Solo lo pintan las apps desde la 5.6; las anteriores lo
+    // descartan (targetType desconocido).
+    if (h.targetType === 'featuredTeams') {
+      const name = _isEn
+        ? (h.customTitleEn || h.customTitle || 'All 2027 squads')
+        : (h.customTitle || 'Todas las plantillas de 2027');
+      const detail = _isEn ? (h.customDetailEn || h.customDetail || '') : (h.customDetail || '');
+      slides.push(_buildGcSlide({
+        href: _isEn ? '/en/transfers/' : '/fichajes/',
+        iconSvg: featuredTeamsIconHtml(),
         name,
         detail,
       }));
@@ -182,7 +208,7 @@ export async function initCintillo(scope = 'road') {
       const detail = _isEn ? (h.customDetailEn || h.customDetail || '') : (h.customDetail || '');
       slides.push(_buildGcSlide({
         href: `${_isEn ? '/en/calendar/' : '/calendario/'}?${qs}`,
-        iconSvg: `<svg class="giro-countdown__logo" viewBox="0 0 24 24" fill="none" stroke="${_customAccent}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
+        iconSvg: `<svg class="giro-countdown__logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
         name,
         detail,
       }));

@@ -15,15 +15,14 @@ enum AdaptiveLayoutPolicy {
         containerWidth >= 1100 ? 320 : 280
     }
 
-    /// Por debajo de este ancho de ventana (iPad en vertical, pantalla
-    /// interior del iPhone Duo), la columna lateral de una vista dividida se
-    /// oculta al elegir un elemento: el detalle se queda con todo el ancho
-    /// y vuelve a tener columna de contexto. El botón de la barra la reabre.
-    static let splitCollapseThreshold: CGFloat = 1100
-
-    static func collapsesSidebarOnSelection(windowWidth: CGFloat) -> Bool {
-        windowWidth > 0 && windowWidth < splitCollapseThreshold
+    /// Columna Equipo de las clasificaciones: con 600 pt de tabla, el equipo
+    /// va a la derecha del corredor con el 36 % del ancho, como en la web; por
+    /// debajo, `nil` y va en una segunda línea (Android: `teamColumnDp`).
+    static let teamColumnThreshold: CGFloat = 600
+    static func teamColumnWidth(tableWidth: CGFloat) -> CGFloat? {
+        tableWidth >= teamColumnThreshold ? (tableWidth * 0.36).rounded() : nil
     }
+
     /// Ancho máximo del cintillo de destacadas y del selector de días de Hoy:
     /// en ventanas anchas quedan centrados en lugar de recorrer toda la
     /// ventana (Android: `HEADER_STRIP_MAX_DP`).
@@ -31,6 +30,9 @@ enum AdaptiveLayoutPolicy {
     /// Ancho máximo de lectura de las pantallas de una columna (Ajustes) en
     /// ventanas anchas.
     static let readingWidth: CGFloat = 680
+    /// Ancho máximo del detalle de Vídeos en `VideosSplitView`: el de las
+    /// tarjetas de la lista de una columna.
+    static let videoDetailWidth: CGFloat = 760
     /// Ancho máximo del contenido y los botones del onboarding.
     static let onboardingWidth: CGFloat = 520
     /// Ancho de contenido mínimo para tres columnas de vídeos: tres

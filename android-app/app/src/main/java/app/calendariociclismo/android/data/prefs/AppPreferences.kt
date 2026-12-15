@@ -95,6 +95,8 @@ class AppPreferences(private val context: Context) {
         val RACE_GROUP_FILTERS = stringPreferencesKey("race_group_filters")
         val FOLLOWED_STAGE_IDS = stringPreferencesKey("followed_stage_ids")
         val CALENDAR_SUBVIEW = stringPreferencesKey("calendar_subview")
+        /** Disciplina predeterminada fijada con la chincheta de Ruta (`cc_default_discipline`). */
+        val DEFAULT_DISCIPLINE = stringPreferencesKey("default_discipline")
     }
 
     /**
@@ -171,6 +173,16 @@ class AppPreferences(private val context: Context) {
     suspend fun snapshotTodaySort(discipline: String): String? = todaySort(discipline).first()
     suspend fun setTodaySort(discipline: String, value: String) {
         context.dataStore.edit { it[Keys.todaySort(discipline)] = value }
+    }
+
+    // ─── Disciplina predeterminada fijada (chincheta de Ruta, compartida entre Próximas y Hoy) ───
+    val isRoadPinned: Flow<Boolean> = data.map { it[Keys.DEFAULT_DISCIPLINE] == "road" }
+    suspend fun snapshotIsRoadPinned(): Boolean = isRoadPinned.first()
+    suspend fun setRoadPinned(pinned: Boolean) {
+        context.dataStore.edit {
+            if (pinned) it[Keys.DEFAULT_DISCIPLINE] = "road"
+            else it.remove(Keys.DEFAULT_DISCIPLINE)
+        }
     }
 
     // ─── Burbujas de la primera visita a Hoy («road», «cyclocross») ───

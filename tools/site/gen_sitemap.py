@@ -72,7 +72,7 @@ def add_bilingual(entries, es_url, en_url, lastmod, changefreq, priority):
     entries.append(sitemap_entry(es_url, lastmod, changefreq, priority, en_url=en_url))
     entries.append(sitemap_entry(en_url, lastmod, changefreq, priority, es_url=es_url))
 
-DEFAULT_OG_IMAGE = "https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg"
+DEFAULT_OG_IMAGE = "https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg"
 
 today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 today_d = dt_date.today()
@@ -167,6 +167,13 @@ def static_entries():
     entries = []
     for path, en_path, freq, prio in [
         ("/","/","daily","1.0"),
+        ("/hoy/","/today/","daily","0.9"),
+        ("/carretera/","/road/","daily","0.9"),
+        ("/proximas/","/upcoming/","daily","0.9"),
+        ("/proximas/ciclocross/","/upcoming/cyclocross/","daily","0.8"),
+        ("/proximas/carretera/","/upcoming/road/","daily","0.8"),
+        ("/hoy/ciclocross/","/today/cyclocross/","daily","0.6"),
+        ("/hoy/carretera/","/today/road/","daily","0.6"),
         ("/calendario/","/calendar/","daily","0.9"),
         # /buscar.html: fuera del sitemap desde 2026-07-17 y retirado el
         # 2026-09-28 (archive/buscador-web-2026); 404.html lo lleva a la home.
@@ -530,7 +537,7 @@ def road_feed_entries(racedays, race_map, window_start, window_end):
             title = f"{race_name} {year} - Descanso"
             summary = f"Jornada de descanso el {fecha_larga_es(d)}."
         elif sl:
-            title = f"{race_name} {year} · {sl}" + (f": {route}" if route else "")
+            title = f"{race_name} {year} - {sl}" + (f": {route}" if route else "")
             summary = f"{sl} de {race_name} {year} el {fecha_larga_es(d)}" + (f" ({route})." if route else ".")
         else:
             title = f"{race_name} {year}"
@@ -585,7 +592,7 @@ def cx_feed_entries(races,window_start,window_end,feed_updated):
         end = parse_date(race.get("endDateKey") or "") or d
         if not d or not race.get("slug") or d>window_end or end<window_start:
             continue
-        title = f"{race['name']} · {race['seasonKey']}"
+        title = f"{race['name']} {race['seasonKey']}"
         summary = f"Ciclocross el {fecha_larga_es(d)}"
         if end!=d:
             summary += f" – {fecha_larga_es(end)}"
@@ -697,29 +704,51 @@ def cached_entries():
     return entries
 
 
-def update_for_stages(stage_slugs):
-    """Sustituye en el sitemap cacheado las URL de las carreras de unas jornadas."""
-    refs = supabase_get("race_days?select=slug,raceId&editorialStatus=eq.published"
-                        f"&slug={in_filter(stage_slugs)}")
-    refs = [row for row in refs if row.get("slug") in stage_slugs]
-    missing = set(stage_slugs) - {row["slug"] for row in refs}
-    race_ids = {row.get("raceId") for row in refs}
-    if missing or None in race_ids:
-        raise ValueError(f"Jornadas no publicadas o sin carrera: {sorted(missing)}")
-    data = fetch_road(race_ids)
-    sections, stats = road_sections(data)
-    new_entries = [entry for name in ("competicion", "inscritos", "jornada", "perfil",
-                                      "mapa", "orden", "resultados") for entry in sections[name]]
-    new_locations = {URL_LOC.search(entry).group(1) for entry in new_entries}
-    exact, prefixes = race_locations(data["all_races"], data["all_racedays"])
-    exact |= new_locations
+def update_for_pages(stage_slugs=(), race_slugs=(), cx_slugs=()):
+    """Sustituye en el sitemap cacheado las URL de las carreras pedidas.
+
+    Carretera: las carreras de las jornadas y las competiciones pedidas. CX: se
+    sustituyen todas las URL de ciclocross, que salen de una sola lectura del
+    catálogo: una prueba nueva cambia también su torneo."""
+    race_ids = set()
+    if stage_slugs:
+        refs = supabase_get("race_days?select=slug,raceId&editorialStatus=eq.published"
+                            f"&slug={in_filter(stage_slugs)}")
+        refs = [row for row in refs if row.get("slug") in stage_slugs]
+        missing = set(stage_slugs) - {row["slug"] for row in refs}
+        race_ids = {row.get("raceId") for row in refs}
+        if missing or None in race_ids:
+            raise ValueError(f"Jornadas no publicadas o sin carrera: {sorted(missing)}")
+    if race_slugs:
+        refs = supabase_get(f"races?select=id,slug&slug={in_filter(race_slugs)}")
+        refs = [row for row in refs if row.get("slug") in race_slugs and row.get("id")]
+        missing = set(race_slugs) - {row["slug"] for row in refs}
+        if missing:
+            raise ValueError(f"Competiciones no publicadas: {sorted(missing)}")
+        race_ids |= {row["id"] for row in refs}
+    cx_races = fetch_cx()
+    if cx_slugs:
+        missing = set(cx_slugs) - {race["slug"] for race in cx_races if race.get("slug")}
+        if missing:
+            raise ValueError(f"Carreras CX no publicadas o fuera de temporada: {sorted(missing)}")
+    new_entries, exact, prefixes = [], set(), ()
+    if race_ids:
+        data = fetch_road(race_ids)
+        sections, stats = road_sections(data)
+        new_entries = [entry for name in ("competicion", "inscritos", "jornada", "perfil",
+                                          "mapa", "orden", "resultados") for entry in sections[name]]
+        exact, prefixes = race_locations(data["all_races"], data["all_racedays"])
+        exact |= {URL_LOC.search(entry).group(1) for entry in new_entries}
+    if cx_slugs:
+        new_entries += cx_entries(cx_races)
+        prefixes += (esc(f"{BASE_URL}/ciclocross/"), esc(f"{BASE_URL_EN}/cyclocross/"))
     cached = cached_entries()
     kept = [entry for entry in cached
             if (loc := URL_LOC.search(entry).group(1)) not in exact and not loc.startswith(prefixes)]
     entries = kept + new_entries
     part_names = write_sitemap(entries)
     print(f"sitemap.xml incremental: {len(race_ids)} carreras, {len(cached) - len(kept)} URL retiradas, "
-          f"{len(new_entries)} URL de sus carreras, {len(entries)} URLs en {len(part_names)} partes")
+          f"{len(new_entries)} URL nuevas, {len(entries)} URLs en {len(part_names)} partes")
     # Atom solo depende de la ventana [-7d, +60d]: se consulta únicamente esa.
     window_start, window_end = atom_window()
     window_days = supabase_get(DAY_SELECT + f"&dateKey=gte.{window_start.isoformat()}"
@@ -728,16 +757,21 @@ def update_for_stages(stage_slugs):
     window_races = (supabase_get(RACE_SELECT + f"&id={in_filter(window_race_ids)}")
                     if window_race_ids else [])
     window_races, window_days = indexable(window_races, window_days)
-    write_atom(window_days, window_races, fetch_cx())
+    write_atom(window_days, window_races, cx_races)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--stage-slugs", help="Actualiza el sitemap cacheado con estas jornadas")
+    parser.add_argument("--race-slugs", help="Actualiza el sitemap cacheado con estas competiciones")
+    parser.add_argument("--cx-slugs", help="Sustituye las URL de ciclocross del sitemap cacheado")
     arguments = parser.parse_args()
     if not ANON_KEY:
         raise SystemExit("Falta SUPABASE_ANON_KEY en secretos del repositorio.")
-    if arguments.stage_slugs:
-        update_for_stages(set(arguments.stage_slugs.split(",")))
+    selection = {name: set(value.split(",")) for name, value in
+                 (("stage_slugs", arguments.stage_slugs), ("race_slugs", arguments.race_slugs),
+                  ("cx_slugs", arguments.cx_slugs)) if value}
+    if selection:
+        update_for_pages(**selection)
     else:
         generate_full()

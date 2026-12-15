@@ -26,6 +26,43 @@ const _gaReportCache = new Map(); // key -> { data, ts }
 // nuevos usuarios; en el resto de rangos se mantiene intacta.
 let _gaHideNewUsers = false;
 
+// Parte de las visitas web que GA4 registra (0-1), del informe `web_capture`
+// de la edge function, o null si no hay estimación para el rango. GA4 solo
+// cuenta a quien acepta la analítica: con la tasa, las cifras de usuarios se
+// muestran extrapoladas, y la medida queda al lado, pequeña y con asterisco.
+let _gaWebRate = null;
+
+function webExtra(measuredWeb) {
+  return _gaWebRate && measuredWeb > 0 ? Math.round(measuredWeb / _gaWebRate) - measuredWeb : 0;
+}
+
+function withMeasured(measured, extra) {
+  return extra > 0
+    ? `${formatNumber(measured + extra)} <span class="ga-measured" title="Medidos">${formatNumber(measured)}*</span>`
+    : formatNumber(measured);
+}
+
+function platformValue(key, measured) {
+  return withMeasured(measured, key === 'web' ? webExtra(measured) : 0);
+}
+
+// Texto del tooltip de una barra: la web, extrapolada y con la medida.
+function platformTipValue(bucket, key) {
+  return key === 'web' && bucket.webExtra > 0
+    ? `${formatNumber(bucket.web + bucket.webExtra)} (${formatNumber(bucket.web)}*)`
+    : formatNumber(bucket[key]);
+}
+
+// Segmentos de las barras, de abajo arriba. `webExtra` son los usuarios web
+// estimados sobre los medidos, en el color de la web aclarado.
+const GA_SEGMENT_ORDER  = ['web', 'webExtra', 'ios', 'android'];
+const GA_SEGMENT_COLORS = {
+  web: 'var(--accent)',
+  webExtra: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+  ios: 'var(--orange)',
+  android: 'var(--green)',
+};
+
 function analyticsHidesNewUsers(dateRange) {
   const rangeValue = document.getElementById('gaDateRange')?.value;
   if (rangeValue === 'since_start') return true;
@@ -210,7 +247,7 @@ async function loadAllAnalytics(force = false) {
   // tumbar al resto (p. ej. dimensiones custom no registradas en GA4 hacían
   // explotar TODOS los paneles porque compartían un único Promise.all).
   const reports = [
-    { key: 'overview',        kpiIds: ['gaKpiUsers','gaKpiPageviews','gaKpiNewUsers'], render: renderOverviewKpis },
+    { key: 'overview',        kpiIds: ['gaKpiUsers','gaKpiPageviews','gaKpiNewUsers'], render: renderOverviewKpis, needsPlatformTotals: true },
     useWeekly
       ? { key: 'weekly_pageviews', containerId: 'gaPeakHour', render: renderWeeklyPageviews, needsPlatformTotals: true }
       : (useDaily
@@ -222,10 +259,20 @@ async function loadAllAnalytics(force = false) {
     { key: 'app_content',     containerId: 'gaAppContent',     render: renderAppContent },
   ];
 
-  const [settled, platformsResult] = await Promise.all([
+  // Tasa de medición de la web: se pide con el resto para pintar de una vez
+  // las cifras extrapoladas. Sin ella (fallo, rango anterior al consentimiento
+  // previo o pocos clics) el panel muestra solo lo medido.
+  const capturePromise = fetchGaReport('web_capture', dateRange).catch((err) => {
+    console.warn('Web capture error:', err.message);
+    return null;
+  });
+
+  const [settled, platformsResult, capture] = await Promise.all([
     Promise.allSettled(reports.map(r => fetchGaReport(r.key, dateRange))),
     Promise.allSettled([platformsPromise]).then(([r]) => r),
+    capturePromise,
   ]);
+  _gaWebRate = capture?.status === 'ok' && capture.rate > 0 ? capture.rate : null;
 
   const platformTotals = platformsResult.status === 'fulfilled'
     ? platformUserTotals(platformsResult.value)
@@ -328,14 +375,14 @@ function formatDuration(seconds) {
 }
 
 // ── Render KPI overview ──────────────────────────────────────────
-function renderOverviewKpis(data) {
+function renderOverviewKpis(data, platformTotals) {
   const row = data?.rows?.[0];
   if (!row) {
     ['gaKpiUsers','gaKpiPageviews','gaKpiNewUsers']
       .forEach(id => { document.getElementById(id).textContent = '0'; });
     return;
   }
-  document.getElementById('gaKpiUsers').textContent    = formatNumber(gaMetricValue(row, 0));
+  document.getElementById('gaKpiUsers').innerHTML      = withMeasured(Number(gaMetricValue(row, 0)), webExtra(platformTotals?.web || 0));
   document.getElementById('gaKpiPageviews').textContent = formatNumber(gaMetricValue(row, 2));
   document.getElementById('gaKpiNewUsers').textContent  = formatNumber(gaMetricValue(row, 5));
 }
@@ -360,21 +407,31 @@ function renderPlatforms(data) {
   const rows = data?.rows || [];
   if (!rows.length) { container.innerHTML = '<div class="ga-placeholder">Sin datos</div>'; return; }
 
-  const totalUsers = rows.reduce((sum, r) => sum + Number(gaMetricValue(r, 0)), 0);
+  const measuredTotal = rows.reduce((sum, r) => sum + Number(gaMetricValue(r, 0)), 0);
+  const webRow = rows.find(r => gaDimensionValue(r, 0).toLowerCase() === 'web');
+  const extra = webExtra(webRow ? Number(gaMetricValue(webRow, 0)) : 0);
+  const totalUsers = measuredTotal + extra;
   const platformLabels = { web: 'Web', ios: 'iOS', android: 'Android' };
-  const platformColors = { web: 'var(--accent)', ios: 'var(--orange)', android: 'var(--green)' };
+  const platformColors = GA_SEGMENT_COLORS;
+  const share = users => (totalUsers > 0 ? users / totalUsers * 100 : 0);
 
-  // Stacked bar with inline labels
+  // Barra apilada con rótulo. El tramo claro tras la web son sus usuarios
+  // estimados sobre los medidos; el porcentaje de la web los incluye.
   let html = '<div class="ga-stacked-bar">';
   for (const row of rows) {
     const platform = gaDimensionValue(row, 0);
     const key      = platform.toLowerCase();
     const users    = Number(gaMetricValue(row, 0));
-    const pct      = totalUsers > 0 ? (users / totalUsers * 100) : 0;
+    const rowExtra = key === 'web' ? extra : 0;
+    const pct      = share(users);
+    const fullPct  = share(users + rowExtra);
     const label    = platformLabels[key] || platform;
     const color    = platformColors[key] || 'var(--accent)';
-    const text     = pct >= 8 ? `<span class="ga-stacked-label">${esc(label)} ${pct.toFixed(1)}%</span>` : '';
-    html += `<div class="ga-stacked-segment${pct > 0 ? ' ga-stacked-segment--filled' : ''}" data-platform="${key}" style="--ga-size:${pct}%;--ga-color:${color}" data-tip="${esc(label)} · ${pct.toFixed(1)}%">${text}</div>`;
+    const text     = pct >= 8 ? `<span class="ga-stacked-label">${esc(label)} ${fullPct.toFixed(1)}%</span>` : '';
+    html += `<div class="ga-stacked-segment${pct > 0 ? ' ga-stacked-segment--filled' : ''}" data-platform="${key}" style="--ga-size:${pct}%;--ga-color:${color}" data-tip="${esc(label)} · ${fullPct.toFixed(1)}%">${text}</div>`;
+    if (rowExtra > 0) {
+      html += `<div class="ga-stacked-segment ga-stacked-segment--filled" data-platform="web-extra" style="--ga-size:${share(rowExtra)}%;--ga-color:${platformColors.webExtra}" data-tip="${esc(label)} · ${fullPct.toFixed(1)}%"></div>`;
+    }
   }
   html += '</div>';
 
@@ -385,7 +442,7 @@ function renderPlatforms(data) {
     const key       = platform.toLowerCase();
     const label     = platformLabels[key] || platform;
     const color     = platformColors[key] || 'var(--accent)';
-    const users    = formatNumber(gaMetricValue(row, 0));
+    const users    = platformValue(key, Number(gaMetricValue(row, 0)));
     const newUsersMetric = _gaHideNewUsers ? '' :
       `<div class="ga-platform-card__metric"><span class="ga-platform-card__val">${formatNumber(gaMetricValue(row, 3))}</span><span class="ga-platform-card__lbl">Nuevos</span></div>`;
     html += `<div class="ga-platform-card" data-platform="${key}" style="--ga-color:${color}">
@@ -400,6 +457,22 @@ function renderPlatforms(data) {
 
   container.innerHTML = html;
   initStackedTooltip(container.querySelector('.ga-stacked-bar'));
+}
+
+// Detalle de la columna bajo el cursor, en un punto fijo: sustituye a la línea
+// de resumen de la gráfica mientras el ratón está encima y la restituye al
+// salir. Un tooltip que sigue al cursor se salía de la pantalla en las últimas
+// columnas.
+function initChartDetail(chart, summary) {
+  if (!chart || !summary) return;
+  const resting = summary.innerHTML;
+  chart.addEventListener('mouseover', e => {
+    const bar = e.target.closest('[data-tip]');
+    if (!bar) return;
+    const [title, ...values] = (bar.dataset.tip || '').split(' · ');
+    summary.innerHTML = [`<strong>${esc(title)}</strong>`, ...values.map(esc)].join(' · ');
+  });
+  chart.addEventListener('mouseleave', () => { summary.innerHTML = resting; });
 }
 
 function initStackedTooltip(bar) {
@@ -431,7 +504,7 @@ function renderPeakHour(data) {
 
   const PLATFORM_ORDER  = ['web', 'ios', 'android'];
   const PLATFORM_LABELS = { web: 'Web', ios: 'iOS', android: 'Android' };
-  const PLATFORM_COLORS = { web: 'var(--accent)', ios: 'var(--orange)', android: 'var(--green)' };
+  const PLATFORM_COLORS = GA_SEGMENT_COLORS;
 
   const byHour = new Map();
   for (const row of rows) {
@@ -443,6 +516,11 @@ function renderPeakHour(data) {
     if (platform in bucket) bucket[platform] += users;
     else bucket.other += users;
     bucket.total += users;
+  }
+
+  for (const bucket of byHour.values()) {
+    bucket.webExtra = webExtra(bucket.web);
+    bucket.total += bucket.webExtra;
   }
 
   let peakH = 0;
@@ -461,14 +539,14 @@ function renderPeakHour(data) {
 
     const tipParts = [`${String(h).padStart(2,'0')}:00 – ${String(h).padStart(2,'0')}:59`, `Total ${formatNumber(bucket.total)}`];
     for (const key of PLATFORM_ORDER) {
-      if (bucket[key] > 0) tipParts.push(`${PLATFORM_LABELS[key]} ${formatNumber(bucket[key])}`);
+      if (bucket[key] > 0) tipParts.push(`${PLATFORM_LABELS[key]} ${platformTipValue(bucket, key)}`);
     }
     const tip = tipParts.join(' · ');
 
     // Segmentos apilados de abajo arriba: web → ios → android.
     let segments = '';
     let cumulative = 0;
-    for (const key of PLATFORM_ORDER) {
+    for (const key of GA_SEGMENT_ORDER) {
       if (!bucket[key]) continue;
       const segPct = bucket.total > 0 ? (bucket[key] / bucket.total * 100) : 0;
       segments += `<div class="ga-hour-seg" data-platform="${key}" style="--ga-offset:${cumulative}%;--ga-size:${segPct}%;--ga-color:${PLATFORM_COLORS[key]}"></div>`;
@@ -482,7 +560,7 @@ function renderPeakHour(data) {
   }
   html += '</div>';
   container.innerHTML = html;
-  initStackedTooltip(container.querySelector('.ga-hour-chart'));
+  initChartDetail(container.querySelector('.ga-hour-chart'), container.querySelector('.ga-peak-summary'));
 }
 
 // ── Render daily users chart (rango ≥ 2 días) ────────────────────
@@ -503,7 +581,7 @@ function renderDailyPageviews(data, platformTotals) {
 
   const PLATFORM_ORDER  = ['web', 'ios', 'android'];
   const PLATFORM_LABELS = { web: 'Web', ios: 'iOS', android: 'Android' };
-  const PLATFORM_COLORS = { web: 'var(--accent)', ios: 'var(--orange)', android: 'var(--green)' };
+  const PLATFORM_COLORS = GA_SEGMENT_COLORS;
 
   // Filas (date, platform) → mapa por fecha con segmentos por plataforma.
   // Métrica: activeUsers (índice 1; índice 0 es screenPageViews, sin usar aquí).
@@ -527,7 +605,8 @@ function renderDailyPageviews(data, platformTotals) {
   for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
     const iso = d.toISOString().slice(0, 10);
     const bucket = byDate.get(iso) || { web: 0, ios: 0, android: 0, other: 0, total: 0 };
-    days.push({ iso, ...bucket });
+    const extra = webExtra(bucket.web);
+    days.push({ iso, ...bucket, webExtra: extra, total: bucket.total + extra });
   }
 
   const totals = { web: 0, ios: 0, android: 0, total: 0 };
@@ -564,7 +643,7 @@ function renderDailyPageviews(data, platformTotals) {
   html += '<div class="ga-day-legend">';
   for (const key of PLATFORM_ORDER) {
     if (!legendTotals[key]) continue;
-    html += `<div class="ga-day-legend__item"><span class="ga-day-legend__swatch" style="--ga-color:${PLATFORM_COLORS[key]}"></span>${PLATFORM_LABELS[key]} <span class="ga-day-legend__val">${formatNumber(legendTotals[key])}</span></div>`;
+    html += `<div class="ga-day-legend__item"><span class="ga-day-legend__swatch" style="--ga-color:${PLATFORM_COLORS[key]}"></span>${PLATFORM_LABELS[key]} <span class="ga-day-legend__val">${platformValue(key, legendTotals[key])}</span></div>`;
   }
   html += '</div>';
 
@@ -574,7 +653,7 @@ function renderDailyPageviews(data, platformTotals) {
     const showLabel = idx % labelStep === 0 || idx === days.length - 1;
     const tipParts = [fmtDayLong(day.iso), `Total ${formatNumber(day.total)}`];
     for (const key of PLATFORM_ORDER) {
-      if (day[key] > 0) tipParts.push(`${PLATFORM_LABELS[key]} ${formatNumber(day[key])}`);
+      if (day[key] > 0) tipParts.push(`${PLATFORM_LABELS[key]} ${platformTipValue(day, key)}`);
     }
     const tip = tipParts.join(' · ');
 
@@ -583,7 +662,7 @@ function renderDailyPageviews(data, platformTotals) {
     // mide el % correspondiente al día respecto al pico del rango.
     let segments = '';
     let cumulative = 0;
-    for (const key of PLATFORM_ORDER) {
+    for (const key of GA_SEGMENT_ORDER) {
       if (!day[key]) continue;
       const segPct = day.total > 0 ? (day[key] / day.total * 100) : 0;
       segments += `<div class="ga-day-seg" data-platform="${key}" style="--ga-offset:${cumulative}%;--ga-size:${segPct}%;--ga-color:${PLATFORM_COLORS[key]}"></div>`;
@@ -599,7 +678,7 @@ function renderDailyPageviews(data, platformTotals) {
   });
   html += '</div>';
   container.innerHTML = html;
-  initStackedTooltip(container.querySelector('.ga-day-chart'));
+  initChartDetail(container.querySelector('.ga-day-chart'), container.querySelector('.ga-peak-summary'));
 }
 
 // ── Semana ISO-8601 (lunes-domingo) de una fecha UTC ─────────────
@@ -637,7 +716,7 @@ function renderWeeklyPageviews(data, platformTotals) {
 
   const PLATFORM_ORDER  = ['web', 'ios', 'android'];
   const PLATFORM_LABELS = { web: 'Web', ios: 'iOS', android: 'Android' };
-  const PLATFORM_COLORS = { web: 'var(--accent)', ios: 'var(--orange)', android: 'var(--green)' };
+  const PLATFORM_COLORS = GA_SEGMENT_COLORS;
 
   // Filas (isoWeek, isoYear, platform) → mapa por semana ISO con segmentos
   // por plataforma. La API de GA4 YA deduplica activeUsers dentro de cada
@@ -677,7 +756,8 @@ function renderWeeklyPageviews(data, platformTotals) {
     const { isoYear, weekNum, monday } = isoWeekInfo(m);
     const key = `${isoYear}-W${String(weekNum).padStart(2, '0')}`;
     const bucket = byWeek.get(key) || { isoYear, weekNum, monday, web: 0, ios: 0, android: 0, other: 0, total: 0 };
-    weeks.push({ key, ...bucket });
+    const extra = webExtra(bucket.web);
+    weeks.push({ key, ...bucket, webExtra: extra, total: bucket.total + extra });
   }
 
   const totals = { web: 0, ios: 0, android: 0, total: 0 };
@@ -713,7 +793,7 @@ function renderWeeklyPageviews(data, platformTotals) {
   html += '<div class="ga-day-legend">';
   for (const key of PLATFORM_ORDER) {
     if (!legendTotals[key]) continue;
-    html += `<div class="ga-day-legend__item"><span class="ga-day-legend__swatch" style="--ga-color:${PLATFORM_COLORS[key]}"></span>${PLATFORM_LABELS[key]} <span class="ga-day-legend__val">${formatNumber(legendTotals[key])}</span></div>`;
+    html += `<div class="ga-day-legend__item"><span class="ga-day-legend__swatch" style="--ga-color:${PLATFORM_COLORS[key]}"></span>${PLATFORM_LABELS[key]} <span class="ga-day-legend__val">${platformValue(key, legendTotals[key])}</span></div>`;
   }
   html += '</div>';
 
@@ -723,13 +803,13 @@ function renderWeeklyPageviews(data, platformTotals) {
     const showLabel = idx % labelStep === 0 || idx === weeks.length - 1;
     const tipParts = [fmtWeekLong(week), `Total ${formatNumber(week.total)}`];
     for (const key of PLATFORM_ORDER) {
-      if (week[key] > 0) tipParts.push(`${PLATFORM_LABELS[key]} ${formatNumber(week[key])}`);
+      if (week[key] > 0) tipParts.push(`${PLATFORM_LABELS[key]} ${platformTipValue(week, key)}`);
     }
     const tip = tipParts.join(' · ');
 
     let segments = '';
     let cumulative = 0;
-    for (const key of PLATFORM_ORDER) {
+    for (const key of GA_SEGMENT_ORDER) {
       if (!week[key]) continue;
       const segPct = week.total > 0 ? (week[key] / week.total * 100) : 0;
       segments += `<div class="ga-day-seg" data-platform="${key}" style="--ga-offset:${cumulative}%;--ga-size:${segPct}%;--ga-color:${PLATFORM_COLORS[key]}"></div>`;
@@ -745,7 +825,7 @@ function renderWeeklyPageviews(data, platformTotals) {
   });
   html += '</div>';
   container.innerHTML = html;
-  initStackedTooltip(container.querySelector('.ga-day-chart'));
+  initChartDetail(container.querySelector('.ga-day-chart'), container.querySelector('.ga-peak-summary'));
 }
 
 // ── Render top pages table ───────────────────────────────────────
@@ -777,8 +857,9 @@ function renderTopPages(data) {
 // prueba de un día con todas sus pantallas; en una vuelta por etapas, cada
 // etapa con sus clasificaciones y pantallas y, aparte, la ficha e inscritos de
 // la carrera; una carrera o un torneo de ciclocross; o una pestaña global
-// (Hoy de carretera, Ciclocross, Resultados, Vídeos de carretera y de
-// ciclocross, Fichajes, Calendario). Ver `buildAppContent` en `ga-analytics`.
+// (Hoy de carretera, Ciclocross, Próximas de carretera y de ciclocross,
+// Resultados, Vídeos de carretera y de ciclocross, Fichajes, Calendario).
+// Ver `buildAppContent` en `ga-analytics`.
 const GA_CONTENT_KINDS = {
   race: 'Carrera',
   stage: 'Etapa',

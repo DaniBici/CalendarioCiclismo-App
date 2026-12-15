@@ -282,9 +282,10 @@ function _applyCountryFilterCG(challengeGroups) {
 // «Campeonato de Asia»; «Asian Championships - Women's Elite ITT» → «Asian Championships».
 const championshipBaseName = name => (name || '').replace(/\s+(?:-\s|(?:CRI|CRE|línea|[Mm]en's|[Ww]omen's)\b).*$/, '');
 
-// Pruebas que se agrupan: campeonatos continentales, mundiales y nacionales, y las
+// Pruebas que se agrupan: campeonatos continentales, mundiales y nacionales, Juegos
+// Olímpicos, continentales y regionales, y las
 // que llevan «Panamericano» o «Juegos» en el nombre.
-const isGroupedEvent = race => ['CC', 'CN', 'WC'].includes(race.uciCategory)
+const isGroupedEvent = race => ['CC', 'CN', 'WC', 'JO', 'JC', 'JR'].includes(race.uciCategory)
   || /\b(?:panamericanos?|juegos)\b/i.test(race.name || '');
 
 // Solo la prueba, para la fila bajo el grupo: «CRI femenina», «Línea sub23
@@ -407,7 +408,7 @@ export function temporadaListHtml() {
   byMonth.forEach(({ month, items: monthItems }) => {
     const [, m] = month.split('-').map(Number);
     html += `<div class="temporada-month" id="mes-${month}">
-      <h3 class="temporada-month__title">${MESES[m - 1] || month}</h3>
+      <h2 class="temporada-month__title">${MESES[m - 1] || month}</h2>
       <div class="temporada-races" data-month="${month}">`;
     monthItems.forEach(item => {
       const rowHtml = item.type === 'challenge'

@@ -1,8 +1,27 @@
 package app.calendariociclismo.android.ui.startorder
 
+import app.calendariociclismo.android.ui.components.RiderNameText
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
+import app.calendariociclismo.android.ui.theme.CCIcons
+import app.calendariociclismo.android.ui.theme.CCLayout
 import app.calendariociclismo.android.ui.components.RouteLoadingView
 import android.os.Bundle
+import android.widget.Toast
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import app.calendariociclismo.android.util.StartlistPdfExporter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.ui.results.ResultsHeaderCell
+import app.calendariociclismo.android.ui.results.ResultsStageSelector
 import app.calendariociclismo.android.ui.results.ResultsTableMetrics
 import app.calendariociclismo.android.ui.results.ResultsTableSurface
 import app.calendariociclismo.android.ui.theme.CCRadius
@@ -39,6 +59,7 @@ import app.calendariociclismo.android.data.model.StartOrderEntry
 import app.calendariociclismo.android.data.model.StartOrderRaceDay
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.components.CountryFlag
+import app.calendariociclismo.android.ui.components.DetailTopBar
 import app.calendariociclismo.android.ui.startlist.TeamColorBands
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.navigation.Routes
@@ -62,6 +83,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import app.calendariociclismo.android.ui.theme.accentText
 
 private sealed class StartOrderState {
     object Loading : StartOrderState()
@@ -82,10 +104,31 @@ fun StartOrderScreen(
     val app = rememberApp()
     var state by remember { mutableStateOf<StartOrderState>(StartOrderState.Loading) }
     var filter by remember { mutableStateOf(StartOrderFilter.ALL) }
+    // Búsqueda abierta desde la fila superior: sustituye a los filtros mientras dura.
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
     var offlineAlert by remember { mutableStateOf<OfflineAccessAlert?>(null) }
     val scope = rememberCoroutineScope()
     val unknownError = stringResource(R.string.startlist_error_unknown)
+    val context = LocalContext.current
+    var isExportingPdf by remember { mutableStateOf(false) }
+    val pdfErrorMessage = stringResource(R.string.startlist_pdf_error)
+    // PDF generado con el mismo código que la web (StartlistPdfExporter).
+    fun exportPdf() {
+        if (isExportingPdf) return
+        isExportingPdf = true
+        scope.launch {
+            val english = LocaleHolder.current.language == "en"
+            runCatching { StartlistPdfExporter.exportStartOrder(context, raceDayId, english) }
+                .onSuccess { file ->
+                    StartlistPdfExporter.open(context, file)
+                    app.analytics.logEvent("start_order_pdf", Bundle().apply { putString("race_day_id", raceDayId) })
+                }
+                .onFailure { Toast.makeText(context, pdfErrorMessage, Toast.LENGTH_LONG).show() }
+            isExportingPdf = false
+        }
+    }
 
     suspend fun load() {
         coroutineScope {
@@ -127,10 +170,60 @@ fun StartOrderScreen(
 
     val pullRefreshState = rememberPullToRefreshState()
 
-    // Sin TopAppBar: la flecha de back va integrada en la cabecera de la
-    // jornada (`StageHeader`), la misma que en la jornada.
-    Scaffold { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+    // Fila superior con la flecha y el título, como la barra de iOS; debajo,
+    // la cabecera de la jornada (`StageHeader`), la misma que en la jornada.
+    Scaffold(
+        topBar = {
+            DetailTopBar(
+                onBack = { navController.popBackStack() },
+                title = LocaleHolder.t("Orden de salida", "Start order"),
+                modifier = Modifier.statusBarsPadding(),
+            ) {
+                if (state is StartOrderState.Ready) {
+                    IconButton(onClick = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) searchQuery = ""
+                    }) {
+                        Icon(
+                            imageVector = CCIcons.Search,
+                            contentDescription = stringResource(R.string.start_order_search),
+                        )
+                    }
+                    IconButton(onClick = ::exportPdf, enabled = !isExportingPdf) {
+                        if (isExportingPdf) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(
+                                imageVector = CCIcons.FileDown,
+                                contentDescription = stringResource(R.string.startlist_download_pdf),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        val ready = state as? StartOrderState.Ready
+        if (searchOpen && ready != null) {
+            val isTtt = ready.data.raceDay.primaryType == "ttt"
+            StartOrderSearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                hint = stringResource(
+                    when {
+                        isTtt -> R.string.start_order_search_hint_team
+                        ready.data.race?.isFemale == true -> R.string.start_order_search_hint_female
+                        else -> R.string.start_order_search_hint
+                    }
+                ),
+                onClose = {
+                    searchOpen = false
+                    searchQuery = ""
+                },
+            )
+        }
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             when (val current = state) {
                 is StartOrderState.Loading -> RouteLoadingView(
                     message = stringResource(R.string.loading),
@@ -166,12 +259,14 @@ fun StartOrderScreen(
                             navController = navController,
                             filter = filter,
                             onFilterChange = { filter = it },
+                            searchQuery = searchQuery.takeIf { searchOpen },
                             onOfflineAlert = { offlineAlert = it },
                             onProfileTap = { navController.navigate(Routes.elevationProfile(it)) },
                         )
                     }
                 }
             }
+        }
         }
     }
 
@@ -194,6 +289,7 @@ private fun StartOrderContent(
     navController: NavController,
     filter: StartOrderFilter,
     onFilterChange: (StartOrderFilter) -> Unit,
+    searchQuery: String?,
     onOfflineAlert: (OfflineAccessAlert) -> Unit,
     onProfileTap: (String) -> Unit,
 ) {
@@ -208,22 +304,57 @@ private fun StartOrderContent(
     val hasGc = !isTtt && gcSet.isNotEmpty()
     val hasAnyFilter = hasTt || hasGc
 
-    val filtered = when (filter) {
-        StartOrderFilter.ALL -> data.entries
-        StartOrderFilter.TT  -> data.entries.filter { it.dorsal in ttSet }
-        StartOrderFilter.GC  -> data.entries.filter { it.dorsal in gcSet }
+    val english = LocaleHolder.shouldShowEnglishContent
+    // Texto plegado de cada fila (corredor, equipo y su nombre traducido).
+    val searchKeys = remember(data, english) { mutableMapOf<String, String>() }
+    val searchMatch = searchQuery?.let { query ->
+        StartOrderSearch.matcher(query) { entry ->
+            searchKeys.getOrPut(entry.id) {
+                val team = entry.teamName.orEmpty()
+                val localized = if (team.isEmpty()) "" else
+                    TeamNames.localizedName(team, UciResultsLogic.findMatchingTeam(team, data.teams), english)
+                StartOrderSearch.key(listOf(entry.riderName.orEmpty(), team, localized))
+            }
+        }
     }
+    val filtered = when {
+        searchMatch != null -> data.entries.filter(searchMatch)
+        filter == StartOrderFilter.TT -> data.entries.filter { it.dorsal in ttSet }
+        filter == StartOrderFilter.GC -> data.entries.filter { it.dorsal in gcSet }
+        else -> data.entries
+    }
+    val isSearching = searchQuery != null
 
     val userTz = TimeZone.getDefault()
     val raceTzId = raceDay.timezone
     val raceTz = raceTzId?.let { runCatching { TimeZone.getTimeZone(it) }.getOrNull() }
     val shouldConvert = raceTz != null && raceTz.id != userTz.id && data.entries.isNotEmpty() && run {
         val probe = raceLocalInstant(raceDay.effectiveDate, data.entries.first().startTime, raceTz)
-        probe != null && formatTime(probe, raceTz) != formatTime(probe, userTz)
+        probe != null && formatTime(probe, raceTz, true) != formatTime(probe, userTz, true)
+    }
+    // Segundos solo si alguna salida no cae en minuto exacto (salidas cada
+    // 30 s); si no, «16:17». Como la web, iOS y el PDF.
+    val withSeconds = data.entries.any { it.startTime.split(":").getOrNull(2)?.let { s -> s != "00" } == true }
+    // Columna Salida a la medida exacta de la hora («16:17», «16:17:30», con el
+    // aviso de día «+1d» si lo hay) o del rótulo si es más ancho: el hueco hasta
+    // el dorsal es el mismo que del dorsal al corredor.
+    val hasDayShift = shouldConvert && data.entries.any {
+        convertedTime(raceDay.effectiveDate, it.startTime, raceTz!!, userTz, withSeconds).second != null
+    }
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val timeLabel = stringResource(R.string.start_order_col_time)
+    val timeWidth = with(density) {
+        val time = measurer.measure(if (withSeconds) "00:00:00" else "00:00", TabularS14Bold, maxLines = 1).size.width.toDp()
+        val shift = if (hasDayShift) {
+            measurer.measure("+1d", CCText.S12.copy(fontWeight = FontWeight.SemiBold), maxLines = 1).size.width.toDp() + 6.dp + 3.dp
+        } else 0.dp
+        val header = measurer.measure(timeLabel, CCText.S12.copy(fontWeight = FontWeight.Bold), maxLines = 1).size.width.toDp()
+        maxOf(time + shift, header) + 1.dp
     }
 
     val tableContent: @Composable ColumnScope.() -> Unit = {
-        if (hasAnyFilter) {
+        if (hasAnyFilter && !isSearching) {
             StartOrderFilterBar(
                 filter = filter, onFilterChange = onFilterChange,
                 hasTt = hasTt, hasGc = hasGc,
@@ -240,7 +371,7 @@ private fun StartOrderContent(
         // Misma presentación que las clasificaciones: superficie, cabecera
         // gris y filas separadas por filete fino.
         ResultsTableSurface {
-            StartOrderTableHeader(isTtt = isTtt)
+            StartOrderTableHeader(isTtt = isTtt, isFemale = data.race?.isFemale == true, timeWidth = timeWidth)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val rowLocationLabel = headerLocationLabel(raceDay, raceTzId)
             filtered.forEachIndexed { index, entry ->
@@ -252,11 +383,29 @@ private fun StartOrderContent(
                     isTtt = isTtt,
                     locationLabel = rowLocationLabel,
                     teams = data.teams,
+                    withSeconds = withSeconds,
+                    timeWidth = timeWidth,
+                    jersey = entry.riderId?.let { data.jerseys[it] },
                 )
                 if (index < filtered.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
+        }
+        if (isSearching && filtered.isEmpty()) {
+            Text(
+                stringResource(
+                    when {
+                        isTtt -> R.string.start_order_search_empty_team
+                        data.race?.isFemale == true -> R.string.start_order_search_empty_female
+                        else -> R.string.start_order_search_empty
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                style = CCText.S14,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
     // Jornada y carrera de la cabecera; sin sus datos, los del orden de salida.
@@ -268,6 +417,11 @@ private fun StartOrderContent(
             || it.hasValidTimeLimit
     } == true && contextRace != null
     val adaptiveInfo = rememberAdaptiveLayoutInfo()
+    // Cada cambio de la búsqueda lleva la tabla filtrada (segundo elemento) a la vista.
+    val listState = rememberLazyListState()
+    LaunchedEffect(searchQuery) {
+        if (!searchQuery.isNullOrBlank()) listState.scrollToItem(1)
+    }
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -276,8 +430,9 @@ private fun StartOrderContent(
         val contextColumnWidth = AdaptiveLayoutPolicy.contextColumnDp(maxWidth.value).dp
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            state = listState,
             // Margen de la jornada: la cabecera ocupa el mismo ancho.
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, top = CCLayout.PageTop, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
@@ -292,7 +447,7 @@ private fun StartOrderContent(
                         headerContext = StageHeaderContext.START_ORDER,
                     )
                 } else if (contextDay != null) {
-                    StageInfoHeaderCard(raceDay = contextDay, race = contextRace, onBack = { navController.popBackStack() })
+                    StageInfoHeaderCard(raceDay = contextDay, race = contextRace, onBack = null)
                 }
             }
             item {
@@ -331,6 +486,85 @@ private fun StartOrderContent(
 // La cabecera es `StageHeader` (ui/stage), la de la jornada, con el contexto
 // `StageHeaderContext.START_ORDER`.
 
+/**
+ * Búsqueda con la regla de la web (js/orden-salida-busqueda.js) e iOS: con
+ * cifras, dorsales que empiezan por ellas; con letras, cada palabra tecleada
+ * empieza una palabra del corredor o del equipo, sin acentos ni mayúsculas.
+ */
+private object StartOrderSearch {
+    private val marks = Regex("\\p{Mn}+")
+    private val separators = Regex("[^a-z0-9]+")
+    private val replacements = listOf(
+        "ß" to "ss", "æ" to "ae", "œ" to "oe", "þ" to "th", "đ" to "d", "ł" to "l", "ø" to "o",
+        "ı" to "i", "ħ" to "h", "ŧ" to "t", "ŀ" to "l", "ð" to "d", "ŋ" to "n",
+    )
+
+    /** Plegado de `foldName` (js/name-fold.js). */
+    fun fold(value: String): String {
+        var text = value.lowercase(Locale.ROOT)
+        for ((from, to) in replacements) text = text.replace(from, to)
+        text = marks.replace(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD), "")
+        return separators.replace(text, " ").trim()
+    }
+
+    fun key(parts: List<String>): String = " " + fold(parts.joinToString(" "))
+
+    /** Predicado de fila; null con la consulta vacía. */
+    fun matcher(query: String, keyOf: (StartOrderEntry) -> String): ((StartOrderEntry) -> Boolean)? {
+        val raw = query.trim()
+        if (raw.isEmpty()) return null
+        if (raw.all { it in '0'..'9' }) {
+            val bib = raw.trimStart('0').ifEmpty { "0" }
+            return { it.dorsal.toString().startsWith(bib) }
+        }
+        val words = fold(raw).split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) return null
+        return { entry ->
+            val text = keyOf(entry)
+            words.all { text.contains(" $it") }
+        }
+    }
+}
+
+/** Campo de búsqueda fijo bajo la fila superior, con la lupa y el cierre. */
+@Composable
+private fun StartOrderSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    hint: String,
+    onClose: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .focusRequester(focus),
+        textStyle = CCText.S16,
+        placeholder = { Text(hint, style = CCText.S16) },
+        leadingIcon = { Icon(CCIcons.Search, contentDescription = null) },
+        trailingIcon = {
+            IconButton(onClick = onClose) {
+                Icon(CCIcons.Close, contentDescription = stringResource(R.string.start_order_search_close))
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(CCRadius.Control),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.None,
+            autoCorrectEnabled = false,
+            imeAction = ImeAction.Search,
+        ),
+    )
+}
+
+/**
+ * Filtros Todos / Contrarrelojistas / General con la banda del selector de
+ * etapas de Clasificaciones (`ResultsStageSelector`), como en la web.
+ */
 @Composable
 private fun StartOrderFilterBar(
     filter: StartOrderFilter,
@@ -338,56 +572,23 @@ private fun StartOrderFilterBar(
     hasTt: Boolean,
     hasGc: Boolean,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        StartOrderFilterPill(
-            label = stringResource(R.string.start_order_filter_all),
-            selected = filter == StartOrderFilter.ALL,
-            onClick = { onFilterChange(StartOrderFilter.ALL) },
-        )
-        if (hasTt) StartOrderFilterPill(
-            label = stringResource(R.string.start_order_filter_tt),
-            selected = filter == StartOrderFilter.TT,
-            onClick = { onFilterChange(StartOrderFilter.TT) },
-        )
-        if (hasGc) StartOrderFilterPill(
-            label = stringResource(R.string.start_order_filter_gc),
-            selected = filter == StartOrderFilter.GC,
-            onClick = { onFilterChange(StartOrderFilter.GC) },
-        )
-    }
-}
-
-/**
- * Filtro sobre `FilterChip`, con el aspecto de los filtros de Hoy: inactivo
- * en gris sobre la superficie de tarjeta; activo con el acento al 15 % y texto
- * de acento en negrita. Radio de control.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun StartOrderFilterPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        shape = RoundedCornerShape(CCRadius.Control),
-        border = null,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            selectedContainerColor = primary.copy(alpha = 0.15f),
-            selectedLabelColor = primary,
-        ),
-        label = {
-            Text(
-                text = label,
-                style = CCText.S13,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            )
-        },
+    val labels = mapOf(
+        StartOrderFilter.ALL to stringResource(R.string.start_order_filter_all),
+        StartOrderFilter.TT to stringResource(R.string.start_order_filter_tt),
+        StartOrderFilter.GC to stringResource(R.string.start_order_filter_gc),
+    )
+    val filters = listOfNotNull(
+        StartOrderFilter.ALL,
+        StartOrderFilter.TT.takeIf { hasTt },
+        StartOrderFilter.GC.takeIf { hasGc },
+    )
+    ResultsStageSelector(
+        stageKeys = filters.map { it.name },
+        activeKey = filter.name,
+        isEn = LocaleHolder.shouldShowEnglishContent,
+        labelForKey = { key -> labels.getValue(StartOrderFilter.valueOf(key)) },
+        accessibilityLabelForKey = { key -> labels.getValue(StartOrderFilter.valueOf(key)) },
+        onSelect = { key -> key?.let { onFilterChange(StartOrderFilter.valueOf(it)) } },
     )
 }
 
@@ -413,25 +614,26 @@ private fun StartOrderTimezoneNote(
     )
 }
 
-private val TimeColumnWidth = 76.dp
 private val DorsalColumnWidth = 36.dp
+/** Hueco entre columnas (hora, dorsal, corredor): más que en las clasificaciones, igual en iOS. */
+private val StartOrderColumnSpacing = 14.dp
 private val TabularS14Bold get() = CCText.S14.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold)
 
 @Composable
-private fun StartOrderTableHeader(isTtt: Boolean) {
+private fun StartOrderTableHeader(isTtt: Boolean, isFemale: Boolean, timeWidth: Dp) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = ResultsTableMetrics.HorizontalPadding, vertical = ResultsTableMetrics.HeaderVerticalPadding),
-        horizontalArrangement = Arrangement.spacedBy(ResultsTableMetrics.ColumnSpacing),
+        horizontalArrangement = Arrangement.spacedBy(StartOrderColumnSpacing),
     ) {
-        ResultsHeaderCell(stringResource(R.string.start_order_col_time), Modifier.width(TimeColumnWidth))
+        ResultsHeaderCell(stringResource(R.string.start_order_col_time), Modifier.width(timeWidth))
         if (isTtt) {
             // CRE: solo Salida + Equipo.
             ResultsHeaderCell(stringResource(R.string.start_order_col_team), Modifier.weight(1f))
         } else {
             ResultsHeaderCell(stringResource(R.string.start_order_col_bib), Modifier.width(DorsalColumnWidth), align = TextAlign.Center)
-            ResultsHeaderCell(stringResource(R.string.start_order_col_rider), Modifier.weight(1f))
+            ResultsHeaderCell(stringResource(if (isFemale) R.string.start_order_col_rider_female else R.string.start_order_col_rider), Modifier.weight(1f))
         }
     }
 }
@@ -446,11 +648,15 @@ private fun StartOrderRow(
     isTtt: Boolean,
     locationLabel: String,
     teams: List<app.calendariociclismo.android.data.model.Team>,
+    withSeconds: Boolean,
+    timeWidth: Dp,
+    jersey: app.calendariociclismo.android.data.model.JerseyMark? = null,
 ) {
+    val officialTime = formatStartTime(entry.startTime, withSeconds)
     val timeData = if (raceTz != null) {
-        convertedTime(rdDate, entry.startTime, raceTz, userTz)
+        convertedTime(rdDate, entry.startTime, raceTz, userTz, withSeconds)
     } else {
-        entry.startTime to null
+        officialTime to null
     }
     val hasName = !entry.riderName.isNullOrEmpty()
     val hasTeam = !entry.teamName.isNullOrEmpty()
@@ -462,9 +668,9 @@ private fun StartOrderRow(
     val tooltipState = rememberTooltipState(isPersistent = false)
     val scope = rememberCoroutineScope()
     val tooltipText = if (locationLabel.isEmpty()) {
-        stringResource(R.string.start_order_tz_tooltip_no_loc, entry.startTime)
+        stringResource(R.string.start_order_tz_tooltip_no_loc, officialTime)
     } else {
-        stringResource(R.string.start_order_tz_tooltip, entry.startTime, locationLabel)
+        stringResource(R.string.start_order_tz_tooltip, officialTime, locationLabel)
     }
 
     // El padding VERTICAL se aplica DENTRO de la Column corredor (no en el
@@ -475,9 +681,10 @@ private fun StartOrderRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 35.dp)
+            .semantics(mergeDescendants = true) {}
             .padding(horizontal = ResultsTableMetrics.HorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ResultsTableMetrics.ColumnSpacing),
+        horizontalArrangement = Arrangement.spacedBy(StartOrderColumnSpacing),
     ) {
         val timeRow: @Composable () -> Unit = {
             Row(
@@ -511,13 +718,13 @@ private fun StartOrderRow(
                 tooltip = { PlainTooltip { Text(tooltipText) } },
                 state = tooltipState,
                 modifier = Modifier
-                    .width(TimeColumnWidth)
+                    .width(timeWidth)
                     .clickable { scope.launch { tooltipState.show() } },
             ) {
                 timeRow()
             }
         } else {
-            Box(modifier = Modifier.width(TimeColumnWidth)) { timeRow() }
+            Box(modifier = Modifier.width(timeWidth)) { timeRow() }
         }
         if (isTtt) {
             Row(
@@ -543,13 +750,19 @@ private fun StartOrderRow(
                 )
             }
         } else {
+            // Dorsal en recuadro gris (radio de control), como en inscritos; el
+            // recuadro ocupa la columna, sin márgenes que descuadren los huecos.
             Text(
                 entry.dorsal.toString(),
                 style = CCText.S13.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(DorsalColumnWidth),
+                modifier = Modifier
+                    .width(DorsalColumnWidth)
+                    .clip(RoundedCornerShape(CCRadius.Control))
+                    .background(neutralFill)
+                    .padding(vertical = 1.dp),
             )
             Column(
                 modifier = Modifier
@@ -564,15 +777,15 @@ private fun StartOrderRow(
                     entry.countryCode?.takeIf { it.isNotEmpty() }?.let {
                         CountryFlag(countryCode = it, height = 13.dp)
                     }
-                    Text(
+                    RiderNameText(
                         if (hasName) entry.riderName!! else "-",
                         style = CCText.S14,
                         fontWeight = FontWeight.Medium,
                         color = if (hasName) MaterialTheme.colorScheme.onSurface
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    jersey?.let { app.calendariociclismo.android.ui.components.JerseyIcon(it) }
                 }
                 entry.teamName?.takeIf { it.isNotEmpty() }?.let {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -605,15 +818,25 @@ private fun raceLocalInstant(date: String?, time: String?, tz: TimeZone): Date? 
     return cal.time
 }
 
-private fun formatTime(date: Date, tz: TimeZone): String {
-    val f = SimpleDateFormat("HH:mm:ss", Locale.US)
+/** «HH:MM[:SS]» de la base → «HH:MM», o «HH:MM:SS» con `withSeconds`. */
+private fun formatStartTime(raw: String, withSeconds: Boolean): String {
+    val parts = raw.split(":")
+    if (parts.size < 2) return raw
+    val hhmm = "${parts[0].padStart(2, '0')}:${parts[1]}"
+    return if (withSeconds) "$hhmm:${parts.getOrElse(2) { "00" }}" else hhmm
+}
+
+private fun formatTime(date: Date, tz: TimeZone, withSeconds: Boolean): String {
+    val f = SimpleDateFormat(if (withSeconds) "HH:mm:ss" else "HH:mm", Locale.US)
     f.timeZone = tz
     return f.format(date)
 }
 
-private fun convertedTime(rdDate: String?, raceTime: String, raceTz: TimeZone, userTz: TimeZone): Pair<String, String?> {
-    val instant = raceLocalInstant(rdDate, raceTime, raceTz) ?: return raceTime to null
-    val userStr = formatTime(instant, userTz)
+private fun convertedTime(
+    rdDate: String?, raceTime: String, raceTz: TimeZone, userTz: TimeZone, withSeconds: Boolean,
+): Pair<String, String?> {
+    val instant = raceLocalInstant(rdDate, raceTime, raceTz) ?: return formatStartTime(raceTime, withSeconds) to null
+    val userStr = formatTime(instant, userTz, withSeconds)
     val calUser = Calendar.getInstance(userTz).apply { time = instant }
     val userKey = "%04d-%02d-%02d".format(
         calUser.get(Calendar.YEAR),

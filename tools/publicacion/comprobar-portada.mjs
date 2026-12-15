@@ -24,6 +24,8 @@ const servidor = await crearServidor({ puerto: PUERTO, tls: certificado(join(tra
 const { hijo, nav } = await abrirChrome(CHROME, join(trabajo, 'chrome-portada'));
 const informe = { paridad: { total: 0, iguales: 0, diferencias: [] }, funciones: [] };
 
+// Producción aún sirve Hoy en `/`; el prototipo lo sirve en /hoy/ (y `/` es Próximas).
+const HOY = { '': 'hoy/', 'ciclocross/': 'hoy/ciclocross/', 'en/': 'en/today/', 'en/cyclocross/': 'en/today/cyclocross/' };
 const normalizar = texto => texto.replace(/\s+/g, ' ').trim();
 const LEER = `(() => ({
   main: document.getElementById('cxAgendaContent')?.innerText || '',
@@ -46,7 +48,7 @@ for (const [ruta, zona, perfil] of [
   const lecturas = [];
   for (const origen of [A, B]) {
     const tab = await pestaña(nav, perfil, zona);
-    await tab.ir(`${origen}/${ruta}`, { espera: 2500 });
+    await tab.ir(`${origen}/${origen === B ? HOY[ruta] ?? ruta : ruta}`, { espera: 2500 });
     lecturas.push(await tab.valor(LEER));
     await tab.cerrar();
   }
@@ -67,7 +69,7 @@ async function funcion(nombre, perfil, ruta, zona, cuerpo) {
   let ok = false;
   let detalle = null;
   try {
-    await tab.ir(`${B}/${ruta}`, { espera: 1800 });
+    await tab.ir(`${B}/${HOY[ruta] ?? ruta}`, { espera: 1800 });
     ({ ok, detalle } = await cuerpo(tab));
   } catch (error) {
     detalle = error.message;
@@ -147,13 +149,13 @@ await funcion('Conmutador a Hoy de carretera', ESCRITORIO, '', 'Europe/Madrid', 
   await espera(2500);
   const ruta = await tab.valor('location.pathname + location.search');
   const hoy = await tab.valor(`document.getElementById('raceList') ? document.querySelectorAll('#raceList .race-card').length : -1`);
-  return { ok: !!href && ruta.includes('index-ruta.html') && hoy >= 0, detalle: { href, ruta, hoy } };
+  return { ok: !!href && ruta.startsWith('/hoy/carretera/') && hoy >= 0, detalle: { href, ruta, hoy } };
 });
 await funcion('Con Carretera fijada, Hoy de carretera', ESCRITORIO, '', 'Europe/Madrid', async tab => {
   await tab.valor(`localStorage.setItem('cc_default_discipline', 'road')`);
-  await tab.ir(`${B}/`, { espera: 2500 });
+  await tab.ir(`${B}/hoy/`, { espera: 2500 });
   const ruta = await tab.valor('location.pathname');
-  return { ok: ruta === '/index-ruta.html', detalle: ruta };
+  return { ok: ruta === '/hoy/carretera/', detalle: ruta };
 });
 await funcion('Selector de idioma', ESCRITORIO, '', 'Europe/Madrid', async tab => {
   await tab.valor(clic('button.lang-btn[data-lang="en"]'));
@@ -169,7 +171,7 @@ await funcion('Modal de apps', ESCRITORIO, '', 'Europe/Madrid', async tab => {
 
 for (const [nombre, origen, perfil] of [['produccion-movil', A, MOVIL], ['prototipo-movil', B, MOVIL], ['produccion-escritorio', A, ESCRITORIO], ['prototipo-escritorio', B, ESCRITORIO]]) {
   const tab = await pestaña(nav, perfil, 'Europe/Madrid');
-  await tab.ir(`${origen}/`, { espera: 2500 });
+  await tab.ir(`${origen}/${origen === B ? 'hoy/' : ''}`, { espera: 2500 });
   const { data } = await tab.enviar('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(capturas, `${nombre}.png`), Buffer.from(data, 'base64'));
   await tab.cerrar();

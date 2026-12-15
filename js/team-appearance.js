@@ -103,16 +103,31 @@ export function splitStartlistTeams(rows, year) {
   return { startlistTeams, teams: year && ids.length ? mergeTeamSeasons(teams, seasons, ids) : teams };
 }
 
-// Resultados: una selección nacional se muestra como país, sin cuadrado de colores.
-export function resultTeamStripes(team) {
-  return isNationalSelection(team) ? '' : teamStripes(team);
+// Resultados: una selección nacional se muestra como país, sin cuadrado de
+// colores, salvo en una prueba que mezcla clubes y selecciones (`mixed`), donde
+// el cuadrado mantiene alineadas todas las filas.
+export function resultTeamStripes(team, mixed = false) {
+  return isNationalSelection(team) && !mixed ? '' : teamStripes(team);
+}
+
+// La prueba mezcla selecciones nacionales con equipos que no lo son.
+export function mixesNationalSelections(teams) {
+  const list = teams || [];
+  return list.some(isNationalSelection) && list.some(t => t && !isNationalSelection(t));
+}
+
+// Colores de las tres franjas (badgeTorsoSides, badgeTorsoCenter, badgeShorts)
+// o null si el equipo no tiene colores curados. También para el PDF.
+export function teamStripeColors(team) {
+  if (!hasCustomTeamColors(team)) return null;
+  const values = [team?.badgeTorsoSides, team?.badgeTorsoCenter, team?.badgeShorts].map(color);
+  // Las filas sin colores curados usan valores neutros por defecto.
+  return values.some(v => !v) ? null : values;
 }
 
 export function teamStripes(team) {
-  if (!hasCustomTeamColors(team)) return '';
-  const values = [team?.badgeTorsoSides, team?.badgeTorsoCenter, team?.badgeShorts].map(color);
-  // Las filas sin colores curados usan valores neutros por defecto.
-  if (values.some(v => !v)) return '';
+  const values = teamStripeColors(team);
+  if (!values) return '';
   // Un solo elemento vacío (sin contenido accesible): las tres franjas, en el
   // orden badgeTorsoSides, badgeTorsoCenter, badgeShorts, son un degradado con
   // variables (.team-stripes en css/app.css y css/panel.css).

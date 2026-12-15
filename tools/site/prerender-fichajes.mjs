@@ -23,7 +23,7 @@
 // - Ámbito: --scope o PRERENDER_FICHAJES (por defecto off: no hace nada); es:
 //   la página ES; all: ES y EN.
 // - Datos: por la API pública con SUPABASE_ANON_KEY, con las lecturas de
-//   fetchMarket() de js/fichajes.js (temporadas del mercado y en curso,
+//   fetchMarket() compartida en js/services/page-snapshots.js (temporadas del mercado y en curso,
 //   movimientos, fichas, equipos fuera de ambas temporadas y país de los equipos
 //   de la temporada). En local, --data
 //   con el volcado de prerender-fichajes.sql (scripts/db/sql.mjs --read-only).
@@ -70,7 +70,7 @@ export function parseScope(value) {
 }
 
 // ── Datos ──────────────────────────────────────────────────────────────────
-// Mismas lecturas que fetchMarket() (js/fichajes.js): mismas columnas,
+// Mismas lecturas que fetchMarket() (js/services/page-snapshots.js): mismas columnas,
 // filtros y orden, con desempate por id en las paginadas. Las fichas, los
 // equipos fuera de ambas temporadas y el país de los equipos de la temporada,
 // por tramos de API_IN_CHUNK ids. Las fichas salen de riders_men/women con

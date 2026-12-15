@@ -21,7 +21,7 @@ enum CxDetailSection: String, CaseIterable, Identifiable {
     static func from(anchor: String?, detail: CxDetail) -> Self {
         if anchor == "general" { return Self(section: .general, category: nil) }
         if anchor == "videos" { return Self(section: .videos, category: nil) }
-        if anchor == "programme" {
+        if anchor == "programme" || anchor == "tv" {
             let available = actualCategories(detail)
             return Self(section: .programme, category: available.contains("ME") ? "ME" : available.first)
         }
@@ -63,6 +63,15 @@ enum CxDetailSection: String, CaseIterable, Identifiable {
     }
     /// Categorías con horario verificado, por día y hora de salida: la que no
     /// lo tiene no se lista en Horarios ni en la columna lateral.
+    /// Tiempo de la cabecera de Horarios: el día de la Elite masculina o, sin ella,
+    /// el último con mangas (`scripts/weather/weather-sync.mjs`, `js/cx-race.js`).
+    static func weather(_ weather: RaceWeather?, detail: CxDetail) -> RaceWeatherDisplay? {
+        guard !detail.race.isCancelled else { return nil }
+        let scheduled = scheduledCategories(detail).filter { !$0.isCancelled }
+        let day: (CxCategory) -> String = { $0.dateKey ?? detail.race.dateKey }
+        guard let dateKey = scheduled.first(where: { $0.category == "ME" }).map(day) ?? scheduled.map(day).max() else { return nil }
+        return RaceWeatherLogic.display(weather, dateKey: dateKey)
+    }
     static func scheduledCategories(_ detail: CxDetail) -> [CxCategory] {
         let actual = actualCategories(detail)
         return detail.race.categories.filter { actual.contains($0.category) && $0.startTimeUtc != nil }.sorted {
@@ -118,6 +127,8 @@ struct CxRaceDetailView: View {
     /// Nombre de la prueba si el llamador lo conoce: rotula la pantalla de carga.
     var titleHint: String? = nil
     @State private var data: CxDetail?
+    /// Previsión de la carrera (`race_weather`), en la cabecera de Horarios.
+    @State private var weather: RaceWeather?
     /// Descargas en curso y orden de lanzamiento: solo la última publica.
     @State private var inFlight = 0
     @State private var refreshSequence = 0
@@ -147,8 +158,11 @@ struct CxRaceDetailView: View {
     /// Web oficial, Libro de Ruta y Mapa se abren dentro de la app mediante
     /// `SFSafariViewController`, igual que en carretera (StageDetailView).
     @State private var safariURL: URL?
-    /// Aviso sin conexión de los enlaces de TV y Revive (mecanismo de carretera).
+    /// Aviso sin conexión de los enlaces de TV, Revive y vídeos (mecanismo de
+    /// carretera).
     @State private var offlineAlert: OfflineAccessAlert?
+    @State private var didScrollToTv = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -162,6 +176,7 @@ struct CxRaceDetailView: View {
                 LoadingView(branded: true, showProfile: false, title: titleHint ?? CyclocrossPresentation.t("Ciclocross", "Cyclocross"))
             } else {
                 GeometryReader { proxy in
+                    ScrollViewReader { reader in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
                             // Sin indicador en línea durante el refresco periódico:
@@ -182,20 +197,26 @@ struct CxRaceDetailView: View {
                             }
                         }.padding()
                     }
+                    // Próximas → TV: el Programa se desplaza una vez a su panel de TV.
+                    .onChange(of: loaded) { _, isLoaded in
+                        guard isLoaded, anchor == "tv", !didScrollToTv else { return }
+                        didScrollToTv = true
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(200))
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { reader.scrollTo("cx-tv", anchor: .top) }
+                        }
+                    }
+                    }
                 }
             }
         }
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(CyclocrossPresentation.t("Ciclocross", "Cyclocross"))
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .toolbar {
             if let race = data?.race, let tournament = race.tournament {
-                if #available(iOS 26, *) {
-                    ToolbarItem(placement: .topBarTrailing) { tournamentLink(tournament, season: race.seasonKey) }
-                        .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .topBarTrailing) { tournamentLink(tournament, season: race.seasonKey) }
-                }
+                CCToolbarItem(placement: .topBarTrailing) { tournamentLink(tournament, season: race.seasonKey) }
             }
         }
         .safariSheet(url: $safariURL)
@@ -255,6 +276,10 @@ struct CxRaceDetailView: View {
                 } else {
                     HStack(alignment: .top, spacing: gap) {
                         selectedContent(detail, wide: true)
+                            .environment(\.resultsTeamColumnWidth, AdaptiveLayoutPolicy.teamColumnWidth(
+                                tableWidth: proxy.size.width - 32 - gap
+                                    - AdaptiveLayoutPolicy.contextColumnWidth(containerWidth: proxy.size.width)
+                            ))
                             .frame(maxWidth: .infinity, alignment: .top)
                         sideColumn(detail, mapUrl: mapUrl, raceData: raceData)
                             .frame(width: AdaptiveLayoutPolicy.contextColumnWidth(containerWidth: proxy.size.width), alignment: .top)
@@ -262,6 +287,7 @@ struct CxRaceDetailView: View {
                 }
             } else {
                 selectedContent(detail, wide: false, videoColumns: videoColumns)
+                    .environment(\.resultsTeamColumnWidth, AdaptiveLayoutPolicy.teamColumnWidth(tableWidth: proxy.size.width - 32))
                 sideColumn(detail, mapUrl: mapUrl, raceData: raceData)
             }
         } header: {
@@ -283,14 +309,15 @@ struct CxRaceDetailView: View {
             // mapa, con una sola columna de emisoras (web: `.cx-programme-side`).
             CxProgrammeSection(
                 detail: detail,
+                weather: CxDetailSelection.weather(weather, detail: detail),
                 onStartlist: { code in category = code; section = .startlist },
                 onResults: { code in category = code; section = .results },
-                onOpenLink: { ExternalLinkOpener.open($0, safariURL: $safariURL, offlineAlert: $offlineAlert) }
+                onOpenLink: { BroadcastLinkOpener.open($0, offlineAlert: $offlineAlert) }
             )
         } else if section == .videos {
             CxVideosSection(videos: CyclocrossPresentation.videos(detail),
                             columns: videoColumns,
-                            onOpen: { ExternalLinkOpener.open($0, safariURL: $safariURL, offlineAlert: $offlineAlert) })
+                            onOpen: { BroadcastLinkOpener.open($0, offlineAlert: $offlineAlert) })
         } else if section == .general {
             // Con columnas de ronda, el gesto horizontal desplaza la tabla y no
             // cambia de categoría.
@@ -336,10 +363,10 @@ struct CxRaceDetailView: View {
         AdaptiveLayoutPolicy.divisionSpacing(in: proxy)
     }
     private func tournamentLink(_ tournament: CxTournament, season: String) -> some View {
+        // Icono del torneo completo (lista de pruebas), no el logo.
         NavigationLink(value: CxTournamentDestination(tournament, season: season)) {
-            RaceLogo(tournament.logoUrl, size: 24)
-                .frame(width: 44, height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(CyclocrossPresentation.t("Ver torneo \(tournament.name)", "View series \(tournament.nameEn ?? tournament.name)"))
+            CompetitionLinkIcon()
+        }.accessibilityLabel(CyclocrossPresentation.t("Ver torneo \(tournament.name)", "View series \(tournament.nameEn ?? tournament.name)"))
     }
     /// Nombre del torneo como enlace a la página de serie y número de prueba
     /// (n/total): paridad con la web.
@@ -351,7 +378,7 @@ struct CxRaceDetailView: View {
                         .ccFont(.s14, weight: .semibold).foregroundStyle(AppTheme.textPrimary).lineLimit(1)
                 }.buttonStyle(.plain)
                 if let round, round.total > 1 {
-                    Text("·").ccFont(.s14).foregroundStyle(AppTheme.textMuted).accessibilityHidden(true)
+                    MetaSeparatorView()
                     Text("\(round.n)/\(round.total)").ccFont(.s14, weight: .bold).foregroundStyle(AppTheme.textMuted).monospacedDigit()
                 }
             }
@@ -426,6 +453,7 @@ struct CxRaceDetailView: View {
         refreshSequence &+= 1
         let sequence = refreshSequence
         if forceArtwork { ImageRefresh.shared.refresh() }
+        Task { await loadWeather() }
         do {
             // Un detalle en caché anterior a los resultados anunciados por el
             // ancla no se publica: se espera al detalle de red (que ya cae en
@@ -448,6 +476,14 @@ struct CxRaceDetailView: View {
             self.error = error.localizedDescription
             loaded = true
         }
+    }
+    /// La previsión llega aparte del detalle: sin red queda la última guardada.
+    private func loadWeather() async {
+        let key = CacheManager.cxRaceWeatherKey(raceId)
+        if weather == nil { weather = await CacheManager.shared.load(RaceWeather.self, forKey: key) }
+        guard let fresh = try? await SupabaseService.shared.raceWeather(byCxRaceId: raceId) else { return }
+        weather = fresh
+        await CacheManager.shared.save(fresh, forKey: key)
     }
     private var sectionControls: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -481,23 +517,21 @@ struct CxRaceDetailView: View {
         let website = CyclocrossPresentation.link(race.websiteUrl)
         let notifies = CyclocrossPresentation.awaitsResults(race)
         // Sin web, libro de ruta, mapa ni avisos, la tira quedaría vacía: no se pinta.
+        // Sin filete sobre la tira, como Android y la cabecera de Competición.
         if website != nil || !documents.isEmpty || notifies {
-            Divider()
             ResultsFittingRail(height: 60) {
                 if let website {
                     Button { safariURL = website } label: {
-                        ActionStripTile(icon: "globe", label: CyclocrossPresentation.t("Web oficial", "Official website"),
-                                        showsTrailingSeparator: !documents.isEmpty || notifies)
+                        ActionStripTile(icon: "globe", label: CyclocrossPresentation.t("Web oficial", "Official website"))
                     }
                         .accessibilityLabel(CyclocrossPresentation.t("Web oficial", "Official website"))
                         .accessibilityHint(CyclocrossPresentation.t("Se abrirá en el navegador", "Will open in browser"))
                 }
-                ForEach(Array(documents.enumerated()), id: \.element.id) { index, asset in
+                ForEach(documents, id: \.id) { asset in
                     if let url = CyclocrossPresentation.link(asset.url) {
                         Button { safariURL = url } label: {
                             ActionStripTile(icon: asset.type == "map" ? "map" : "doc",
-                                            label: asset.type == "map" ? CyclocrossPresentation.t("Mapa", "Map") : CyclocrossPresentation.t("Libro de ruta", "Technical Guide"),
-                                            showsTrailingSeparator: index < documents.count - 1 || notifies)
+                                            label: asset.type == "map" ? CyclocrossPresentation.t("Mapa", "Map") : CyclocrossPresentation.t("Libro de ruta", "Technical Guide"))
                         }
                             .accessibilityLabel(CyclocrossPresentation.t("Ver \(asset.type == "map" ? "mapa" : "libro de ruta")", "View \(asset.type == "map" ? "map" : "technical guide")"))
                             .accessibilityHint(CyclocrossPresentation.t("Se abrirá en el navegador", "Will open in browser"))
@@ -521,7 +555,7 @@ struct CxRaceDetailView: View {
                            dateLabel: DateFormatting.formatDateLongContent(race.dateKey) + (race.endDateKey.flatMap { $0 == race.dateKey ? nil : " – " + DateFormatting.formatDateLongContent($0) } ?? ""),
                            nameLineLimit: 1,
                            logoPlaceholder: race.raceClass != "CN")
-            RaceDayLocation(location: race.venue ?? "")
+            RaceDayLocation(location: CyclocrossPresentation.venue(race) ?? "")
             tournamentHeading(race)
             if race.isCancelled { Text(CyclocrossPresentation.t("Carrera cancelada", "Race cancelled")).ccFont(.s12, weight: .bold).foregroundStyle(AppTheme.red) }
             documentationChips(race: race, assets: assets)
@@ -532,6 +566,7 @@ struct CxRaceDetailView: View {
 
 private struct CxProgrammeSection: View {
     let detail: CxDetail
+    let weather: RaceWeatherDisplay?
     let onStartlist: (String) -> Void
     let onResults: (String) -> Void
     let onOpenLink: (URL) -> Void
@@ -543,7 +578,11 @@ private struct CxProgrammeSection: View {
         VStack(alignment: .leading, spacing: 0) {
             if !categories.isEmpty {
                 JornadaInfoCard {
-                    Text(CyclocrossPresentation.t("Horarios", "Schedule")).ccFont(.s16, weight: .semibold).accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 8) {
+                        Text(CyclocrossPresentation.t("Horarios", "Schedule")).ccFont(.s16, weight: .semibold).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 0)
+                        if let weather { CxWeatherInline(weather: weather, place: CyclocrossPresentation.venue(detail.race)) }
+                    }
                     ForEach(categories) { category in
                         if category.id != categories.first?.id { Divider() }
                         // Fila centrada verticalmente: hora (en negrita) y
@@ -555,6 +594,7 @@ private struct CxProgrammeSection: View {
                                     Text(detail.race.isCancelled || category.isCancelled ? CyclocrossPresentation.t("Cancelada", "Cancelled") : CyclocrossPresentation.localTime(category.startTimeUtc) ?? "").ccFont(.s16, weight: .bold).monospacedDigit()
                                     Text(CyclocrossPresentation.category(category.category)).ccFont(.s16)
                                 }
+                                .accessibilityElement(children: .combine)
                                 if Set(detail.race.categories.map { $0.dateKey ?? detail.race.dateKey }).count > 1 {
                                     Text(DateFormatting.formatDateLongContent(category.dateKey ?? detail.race.dateKey)).ccFont(.s13).foregroundStyle(AppTheme.textMuted)
                                 }
@@ -565,8 +605,8 @@ private struct CxProgrammeSection: View {
                                     // Bicicleta solo-icono con el mismo cuadro, tamaño y
                                     // color que la copa de resultados.
                                     Button { onStartlist(category.category) } label: {
-                                        StartlistIcon(size: 20).foregroundStyle(.secondary)
-                                            .frame(width: 32, height: 24).contentShape(Rectangle())
+                                        StartlistIcon(size: 20).foregroundStyle(AppTheme.textMuted)
+                                            .frame(width: 32, height: 24).minimumHitArea(CGSize(width: 32, height: 24))
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel(CyclocrossPresentation.category(category.category) + ": " + CyclocrossPresentation.t("Dorsales", "Startlist"))
@@ -575,8 +615,8 @@ private struct CxProgrammeSection: View {
                                 // botón de texto; la sección Revive sigue aparte.
                                 if CxDetailSelection.resultCategories(detail).contains(category.category) {
                                     Button { onResults(category.category) } label: {
-                                        Image(systemName: "trophy").font(.body).foregroundStyle(.secondary)
-                                            .frame(width: 32, height: 24).contentShape(Rectangle())
+                                        Image(ccSymbol: "trophy").font(.cc(.body)).foregroundStyle(AppTheme.textMuted)
+                                            .frame(width: 32, height: 24).minimumHitArea(CGSize(width: 32, height: 24))
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel(CyclocrossPresentation.category(category.category) + ": " + CyclocrossPresentation.t("Resultados", "Results"))
@@ -586,8 +626,34 @@ private struct CxProgrammeSection: View {
                     }
                 }
             }
-            CxBroadcastSection(detail: detail, leadingGap: !categories.isEmpty, onOpen: onOpenLink)
+            CxBroadcastSection(detail: detail, leadingGap: !categories.isEmpty, onOpen: onOpenLink).id("cx-tv")
         }
+    }
+}
+
+/// Tiempo en la cabecera de Horarios: icono, temperatura y viento en una línea
+/// (web: `weatherInlineHtml` en `js/stage/weather.js`).
+private struct CxWeatherInline: View {
+    let weather: RaceWeatherDisplay
+    let place: String?
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(ccSymbol: weather.symbolName)
+                .font(.system(size: 20))
+                .symbolRenderingMode(.monochrome)
+            Text("\(weather.approx ? "≈" : "")\(weather.temp)°")
+                .ccFont(.s16, weight: .semibold)
+                .monospacedDigit()
+            MetaSeparatorView()
+            Text("\(weather.windFromLetters) \(weather.windKmh) km/h")
+                .ccFont(.s14)
+                .monospacedDigit()
+                .foregroundStyle(AppTheme.textMuted)
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(RaceWeatherLogic.accessibilityLabel(weather, place: place, english: LocaleService.isEnglish, atStart: false))
     }
 }
 
@@ -611,7 +677,7 @@ private struct CxRaceDataCard: View {
                         .ccFont(.s14, weight: active ? .semibold : .regular)
                         .foregroundStyle(active ? AppTheme.textPrimary : AppTheme.textMuted)
                     Spacer(minLength: 0)
-                    Text(time).ccFont(.s14, weight: .semibold).monospacedDigit()
+                    MetaSeparator.text(time).ccFont(.s14, weight: .semibold).monospacedDigit()
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -669,7 +735,7 @@ private struct CxStartlistSection: View {
         HStack(spacing: ResultsTableMetrics.columnSpacing) {
             ResultsHeaderCell(text: CyclocrossPresentation.t("Dor.", "Bib"))
                 .frame(width: Self.bibColumnWidth, alignment: .center)
-            ResultsHeaderCell(text: CyclocrossPresentation.t("Corredor", "Rider"))
+            ResultsHeaderCell(text: CyclocrossPresentation.riderHeader(category: category))
                 .frame(maxWidth: teamColumn ? Self.riderColumnWidth : .infinity, alignment: .leading)
             if teamColumn {
                 ResultsHeaderCell(text: CyclocrossPresentation.t("Equipo", "Team"))
@@ -684,7 +750,7 @@ private struct CxStartlistSection: View {
         HStack(spacing: ResultsTableMetrics.columnSpacing) {
             Text(rider.bib ?? "")
                 .ccFont(.s14, weight: .bold).monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(width: Self.bibColumnWidth, alignment: .center)
@@ -693,9 +759,7 @@ private struct CxStartlistSection: View {
                     if let country = rider.countryCode, !country.isEmpty {
                         CountryFlag(countryCode: country, width: 17.33)
                     }
-                    Text([rider.firstName, rider.lastName].filter { !$0.isEmpty }.joined(separator: " "))
-                        .ccFont(.s14, weight: .semibold)
-                        .lineLimit(1)
+                    RiderNameText(name: [rider.firstName, rider.lastName].filter { !$0.isEmpty }.joined(separator: " "))
                 }
                 if !teamColumn, let team { teamLabel(team) }
             }
@@ -708,8 +772,8 @@ private struct CxStartlistSection: View {
             }
         }
         .padding(.horizontal, ResultsTableMetrics.horizontalPadding)
-        .padding(.vertical, ResultsTableMetrics.rowVerticalPadding)
-        .frame(minHeight: 35)
+        .padding(.vertical, ResultsTableMetrics.verticalPadding(twoLines: !teamColumn && team != nil))
+        .frame(minHeight: ResultsTableMetrics.minHeight(twoLines: !teamColumn && team != nil))
         .accessibilityElement(children: .combine)
     }
 
@@ -720,7 +784,7 @@ private struct CxStartlistSection: View {
             if let cxTeam = team.team { TeamColorBands(team: cxTeam.roadTeam) }
             Text(team.name)
                 .ccFont(.s12)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
         }
     }
@@ -742,7 +806,8 @@ private struct CxResultsSection: View {
                 .padding(.bottom, 2)
             ResultsClassificationTable(rows: vms.map { vm in
                 (vm: vm, kind: vm.valueKind, value: vm.valueKind == .sameTime ? CyclocrossPresentation.t("m.t.", "s.t.") : vm.valueText)
-            }, showTeam: vms.contains { !$0.teamName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }, showUciPoints: rows.contains { $0.points != nil }, valueHeader: CyclocrossPresentation.t("Tiempo", "Time"))
+            }, showTeam: vms.contains { !$0.teamName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }, showUciPoints: rows.contains { $0.points != nil }, valueHeader: CyclocrossPresentation.t("Tiempo", "Time"),
+               isFemale: CyclocrossPresentation.isFemaleCategory(category.category))
             // Bonificaciones X2O: tabla propia bajo la clasificación, solo con las concedidas.
             let bonusBase = CyclocrossPresentation.bonusRows(rows, matcher: matcher)
             let bonusVms = CyclocrossPresentation.competesBySelection(detail.race) ? CyclocrossPresentation.withSelections(bonusBase) : bonusBase
@@ -754,7 +819,8 @@ private struct CxResultsSection: View {
                     .padding(.bottom, 4)
                 ResultsClassificationTable(rows: bonusVms.map { vm in (vm: vm, kind: vm.valueKind, value: vm.valueText) },
                                            showTeam: bonusVms.contains { !$0.teamName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
-                                           showUciPoints: false, valueHeader: CyclocrossPresentation.t("Bonif.", "Bonus"))
+                                           showUciPoints: false, valueHeader: CyclocrossPresentation.t("Bonif.", "Bonus"),
+                                           isFemale: CyclocrossPresentation.isFemaleCategory(category.category))
             }
         }
     }
@@ -838,7 +904,8 @@ struct CxStandingsTable: View {
             ResultsClassificationTable(rows: values.map { entry in
                 let vm = CyclocrossPresentation.standingRow(entry.row, mode: mode, matcher: matcher)
                 return (vm: vm, kind: entry.value.kind, value: entry.value.text)
-            }, showTeam: showTeam, showUciPoints: false, valueHeader: valueHeader)
+            }, showTeam: showTeam, showUciPoints: false, valueHeader: valueHeader,
+               isFemale: CyclocrossPresentation.isFemaleCategory(rows.first?.category))
         }
     }
 }
@@ -937,7 +1004,7 @@ private struct CxStandingsRoundsTable: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 headerText("#").frame(width: rankWidth, alignment: .leading)
-                headerText(CyclocrossPresentation.t("Corredor", "Rider")).frame(maxWidth: .infinity, alignment: .leading)
+                headerText(CyclocrossPresentation.riderHeader(category: values.first?.row.category)).frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.leading, 8)
             .frame(width: identityWidth, height: headerHeight, alignment: .leading)
@@ -994,10 +1061,8 @@ private struct CxStandingsRoundsTable: View {
                     if let country = row.isoCode2, !country.isEmpty {
                         CountryFlag(countryCode: country, width: 17.33)
                     }
-                    Text(row.riderDisplay.isEmpty ? "-" : row.riderDisplay)
-                        .ccFont(.s14, weight: .semibold)
+                    RiderNameText(name: row.riderDisplay.isEmpty ? "-" : row.riderDisplay)
                         .foregroundStyle(AppTheme.textPrimary)
-                        .lineLimit(1)
                 }
                 if let teamName = row.teamName, !teamName.isEmpty {
                     HStack(spacing: 5) {
@@ -1043,7 +1108,7 @@ private struct CxStandingsRoundsTable: View {
             switch value.kind {
             case .winnerTime: return (Color.accentColor, .bold)
             case .points: return (Color.primary, .semibold)
-            default: return (Color.secondary, .regular)
+            default: return (AppTheme.textMuted, .regular)
             }
         }()
         return Text(value.text)
@@ -1057,7 +1122,7 @@ private struct CxStandingsRoundsTable: View {
             .ccFont(.s12)
             .monospacedDigit()
             .strikethrough(cell.dropped)
-            .foregroundStyle(cell.dropped ? Color.secondary : Color.primary)
+            .foregroundStyle(cell.dropped ? AppTheme.textMuted : Color.primary)
             .lineLimit(1)
             .accessibilityLabel(cell.dropped ? cell.text + ", " + CyclocrossPresentation.t("resultado descartado", "dropped result") : cell.text)
     }
@@ -1067,15 +1132,15 @@ private struct CxStandingsRoundsTable: View {
     private var scrollHint: some View {
         VStack(spacing: 0) {
             Button(action: advance) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                Image(ccSymbol: "chevron.right")
+                    .font(.cc(12, weight: .semibold))
+                    .foregroundStyle(AppTheme.textMuted)
                     .frame(width: 28, height: headerHeight)
                     .background(AppTheme.cardBackgroundHover)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(CyclocrossPresentation.t("Más rondas", "More rounds"))
+            .accessibilityLabel(CyclocrossPresentation.t("Más pruebas", "More races"))
             LinearGradient(colors: [AppTheme.cardBackground.opacity(0), AppTheme.cardBackground], startPoint: .leading, endPoint: .trailing)
                 .frame(width: 28)
                 .allowsHitTesting(false)
@@ -1253,7 +1318,7 @@ private struct CxVideosSection: View {
                     Text(CyclocrossPresentation.title(item.video)).ccFont(.s16, weight: .semibold)
                     // Emisor del vídeo, como en la web (`.cx-video-card__channel`).
                     if let channel = item.video.channel, !channel.isEmpty {
-                        Text(channel).ccFont(.s13).foregroundStyle(.secondary)
+                        Text(channel).ccFont(.s13).foregroundStyle(AppTheme.textMuted)
                     }
                 }
                 CxYouTubePlayer(id: item.youtubeId)
@@ -1312,8 +1377,7 @@ private struct CxRaceNotificationChip: View {
         } label: {
             ActionStripTile(
                 icon: isFollowing ? "bell.fill" : "bell",
-                label: CyclocrossPresentation.t("Notificaciones", "Notifications"),
-                showsTrailingSeparator: false
+                label: CyclocrossPresentation.t("Notificaciones", "Notifications")
             )
         }
         .accessibilityLabel(CyclocrossPresentation.t("Notificaciones de esta carrera", "Race notifications"))

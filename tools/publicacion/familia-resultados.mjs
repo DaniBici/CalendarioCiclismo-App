@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { clienteEstatico } from './cliente/cliente-estatico.js';
-import { RESERVA_ANDROID } from './familia-portada.mjs';
+import { RESERVA_ANDROID } from './reserva-android.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const load = file => import(pathToFileURL(join(ROOT, file)).href);
@@ -73,7 +73,7 @@ export async function crearFamiliaResultados({ lang, headerHtml, pie, huella }) 
   const { supabase } = await load('js/shared.js');
   const { fetchResultEntries } = await load('js/services/result-feed-entries.js');
   const H = await load('js/resultados-feed-html.js');
-  const { cyclocrossHome, seasonCalendarYear } = await load('js/services/today-season.js');
+  const { cyclocrossAvailable, cyclocrossHome, seasonCalendarYear } = await load('js/services/today-season.js');
   const { FEED_PAGES, feedPageMeta, feedPagePath, pageGender, pageView } = await load('js/results/feed-pages.js');
   const { uciRankingSeasonYear } = await load('js/results/uci-team-ranking.js');
   const { feedPageHead } = await load('tools/site/results-views.mjs');
@@ -155,9 +155,10 @@ export async function crearFamiliaResultados({ lang, headerHtml, pie, huella }) 
       + (entradasCx.some(entrada => entrada.date < cxDesde) ? H.feedMoreHtml('cxMoreBtn', isEn) : '');
 
     // Una página por vista (js/results/feed-pages.js), todas con las mismas plantillas: cambiar de
-    // pestaña no espera a la red. Ciclocross entra en las pestañas mientras la home es Ciclocross
-    // y siempre en su propia página.
-    const vistasDe = pagina => H.feedViews(cxTab || pagina === 'cx');
+    // pestaña no espera a la red. Ciclocross va primera mientras la home es Ciclocross y segunda,
+    // tras Carretera, mientras está disponible; del primer lunes de marzo al tercer lunes de
+    // agosto solo figura en su propia página.
+    const vistasDe = pagina => H.feedViews(cxTab, cyclocrossAvailable(hoy) || pagina === 'cx');
     const temporadas = { cxSeason: temporada, rankingSeason: temporadaRanking(feed.uci_team_rankings, hoy) };
     const metas = Object.fromEntries(FEED_PAGES.map(pagina => [pagina, { ...feedPageMeta(pagina, lang, temporadas),
       path: feedPagePath(pagina, lang), es: feedPagePath(pagina, 'es'), en: feedPagePath(pagina, 'en') }]));
@@ -188,9 +189,9 @@ export async function crearFamiliaResultados({ lang, headerHtml, pie, huella }) 
     const datosPaginas = `<script type="application/json" id="feedPages">${JSON.stringify(metas).replace(/</g, '\\u003c')}</script>`;
 
     return FEED_PAGES.map((pagina, indice) => {
-      const vistas = vistasDe(pagina);
       // La portada abre en la primera vista: Ciclocross mientras la home es Ciclocross, salvo con
-      // Carretera fijada (cliente/pre-pintado-resultados.js).
+      // Carretera fijada (cliente/pre-pintado-resultados.js), y Carretera el resto del año.
+      const vistas = vistasDe(pagina);
       const inicial = pagina === 'latest' ? vistas[0] : pageView(pagina);
       const genero = pageGender(pagina);
       const pestanas = activa => H.feedTabsHtml({ views: vistas, activeView: activa, pinnable: cxTab, pinned: false, isEn });

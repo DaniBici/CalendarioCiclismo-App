@@ -9,6 +9,9 @@ import app.calendariociclismo.android.data.local.entity.RaceDayVideoEntity
 import app.calendariociclismo.android.data.local.entity.RaceDayEntity
 import app.calendariociclismo.android.data.local.entity.RaceEntity
 import app.calendariociclismo.android.data.model.Asset
+import app.calendariociclismo.android.data.model.JerseyMark
+import app.calendariociclismo.android.data.model.RaceJerseys
+import app.calendariociclismo.android.data.model.RaceClassificationConfig
 import app.calendariociclismo.android.data.model.Broadcast
 import app.calendariociclismo.android.data.model.ChampionshipCountry
 import app.calendariociclismo.android.data.model.DayData
@@ -16,6 +19,7 @@ import app.calendariociclismo.android.data.model.EnrichedRaceDay
 import app.calendariociclismo.android.data.model.Race
 import app.calendariociclismo.android.data.model.RaceDay
 import app.calendariociclismo.android.data.model.RaceUciResultRow
+import app.calendariociclismo.android.data.model.RaceResultRelegation
 import app.calendariociclismo.android.data.model.RaceUciStage
 import app.calendariociclismo.android.data.model.ResolvedRider
 import app.calendariociclismo.android.data.model.RiderOut
@@ -34,8 +38,10 @@ import app.calendariociclismo.android.util.InhouseStageMap
 import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.RaceLogic
 import app.calendariociclismo.android.util.RiderNameHistory
+import app.calendariociclismo.android.util.SearchLogic
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.ResultsFeedLogic
+import app.calendariociclismo.android.util.RoadRaceFilter
 import app.calendariociclismo.android.util.StartlistLogic
 import app.calendariociclismo.android.util.TeamNames
 import app.calendariociclismo.android.util.TransfersLogic
@@ -47,6 +53,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Repositorio único para datos del calendario.
@@ -90,6 +97,136 @@ class CalendarRepository(
 
     suspend fun cachedRacesForYear(year: Int): List<Race> =
         racesDao.getByYear(year).map { it.toModel() }
+
+    suspend fun cachedRacesForYears(years: List<Int>): List<Race> =
+        years.flatMap { cachedRacesForYear(it) }.distinctBy { it.id }
+
+    private val upcomingRoadDaysFile get() = java.io.File(appContext.filesDir, "upcoming_road_days.json")
+    private val upcomingJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    /** Lectura local del resumen de jornadas para Próximas de carretera, con
+     *  respaldo en Room si aún no se ha guardado el archivo ligero. */
+    suspend fun cachedUpcomingRoadDays(from: String, to: String): List<app.calendariociclismo.android.util.UpcomingRoadDay> {
+        val fromFile = runCatching {
+            val file = upcomingRoadDaysFile
+            if (!file.exists()) null
+            else upcomingJson.decodeFromString<List<app.calendariociclismo.android.util.UpcomingRoadDay>>(file.readText())
+        }.getOrNull()
+        if (!fromFile.isNullOrEmpty()) return fromFile
+        return raceDaysDao.getByDateRange(from, to).map { entity ->
+            val rd = entity.toModel()
+            app.calendariociclismo.android.util.UpcomingRoadDay(
+                id = rd.id,
+                raceId = rd.raceId,
+                dateKey = rd.dateKey,
+                stageNumber = rd.stageNumber,
+                isRestDay = rd.isRestDay,
+                isCancelledDay = rd.isCancelledDay,
+                tvStatus = rd.tvStatus,
+                hasProfile = rd.hasElevationProfile,
+                hasRoute = !rd.routeGpxUrl.isNullOrBlank(),
+                finishLocation = rd.finishLocation,
+                finishLocationEn = rd.finishLocationEn,
+                estimatedFinishTimeUtc = rd.estimatedFinishTimeUtc,
+            )
+        }
+    }
+
+    /** Descarga y guarda localmente el resumen de jornadas para Próximas de carretera. */
+    suspend fun refreshUpcomingRoadDays(
+        from: String,
+        to: String,
+    ): List<app.calendariociclismo.android.util.UpcomingRoadDay> {
+        val fetched = api.upcomingRoadDays(from, to)
+        runCatching {
+            upcomingRoadDaysFile.writeText(
+                upcomingJson.encodeToString(
+                    kotlinx.serialization.builtins.ListSerializer(
+                        app.calendariociclismo.android.util.UpcomingRoadDay.serializer()
+                    ),
+                    fetched,
+                )
+            )
+        }
+        return fetched
+    }
+
+    /**
+     * Jornadas de Próximas de carretera con clasificación in-house publicable
+     * (`keepForWeb`, con filas; misma correspondencia jornada → clasificación que
+     * Hoy: por `raceDayId` o, sin él, por `stageNumber`). Null si la consulta
+     * falla: entonces no se sabe qué pruebas están completas.
+     */
+    suspend fun upcomingRoadResultDayIds(days: List<app.calendariociclismo.android.util.UpcomingRoadDay>): Set<String>? {
+        val daysByRace = days.filter { it.raceId != null }.groupBy { it.raceId!! }
+        if (daysByRace.isEmpty()) return emptySet()
+        val stages = try {
+            api.inhouseStagesByRaceIds(daysByRace.keys.toList())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
+        val stagesByRace = stages.groupBy { it.raceId }
+        val out = HashSet<String>()
+        for ((raceId, raceDays) in daysByRace) {
+            out += InhouseStageMap.forDays(stagesByRace[raceId].orEmpty(), raceDays.map { it.id to it.stageNumber }).keys
+        }
+        return out
+    }
+
+    /** Jornadas con algún vídeo en `race_day_videos`. Null si la consulta falla. */
+    suspend fun upcomingRoadVideoDayIds(dayIds: List<String>): Set<String>? =
+        try {
+            api.raceDayIdsWithVideos(dayIds)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+
+    /** Pruebas de ciclocross con algún vídeo en `cx_videos`. Null si la consulta falla. */
+    suspend fun upcomingCxVideoRaceIds(raceIds: List<String>): Set<String>? =
+        try {
+            api.cxVideoRaceIds(raceIds)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+
+    // ─────────── Buscador ───────────
+
+    private var searchSource: Pair<Long, SearchLogic.Source>? = null
+    private val searchMutex = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Lecturas del índice del buscador: carreras y jornadas del año anterior, el
+     * actual y el siguiente, pruebas de ciclocross y equipos del mercado. Se
+     * guardan en memoria 15 minutos; sin red se conserva la anterior.
+     */
+    suspend fun searchSource(todayKey: String): SearchLogic.Source = searchMutex.withLock {
+        val now = clock()
+        searchSource?.let { (at, source) -> if (now - at < SEARCH_SOURCE_TTL_SECONDS) return@withLock source }
+        try {
+            val years = SearchLogic.searchYears(todayKey)
+            val season = TransfersLogic.MARKET_SEASON
+            val source = coroutineScope {
+                val races = async { api.searchRaces(years) }
+                val days = async { api.searchRaceDays("${years.first()}-01-01", "${years.last()}-12-31") }
+                val cx = async { api.searchCxRaces() }
+                val seasons = async { api.teamSeasons(season) }
+                val previous = async { api.teamSeasons(season - 1) }
+                SearchLogic.Source(races.await(), days.await(), cx.await(), seasons.await(), previous.await())
+            }
+            searchSource = now to source
+            source
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            searchSource?.second ?: throw error
+        }
+    }
 
     /**
      * Devuelve el ID de la única jornada de una carrera de un día.
@@ -509,6 +646,8 @@ class CalendarRepository(
                 emptyMap()
             }
         }
+        // Maillots vigentes (estado de Inscritos de race_jerseys); sin red, sin maillots.
+        val jerseyRowsDeferred = async { runCatchingNonCancel { api.raceJerseyRows(raceId) } ?: emptyList() }
         val race = raceDeferred.await()
         // Orden de equipos por el dorsal del primer corredor (no por el
         // sortOrder de BD, que es el orden de inserción del panel) — espejo
@@ -532,6 +671,9 @@ class CalendarRepository(
 
         StartlistData(
             race, teams, riders, globalTeams, ridersOutDeferred.await(),
+            jerseys = jerseyRowsDeferred.await().let { rows ->
+                RaceJerseys(rows, runCatchingNonCancel { api.championJerseyDesigns(rows) } ?: emptyList(), race.gender).marks("")
+            },
         )
     }
 
@@ -609,12 +751,23 @@ class CalendarRepository(
             }
         }.orEmpty()
         canonIdsDeferred.cancel()
+        // Maillots que se llevan en la jornada (filas 'day:<raceDayId>' de race_jerseys).
+        val jerseys = if (raceId == null || rd.primaryType == "ttt") emptyMap() else {
+            val rows = runCatchingNonCancel { api.raceJerseyRows(raceId) } ?: emptyList()
+            val marks = RaceJerseys(rows, runCatchingNonCancel { api.championJerseyDesigns(rows) } ?: emptyList(), race?.gender)
+                .marks("day:$raceDayId")
+            if (marks.isEmpty()) emptyMap() else {
+                val refs = runCatchingNonCancel { api.startlistRiderIds(raceId) } ?: emptyList()
+                refs.mapNotNull { ref -> ref.globalRiderId?.let { marks[it] }?.let { ref.id to it } }.toMap()
+            }
+        }
         StartOrderData(
             raceDay = rd,
             fullRaceDay = fullRaceDay,
             race = race,
             entries = entriesDeferred.await(),
             teams = teams,
+            jerseys = jerseys,
         )
     }
 
@@ -800,6 +953,8 @@ class CalendarRepository(
                 emptyList()
             }
         }
+        // Maillots: un fallo deja la pantalla sin maillots, nunca sin resultados.
+        val jerseyRowsDeferred = async { runCatchingNonCancel { api.raceJerseyRows(raceId) } ?: emptyList() }
         val assetsDeferred = async {
             try {
                 api.assetsByRaceDays(allDays.map { it.id })
@@ -830,6 +985,7 @@ class CalendarRepository(
         // raceDayId ni stageNumber. Si la carrera tiene UNA sola jornada, la
         // usamos para el header (ruta + distancia + tipo), igual que la web.
         if (raceDay == null && allDays.size == 1) raceDay = allDays.first()
+        val jerseyRows = jerseyRowsDeferred.await()
         UciResultsData(
             race = race, stages = stages, byDorsal = byDorsal,
             raceTeams = raceTeams, raceDay = raceDay, raceDays = allDays,
@@ -837,12 +993,36 @@ class CalendarRepository(
             sectoredStageNumbers = sectoredStageNumbers,
             classificationConfig = classificationConfig,
             assets = assets,
+            jerseys = RaceJerseys(
+                rows = jerseyRows,
+                designs = runCatchingNonCancel { api.championJerseyDesigns(jerseyRows) } ?: emptyList(),
+                gender = race.gender,
+                classLabels = jerseyClassLabels(classificationConfig),
+            ),
         )
     }
+
+    /** Rótulos propios de las clasificaciones (labelEs/En) en el idioma de la app. */
+    private fun jerseyClassLabels(config: List<RaceClassificationConfig>): Map<String, String> {
+        val en = app.calendariociclismo.android.util.LocaleHolder.current.language == "en"
+        return config.mapNotNull { c -> (if (en) c.labelEn else c.labelEs)?.takeIf { it.isNotEmpty() }?.let { c.classKind to it } }.toMap()
+    }
+
+    private suspend fun <T> runCatchingNonCancel(block: suspend () -> T): T? =
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
 
     /** Filas de una clasificación concreta (on-demand, al cambiar de pestaña). */
     suspend fun loadResultRows(stageRef: String): List<RaceUciResultRow> =
         api.raceUciResults(stageRef)
+
+    suspend fun loadResultRelegations(raceId: String): List<RaceResultRelegation> =
+        api.raceResultRelegations(raceId)
 
     /**
      * Clasificaciones in-house publicables (keepForWeb y con filas) de una
@@ -966,6 +1146,24 @@ class CalendarRepository(
      */
     /** Último día con clasificaciones del feed hasta [toKey] (incluido). */
     suspend fun latestResultsFeedDate(toKey: String): String? = api.latestResultsFeedDate(toKey)
+
+    /**
+     * Inicio del tramo que reúne los [missingDays] días que pasan [filter]
+     * antes de [beforeKey] (tope: [sinceKey]). Con un filtro estrecho esos días
+     * pueden quedar meses atrás: así se piden en un solo tramo y no de 14 en
+     * 14 días. Con una página completa sin bastantes días, hasta donde llega.
+     */
+    suspend fun filteredFillStart(beforeKey: String, sinceKey: String, missingDays: Int, filter: RoadRaceFilter): String? {
+        val rows = api.resultsFeedDates(beforeKey, sinceKey, FEED_PROBE_ROWS)
+        val seen = mutableSetOf<String>()
+        for (row in rows) {
+            val date = row.stageDate ?: continue
+            val race = row.race ?: continue
+            if (!filter.matches(race.uciCategory, race.name.orEmpty(), race.gender)) continue
+            if (seen.add(date) && seen.size >= missingDays) return date
+        }
+        return if (rows.size < FEED_PROBE_ROWS) sinceKey else rows.lastOrNull()?.stageDate
+    }
 
     suspend fun loadResultsFeedWindow(fromKey: String, toKey: String): List<ResultsFeedLogic.FeedEntry> =
         coroutineScope {
@@ -1204,6 +1402,9 @@ class CalendarRepository(
                 ?: ResultsFeedLogic.cleanWinner(row.riderDisplay).ifBlank { null }
         }
         val rowsByRef = rank1Rows.groupBy { it.stageRef }
+        // Empate en la primera plaza: marca explícita o pareja sin marca (más filas
+        // rank 1 sin marca son una CRE). Misma regla que la web.
+        val tiedRefs = rowsByRef.filter { (_, g) -> g.size > 1 && (g.size == 2 || g.any { it.rankTie != null }) }.keys
         // Corredor → nombre, por clasificación (sin repetir nombre), ordenado.
         val riderLeaders: (String) -> List<Pair<String, String?>> = { ref ->
             rowsByRef[ref].orEmpty()
@@ -1224,7 +1425,18 @@ class CalendarRepository(
                 e.copy(winner = "")
             } else if (leaders.size == 1 && e.rd?.primaryType != "ttt") {
                 leaders.first().second?.let { teamPairs += e.race.id to it }
-                e.copy(winner = leaders.first().first)
+                e.copy(winner = leaders.first().first, winnerTie = null)
+            } else if (e.stageRefId in tiedRefs && e.rd?.primaryType != "ttt") {
+                // Dos ganadores en la misma línea, en el orden de la clasificación.
+                val group = rowsByRef[e.stageRefId].orEmpty()
+                val names = group.mapNotNull(resolvedRiderName)
+                if (names.size == group.size) {
+                    e.copy(
+                        winner = names.joinToString(" / "),
+                        winnerTie = if (group.all { it.rankTie == "photo_finish" }) "photo_finish" else "ex_aequo",
+                        winnerTeam = null,
+                    )
+                } else e
             } else {
                 e
             }
@@ -1279,6 +1491,7 @@ class CalendarRepository(
             val e = resolved[i]
             if (e.kind != ResultsFeedLogic.Kind.INHOUSE || e.stageRefId == null) return@mapNotNull null
             val ids = byRef[e.stageRefId].orEmpty()
+            if (e.stageRefId in tiedRefs && e.rd?.primaryType != "ttt") return@mapNotNull null
             if (!ResultsFeedLogic.isCreEntry(e, ids) || ids.isEmpty()) return@mapNotNull null
             i to ids.take(3)
         }
@@ -1401,7 +1614,11 @@ class CalendarRepository(
     }
 
     companion object {
+        private const val SEARCH_SOURCE_TTL_SECONDS = 15 * 60L
         private const val TAG = "CalendarRepository"
+
+        /** Filas de la consulta de fechas del feed: una página basta casi siempre. */
+        private const val FEED_PROBE_ROWS = 1000L
 
         /** Vigencia de las carreras del año (Hoy, Temporada, offline); iOS usa la misma. */
         const val RACES_YEAR_TTL_SECONDS = 3600L

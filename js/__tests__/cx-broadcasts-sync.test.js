@@ -414,7 +414,11 @@ describe('pasada completa del sincronizador de ciclocross', () => {
     expect(db.state.writes).toBe(0);
     expect(db.state.logs).toEqual([]);
     expect(result.report.filter((row) => row.action === 'shadow_update').length).toBeGreaterThan(0);
-    expect(result.report.filter((row) => row.action === 'shadow_insert').length).toBe(6);
+    // Meulebeke (HBO Max y Sporza) y Heerde, a 13 días: dentro de la ventana de
+    // HBO Max y fuera de la de Sporza.
+    const inserts = result.report.filter((row) => row.action === 'shadow_insert');
+    expect(inserts.length).toBe(8);
+    expect(inserts.filter((row) => row.raceId === 'heerde').every((row) => row.source === HBO_CX_SOURCE)).toBe(true);
   });
 
   it('con escritura corrige Dendermonde, crea Meulebeke y audita cada carrera', async () => {
@@ -445,14 +449,16 @@ describe('pasada completa del sincronizador de ciclocross', () => {
       ['ME', 'Sporza', 'BE'],
     ]);
     expect(meulebeke.map((row) => row.sortOrder)).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(db.state.logs).toHaveLength(2);
-    expect(db.state.tvStatus).toEqual({ dendermonde: 'confirmed_time', meulebeke: 'confirmed_time' });
+    expect(db.state.logs).toHaveLength(3);
+    expect(db.state.tvStatus).toEqual({
+      dendermonde: 'confirmed_time', meulebeke: 'confirmed_time', heerde: 'confirmed_time',
+    });
 
     const again = await runCxBroadcasts({
       client: db, applySources: new Set(CX_SOURCES), collectors: collectors(), now: NOW,
     });
     expect(again.report.filter((row) => ['applied_insert', 'applied_update'].includes(row.action))).toEqual([]);
-    expect(db.state.logs).toHaveLength(2);
+    expect(db.state.logs).toHaveLength(3);
   });
 
   it('un conflicto concurrente revierte la carrera y marca la fuente con error', async () => {
@@ -463,8 +469,8 @@ describe('pasada completa del sincronizador de ciclocross', () => {
     });
     expect(result.degraded).toBe(true);
     expect(db.state.broadcasts.filter((row) => row.raceId === 'dendermonde')).toEqual(before);
-    // Meulebeke solo inserta filas y se escribe; solo Dendermonde falla.
-    expect(db.state.logs.map((params) => params[0])).toEqual(['meulebeke']);
+    // Meulebeke y Heerde solo insertan filas y se escriben; solo Dendermonde falla.
+    expect(db.state.logs.map((params) => params[0])).toEqual(['meulebeke', 'heerde']);
     expect(summarizeCxSource(HBO_CX_SOURCE, result.report)).toMatchObject({ status: 'error' });
   });
 

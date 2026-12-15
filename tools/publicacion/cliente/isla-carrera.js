@@ -2,6 +2,7 @@
 // clasificación con un archivo publicado, filtra por equipo sobre el DOM, monta el perfil al
 // verlo y comprueba la versión mientras la carrera está en curso. Sin lecturas de Supabase.
 import { applyTeamFilter, bindTeamFilterClear, bindTttGroups } from '../../../js/results/team-filter.js';
+import { bindRelegations } from '../../../js/results/relegations.js';
 import { limitScrollToStickyStart } from '../../../js/results/dom.js';
 import { installScrollRail, centerRailItem } from '../../../js/scroll-rail.js';
 import { patchHtml } from '../../../js/dom-patch.js';
@@ -29,7 +30,7 @@ function montarInterfaz() {
   requestAnimationFrame(centrarActivas);
   window.addEventListener('resize', centrarActivas);
   const tabla = document.getElementById('resTableWrap');
-  if (tabla) bindTttGroups(tabla);
+  if (tabla) { bindTttGroups(tabla); bindRelegations(tabla); }
 }
 montarInterfaz();
 

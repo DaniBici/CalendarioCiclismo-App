@@ -3,3 +3,5 @@
 @import '../../../css/resultados.css';
 @import '../../../css/calendario.css';
 @import '../../../css/ciclocross.css';
+/* Próximas (js/proximas-html.js) comparte la hoja de la portada. */
+@import '../../../css/proximas.css';

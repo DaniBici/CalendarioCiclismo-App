@@ -1,0 +1,14 @@
+[Unit]
+Description=Calendario Ciclismo - previsión del tiempo cada 4 horas
+Documentation=file:///opt/calendario-ciclismo/docs/runbooks/weather-vps.md
+
+[Timer]
+# MET pide no peticionar a las XX:00 en punto y actualiza cada 6 horas fuera de la región nórdica.
+OnCalendar=*-*-* 01,05,09,13,17,21:20:00 UTC
+AccuracySec=1min
+RandomizedDelaySec=10min
+Persistent=false
+Unit=cc-weather.service
+
+[Install]
+WantedBy=timers.target

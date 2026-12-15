@@ -155,11 +155,10 @@ await funcion('Grupo desplegado antes de cargar el JS completo se conserva', ESC
   return { ok: abierto === 'true' && despues === 'true', detalle: { id, abierto, despues } };
 });
 await funcion('Selector de mes', ESCRITORIO, 'calendario/', 'Europe/Madrid', async tab => {
-  const antes = await tab.valor('scrollY');
-  await tab.valor(elegir('filterMonth', '06'));
-  await espera(1200);
-  const despues = await tab.valor('scrollY');
-  return { ok: despues > antes, detalle: { antes, despues } };
+  await tab.valor(clic('#filterMonth [data-month="06"]'));
+  await espera(600);
+  const visibles = await tab.valor(`[...document.querySelectorAll('#temporadaContent .temporada-month')].filter(el => !el.hidden).map(el => el.id)`);
+  return { ok: visibles.length === 1 && visibles[0].endsWith('-06'), detalle: { visibles } };
 });
 await funcion('Modal de una prueba sin página', ESCRITORIO, 'calendario/', 'Europe/Madrid', async tab => {
   const hay = await tab.valor(clic('.t-race--modal'));

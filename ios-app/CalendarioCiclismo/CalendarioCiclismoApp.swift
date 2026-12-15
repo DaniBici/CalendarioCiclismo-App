@@ -21,18 +21,28 @@ struct CalendarioCiclismoApp: App {
         _showSplash = State(initialValue: !welcomePending)
     }
 
-    /// Barra superior y barra de pestañas sobre la superficie de las tarjetas
-    /// (blanca en claro, tono de tarjeta en oscuro) con el filete de borde,
-    /// como la cabecera y la barra inferior de la web. La pestaña activa toma
-    /// el acento del `tint` de `ContentView`.
+    /// Barra superior sobre el fondo de la pantalla y sin filete, como la fila
+    /// superior de Android: sin la franja de otro tono encima de la cabecera.
+    /// Barra de pestañas sobre la superficie de las tarjetas (blanca en claro,
+    /// tono de tarjeta en oscuro) con el filete de borde, como la barra
+    /// inferior de la web. La pestaña activa toma el acento del `tint` de
+    /// `ContentView`.
     private static func configureBarAppearance() {
         let surface = UIColor(AppTheme.cardBackground)
         let border = UIColor(AppTheme.border)
 
         let navigation = UINavigationBarAppearance()
         navigation.configureWithOpaqueBackground()
-        navigation.backgroundColor = surface
-        navigation.shadowColor = border
+        navigation.backgroundColor = UIColor(AppTheme.background)
+        navigation.shadowColor = .clear
+        // Cronometro Sans también en lo que pinta UIKit: títulos de la barra,
+        // rótulos de las pestañas y controles segmentados.
+        navigation.titleTextAttributes = [.font: CCTypeface.uiFont(17, .semibold)]
+        navigation.largeTitleTextAttributes = [.font: CCTypeface.uiFont(34, .bold)]
+        let barButton = UIBarButtonItemAppearance()
+        barButton.normal.titleTextAttributes = [.font: CCTypeface.uiFont(17, .regular)]
+        navigation.buttonAppearance = barButton
+        navigation.backButtonAppearance = barButton
         UINavigationBar.appearance().standardAppearance = navigation
         UINavigationBar.appearance().compactAppearance = navigation
         UINavigationBar.appearance().scrollEdgeAppearance = navigation
@@ -42,6 +52,20 @@ struct CalendarioCiclismoApp: App {
         tabs.configureWithOpaqueBackground()
         tabs.backgroundColor = surface
         tabs.shadowColor = border
+        // Pestañas sin seleccionar en el gris del texto secundario, como la
+        // barra inferior de Android; la activa conserva el acento.
+        let muted = UIColor(AppTheme.textMuted)
+        let item = UITabBarItemAppearance()
+        item.normal.iconColor = muted
+        item.normal.titleTextAttributes = [.font: CCTypeface.uiFont(10, .medium), .foregroundColor: muted]
+        item.selected.titleTextAttributes = [.font: CCTypeface.uiFont(10, .medium)]
+        UITabBar.appearance().unselectedItemTintColor = muted
+        UITabBarItem.appearance().setTitleTextAttributes([.font: CCTypeface.uiFont(10, .medium), .foregroundColor: muted], for: .normal)
+        tabs.stackedLayoutAppearance = item
+        tabs.inlineLayoutAppearance = item
+        tabs.compactInlineLayoutAppearance = item
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: CCTypeface.uiFont(13, .medium)], for: .normal)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: CCTypeface.uiFont(13, .semibold)], for: .selected)
         UITabBar.appearance().standardAppearance = tabs
         UITabBar.appearance().scrollEdgeAppearance = tabs
     }
@@ -59,6 +83,7 @@ struct CalendarioCiclismoApp: App {
                         .environment(\.locale, localeService.current.locale)
                 } else {
                     ContentView()
+                        .font(.cc(.body))
                         .environment(\.locale, localeService.current.locale)
 
                     if showsWelcome {
@@ -82,7 +107,10 @@ struct CalendarioCiclismoApp: App {
             }
             // Burbujas de Hoy: solo con el arranque y la bienvenida terminados.
             .onChange(of: showsWelcome) { _, _ in TodayFiltersTip.appReady = !showsWelcome && !showSplash }
-            .onChange(of: showSplash) { _, _ in TodayFiltersTip.appReady = !showsWelcome && !showSplash }
+            .onChange(of: showSplash) { _, _ in
+                TodayFiltersTip.appReady = !showsWelcome && !showSplash
+                NotificationManager.shared.deepLinksReady = !showSplash
+            }
             .preferredColorScheme(windowColorScheme)
             .transformEnvironment(\.colorScheme) { scheme in
                 if let preference = themeService.preference.colorScheme {
@@ -92,6 +120,8 @@ struct CalendarioCiclismoApp: App {
             .task {
                 TodayTips.configure()
                 TodayFiltersTip.appReady = !showsWelcome && !showSplash
+                // Con la bienvenida no hay pantalla de arranque que esperar.
+                if !showSplash { NotificationManager.shared.deepLinksReady = true }
                 WidgetBridge.start()
                 // El splash continúa el arranque del sistema durante 0,6 s
                 // (igual que Android) y no espera a la red: una carga lenta se
@@ -113,9 +143,13 @@ struct CalendarioCiclismoApp: App {
             // Deep links entrantes desde URLs con scheme `calendariociclismo://`
             // (p. ej. el widget «Carreras de hoy»). Se delega al mismo enum
             // DeepLink que usan las push; ContentView observa `pendingDeepLink`.
+            // El widget de iOS entrega también a la app sus enlaces externos
+            // (live texto y Revive): hay que abrirlos desde aquí.
             .onOpenURL { url in
                 if let link = NotificationManager.DeepLink.fromURL(url) {
                     NotificationManager.shared.pendingDeepLink = link
+                } else if BroadcastLinkOpener.isExternal(url) {
+                    BroadcastLinkOpener.open(url)
                 }
             }
             .onChange(of: scenePhase) { _, phase in
@@ -204,10 +238,9 @@ private struct SplashView: View {
                 .frame(width: LaunchBrandLayout.logoSize.width, height: LaunchBrandLayout.logoSize.height)
 
             // Bloque separado del logo central que presenta el sistema al arrancar.
-            VStack(spacing: 6) {
+            VStack(spacing: LaunchBrandLayout.textSpacing) {
                 Text("Calendario Ciclismo")
-                    .ccFont(.s28, weight: .bold)
-                    .foregroundStyle(LaunchBrandLayout.titleColor)
+                    .launchBrandTitle()
                 Text(LocaleService.t("Ciclismo, al instante.", "Cycling, instantly."))
                     .ccFont(.s16)
                     .foregroundStyle(LaunchBrandLayout.taglineColor)
@@ -255,8 +288,22 @@ final class AppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUser
         // almacenado (deshabilitado por defecto) antes del primer evento.
         _ = AnalyticsService.shared
         UNUserNotificationCenter.current().delegate = self
+        // Avisos automáticos con el logo de la carrera: `send-push` los marca
+        // con esta categoría y `NotificationContentExtension` los despliega
+        // con el logo pequeño en lugar de la imagen a todo el ancho.
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: "race_logo", actions: [], intentIdentifiers: [], options: [])
+        ])
 
         return true
+    }
+
+    /// iPhone en vertical, salvo en la ficha de puerto (`AppOrientation`).
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        AppOrientation.mask(idiom: UIDevice.current.userInterfaceIdiom)
     }
 
     func application(

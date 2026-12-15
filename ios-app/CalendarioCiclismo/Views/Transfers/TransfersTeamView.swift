@@ -7,6 +7,7 @@ import SwiftUI
 /// llegan, se marchan), con badge Rumor donde proceda. Regla Dani: una salida rumoreada saca al corredor de "continúan"
 /// y lo pinta como baja·Rumor.
 struct TransfersTeamView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let teamId: String
     /// Mercado que el llamador ya tiene cargado: la primera carga lo reutiliza
     /// en lugar de pedirlo entero otra vez (como `TransfersTeamPane` de Android).
@@ -32,8 +33,8 @@ struct TransfersTeamView: View {
 
     private var title: String {
         localeService.t(
-            "Mercado de Fichajes \(String(TransfersLogic.marketSeason))",
-            "\(String(TransfersLogic.marketSeason)) Transfer Market"
+            "Fichajes \(String(TransfersLogic.marketSeason))",
+            "\(String(TransfersLogic.marketSeason)) Rosters"
         )
     }
 
@@ -55,6 +56,7 @@ struct TransfersTeamView: View {
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .navigationDestination(item: $linkedTeamRoute) { route in
             TransfersTeamView(teamId: route.teamId, preloadedMarket: data)
         }
@@ -312,16 +314,16 @@ struct TransfersTeamView: View {
     private var squadOrderButton: some View {
         Button {
             Haptics.play(.selection)
-            withAnimation(.easeInOut(duration: 0.25)) { squadAlphabetical.toggle() }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { squadAlphabetical.toggle() }
         } label: {
             Image(squadAlphabetical ? "SquadOrderContract" : "SquadOrderAlphabetical")
                 .resizable()
                 .frame(width: 18, height: 18)
                 .frame(width: 32, height: 32)
-                .contentShape(Rectangle())
+                .minimumHitArea(CGSize(width: 32, height: 32))
         }
         .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(AppTheme.textMuted)
         .padding(.vertical, -7)
         .accessibilityLabel(squadAlphabetical
             ? localeService.t("Ordenar por año de contrato", "Sort by contract year")
@@ -340,7 +342,7 @@ struct TransfersTeamView: View {
     private func emptyText(_ text: String) -> some View {
         Text(text)
             .ccFont(.s14)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
             .padding(.vertical, 4)
     }
 
@@ -438,7 +440,7 @@ struct TransfersTeamView: View {
             // las cards de Hoy): sin doble altura, y los badges quedan fijos a
             // la derecha. El realce de "clicable" es la FILA entera (Button más
             // abajo), no el nombre → nombre en el color normal, sin accent.
-            Text(personLine(name: name, detail: detail))
+            personLine(name: name, detail: detail)
                 .ccFont(.s14)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -473,14 +475,11 @@ struct TransfersTeamView: View {
         }
     }
 
-    /// Nombre en negrita + "· equipo" atenuado inline — espejo de la web.
-    private func personLine(name: String, detail: String?) -> AttributedString {
-        var line = AttributedString(name)
-        line.inlinePresentationIntent = .stronglyEmphasized
+    /// Nombre en negrita + filete y equipo atenuado inline — espejo de la web.
+    private func personLine(name: String, detail: String?) -> Text {
+        let line = Text(verbatim: name).bold()
         guard let detail, !detail.isEmpty else { return line }
-        var tail = AttributedString(" · \(detail)")
-        tail.foregroundColor = .secondary
-        return line + tail
+        return line + MetaSeparator.text + Text(verbatim: detail).foregroundStyle(AppTheme.textMuted)
     }
 }
 
@@ -501,7 +500,7 @@ private struct TeamHeader: View {
     /// País, recuento y división: sobre el color del equipo llevan el texto de la
     /// cabecera sin atenuar, para conservar su contraste; en neutro, secundario.
     private var detailStyle: AnyShapeStyle {
-        colors.map { AnyShapeStyle($0.text) } ?? AnyShapeStyle(.secondary)
+        colors.map { AnyShapeStyle($0.text) } ?? AnyShapeStyle(AppTheme.textMuted)
     }
 
     var body: some View {
@@ -556,7 +555,7 @@ private struct TeamHeader: View {
     }
 
     private var separator: some View {
-        Text("·").ccFont(.s13).foregroundStyle(detailStyle).accessibilityHidden(true)
+        MetaSeparatorView()
     }
 
     @ViewBuilder private var country: some View {
@@ -571,12 +570,15 @@ private struct TeamHeader: View {
         }
     }
 
-    /// «N ciclistas confirmados», con el número en negrita. Sin el año: la cabecera
-    /// ya lo muestra junto a la categoría.
+    /// «N ciclistas confirmados» («confirmadas» en un equipo femenino), con el
+    /// número en negrita. Sin el año: la cabecera ya lo muestra junto a la categoría.
     @ViewBuilder private var count: some View {
         if let n = confirmedCount {
+            let female = (season.gender ?? TransfersLogic.divisionGender(season.category)) == "female"
             let tail = localeService.t(
-                n == 1 ? " ciclista confirmado" : " ciclistas confirmados",
+                female
+                    ? (n == 1 ? " ciclista confirmada" : " ciclistas confirmadas")
+                    : (n == 1 ? " ciclista confirmado" : " ciclistas confirmados"),
                 n == 1 ? " rider confirmed" : " riders confirmed"
             )
             (Text("\(n)").fontWeight(.bold) + Text(tail))
@@ -586,7 +588,7 @@ private struct TeamHeader: View {
     }
 
     private var category: some View {
-        Text([season.category, String(TransfersLogic.marketSeason)]
+        MetaSeparator.text([season.category, String(TransfersLogic.marketSeason)]
             .compactMap { $0?.isEmpty == false ? $0 : nil }
             .joined(separator: " · "))
             .ccFont(.s13, weight: .semibold)
@@ -639,7 +641,7 @@ private struct ContractLegend: View {
     private var label: some View {
         Text(localeService.t("Fin de contrato", "Contract until"))
             .ccFont(.s13, weight: .semibold)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
     }
 
     private var years: some View {
@@ -669,7 +671,7 @@ private struct ContractLegend: View {
                 .accessibilityHidden(true)
             Text(text)
                 .ccFont(.s13)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
         }
     }
 }
@@ -682,7 +684,7 @@ struct YearBadge: View {
         Text(year == 9999 ? "∞" : String(year))
             .ccFont(.s12, weight: .bold)
             .monospacedDigit()
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
             .accessibilityLabel(year == 9999
                 ? LocaleService.t("Contrato vitalicio", "Lifetime contract")
                 : LocaleService.t("Contrato hasta \(year)", "Contract until \(year)"))
@@ -695,7 +697,7 @@ struct MidSeasonBadge: View {
     var body: some View {
         Text(LocaleService.t("M. temporada", "Mid-season"))
             .ccFont(.s12, weight: .bold)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
     }
 }
 

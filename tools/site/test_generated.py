@@ -220,7 +220,7 @@ class GeneratedTest(unittest.TestCase):
                 "created_at": requested, "conclusion": "cancelled"}]}).encode())
 
         with patch.object(build, "urlopen", response):
-            self.state["requested"], _ = build.latest_requests("fixture/repo", "fixture")
+            self.state["requested"] = build.latest_requests("fixture/repo", "fixture")[0]
         self.assertFalse(build.reusable("sitemap", archive, metadata, self.state))
         metadata["started"] = requested
         self.assertTrue(build.reusable("sitemap", archive, metadata, self.state))
@@ -239,15 +239,18 @@ class GeneratedTest(unittest.TestCase):
 
         with patch.object(build, "urlopen", response):
             # El propio run (3) y los posteriores (4) no cuentan; el cancelado (2) sí.
-            self.assertEqual(build.latest_requests("fixture/repo", "fixture", 3), (times[1], times[2]))
+            self.assertEqual(build.latest_requests("fixture/repo", "fixture", 3),
+                             (times[1], {block: times[2] for block in build.STAGE_BLOCKS}))
 
     def test_blocks_older_than_previous_incremental_are_not_reusable(self):
         archive, metadata = self.block("sitemap", sitemap_fixture())
-        _, results = self.block("og-results", {"resultados/a/index.html": "html",
-                                                "en/results/a/index.html": "html"})
-        self.state["stage_requested"] = self.now.isoformat()
+        _, cx = self.block("og-cx", {"ciclocross/a/index.html": "html",
+                                      "en/cyclocross/a/index.html": "html"})
+        self.state["block_requested"] = {block: self.now.isoformat() for block in build.STAGE_BLOCKS}
         self.assertFalse(build.reusable("sitemap", archive, metadata, self.state))
-        self.assertTrue(build.reusable("og-results", self.cache / "og-results/output.tar", results, self.state))
+        self.assertTrue(build.reusable("og-cx", self.cache / "og-cx/output.tar", cx, self.state))
+        self.state["block_requested"]["og-cx"] = self.now.isoformat()
+        self.assertFalse(build.reusable("og-cx", self.cache / "og-cx/output.tar", cx, self.state))
         metadata["extended"] = (self.now + timedelta(microseconds=1)).isoformat()
         self.assertTrue(build.reusable("sitemap", archive, metadata, self.state))
         self.state["requested"] = self.now.isoformat()
@@ -434,6 +437,7 @@ class GeneratedTest(unittest.TestCase):
                                for directory in directories for index in range(count)})
         actual_run = build.subprocess.run
         generated = {"og-races": "competicion/race/index.html", "og-stages": "jornada/new-stage/index.html",
+                     "og-results": "resultados/new-stage/index.html",
                      "og-extras": "perfil/new-stage/index.html"}
         commands = []
 
@@ -449,7 +453,7 @@ class GeneratedTest(unittest.TestCase):
         with patch.object(build.subprocess, "run", side_effect=generate):
             for block in build.STAGE_OG_BLOCKS:
                 build.run_block(block)
-        self.assertEqual(commands, [["--family", "races,stages,extras", "--stage-slugs", "new-stage"]])
+        self.assertEqual(commands, [["--family", "races,stages,results,extras", "--stage-slugs", "new-stage"]])
         for block, name in generated.items():
             self.assertIn(name, build.read_manifest(block)["files"])
             self.assertTrue((self.root / "_site" / name).is_file())
@@ -518,7 +522,7 @@ class GeneratedTest(unittest.TestCase):
                     gen_sitemap.generate_full()
             fake = FakePostgrest(catalog(True))
             with inside(directories["before"]), patch.object(gen_sitemap, "urlopen", fake):
-                gen_sitemap.update_for_stages(NEW_STAGES)
+                gen_sitemap.update_for_pages(NEW_STAGES)
         updated, complete = tree(directories["before"]), tree(directories["after"])
         self.assertEqual(set(updated), set(complete))
         parts = [name for name in updated if name.startswith("sitemap-")]
@@ -631,13 +635,13 @@ class GeneratedTest(unittest.TestCase):
                                   "GITHUB_REPOSITORY": "fixture/repo", "GITHUB_TOKEN": "fixture",
                                   "STAGE_SLUGS": "new-one,new-two"}), patch.object(
                 build, "cache_prefix", side_effect=lambda block, now: block + "-fixture-"), patch.object(
-                build, "latest_requests", return_value=(previous, previous)) as lookup:
+                build, "latest_requests", return_value=(previous, {block: previous for block in build.STAGE_BLOCKS})) as lookup:
             build.prepare()
         lookup.assert_called_once_with("fixture/repo", "fixture", 7)
         state = build.read_state()
         self.assertFalse(state["force"])
         self.assertIsNone(state["requested"])
-        self.assertEqual(state["stage_requested"], previous)
+        self.assertEqual(state["block_requested"]["og-stages"], previous)
         self.assertEqual(state["stage_slugs"], ["new-one", "new-two"])
         with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch",
                                   "STAGE_SLUGS": "new-one"}), patch.object(
@@ -646,7 +650,7 @@ class GeneratedTest(unittest.TestCase):
             build.prepare()
         # Sin consulta posible se regeneran los bloques de jornadas, no todo.
         self.assertFalse(build.read_state()["force"])
-        self.assertIsNotNone(build.read_state()["stage_requested"])
+        self.assertEqual(build.read_state()["regenerate"], sorted(build.STAGE_BLOCKS))
         for invalid in ("new-one,../bad", ",,", "new-one,"):
             with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch",
                                       "STAGE_SLUGS": invalid}):

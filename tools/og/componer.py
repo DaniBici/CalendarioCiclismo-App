@@ -2,8 +2,8 @@
 """Compone la imagen Open Graph única de calendariociclismo.app (1200 × 630).
 
 Entrada: el gráfico sin texto (perfil de etapa con el punto, fondo #10141c),
-generado con ImageGen. Salida: JPG con el logotipo horizontal oficial
-(`logo-combinado.png`, iconos y nombre en una línea) y la URL en Google Sans.
+generado con ImageGen. Salida: JPG con el logotipo en placa
+(`logo-placa.png`, el de la cabecera de la web) y la URL en Cronometro Sans.
 
 El gráfico se sube `--subir` px: la base del perfil queda por encima de la franja
 inferior que X cubre con el titular de la tarjeta. El hueco inferior se rellena
@@ -12,33 +12,23 @@ con filas del fondo vacío de la parte superior del propio gráfico.
 Uso:
   python3 tools/og/componer.py ARTE.png SALIDA.jpg [--subir 90] [--logo-y 66]
 
-Requiere Pillow y Google Sans (`GoogleSans-Regular.ttf`) en `~/Library/Fonts`,
-`/Library/Fonts` o en la carpeta de `CC_FONTS_DIR`.
+Requiere Pillow. La fuente sale de `fonts/cronometro/ttf/CronometroSans-Regular.ttf`.
 """
 import argparse
-import os
-import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
-LOGO = ROOT / ".agents/skills/cc-graficos-sociales/assets/logo-combinado.png"
+LOGO = ROOT / ".agents/skills/cc-graficos-sociales/assets/logo-placa.png"
+FUENTE = ROOT / "fonts/cronometro/ttf/CronometroSans-Regular.ttf"
 ANCHO, ALTO = 1200, 630
 MARGEN_X = 56          # coincide con el inicio de la línea del perfil
-ANCHO_LOGO = 720
+ALTO_LOGO = 78           # placa de la altura de los iconos del logotipo anterior
 URL = "calendariociclismo.app"
 COLOR_URL = (183, 193, 206)   # --text-muted del tema oscuro (#b7c1ce)
 TAM_URL = 36
 SEPARACION_URL = 26
-
-
-def buscar_fuente(nombre):
-    carpetas = [os.environ.get("CC_FONTS_DIR"), Path.home() / "Library/Fonts", Path("/Library/Fonts")]
-    for carpeta in carpetas:
-        if carpeta and (Path(carpeta) / nombre).is_file():
-            return str(Path(carpeta) / nombre)
-    sys.exit(f"No se encuentra {nombre}; indicar la carpeta en CC_FONTS_DIR.")
 
 
 def subir_gráfico(arte, n):
@@ -58,11 +48,11 @@ def componer(arte_ruta, salida_ruta, subir, logo_y):
     im = subir_gráfico(arte, subir).convert("RGBA")
 
     logo = Image.open(LOGO).convert("RGBA")
-    alto_logo = round(logo.height * ANCHO_LOGO / logo.width)
-    logo = logo.resize((ANCHO_LOGO, alto_logo), Image.LANCZOS)
+    alto_logo = ALTO_LOGO
+    logo = logo.resize((round(logo.width * ALTO_LOGO / logo.height), ALTO_LOGO), Image.LANCZOS)
     im.alpha_composite(logo, (MARGEN_X, logo_y))
 
-    fuente = ImageFont.truetype(buscar_fuente("GoogleSans-Regular.ttf"), TAM_URL)
+    fuente = ImageFont.truetype(str(FUENTE), TAM_URL)
     ImageDraw.Draw(im).text((MARGEN_X, logo_y + alto_logo + SEPARACION_URL), URL, font=fuente, fill=COLOR_URL)
 
     im.convert("RGB").save(salida_ruta, quality=92, optimize=True, progressive=True, subsampling=0)

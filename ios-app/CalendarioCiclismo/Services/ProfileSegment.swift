@@ -106,6 +106,13 @@ enum ProfileFormat {
         return rounded < 0 ? "\u{2212}\(text)" : text
     }
 
+    /// Un decimal fijo, con el separador del idioma de contenido («9,7», «11,0»):
+    /// las cifras de la ficha de puerto y los rótulos del perfil lo conservan
+    /// aunque sea cero, como `fmt1` de la web.
+    static func fixed(_ value: Double) -> String {
+        decimal((value * 10).rounded() / 10)
+    }
+
     private static func decimal(_ value: Double) -> String {
         let raw = String(format: "%.1f", value)
         return english ? raw : raw.replacingOccurrences(of: ".", with: ",")

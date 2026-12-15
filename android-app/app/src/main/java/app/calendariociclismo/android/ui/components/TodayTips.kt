@@ -167,6 +167,10 @@ private fun TodayTipBox(
             ) { Text(text, style = CCText.S14) }
         },
         state = state,
+        // Sin foco: un toque fuera cierra la burbuja y llega a lo que hay
+        // debajo. Con foco, el primer toque solo la cerraba y la barra de
+        // pestañas no respondía (dos toques perdidos con Filtros y Ordenar).
+        focusable = false,
         enableUserInput = false,
         content = content,
     )

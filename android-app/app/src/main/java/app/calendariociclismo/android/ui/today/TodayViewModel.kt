@@ -23,8 +23,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Orden de la agenda de Hoy. Espejo de `sortAgenda`
- * (`js/services/today-agenda-order.js`): las destacadas encabezan solo en el
- * orden por categoría y nunca adelantan a las carreras de la cola.
+ * (`js/services/today-agenda-order.js`): las destacadas encabezan solo en los
+ * órdenes por nivel y por categoría y nunca adelantan a las carreras de la cola.
  */
 internal fun sortTodayAgenda(
     items: List<EnrichedRaceDay>,
@@ -32,12 +32,13 @@ internal fun sortTodayAgenda(
     featuredRaceIds: Set<String>,
 ): List<EnrichedRaceDay> {
     val comparator = when (sortMode) {
+        TodayViewModel.SortMode.LEVEL -> RaceLogic.byLevel
         TodayViewModel.SortMode.CATEGORY -> RaceLogic.byCategory
         TodayViewModel.SortMode.TV_TIME -> RaceLogic.byTvTime
         TodayViewModel.SortMode.FINISH_TIME -> RaceLogic.byFinishTime
     }
     fun featured(item: EnrichedRaceDay): Boolean =
-        sortMode == TodayViewModel.SortMode.CATEGORY &&
+        (sortMode == TodayViewModel.SortMode.LEVEL || sortMode == TodayViewModel.SortMode.CATEGORY) &&
             !RaceLogic.isAgendaTail(item) &&
             item.race?.id in featuredRaceIds
     return items.sortedWith(Comparator { a, b ->
@@ -70,6 +71,7 @@ class TodayViewModel(
     }
 
     enum class SortMode(val id: String, val labelRes: Int) {
+        LEVEL("level", app.calendariociclismo.android.R.string.today_sort_level),
         CATEGORY("category", app.calendariociclismo.android.R.string.today_sort_category),
         TV_TIME("tvTime", app.calendariociclismo.android.R.string.today_sort_tv_time),
         FINISH_TIME("finishTime", app.calendariociclismo.android.R.string.today_sort_finish_time),
@@ -87,7 +89,7 @@ class TodayViewModel(
         /** Sin carreras visibles y a punto de saltar al siguiente día con carreras
          *  (quizá del año siguiente): se mantiene la pantalla de carga. */
         val resolvingJump: Boolean = false,
-        val sortMode: SortMode = SortMode.CATEGORY,
+        val sortMode: SortMode = SortMode.LEVEL,
         val nextRaceDate: String? = null,
     )
 
@@ -113,7 +115,7 @@ class TodayViewModel(
             .onEach { filter ->
                 if (filter == _state.value.filter) return@onEach
                 _state.value = _state.value.copy(filter = filter, nextRaceDate = nextDayMatchingFilter(_state.value.dateKey, filter))
-                skipDayEmptiedByFilter()
+                returnToTodayAfterFilter()
             }
             .launchIn(viewModelScope)
         load()
@@ -199,7 +201,19 @@ class TodayViewModel(
     fun setFilter(filter: RoadRaceFilter) {
         _state.value = _state.value.copy(filter = filter, nextRaceDate = nextDayMatchingFilter(_state.value.dateKey, filter))
         viewModelScope.launch { prefs.setRoadRaceFilter(filter) }
-        skipDayEmptiedByFilter()
+        returnToTodayAfterFilter()
+    }
+
+    /** Al cambiar los filtros Hoy vuelve al día en curso; si no tiene carreras
+     *  del filtro, [load] o [skipDayEmptiedByFilter] saltan al siguiente que las tenga. */
+    private fun returnToTodayAfterFilter() {
+        val now = currentDayKey()
+        if (_state.value.dateKey != now) {
+            lastTodayKey = now
+            setDate(now)
+        } else {
+            skipDayEmptiedByFilter()
+        }
     }
 
     /** Con el filtro nuevo el día mostrado queda sin carreras: salta al siguiente

@@ -56,6 +56,7 @@ struct SettingsView: View {
 
                 // — Sección: Privacidad —
                 privacySection
+                creditsSection
 
             }
             .padding(.bottom, 24)
@@ -69,6 +70,7 @@ struct SettingsView: View {
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(localeService.t("Ajustes", "Settings"))
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .accessibilityIdentifier("settings_view")
         .task {
             await manager.checkCurrentStatus()
@@ -130,7 +132,7 @@ struct SettingsView: View {
 
             Text(localeService.t("Añade las carreras directamente a la app Calendario de tu \(Self.deviceName). Se actualiza automáticamente.", "Add races directly to your \(Self.deviceName) Calendar app. Updates automatically."))
                 .ccFont(.s14)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal)
                 .accessibilityIdentifier("calendar_section_description")
 
@@ -155,7 +157,7 @@ struct SettingsView: View {
 
             Text(localeService.t("Recibe avisos sobre grandes actualizaciones de contenido y jornadas señaladas del calendario.", "Receive alerts about major content updates and highlighted calendar days."))
                 .ccFont(.s14)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal)
 
             VStack(spacing: 12) {
@@ -184,7 +186,8 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(localeService.t("Tipos de notificación", "Notification types"))
                 .ccFont(.s13, weight: .semibold)
-                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+                .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal, 4)
                 .padding(.top, 2)
 
@@ -200,7 +203,7 @@ struct SettingsView: View {
             .padding(12)
             .ccCardSurface()
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Tipos de notificación")
+            .accessibilityLabel(LocaleService.t("Tipos de notificación", "Notification types"))
         }
     }
 
@@ -214,8 +217,8 @@ struct SettingsView: View {
         return HStack(spacing: 12) {
             Group {
                 if let icon = option.icon {
-                    Image(systemName: icon)
-                        .font(.body)
+                    Image(ccSymbol: icon)
+                        .font(.cc(.body))
                 } else {
                     Image("CyclocrossEmblem")
                         .resizable()
@@ -223,7 +226,7 @@ struct SettingsView: View {
                         .frame(width: 18, height: 11)
                 }
             }
-                .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
+                .foregroundStyle(isEnabled ? Color.primary : AppTheme.textMuted)
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
 
@@ -233,7 +236,7 @@ struct SettingsView: View {
                     .foregroundStyle(.primary)
                 Text(LocalizedStringKey(option.descriptionKey))
                     .ccFont(.s12)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(AppTheme.textDim)
             }
             .accessibilityHidden(true)
 
@@ -257,8 +260,8 @@ struct SettingsView: View {
         .padding(.horizontal, 4)
         .contentShape(Rectangle())
         .accessibilityLabel(Text(LocalizedStringKey(option.labelKey)))
-        .accessibilityValue(isEnabled ? "Activada" : "Desactivada")
-        .accessibilityHint(isLockedOn ? "Siempre activa" : "Pulsa dos veces para alternar")
+        .accessibilityValue(isEnabled ? LocaleService.t("Activada", "On") : LocaleService.t("Desactivada", "Off"))
+        .accessibilityHint(isLockedOn ? LocaleService.t("Siempre activa", "Always on") : "")
         .accessibilityAddTraits(isEnabled ? [.isSelected] : [])
         .accessibilityIdentifier("notification_category_\(option.rawValue)")
     }
@@ -271,19 +274,20 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(localeService.t("Carreras y jornadas", "Races and stages"))
                 .ccFont(.s13, weight: .semibold)
-                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+                .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal, 4)
                 .padding(.top, 2)
 
             VStack(spacing: 0) {
                 // Selector de modo
-                Picker("Modo", selection: Binding(
+                Picker(localeService.t("Modo", "Mode"), selection: Binding(
                     get: { raceFollow.followMode },
                     set: { raceFollow.setMode($0) }
                 )) {
-                    Text("Todas").tag(RaceFollowService.FollowMode.followAll)
-                    Text("Seleccionadas").tag(RaceFollowService.FollowMode.followRaces)
-                    Text("Por filtros").tag(RaceFollowService.FollowMode.followFilters)
+                    Text(localeService.t("Todas", "All")).tag(RaceFollowService.FollowMode.followAll)
+                    Text(localeService.t("Seleccionadas", "Selected")).tag(RaceFollowService.FollowMode.followRaces)
+                    Text(localeService.t("Por filtros", "By filters")).tag(RaceFollowService.FollowMode.followFilters)
                 }
                 .pickerStyle(.segmented)
                 .padding(12)
@@ -295,32 +299,32 @@ struct SettingsView: View {
                 switch raceFollow.followMode {
                 case .followAll:
                     HStack {
-                        Image(systemName: "bell.fill")
-                            .foregroundStyle(.secondary)
+                        Image(ccSymbol: "bell.fill")
+                            .foregroundStyle(AppTheme.textMuted)
                             .accessibilityHidden(true)
-                        Text("Recibes notificaciones de todas las carreras")
+                        Text(localeService.t("Recibes notificaciones de todas las carreras", "You get notifications for every race"))
                             .ccFont(.s14)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                     }
                     .padding(12)
 
                 case .followRaces:
                     NavigationLink(destination: FollowedRacesView()) {
                         HStack {
-                            Image(systemName: "heart.fill")
-                                .foregroundStyle(.secondary)
+                            Image(ccSymbol: "heart.fill")
+                                .foregroundStyle(AppTheme.textMuted)
                                 .accessibilityHidden(true)
                             if raceFollow.followedRaceIds.isEmpty {
-                                Text("Sin carreras seguidas")
+                                Text(localeService.t("Sin carreras seguidas", "No followed races"))
                                     .ccFont(.s14)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(AppTheme.textMuted)
                             } else {
-                                Text("\(raceFollow.followedRaceIds.count) \(raceFollow.followedRaceIds.count == 1 ? "carrera seguida" : "carreras seguidas")")
+                                Text("\(raceFollow.followedRaceIds.count) \(raceFollow.followedRaceIds.count == 1 ? localeService.t("carrera seguida", "followed race") : localeService.t("carreras seguidas", "followed races"))")
                                     .ccFont(.s14)
                             }
                             Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
+                            Image(ccSymbol: "chevron.right")
+                                .font(.cc(.caption))
                                 .foregroundStyle(.tertiary)
                         }
                         .padding(12)
@@ -346,20 +350,20 @@ struct SettingsView: View {
             // Jornadas seguidas — siempre visible (independiente del modo de carreras)
             NavigationLink(destination: FollowedStagesView()) {
                 HStack {
-                    Image(systemName: "calendar.badge.clock")
-                        .foregroundStyle(.secondary)
+                    Image(ccSymbol: "calendar.badge.clock")
+                        .foregroundStyle(AppTheme.textMuted)
                         .accessibilityHidden(true)
                     if raceFollow.followedStageIds.isEmpty {
-                        Text("Sin jornadas seguidas")
+                        Text(localeService.t("Sin jornadas seguidas", "No followed stages"))
                             .ccFont(.s14)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                     } else {
-                        Text("\(raceFollow.followedStageIds.count) \(raceFollow.followedStageIds.count == 1 ? "jornada seguida" : "jornadas seguidas")")
+                        Text("\(raceFollow.followedStageIds.count) \(raceFollow.followedStageIds.count == 1 ? localeService.t("jornada seguida", "followed stage") : localeService.t("jornadas seguidas", "followed stages"))")
                             .ccFont(.s14)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
+                    Image(ccSymbol: "chevron.right")
+                        .font(.cc(.caption))
                         .foregroundStyle(.tertiary)
                 }
                 .padding(12)
@@ -374,19 +378,19 @@ struct SettingsView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: 18, height: 11)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                         .accessibilityHidden(true)
                     if raceFollow.followedCxRaceIds.isEmpty {
-                        Text("Sin carreras de ciclocross seguidas")
+                        Text(localeService.t("Sin carreras de ciclocross seguidas", "No followed cyclocross races"))
                             .ccFont(.s14)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                     } else {
-                        Text("\(raceFollow.followedCxRaceIds.count) \(raceFollow.followedCxRaceIds.count == 1 ? "carrera de ciclocross seguida" : "carreras de ciclocross seguidas")")
+                        Text("\(raceFollow.followedCxRaceIds.count) \(raceFollow.followedCxRaceIds.count == 1 ? localeService.t("carrera de ciclocross seguida", "followed cyclocross race") : localeService.t("carreras de ciclocross seguidas", "followed cyclocross races"))")
                             .ccFont(.s14)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
+                    Image(ccSymbol: "chevron.right")
+                        .font(.cc(.caption))
                         .foregroundStyle(.tertiary)
                 }
                 .padding(12)
@@ -399,9 +403,9 @@ struct SettingsView: View {
     private func raceGroupFilterRow(_ filter: RaceFollowService.GroupFilter) -> some View {
         let isActive = raceFollow.activeFilters.contains(filter)
         return HStack(spacing: 12) {
-            Image(systemName: filter.icon)
-                .font(.body)
-                .foregroundStyle(isActive ? Color.primary : Color.secondary)
+            Image(ccSymbol: filter.icon)
+                .font(.cc(.body))
+                .foregroundStyle(isActive ? Color.primary : AppTheme.textMuted)
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
 
@@ -430,7 +434,7 @@ struct SettingsView: View {
 
             Text(localeService.t("Descarga automáticamente los datos de las próximas semanas para consultar el calendario sin conexión.", "Automatically downloads data for the next few weeks so you can browse the calendar offline."))
                 .ccFont(.s14)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal)
 
             VStack(spacing: 12) {
@@ -457,9 +461,9 @@ struct SettingsView: View {
 
     private var offlineToggleCard: some View {
         HStack(spacing: 12) {
-            Image(systemName: offlineManager.isEnabled ? "checkmark.icloud.fill" : "icloud.slash")
-                .font(.title3)
-                .foregroundStyle(offlineManager.isEnabled ? Color.primary : Color.secondary)
+            Image(ccSymbol: offlineManager.isEnabled ? "checkmark.icloud.fill" : "icloud.slash")
+                .font(.cc(.title3))
+                .foregroundStyle(offlineManager.isEnabled ? Color.primary : AppTheme.textMuted)
                 .frame(width: 36, height: 36)
                 .accessibilityHidden(true)
 
@@ -471,7 +475,7 @@ struct SettingsView: View {
                      ? localeService.t("Datos disponibles offline", "Data available offline")
                      : localeService.t("Activa para descargar datos", "Enable to download data"))
                     .ccFont(.s12)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
             }
             .accessibilityHidden(true)
 
@@ -498,8 +502,8 @@ struct SettingsView: View {
             .accessibilityLabel(localeService.t("Modo sin conexión", "Offline mode"))
             .accessibilityValue(offlineManager.isEnabled ? localeService.t("Activado", "Enabled") : localeService.t("Desactivado", "Disabled"))
             .accessibilityHint(offlineManager.isEnabled
-                               ? localeService.t("Pulsa dos veces para desactivar y borrar los datos descargados", "Double tap to disable and delete downloaded data")
-                               : localeService.t("Pulsa dos veces para activar y descargar datos para uso offline", "Double tap to enable and download data for offline use"))
+                               ? localeService.t("Desactiva y borrar los datos descargados", "Disables and delete downloaded data")
+                               : localeService.t("Activa y descargar datos para uso offline", "Enables and download data for offline use"))
             .accessibilityInputLabels([localeService.t("Modo sin conexión", "Offline mode"), "Offline", localeService.t("Sin conexión", "No connection")])
             .accessibilityIdentifier(AccessibilityID.offlineToggle)
         }
@@ -517,7 +521,7 @@ struct SettingsView: View {
                         .scaleEffect(0.8)
                     Text(offlineManager.syncStatusText ?? localeService.t("Sincronizando…", "Syncing…"))
                         .ccFont(.s12)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                     Spacer()
                 }
                 .padding(12)
@@ -530,24 +534,24 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         if let label = offlineManager.lastSyncLabel {
                             HStack(spacing: 4) {
-                                Image(systemName: "clock")
-                                    .font(.caption2)
+                                Image(ccSymbol: "clock")
+                                    .font(.cc(.caption2))
                                     .accessibilityHidden(true)
                                 Text(localeService.t("Última actualización: \(label)", "Last update: \(label)"))
                                     .ccFont(.s12)
                             }
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                         }
 
                         if !cacheSize.isEmpty {
                             HStack(spacing: 4) {
-                                Image(systemName: "internaldrive")
-                                    .font(.caption2)
+                                Image(ccSymbol: "internaldrive")
+                                    .font(.cc(.caption2))
                                     .accessibilityHidden(true)
                                 Text(localeService.t("Espacio utilizado: \(cacheSize)", "Storage used: \(cacheSize)"))
                                     .ccFont(.s12)
                             }
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textMuted)
                         }
                     }
 
@@ -559,10 +563,10 @@ struct SettingsView: View {
                             await offlineManager.performSync()
                             cacheSize = await CacheManager.shared.formattedSize()
                             Haptics.play(.success)
-                            AccessibilityAnnouncement.announce("Datos actualizados")
+                            AccessibilityAnnouncement.announce(LocaleService.t("Datos actualizados", "Data updated"))
                         }
                     } label: {
-                        Image(systemName: "arrow.clockwise")
+                        Image(ccSymbol: "arrow.clockwise")
                     }
                     .buttonStyle(.bordered)
                     .tint(.primary)
@@ -580,14 +584,14 @@ struct SettingsView: View {
 
     private func offlineBullet(icon: String, text: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Image(ccSymbol: icon)
+                .font(.cc(.caption))
+                .foregroundStyle(AppTheme.textMuted)
                 .frame(width: 20)
                 .accessibilityHidden(true)
             Text(text)
                 .ccFont(.s12)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
         }
         .accessibilityElement(children: .combine)
     }
@@ -601,7 +605,7 @@ struct SettingsView: View {
 
             Text(localeService.t("Ajustes de interacción que solo afectan a esta app.", "Interaction settings that only affect this app."))
                 .ccFont(.s14)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal)
 
             hapticsToggleCard
@@ -626,7 +630,7 @@ struct SettingsView: View {
 
             Text(localeService.t("Elige el idioma de la aplicación.", "Choose the app language."))
                 .ccFont(.s14)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal)
 
             languageSelectorCard
@@ -641,7 +645,7 @@ struct SettingsView: View {
                 guard option != localeService.current else { return }
                 localeService.setLocale(option)
                 Haptics.play(.selection)
-                AccessibilityAnnouncement.announce("Idioma: \(option.label)")
+                AccessibilityAnnouncement.announce("\(LocaleService.t("Idioma", "Language")): \(option.label)")
                 Task { await manager.healSubscriptionIfNeeded() }
             }
         )) {
@@ -662,7 +666,7 @@ struct SettingsView: View {
 
             Text(localeService.t("Elige cómo se muestra la app: siempre en claro, siempre en oscuro, o siguiendo el ajuste del sistema.", "Choose how the app looks: always light, always dark, or following the system setting."))
                 .ccFont(.s14)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal)
 
             themeSelectorCard
@@ -677,7 +681,7 @@ struct SettingsView: View {
                 guard option != themeService.preference else { return }
                 themeService.setPreference(option)
                 Haptics.play(.selection)
-                AccessibilityAnnouncement.announce("Tema: \(option.label)")
+                AccessibilityAnnouncement.announce("\(LocaleService.t("Tema", "Theme")): \(option.label)")
             }
         )) {
             ForEach(ThemeService.ThemePreference.allCases) { option in
@@ -690,9 +694,9 @@ struct SettingsView: View {
 
     private var hapticsToggleCard: some View {
         HStack(spacing: 12) {
-            Image(systemName: hapticsEnabled ? "hand.tap.fill" : "hand.tap")
-                .font(.title3)
-                .foregroundStyle(hapticsEnabled ? Color.primary : Color.secondary)
+            Image(ccSymbol: hapticsEnabled ? "hand.tap.fill" : "hand.tap")
+                .font(.cc(.title3))
+                .foregroundStyle(hapticsEnabled ? Color.primary : AppTheme.textMuted)
                 .frame(width: 36, height: 36)
                 .accessibilityHidden(true)
 
@@ -704,7 +708,7 @@ struct SettingsView: View {
                      ? localeService.t("Feedback al tocar y navegar", "Feedback when tapping and navigating")
                      : localeService.t("Silenciados en esta app", "Silenced in this app"))
                     .ccFont(.s12)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
             }
             .accessibilityHidden(true)
 
@@ -726,8 +730,8 @@ struct SettingsView: View {
             .accessibilityLabel(localeService.t("Retornos hápticos", "Haptic feedback"))
             .accessibilityValue(hapticsEnabled ? localeService.t("Activados", "Enabled") : localeService.t("Desactivados", "Disabled"))
             .accessibilityHint(hapticsEnabled
-                               ? localeService.t("Pulsa dos veces para desactivar los retornos de vibración", "Double tap to disable haptic feedback")
-                               : localeService.t("Pulsa dos veces para activar los retornos de vibración", "Double tap to enable haptic feedback"))
+                               ? localeService.t("Desactiva los retornos de vibración", "Disables haptic feedback")
+                               : localeService.t("Activa los retornos de vibración", "Enables haptic feedback"))
             .accessibilityInputLabels([localeService.t("Hápticos", "Haptics"), localeService.t("Vibración", "Vibration"), localeService.t("Retornos", "Feedback")])
             .accessibilityIdentifier(AccessibilityID.hapticsToggle)
         }
@@ -737,9 +741,9 @@ struct SettingsView: View {
 
     private var analyticsToggleCard: some View {
         HStack(spacing: 12) {
-            Image(systemName: analyticsService.isEnabled ? "chart.bar.fill" : "chart.bar")
-                .font(.title3)
-                .foregroundStyle(analyticsService.isEnabled ? Color.primary : Color.secondary)
+            Image(ccSymbol: analyticsService.isEnabled ? "chart.bar.fill" : "chart.bar")
+                .font(.cc(.title3))
+                .foregroundStyle(analyticsService.isEnabled ? Color.primary : AppTheme.textMuted)
                 .frame(width: 36, height: 36)
                 .accessibilityHidden(true)
 
@@ -751,7 +755,7 @@ struct SettingsView: View {
                      ? localeService.t("Ayudas a mejorar la app", "You help improve the app")
                      : localeService.t("Datos anónimos desactivados", "Anonymous data disabled"))
                     .ccFont(.s12)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
             }
             .accessibilityHidden(true)
 
@@ -769,8 +773,8 @@ struct SettingsView: View {
             .accessibilityLabel(localeService.t("Estadísticas de uso", "Usage statistics"))
             .accessibilityValue(analyticsService.isEnabled ? localeService.t("Activadas", "Enabled") : localeService.t("Desactivadas", "Disabled"))
             .accessibilityHint(analyticsService.isEnabled
-                               ? localeService.t("Pulsa dos veces para dejar de compartir datos anónimos de uso", "Double tap to stop sharing anonymous usage data")
-                               : localeService.t("Pulsa dos veces para compartir datos anónimos que ayuden a mejorar la app", "Double tap to share anonymous data that helps improve the app"))
+                               ? localeService.t("Deja de compartir datos anónimos de uso", "Stops sharing anonymous usage data")
+                               : localeService.t("Comparte datos anónimos que ayuden a mejorar la app", "Shares anonymous data that helps improve the app"))
             .accessibilityInputLabels([localeService.t("Estadísticas", "Statistics"), "Analytics", localeService.t("Uso", "Usage")])
             .accessibilityIdentifier("analytics_toggle")
         }
@@ -814,7 +818,7 @@ struct SettingsView: View {
                 "Every feature is free. Contributions help cover servers, tools and maintenance."
             ))
             .ccFont(.s12)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
             .padding(.horizontal)
 
             supportStoryLink
@@ -830,8 +834,8 @@ struct SettingsView: View {
     private var supportStoryLink: some View {
         Link(destination: supportStoryURL) {
             HStack(spacing: 10) {
-                Image(systemName: "info.circle")
-                    .foregroundStyle(.secondary)
+                Image(ccSymbol: "info.circle")
+                    .foregroundStyle(AppTheme.textMuted)
                     .accessibilityHidden(true)
                 Text(localeService.t(
                     "Por qué ahora es gratis y sin anuncios",
@@ -839,8 +843,8 @@ struct SettingsView: View {
                 ))
                 .ccFont(.s14)
                 Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right")
-                    .font(.caption)
+                Image(ccSymbol: "arrow.up.right")
+                    .font(.cc(.caption))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
@@ -871,14 +875,14 @@ struct SettingsView: View {
                         .ccFont(.s14, weight: .semibold)
                     Text(localeService.t("Una aportación voluntaria para sostener un proyecto abierto y gratuito.", "A voluntary contribution to sustain an open and free project."))
                         .ccFont(.s12)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
                 .accessibilityHidden(true)
 
                 Spacer(minLength: 0)
 
-                Image(systemName: "chevron.right")
-                    .font(.caption)
+                Image(ccSymbol: "chevron.right")
+                    .font(.cc(.caption))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
@@ -898,9 +902,9 @@ struct SettingsView: View {
             premium.presentCodeRedemption()
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: "ticket")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
+                Image(ccSymbol: "ticket")
+                    .font(.cc(.body))
+                    .foregroundStyle(AppTheme.textMuted)
                     .frame(width: 36, height: 36)
                     .background(Color(.tertiarySystemBackground))
                     .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.surface))
@@ -912,8 +916,8 @@ struct SettingsView: View {
 
                 Spacer(minLength: 0)
 
-                Image(systemName: "chevron.right")
-                    .font(.caption)
+                Image(ccSymbol: "chevron.right")
+                    .font(.cc(.caption))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
@@ -940,7 +944,7 @@ struct SettingsView: View {
                         .ccFont(.s14, weight: .semibold)
                     Text(localeService.t("Gracias por ayudar a sostener el proyecto.", "Thank you for helping sustain the project."))
                         .ccFont(.s12)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
                 Spacer(minLength: 0)
             }
@@ -955,9 +959,10 @@ struct SettingsView: View {
                     Text(localeService.t("Gestionar suscripción", "Manage subscription"))
                         .ccFont(.s14)
                     Spacer()
-                    Image(systemName: "arrow.up.right.square")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Image(ccSymbol: "arrow.up.right.square")
+                        .accessibilityHidden(true)
+                        .font(.cc(.caption))
+                        .foregroundStyle(AppTheme.textMuted)
                 }
                 .padding(16)
             }
@@ -974,9 +979,10 @@ struct SettingsView: View {
                     Text(localeService.t("Canjear código", "Redeem code"))
                         .ccFont(.s14)
                     Spacer()
-                    Image(systemName: "ticket")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Image(ccSymbol: "ticket")
+                        .accessibilityHidden(true)
+                        .font(.cc(.caption))
+                        .foregroundStyle(AppTheme.textMuted)
                 }
                 .padding(16)
             }
@@ -988,7 +994,7 @@ struct SettingsView: View {
 
     private var founderCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(localeService.t("Fundador", "Founder"), systemImage: "medal.fill")
+            Label(localeService.t("Fundador", "Founder"), ccSymbol: "medal.fill")
                 .ccFont(.s16, weight: .semibold)
                 .foregroundStyle(.orange)
             Text(localeService.t(
@@ -996,7 +1002,7 @@ struct SettingsView: View {
                 "Your previous Premium plan will not become another subscription. You keep the Founder icon permanently."
             ))
             .ccFont(.s12)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.textMuted)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1056,6 +1062,7 @@ struct SettingsView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 42, height: 42)
+                    .accessibilityHidden(true)
                     .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.surface))
                     .overlay {
                         RoundedRectangle(cornerRadius: AppTheme.Radius.surface)
@@ -1068,9 +1075,9 @@ struct SettingsView: View {
                 // La marca reserva su alto en todas las opciones para que
                 // los iconos queden a la misma altura con cualquier número
                 // de opciones; solo se ve en la elegida.
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Image(ccSymbol: "checkmark.circle.fill")
+                    .font(.cc(.caption))
+                    .foregroundStyle(AppTheme.textMuted)
                     .opacity(premium.supporterIcon == icon ? 1 : 0)
                     .accessibilityHidden(true)
             }
@@ -1099,7 +1106,7 @@ struct SettingsView: View {
                         .ccFont(.s14, weight: .semibold)
                     Text("Toggle solo visible en builds Debug.")
                         .ccFont(.s12)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
                 Spacer(minLength: 0)
                 Toggle("Forzar Amigo", isOn: Binding(
@@ -1114,6 +1121,36 @@ struct SettingsView: View {
         .ccCardSurface()
     }
     #endif
+
+    // MARK: - Créditos
+
+    @ViewBuilder
+    private var creditsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(icon: "info.circle", title: localeService.t("Créditos", "Credits"))
+            Link(destination: URL(string: "https://www.met.no/en")!) {
+                HStack(spacing: 12) {
+                    Image(ccSymbol: "cloud.sun")
+                        .font(.cc(.body))
+                        .foregroundStyle(AppTheme.textMuted)
+                        .frame(width: 28, height: 28)
+                        .accessibilityHidden(true)
+                    Text(localeService.t("Datos de MET Norway", "Data from MET Norway"))
+                        .ccFont(.s14)
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                    Image(ccSymbol: "arrow.up.right")
+                        .font(.cc(.caption))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .padding(14)
+                .ccCardSurface()
+            }
+            .accessibilityHint(localeService.t("Se abrirá en el navegador", "Will open in browser"))
+            .padding(.horizontal)
+        }
+    }
 
     // MARK: - Privacidad
 
@@ -1130,9 +1167,9 @@ struct SettingsView: View {
                 // Enlace a política de privacidad
                 Link(destination: privacyPolicyURL) {
                     HStack(spacing: 12) {
-                        Image(systemName: "doc.text")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
+                        Image(ccSymbol: "doc.text")
+                            .font(.cc(.body))
+                            .foregroundStyle(AppTheme.textMuted)
                             .frame(width: 28, height: 28)
                             .accessibilityHidden(true)
 
@@ -1142,8 +1179,8 @@ struct SettingsView: View {
 
                         Spacer(minLength: 0)
 
-                        Image(systemName: "arrow.up.right")
-                            .font(.caption)
+                        Image(ccSymbol: "arrow.up.right")
+                            .font(.cc(.caption))
                             .foregroundStyle(.tertiary)
                             .accessibilityHidden(true)
                     }
@@ -1161,8 +1198,8 @@ struct SettingsView: View {
                     showDeleteConfirmation = true
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "trash")
-                            .font(.body)
+                        Image(ccSymbol: "trash")
+                            .font(.cc(.body))
                             .foregroundStyle(.red)
                             .frame(width: 28, height: 28)
                             .accessibilityHidden(true)
@@ -1173,7 +1210,7 @@ struct SettingsView: View {
                                 .foregroundStyle(.red)
                             Text(localeService.t("Borra tu token de notificaciones del servidor", "Deletes your notification token from the server"))
                                 .ccFont(.s12)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(AppTheme.textMuted)
                         }
 
                         Spacer(minLength: 0)
@@ -1194,9 +1231,9 @@ struct SettingsView: View {
 
     private func sectionHeader(icon: String, title: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.title3)
-                .foregroundStyle(.secondary)
+            Image(ccSymbol: icon)
+                .font(.cc(.title3))
+                .foregroundStyle(AppTheme.textMuted)
                 .accessibilityHidden(true)
             Text(title)
                 .ccFont(.s20, weight: .bold)
@@ -1207,9 +1244,9 @@ struct SettingsView: View {
 
     private var notificationToggleCard: some View {
         HStack(spacing: 12) {
-            Image(systemName: manager.isSubscribed ? "bell.fill" : "bell.slash")
-                .font(.title3)
-                .foregroundStyle(manager.isSubscribed ? Color.primary : Color.secondary)
+            Image(ccSymbol: manager.isSubscribed ? "bell.fill" : "bell.slash")
+                .font(.cc(.title3))
+                .foregroundStyle(manager.isSubscribed ? Color.primary : AppTheme.textMuted)
                 .frame(width: 36, height: 36)
                 .accessibilityHidden(true)
 
@@ -1221,7 +1258,7 @@ struct SettingsView: View {
                      ? localeService.t("Recibirás avisos importantes", "You will receive important alerts")
                      : localeService.t("Activa para recibir avisos", "Enable to receive alerts"))
                     .ccFont(.s12)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
             }
             .accessibilityHidden(true)
 
@@ -1248,8 +1285,8 @@ struct SettingsView: View {
             .accessibilityLabel(localeService.t("Notificaciones push", "Push notifications"))
             .accessibilityValue(manager.isSubscribed ? localeService.t("Activadas", "Enabled") : localeService.t("Desactivadas", "Disabled"))
             .accessibilityHint(manager.isSubscribed
-                               ? localeService.t("Pulsa dos veces para desactivar las notificaciones", "Double tap to disable notifications")
-                               : localeService.t("Pulsa dos veces para activar las notificaciones", "Double tap to enable notifications"))
+                               ? localeService.t("Desactiva las notificaciones", "Disables notifications")
+                               : localeService.t("Activa las notificaciones", "Enables notifications"))
             .accessibilityInputLabels([localeService.t("Notificaciones push", "Push notifications"), localeService.t("Notificaciones", "Notifications"), localeService.t("Avisos", "Alerts")])
             .accessibilityIdentifier(AccessibilityID.notificationsToggle)
         }
@@ -1262,13 +1299,13 @@ struct SettingsView: View {
         switch manager.authorizationStatus {
         case .denied:
             HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.caption)
+                Image(ccSymbol: "exclamationmark.triangle")
+                    .font(.cc(.caption))
                     .foregroundStyle(.orange)
                     .accessibilityHidden(true)
                 Text(localeService.t("Las notificaciones están bloqueadas en Ajustes del sistema. Actívalas en Ajustes → Notificaciones → Calendario Ciclismo.", "Notifications are blocked in system Settings. Enable them in Settings → Notifications → Calendario Ciclismo."))
                     .ccFont(.s12)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
             }
             .padding(.horizontal, 4)
             .accessibilityElement(children: .combine)
@@ -1281,14 +1318,14 @@ struct SettingsView: View {
 
     private func notificationBullet(icon: String, text: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Image(ccSymbol: icon)
+                .font(.cc(.caption))
+                .foregroundStyle(AppTheme.textMuted)
                 .frame(width: 20)
                 .accessibilityHidden(true)
             Text(text)
                 .ccFont(.s12)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textMuted)
         }
         .accessibilityElement(children: .combine)
     }
@@ -1362,9 +1399,9 @@ private struct FeedCard: View {
     var body: some View {
         Button(action: onSubscribe) {
             HStack(spacing: 12) {
-                Image(systemName: feed.icon)
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
+                Image(ccSymbol: feed.icon)
+                    .font(.cc(.title3))
+                    .foregroundStyle(AppTheme.textMuted)
                     .frame(width: 36, height: 36)
                     .accessibilityHidden(true)
 
@@ -1375,7 +1412,7 @@ private struct FeedCard: View {
 
                     Text(feed.description)
                         .ccFont(.s12)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textMuted)
                         .lineLimit(2)
                 }
 
@@ -1383,7 +1420,7 @@ private struct FeedCard: View {
 
                 Label(
                     isSubscribed ? LocaleService.t("Añadido", "Added") : LocaleService.t("Añadir", "Add"),
-                    systemImage: isSubscribed ? "checkmark" : "plus"
+                    ccSymbol: isSubscribed ? "checkmark" : "plus"
                 )
                 .ccFont(.s12, weight: .semibold)
                 .padding(.horizontal, 10)
@@ -1399,7 +1436,7 @@ private struct FeedCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(LocaleService.t("Calendario", "Calendar")) \(feed.label), \(feed.description)")
         .accessibilityValue(isSubscribed ? LocaleService.t("Añadido", "Added") : LocaleService.t("No añadido", "Not added"))
-        .accessibilityHint(isSubscribed ? LocaleService.t("Ya estás suscrito", "Already subscribed") : LocaleService.t("Pulsa dos veces para suscribirte", "Double tap to subscribe"))
+        .accessibilityHint(isSubscribed ? LocaleService.t("Ya estás suscrito", "Already subscribed") : LocaleService.t("Inicia la suscripción", "Starts the subscription"))
         .accessibilityAddTraits(isSubscribed ? [.isSelected] : [])
         .accessibilityIdentifier(AccessibilityID.feedCard(feed.id))
         .accessibilityInputLabels(["\(LocaleService.t("Suscribirse a", "Subscribe to")) \(feed.label)", feed.label, "\(LocaleService.t("Calendario", "Calendar")) \(feed.label)"])

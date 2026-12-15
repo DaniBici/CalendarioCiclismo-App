@@ -2,9 +2,9 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <script>!function(){var l=window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>
+  <script>!function(){var t;try{t=localStorage.getItem("cc-theme")}catch(e){}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="apple-itunes-app" content="app-id=6761902611">
   <title>Calendario - Calendario Ciclismo App</title>
@@ -26,7 +26,7 @@
   <meta property="og:title" content="Calendario 2026 - Calendario Ciclismo App">
   <meta property="og:description" content="Calendario completo del ciclismo profesional: vista mensual y de temporada con todas las carreras WorldTour, Pro Series y categorías inferiores.">
   <meta property="og:url" content="https://calendariociclismo.app/calendario/">
-  <meta property="og:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg">
+  <meta property="og:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Calendario Ciclismo">
@@ -34,7 +34,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Calendario 2026 - Calendario Ciclismo App">
   <meta name="twitter:description" content="Calendario completo del ciclismo profesional: vista mensual y de temporada con todas las carreras WorldTour, Pro Series y categorías inferiores.">
-  <meta name="twitter:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo.jpg">
+  <meta name="twitter:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg">
   <meta name="twitter:image:alt" content="Calendario Ciclismo">
   <link rel="preconnect" href="https://bcecwlkynpgovnzhbpah.supabase.co" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -50,35 +50,19 @@
   <!-- ── Barra de filtros — subvista TEMPORADA ─────────────────── -->
   <div class="temporada-filters" id="temporadaFilters" hidden>
     <div class="temporada-filters__inner">
-      <div class="temporada-filters__row1">
-        <select class="temporada-select" id="filterYear" aria-label="Año"></select>
-        <select class="temporada-select temporada-select--month" id="filterMonth" aria-label="Mes">
-          <option value="">- Mes -</option>
-          <option value="01">Enero</option>
-          <option value="02">Febrero</option>
-          <option value="03">Marzo</option>
-          <option value="04">Abril</option>
-          <option value="05">Mayo</option>
-          <option value="06">Junio</option>
-          <option value="07">Julio</option>
-          <option value="08">Agosto</option>
-          <option value="09">Septiembre</option>
-          <option value="10">Octubre</option>
-          <option value="11">Noviembre</option>
-          <option value="12">Diciembre</option>
-        </select>
-        <select class="temporada-select temporada-select--country" id="filterCountry" aria-label="País"><option value="">Países</option></select>
+      <!-- Conmutador de vista a la izquierda y «Filtros» a la derecha, como en Hoy y Resultados; en móvil, los selectores pasan a una segunda línea. -->
+      <div class="temporada-filters__row1 cal-bar">
+        <div class="discipline-switch cal-view-switch" role="group" aria-label="Vista del calendario"><span class="discipline-switch__option discipline-switch__option--active" aria-current="true">Temporada</span><button type="button" class="discipline-switch__option" data-cal-switch="mes">Mes</button></div>
+        <div class="cal-bar__controls">
+          <label class="cal-select-btn"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><select class="temporada-select" id="filterYear" aria-label="Año"></select></label>
+          <label class="cal-select-btn"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><select class="temporada-select temporada-select--country" id="filterCountry" aria-label="País"><option value="">Países</option></select></label>
+          <a class="btn-ical btn-ical--inline" aria-label="Suscribirse" title="Suscribirse" href="/suscripcion/">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span class="btn-ical__label">Suscribirse</span>
+          </a>
+        </div>
         <div class="temporada-filter-slot" id="filterCats"><div class="menu-button filter-menu-wrap"><button type="button" class="filter-menu-btn tcat-btn" id="temporadaFilterBtn" data-menu-button aria-haspopup="menu" aria-expanded="false" aria-controls="temporadaFilterMenu"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg><span>Filtros</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="menu-popover filter-menu" id="temporadaFilterMenu" role="menu" aria-label="Filtros" popover><div class="filter-menu__group" role="group"><button type="button" class="menu-popover__item filter-menu__option" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-group="level" data-value="wt"><span class="filter-menu__check"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>WorldTour</button><button type="button" class="menu-popover__item filter-menu__option" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-group="level" data-value="pro"><span class="filter-menu__check"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Profesional</button><button type="button" class="menu-popover__item filter-menu__option" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-group="level" data-value="dev"><span class="filter-menu__check"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>.2</button></div><div class="filter-menu__group filter-menu__group--sep" role="group"><button type="button" class="menu-popover__item filter-menu__option" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-group="gender" data-value="male"><span class="filter-menu__check"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Masculino</button><button type="button" class="menu-popover__item filter-menu__option" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-group="gender" data-value="female"><span class="filter-menu__check"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Femenino</button></div><button type="button" class="menu-popover__item filter-menu__clear" role="menuitem" tabindex="-1" id="temporadaFilterClear" disabled>Limpiar filtros</button></div></div></div>
-        <a class="btn-ical btn-ical--inline" href="/suscripcion/">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span class="btn-ical__label">Calendario</span>
-        </a>
-        <!-- Toggle de subvista: SIEMPRE fijo arriba a la derecha (margin-left:auto),
-             mismo sitio que en la barra de Mes — espejo del action del TopAppBar. -->
-        <button class="cal-view-toggle" data-cal-switch="mes" title="Vista mensual">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          Mes
-        </button>
+        <div class="cal-month-chips cal-month-chips--season" id="filterMonth" role="group" aria-label="Mes"><button type="button" class="cal-month-chip cal-month-chip--active" data-month="">Todos</button><button type="button" class="cal-month-chip" data-month="01">Ene</button><button type="button" class="cal-month-chip" data-month="02">Feb</button><button type="button" class="cal-month-chip" data-month="03">Mar</button><button type="button" class="cal-month-chip" data-month="04">Abr</button><button type="button" class="cal-month-chip" data-month="05">May</button><button type="button" class="cal-month-chip" data-month="06">Jun</button><button type="button" class="cal-month-chip" data-month="07">Jul</button><button type="button" class="cal-month-chip" data-month="08">Ago</button><button type="button" class="cal-month-chip" data-month="09">Sept</button><button type="button" class="cal-month-chip" data-month="10">Oct</button><button type="button" class="cal-month-chip" data-month="11">Nov</button><button type="button" class="cal-month-chip" data-month="12">Dic</button></div>
       </div>
     </div>
   </div>
@@ -86,15 +70,14 @@
   <!-- ── Barra de filtros — subvista MES (agenda mensual) ──────── -->
   <div class="temporada-filters cal-mes-bar" id="mesBar" hidden>
     <div class="temporada-filters__inner">
-      <div class="cal-mes-bar__row1">
-        <select class="temporada-select" id="mesYear" aria-label="Año del calendario"></select>
-        <div class="cal-month-chips" id="mesChips"></div>
+      <div class="cal-mes-bar__row1 cal-bar">
+        <div class="discipline-switch cal-view-switch" role="group" aria-label="Vista del calendario"><button type="button" class="discipline-switch__option" data-cal-switch="temporada">Temporada</button><span class="discipline-switch__option discipline-switch__option--active" aria-current="true">Mes</span></div>
+        <div class="cal-bar__controls">
+          <label class="cal-select-btn"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><select class="temporada-select" id="mesYear" aria-label="Año del calendario"></select></label>
+          <div class="cal-month-chips" id="mesChips"></div>
+          <button class="month-today-btn cal-today-btn" id="mesTodayBtn">Hoy</button>
+        </div>
         <div class="temporada-filter-slot" id="mesCats"><div class="menu-button filter-menu-wrap"><button type="button" class="filter-menu-btn tcat-btn" id="mesFilterBtn" data-menu-button aria-haspopup="menu" aria-expanded="false" aria-controls="mesFilterMenu"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg><span>Filtros</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="menu-popover filter-menu" id="mesFilterMenu" role="menu" aria-label="Filtros" popover><div class="filter-menu__group" role="group"><button type="button" class="menu-popover__item filter-menu__option" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-group="level" data-value="wt"><span class="filter-menu__check"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>WorldTour</button><button type="button" class="menu-popover__item filter-menu__option" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-group="level" data-value="pro"><span class="filter-menu__check"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Profesional</button><button type="button" class="menu-popover__item filter-menu__option" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-group="level" data-value="dev"><span class="filter-menu__check"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>.2</button></div><div class="filter-menu__group filter-menu__group--sep" role="group"><button type="button" class="menu-popover__item filter-menu__option" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-group="gender" data-value="male"><span class="filter-menu__check"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Masculino</button><button type="button" class="menu-popover__item filter-menu__option" role="menuitemcheckbox" tabindex="-1" aria-checked="true" data-group="gender" data-value="female"><span class="filter-menu__check"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Femenino</button></div><button type="button" class="menu-popover__item filter-menu__clear" role="menuitem" tabindex="-1" id="mesFilterClear" disabled>Limpiar filtros</button></div></div></div>
-        <button class="month-today-btn cal-today-btn" id="mesTodayBtn">Hoy</button>
-        <button class="cal-view-toggle" data-cal-switch="temporada" title="Vista de temporada">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-          Temporada
-        </button>
       </div>
     </div>
   </div>

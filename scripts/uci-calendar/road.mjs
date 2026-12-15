@@ -10,6 +10,10 @@
 // `--races` es un volcado JSON de `races` (una fila por edición) para resolver
 // el enlace de series y detectar lo ya cargado. El SQL requiere la columna
 // `races."uciCalendarId"` (migración `races_uci_calendar_id`).
+//
+// Las fichas solo júnior van aparte (`junior` del manifiesto). `--junior` es el
+// volcado de private.junior_races y `--junior-sql` recibe su alta en las tablas
+// privadas de preparación.
 import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,12 +43,21 @@ export const ROAD_CLASSES = {
   '1.Ncup': { excluded: 'unsupported_class' },
   '2.Ncup': { excluded: 'unsupported_class' },
   '1.2S': { excluded: 'unsupported_class' },
-  JC: { excluded: 'unsupported_class' },
+  // Juegos Olímpicos y continentales: revisión editorial, con la clase en
+  // `eventClass` y en `uciCategory` el valor que leen las apps anteriores a la
+  // 5.6.1. JR solo agrupa el evento o sus pruebas sub23 (assignEventClass).
+  JO: { uciCategory: 'WC', eventClass: 'JO', championship: true },
+  JC: { uciCategory: '1.2', eventClass: 'JC', championship: true },
   JR: { excluded: 'unsupported_class' },
   JOJ: { excluded: 'unsupported_class' },
   CRT: { excluded: 'unsupported_class' },
   CRTP: { excluded: 'unsupported_class' },
 };
+
+// Clases con pruebas solo júnior (MJ, WJ). La ficha lleva la clase con sufijo J
+// y espera en las tablas privadas de preparación hasta la fase 1 de la 5.3
+// (docs/runbooks/calendario-uci-carretera.md, «Calendario júnior»).
+export const JUNIOR_CLASSES = { '1.1': '1.1J', '2.1': '2.1J', '1.Ncup': '1.NcupJ', '2.Ncup': '2.NcupJ' };
 
 export function roadYear(year) {
   const value = Number(year);
@@ -65,6 +78,22 @@ export function slugBase(text) {
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+// Nombres por defecto de una ficha júnior: el nombre UCI con la marca de edad
+// y, en la femenina, la de género, si no las trae ya. Desambiguan los slugs
+// frente a la edición elite de la misma carrera; la revisión editorial los
+// ajusta después en la preparación, donde no se reescriben.
+const JUNIOR_MARK = /\b(junior|juniors|juniores|junioren|u19|mj|wj)\b/;
+const WOMEN_MARK = /\b(women|woman|womens|ladies|femmes|feminin|feminine|feminines|femenina|donne|dames|vrouwen|wj)\b/;
+
+export function juniorNames(name, gender) {
+  const folded = foldName(name);
+  const junior = JUNIOR_MARK.test(folded);
+  const women = gender === 'female' && !WOMEN_MARK.test(folded);
+  const es = `${name}${junior ? '' : ' júnior'}${women ? ' femenina' : ''}`;
+  const en = `${name}${junior ? '' : ' Juniors'}${women ? ' Women' : ''}`;
+  return { name: es, nameEn: en, slugBase: slugBase(es), slugEnBase: slugBase(en) };
+}
+
 // Competición del directorio UCI normalizada. `manual` marca lo que no se
 // puede volcar sin decisión editorial: campeonatos y competiciones con varias
 // categorías o géneros en una sola ficha.
@@ -79,16 +108,19 @@ export function normalizeRoadCompetition(item, { year, countryCode }) {
   const { startDate, endDate } = uciDates(item, name);
   const country = countryCode(item.countryCode);
   const iso = country ? country.toUpperCase() : null;
-  const excluded = reason => ({ excludedCompetition: { uciCalendarId, name, classCode: klass.code, reason, startDate, countryCode: iso } });
+  const excluded = reason => ({ excludedCompetition: { uciCalendarId, name, classCode: klass.code, reason, startDate, endDate, countryCode: iso } });
   // El filtro de fechas solapa el año civil: las pruebas que empezaron el año
   // anterior se conservan en su edición.
   if (!startDate.startsWith(`${target}-`)) return excluded('outside_year');
-  if (klass.excluded) return excluded(klass.excluded);
   const categories = (item.categoryCodes || []).map(code => ({
     category: code, gender: UCI_CATEGORY[code]?.gender || null, ageCategory: UCI_CATEGORY[code]?.age || null,
   }));
-  // `races` no distingue la categoría de edad: las fichas solo junior quedan fuera.
-  if (categories.length && categories.every(c => c.ageCategory === 'junior')) return excluded('junior');
+  // Fichas solo júnior: categoría con sufijo J en las clases de JUNIOR_CLASSES;
+  // en el resto (campeonatos nacionales, criteriums…) manda la exclusión de la clase.
+  const junior = categories.length > 0 && categories.every(c => c.ageCategory === 'junior');
+  const juniorCategory = junior ? JUNIOR_CLASSES[klass.code] : null;
+  if (klass.excluded && !juniorCategory) return excluded(klass.excluded);
+  if (junior && !juniorCategory) return excluded('junior');
   const genders = [...new Set(categories.map(c => c.gender).filter(Boolean))];
   const manualReasons = [];
   if (klass.championship) manualReasons.push('championship');
@@ -98,16 +130,20 @@ export function normalizeRoadCompetition(item, { year, countryCode }) {
   const raceFormat = klass.championship
     ? (startDate === endDate ? 'one_day' : 'stage_race')
     : (klass.code[0] === '2' ? 'stage_race' : 'one_day');
+  const gender = genders.length === 1 ? genders[0] : null;
+  const names = junior ? juniorNames(name, gender) : { name, nameEn: name, slugBase: slugBase(name), slugEnBase: slugBase(name) };
   const race = {
     uciCalendarId,
     uciCompetitionId: item.id,
     calendarSourceUrl: `https://www.uci.org/competition-details/${item.seasonYear}/ROA/${uciCalendarId}`,
-    name,
-    nameEn: name,
+    name: names.name,
+    nameEn: names.nameEn,
     originalName: name,
-    uciCategory: klass.uciCategory,
+    uciCategory: juniorCategory || klass.uciCategory,
+    ...(klass.eventClass ? { eventClass: klass.eventClass } : {}),
     classCode: klass.code,
-    gender: genders.length === 1 ? genders[0] : null,
+    ...(junior ? { ageCategory: 'junior' } : {}),
+    gender,
     raceFormat,
     countryCode: iso,
     startDate,
@@ -115,8 +151,8 @@ export function normalizeRoadCompetition(item, { year, countryCode }) {
     year: target,
     venue: String(item.venue || '').trim() || null,
     websiteUrl: organizerWebsite(item.website),
-    slug: `${slugBase(name) || 'carrera'}-${target}`,
-    slugEn: `${slugBase(name) || 'race'}-${target}`,
+    slug: `${names.slugBase || 'carrera'}-${target}`,
+    slugEn: `${names.slugEnBase || 'race'}-${target}`,
     categories,
     raceTypes: (item.raceTypes || []).map(type => type.code).filter(Boolean),
   };
@@ -140,22 +176,38 @@ export async function collectUciRoadCalendar({ year, fetcher = fetch, countryCod
   // octubre–diciembre que la UCI asigna a la temporada siguiente.
   const { items, url } = await listUciCompetitions({ fetcher, query: { disciplineCode: 'ROA', dateFrom: `${target}-01-01`, dateTo: `${target}-12-31` } });
   if (!items.length) throw new Error('Calendario UCI vacío: no se genera una importación vacía.');
-  const errors = [], byCalendarId = new Map();
+  const errors = [], byCalendarId = new Map(), exclusions = [], withoutCalendarId = [];
   for (const item of items) {
     const id = uciCalendarIdOf(item);
-    if (!id) errors.push({ uciCompetitionId: item.id, name: item.name, error: 'Sin ID de calendario (v1Code)' });
+    // Sin ID de calendario: fichas recién publicadas con el código nuevo del
+    // directorio (`ROA_2027_CN_001607`) y `v1Code` nulo, que la UCI asigna
+    // después. Si su clase se descarta, se excluyen como las demás; si se
+    // importaría, va a `withoutCalendarId` y entra cuando tenga ID, porque
+    // `races."uciCalendarId"` es la clave del alta.
+    if (!id) {
+      const entry = {
+        uciCalendarId: null, uciCompetitionId: item.id, code: item.code ?? null, name: String(item.name || '').trim(),
+        classCode: String(item.classCode || '').trim(), startDate: item.startDate?.slice(0, 10) ?? null,
+        endDate: item.endDate?.slice(0, 10) ?? null, countryCode: countryCode(item.countryCode)?.toUpperCase() ?? null,
+      };
+      const excludedClass = roadClass(item.classCode).excluded;
+      if (excludedClass) exclusions.push({ ...entry, reason: excludedClass });
+      else withoutCalendarId.push(entry);
+    }
     else if (byCalendarId.has(id)) errors.push({ uciCalendarId: id, name: item.name, error: 'ID de calendario repetido' });
     else byCalendarId.set(id, item);
   }
-  const races = [], manual = [], exclusions = [];
+  const races = [], junior = [], manual = [];
   for (const [uciCalendarId, item] of [...byCalendarId].sort(([a], [b]) => a - b)) {
     try {
       const normalized = normalizeRoadCompetition(item, { year: target, countryCode });
       if (normalized.excludedCompetition) exclusions.push(normalized.excludedCompetition);
       else if (normalized.manual) manual.push({ ...normalized.race, manualReasons: normalized.manualReasons });
+      else if (normalized.race.ageCategory === 'junior') junior.push(normalized.race);
       else races.push(normalized.race);
     } catch (error) { errors.push({ uciCalendarId, name: item.name, error: error.message }); }
   }
+  assignEventClass([...races, ...manual], exclusions);
   const programmes = await mapLimited(manual, async race => uciProgramme(await getUciCompetition({ fetcher, id: race.uciCompetitionId })), { concurrency, onProgress });
   manual.forEach((race, index) => { race.programme = programmes.results[index] ?? null; });
   errors.push(...programmes.errors.map(({ item, error }) => ({ uciCalendarId: item.uciCalendarId, name: item.name, error })));
@@ -168,8 +220,11 @@ export async function collectUciRoadCalendar({ year, fetcher = fetch, countryCod
       if (n > 1) item[field] = `${item[field]}-${n}`;
     }
   };
-  races.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.uciCalendarId - b.uciCalendarId);
+  const byDate = (a, b) => a.startDate.localeCompare(b.startDate) || a.uciCalendarId - b.uciCalendarId;
+  races.sort(byDate);
   races.forEach(uniqueSlugs);
+  junior.sort(byDate);
+  junior.forEach(uniqueSlugs);
   manual.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.uciCalendarId - b.uciCalendarId);
   manual.forEach(uniqueSlugs);
   return {
@@ -182,13 +237,42 @@ export async function collectUciRoadCalendar({ year, fetcher = fetch, countryCod
     summary: {
       listedCompetitions: byCalendarId.size,
       races: races.length,
+      junior: junior.length,
       manual: manual.length,
       excludedCompetitions: exclusions.length,
     },
     races,
+    junior,
     manual,
     exclusions,
+    withoutCalendarId,
   };
+}
+
+// ── Juegos continentales y regionales ───────────────────────────────────────
+
+// La UCI inscribe como 1.2 las pruebas élite de juegos y campeonatos
+// subregionales, y reserva JC o JR para la ficha que agrupa el evento o sus
+// pruebas sub23 (docs/plans/juegos-regionales-continentales.md). `eventClass`
+// toma la clase de esa ficha (mismo país, salida dentro de sus fechas) o, sin
+// ella, JR por el nombre, con `eventClassReview` para revisarlo a mano.
+const GAMES_NAME = /\b(juegos|games|giochi|jeux|odesur)\b|centroamerican|central american|caribbean (elite )?road (cycling )?championships|campeonato del caribe/i;
+const GAMES_CLASSES = new Set(['JC', 'JR']);
+
+export function assignEventClass(races, exclusions) {
+  const umbrellas = [...exclusions, ...races].filter(item => GAMES_CLASSES.has(item.classCode));
+  for (const race of races) {
+    if (race.eventClass || !['1.2', '2.2', '1.2U', '2.2U'].includes(race.uciCategory)) continue;
+    const umbrella = umbrellas.find(item => item.countryCode === race.countryCode
+      && item.startDate <= race.startDate && race.startDate <= (item.endDate || item.startDate));
+    if (umbrella) {
+      race.eventClass = umbrella.classCode;
+      race.eventClassFrom = umbrella.uciCalendarId;
+    } else if (GAMES_NAME.test(race.originalName || race.name)) {
+      race.eventClass = 'JR';
+      race.eventClassReview = true;
+    }
+  }
 }
 
 // ── Enlace de series y detección de lo pendiente ────────────────────────────
@@ -199,12 +283,15 @@ export function foldName(text) {
     .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-// Categoría de edad de una edición: sufijo U de la clase, categoría UCI
-// MU/WU o, en `races`, Copa de Naciones (sub-23; no hay junior) y nombres
-// con la marca sub-23.
+// Categoría de edad de una edición: júnior por el sufijo J de la categoría o
+// por las categorías MJ/WJ; sub-23 por el sufijo U de la clase, la categoría
+// UCI MU/WU o, en `races`, la Copa de Naciones sin sufijo J y los nombres con
+// la marca sub-23.
 const U23_NAME = /\b(u23|under 23|sub ?23|espoirs|beloften)\b/;
 
-export function raceAge({ classCode, uciCategory, categories, name, nameEn } = {}) {
+export function raceAge({ classCode, uciCategory, ageCategory, categories, name, nameEn } = {}) {
+  if (ageCategory === 'junior' || /J$/.test(uciCategory || '')) return 'junior';
+  if ((categories || []).length && categories.every(c => c.ageCategory === 'junior')) return 'junior';
   const code = String(classCode || uciCategory || '');
   if (/U$/.test(code) || /Ncup$/.test(code)) return 'u23';
   if ((categories || []).some(c => c.ageCategory === 'u23')) return 'u23';
@@ -302,6 +389,8 @@ export function matchSeries(index, race, { threshold = 0.72 } = {}) {
   const best = { same: null, other: null };
   for (const row of pool) {
     if (!(row.year < year)) continue;
+    // Júnior y el resto de edades no comparten serie en ningún sentido.
+    if ((row.age === 'junior') !== (age === 'junior')) continue;
     const { name, nucleus, shared } = compareNames(variants, row);
     const sameCountry = !!country && row.countryCode === country;
     const sameFormat = !format || !row.format || format === row.format;
@@ -329,18 +418,28 @@ export function matchSeries(index, race, { threshold = 0.72 } = {}) {
   };
 }
 
-export function pendingRaces(manifest, loadedCalendarIds) {
+export function pendingRaces(manifest, loadedCalendarIds, list = 'races') {
   const loaded = new Set((loadedCalendarIds || []).map(String));
-  return manifest.races.filter(race => !loaded.has(String(race.uciCalendarId)));
+  return (manifest[list] || []).filter(race => !loaded.has(String(race.uciCalendarId)));
 }
 
 // ── SQL idempotente ─────────────────────────────────────────────────────────
 
 const sqlText = value => value === null || value === undefined ? 'null' : `'${String(value).replace(/'/g, "''")}'`;
 
+// Tablas de destino: las públicas o, para el calendario júnior, sus copias
+// privadas de preparación (migración `calendario_junior_preparacion`).
+const DUMP_TABLES = {
+  public: { series: 'race_series', races: 'races' },
+  junior: { series: 'private.junior_race_series', races: 'private.junior_races' },
+};
+
 // `slug` y `slugEn` tienen índice único propio (`races_slug_key`,
-// `races_slugEn_key`); cada uno se desambigua frente a los ya cargados.
-export function roadDumpSql({ manifest, seriesIndex, loadedSlugs = [], loadedSlugsEn = [] }) {
+// `races_slugEn_key`); cada uno se desambigua frente a los ya cargados, que
+// para el júnior incluyen los de `races` y los de la preparación.
+export function roadDumpSql({ manifest, seriesIndex, loadedSlugs = [], loadedSlugsEn = [], target = 'public' }) {
+  const tables = DUMP_TABLES[target];
+  if (!tables) throw new Error(`Destino de volcado desconocido: ${target}`);
   const taken = { slug: new Set((loadedSlugs || []).filter(Boolean)), slugEn: new Set((loadedSlugsEn || []).filter(Boolean)) };
   const free = (field, base) => {
     let value = base, n = 1;
@@ -360,13 +459,13 @@ export function roadDumpSql({ manifest, seriesIndex, loadedSlugs = [], loadedSlu
     rows.push({ ...race, slug, slugEn, raceSeriesId: seriesId, seriesMatch: confidence, ...match });
   }
   for (const [id, race] of series) {
-    lines.push(`insert into race_series (id,"canonicalName",gender) values (${sqlText(id)},${sqlText(race.name)},${sqlText(race.gender)}) on conflict (id) do nothing;`);
+    lines.push(`insert into ${tables.series} (id,"canonicalName",gender) values (${sqlText(id)},${sqlText(race.name)},${sqlText(race.gender)}) on conflict (id) do nothing;`);
   }
   for (const row of rows) {
     lines.push([
-      'insert into races (id,name,"nameEn","originalName",slug,"slugEn","uciCategory",gender,"raceFormat","countryCode","startDate","endDate",year,"raceSeriesId","uciCalendarId") values (',
+      `insert into ${tables.races} (id,name,"nameEn","originalName",slug,"slugEn","uciCategory",gender,"raceFormat","countryCode","startDate","endDate",year,"raceSeriesId","uciCalendarId","eventClass") values (`,
       `${sqlText(`uci-${row.year}-${row.uciCalendarId}`)},${sqlText(row.name)},${sqlText(row.nameEn)},${sqlText(row.originalName)},${sqlText(row.slug)},${sqlText(row.slugEn)},`,
-      `${sqlText(row.uciCategory)},${sqlText(row.gender)},${sqlText(row.raceFormat)},${sqlText(row.countryCode)},${sqlText(row.startDate)},${sqlText(row.endDate)},${row.year},${sqlText(row.raceSeriesId)},${sqlText(row.uciCalendarId)})`,
+      `${sqlText(row.uciCategory)},${sqlText(row.gender)},${sqlText(row.raceFormat)},${sqlText(row.countryCode)},${sqlText(row.startDate)},${sqlText(row.endDate)},${row.year},${sqlText(row.raceSeriesId)},${sqlText(row.uciCalendarId)},${sqlText(row.eventClass)})`,
       'on conflict ("uciCalendarId") do nothing;',
     ].join(''));
   }
@@ -411,14 +510,36 @@ async function main() {
     pendingExactSeries: count('exact'),
     pendingFuzzySeries: count('fuzzy'),
     pendingNewSeries: count('new'),
+    withoutCalendarId: manifest.withoutCalendarId.length,
   };
-  const out = value('--out');
-  if (out) writeFileSync(resolve(out), `${JSON.stringify(manifest, null, 2)}\n`);
   const sqlOut = value('--sql');
   if (sqlOut) {
     writeFileSync(resolve(sqlOut), sql);
     report.sqlRaces = rows.length;
   }
+  // Calendario júnior: pendiente frente a `races` y a la preparación
+  // (`--junior`, volcado de private.junior_races); su SQL va a las tablas
+  // privadas y sus series solo se cotejan con ediciones júnior.
+  const juniorDump = readJson(value('--junior'), null) || [];
+  const loadedJunior = [...racesDump, ...juniorDump].filter(row => Number(row.year) === year).map(row => row.uciCalendarId).filter(Boolean);
+  const pendingJunior = pendingRaces(manifest, loadedJunior, 'junior');
+  const junior = roadDumpSql({
+    manifest: { ...manifest, races: pendingJunior }, seriesIndex: buildSeriesIndex([...racesDump, ...juniorDump]), target: 'junior',
+    loadedSlugs: [...racesDump, ...juniorDump].map(row => row.slug), loadedSlugsEn: [...racesDump, ...juniorDump].map(row => row.slugEn),
+  });
+  manifest.juniorSeriesMatches = junior.rows.map(row => ({
+    uciCalendarId: row.uciCalendarId, name: row.name, slug: row.slug, slugEn: row.slugEn, raceSeriesId: row.raceSeriesId,
+    seriesMatch: row.seriesMatch, matchedName: row.matchedName ?? null, matchedYear: row.matchedYear ?? null,
+  }));
+  report.juniorLoaded = loadedJunior.length;
+  report.juniorPending = pendingJunior.length;
+  const juniorSqlOut = value('--junior-sql');
+  if (juniorSqlOut) {
+    writeFileSync(resolve(juniorSqlOut), junior.sql);
+    report.juniorSqlRaces = junior.rows.length;
+  }
+  const out = value('--out');
+  if (out) writeFileSync(resolve(out), `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(JSON.stringify(out || sqlOut ? { ...report, file: out ? resolve(out) : undefined, sql: sqlOut ? resolve(sqlOut) : undefined } : report));
 }
 

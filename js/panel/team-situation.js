@@ -9,8 +9,7 @@ import {
 } from '../services/transfer-rider.js';
 import { panelState } from './state.js';
 import { MARKET_SEASON } from './constants.js';
-import { showToast } from './helpers.js';
-import { _slRiderFlagPreview } from './startlist-picker.js';
+import { showToast, riderFlagPreview } from './helpers.js';
 import { fetchTeams } from './teams.js';
 import {
   _localDateKey, _syncTransferContractToRider, _trTeamLabel, loadTransfers,
@@ -256,7 +255,7 @@ function _tseRenderRoster() {
     return `
       <div class="tse-rider-row" data-rider="${esc(r.id)}">
         <div class="tse-rider-main">
-          <span class="u-w-150em u-center">${_slRiderFlagPreview(r.nationality || '')}</span>
+          <span class="u-w-150em u-center">${riderFlagPreview(r.nationality || '')}</span>
           <span class="u-grow u-minw-900 u-fs-3"><strong>${esc(r.lastName)}</strong>, ${esc(r.firstName)}
             <span class="u-c-dim u-fs-1">${r.gender === 'female' ? '♀' : '♂'}</span></span>
           <div class="u-flex u-gap-030 u-wrap">${seg}</div>
@@ -375,7 +374,7 @@ function _tseRenderIncoming() {
     const from = _trTeamLabel(t.fromTeamId, t.fromTeamName, 'from');
     const isRumor = t.status === 'rumor';
     return `<div class="transfer-row u-gap-055">
-      <span class="u-w-150em u-center">${_slRiderFlagPreview(t.rider?.nationality || '')}</span>
+      <span class="u-w-150em u-center">${riderFlagPreview(t.rider?.nationality || '')}</span>
       <span class="u-grow u-minw-900 u-fs-3"><strong>${esc(name)}</strong>
         <span class="u-c-dim u-fs-1">· ${esc(from)}</span></span>
       ${t.contractUntil ? `<span class="u-fs-1 u-c-dim">${esc(String(t.contractUntil))}</span>` : ''}

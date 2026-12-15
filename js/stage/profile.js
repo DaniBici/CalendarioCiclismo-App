@@ -1,21 +1,32 @@
 import { buildElevationProfileSVG, guideMarkerSVG } from './elevation-profile.js';
+import { profileThemeName } from './profile-theme.js';
 import { buildSimplifiedGuide, hasSimplifiedGuide } from '../simplified-guide.js';
 import { hasRenderableElevationProfile } from './profile-availability.js';
 import { profileProgress, profileUsesTimeHatch } from '../services/race-presentation.js';
 import { hasStageKeyPoints } from './key-points.js';
 import { profileSegmentStats } from './profile-segment.js';
-import { esc, rdLocation, formatTimeUser } from '../shared.js';
+import { esc, rdLocation, formatTimeUser, SEP, sepHtml } from '../shared.js';
 import { getLang, t } from '../i18n.js';
 import { fixedDecimal } from '../fixed-number.js';
+
+// Ficha de puerto (js/stage/climb-sheet.js): se carga al abrirla por primera vez.
+// Un puerto la tiene si el perfil se dibuja y el puerto tiene pie.
+function sheetSummit(day, km) {
+  if (!hasRenderableElevationProfile(day)) return null;
+  return (day.profileSummits || []).find(summit => summit?.km != null && summit.startKm != null && summit.startKm < summit.km - 0.05
+    && (Math.abs(summit.km - km) < 0.01 || Math.abs(summit.startKm - km) < 0.01)) || null;
+}
+const openClimbSheet = options => import('./climb-sheet.js').then(module => module.openClimbSheet(options), () => false);
 
 // Datos del perfil y de Puntos clave de una jornada, sin DOM: los comparten el
 // montaje interactivo y el HTML generado en el build, que así coinciden.
 // `timeZoneLabel` («GMT») acompaña a las horas de paso con el mismo criterio
 // que Horarios en jornadaHtml(): build EN y visitante en esa zona.
-function profileModel(day, { points = false, timeZoneLabel = null } = {}, assets = []) {
+// `map`: la lista acompaña al mapa del recorrido, sin panel de perfil.
+function profileModel(day, { points = false, timeZoneLabel = null, map = false } = {}, assets = []) {
   const interactive = hasRenderableElevationProfile(day);
   const official = !day.profileNotViewable && assets.find(asset => asset.type === 'profile' && (asset.url || asset.filePath));
-  if (!interactive && !official) return null;
+  if (!interactive && !official && !map) return null;
   const en = getLang() === 'en', locale = en ? 'en-GB' : 'es-ES';
   // Decimales con tablas fijas (js/fixed-number.js), como el resto del HTML de
   // la jornada.
@@ -42,7 +53,7 @@ function profileModel(day, { points = false, timeZoneLabel = null } = {}, assets
   // Sin puntos clave, la columna lateral muestra las cifras del perfil para que
   // la jornada conserve la misma estructura de dos columnas.
   const profileData = day.elevationProfile;
-  const summaryRows = points && !hasPoints && !day.isCancelledDay && interactive ? [
+  const summaryRows = points && !map && !hasPoints && !day.isCancelledDay && interactive ? [
     [en ? 'Elevation gain' : 'Desnivel positivo', profileData.elevationGain, '+'],
     [en ? 'Highest point' : 'Punto más alto', profileData.maxElevation, ''],
     [en ? 'Lowest point' : 'Punto más bajo', profileData.minElevation, '']
@@ -51,13 +62,13 @@ function profileModel(day, { points = false, timeZoneLabel = null } = {}, assets
     ? `<section class="stage-key-panel"><header class="stage-profile-heading"><h2>${en ? 'Profile data' : 'Datos del perfil'}</h2></header><dl class="stage-summary">${summaryRows.map(([label, value, sign]) => `<div class="stage-summary__row"><dt>${label}</dt><dd>${sign}${fmt(Math.max(0, Math.round(Math.abs(value))))} m</dd></div>`).join('')}</dl></section>`
     : '';
   const className = `stage-profile-layout${hasPoints || summaryPanel ? ' stage-profile-layout--points' : ''}`;
-  return { interactive, official, en, locale, fmt, keyRows, initial, footBySummitKm, passageTimes, timeZoneLabel, hasPoints, summaryPanel, className };
+  return { interactive, selectable: interactive || map, official, en, locale, fmt, keyRows, initial, footBySummitKm, passageTimes, timeZoneLabel, hasPoints, summaryPanel, className };
 }
 
 // Filas de Puntos clave. hoverData (perfil interactivo) aporta la pendiente
 // media de cada puerto; sin él, solo la longitud.
 function keyRowsHtml(model, day, rows, hoverData) {
-  const { interactive, en, fmt, footBySummitKm, passageTimes, timeZoneLabel } = model;
+  const { selectable, en, fmt, footBySummitKm, passageTimes, timeZoneLabel } = model;
   return rows.map(row => {
       const label = row.label || (row.type === 'finish' ? rdLocation(day,'finishLocation') || rdLocation(day,'startLocation') : t(`stage.guide.${row.type}`));
       const secondaryLabel = row.secondaryType
@@ -73,13 +84,13 @@ function keyRowsHtml(model, day, rows, hoverData) {
         climbStats = `${fmt(row.km - footKm)} km${climb ? ` ${en ? 'at' : 'al'} ${fixedDecimal(climb.gradient, { lang: en ? 'en' : 'es', maximumFractionDigits:1, minimumFractionDigits:1 })} %` : ''}`;
       }
       const timeText = time ? `${row.isEstimated ? '≈ ' : ''}${time}${timeZoneLabel ? ` ${timeZoneLabel}` : ''}` : '';
-      const small = [timeText, climbStats].filter(Boolean).join(' · ');
+      const small = [timeText, climbStats].filter(Boolean).join(SEP);
       if (row.type === 'climb_foot') {
-        const footBody = `<span class="stage-key-km">${row.kmToGo == null ? '' : `${fmt(Math.max(0,row.kmToGo))} km`}</span><span class="stage-key-foot-mark" aria-hidden="true"></span><span class="stage-key-name">${en ? 'Foot of' : 'Pie de'} ${esc(row.label || (en ? 'climb' : 'puerto'))}${timeText ? ` · ${timeText}` : ''}</span>`;
-        return interactive ? `<button type="button" class="stage-key-row stage-key-row--foot" data-point-km="${row.km}" aria-pressed="false">${footBody}</button>` : `<div class="stage-key-row stage-key-row--foot">${footBody}</div>`;
+        const footBody = `<span class="stage-key-km">${row.kmToGo == null ? '' : `${fmt(Math.max(0,row.kmToGo))} km`}</span><span class="stage-key-foot-mark" aria-hidden="true"></span><span class="stage-key-name">${en ? 'Foot of' : 'Pie de'} ${esc(row.label || (en ? 'climb' : 'puerto'))}${timeText ? `${SEP}${timeText}` : ''}</span>`;
+        return selectable ? `<button type="button" class="stage-key-row stage-key-row--foot" data-point-km="${row.km}" aria-pressed="false">${footBody}</button>` : `<div class="stage-key-row stage-key-row--foot">${footBody}</div>`;
       }
-      const body = `<span class="stage-key-km">${row.kmToGo == null ? '' : `${fmt(Math.max(0,row.kmToGo))} km`}</span>${guideMarkerSVG(row.type,{ category:row.category,secondaryKind:row.secondaryType })}<span class="stage-key-name">${esc(fullLabel)}${small ? `<small ${time && row.isEstimated ? `title="${esc(t('stage.guide.estimatedNote'))}"` : ''}>${small}</small>` : ''}</span>`;
-      return interactive ? `<button type="button" class="stage-key-row" data-point-km="${row.km}" aria-pressed="false">${body}</button>` : `<div class="stage-key-row">${body}</div>`;
+      const body = `<span class="stage-key-km">${row.kmToGo == null ? '' : `${fmt(Math.max(0,row.kmToGo))} km`}</span>${guideMarkerSVG(row.type,{ category:row.category,secondaryKind:row.secondaryType,theme:profileThemeName(day) })}<span class="stage-key-name">${sepHtml(fullLabel)}${small ? `<small ${time && row.isEstimated ? `title="${esc(t('stage.guide.estimatedNote'))}"` : ''}>${small}</small>` : ''}</span>`;
+      return selectable ? `<button type="button" class="stage-key-row" data-point-km="${row.km}" aria-pressed="false">${body}</button>` : `<div class="stage-key-row">${body}</div>`;
   }).join('');
 }
 
@@ -89,10 +100,22 @@ function keyRowsHtml(model, day, rows, hoverData) {
 // perfil llevan data-profile-extra y el montaje los conserva.
 const MASONRY_CLASS = 'stage-profile-layout stage-profile-layout--points stage-profile-layout--videos';
 
-function profileShellHtml(model, rowsHtml = '', extras = null) {
-  const { interactive, official, en, keyRows, initial, hasPoints, summaryPanel } = model || {};
-  const panel = model ? `<section class="stage-profile-panel"><header class="stage-profile-heading"><h2>${en ? 'Profile' : 'Perfil'}</h2><output class="stage-profile-readout" aria-live="polite" data-hint="${en ? 'Touch the profile to read distance and altitude' : 'Toca el perfil para ver distancia y altitud'}"></output>${interactive && official ? `<div class="stage-profile-modes" role="group" aria-label="${en ? 'Profile format' : 'Tipo de perfil'}"><button type="button" data-mode="interactive">${en ? 'Interactive' : 'Interactivo'}</button><button type="button" data-mode="official">${en ? 'Official' : 'Oficial'}</button></div>` : ''}</header><div class="stage-profile-graphic"></div></section>` : '';
-  const keyPanel = hasPoints ? `<section class="stage-key-panel"><header class="stage-profile-heading"><h2>${en ? 'Key points' : 'Puntos clave'}</h2><button type="button" class="stage-key-toggle" ${keyRows.length <= initial.length ? 'hidden' : ''}>${en ? 'Show all' : 'Ver todos'}</button></header><div class="stage-key-shell"><div class="stage-key-list" tabindex="0" aria-label="${en ? 'Route points' : 'Puntos del recorrido'}">${rowsHtml}</div></div></section>` : '';
+function keyPanelHtml({ en, keyRows, initial }, rowsHtml) {
+  return `<section class="stage-key-panel"><header class="stage-profile-heading"><h2>${en ? 'Key points' : 'Puntos clave'}</h2><button type="button" class="stage-key-toggle" ${keyRows.length <= initial.length ? 'hidden' : ''}>${en ? 'Show all' : 'Ver todos'}</button></header><div class="stage-key-shell"><div class="stage-key-list" tabindex="0" aria-label="${en ? 'Route points' : 'Puntos del recorrido'}">${rowsHtml}</div></div></section>`;
+}
+
+// Altitud por km para la pendiente de los puertos, sin gráfico en pantalla.
+function keyRowsHoverData(model, day, race) {
+  return model.hasPoints && model.interactive && model.footBySummitKm.size
+    ? buildElevationProfileSVG({ profile:day.elevationProfile, summits:day.profileSummits || [], waypoints:day.profileWaypoints || [],
+        width:800, height:320, color:race?.colorHex, lang:getLang() }).hoverData
+    : null;
+}
+
+function profileShellHtml(model, rowsHtml = '', extras = null, title = '') {
+  const { interactive, official, en, hasPoints, summaryPanel } = model || {};
+  const panel = model ? `<section class="stage-profile-panel"><header class="stage-profile-heading"><h2>${title || (en ? 'Profile' : 'Perfil')}</h2><output class="stage-profile-readout" aria-live="polite" data-hint="${en ? 'Touch the profile to read distance and altitude' : 'Toca el perfil para ver distancia y altitud'}"></output>${interactive && official ? `<div class="stage-profile-modes" role="group" aria-label="${en ? 'Profile format' : 'Tipo de perfil'}"><button type="button" data-mode="interactive">${en ? 'Interactive' : 'Interactivo'}</button><button type="button" data-mode="official">${en ? 'Official' : 'Oficial'}</button></div>` : ''}</header><div class="stage-profile-graphic"></div></section>` : '';
+  const keyPanel = hasPoints ? keyPanelHtml(model, rowsHtml) : '';
   const sideClass = !hasPoints && summaryPanel ? 'stage-side stage-side--summary' : 'stage-side';
   if (extras) {
     return `<div class="stage-main">${panel}${extras.main || ''}</div><div class="${sideClass}">${keyPanel || summaryPanel || ''}${extras.side || ''}<div class="stage-side__actions"></div></div>`;
@@ -104,15 +127,74 @@ function profileShellHtml(model, rowsHtml = '', extras = null) {
 /** Perfil y Puntos clave en HTML para el build: panel del perfil con el
  *  gráfico vacío (lo dibuja mountStageProfile) y lista resumida de puntos.
  *  `extras` ({ main, side }): mampostería con los paneles de la jornada, también
- *  sin perfil. */
-export function stageProfileHtml(day, race, assets = [], { points = false, timeZoneLabel = null, extras = null } = {}) {
+ *  sin perfil. `title`: título del panel en lugar de «Perfil». */
+export function stageProfileHtml(day, race, assets = [], { points = false, timeZoneLabel = null, extras = null, title = '' } = {}) {
   const model = profileModel(day, { points, timeZoneLabel }, assets);
   if (!model) return extras ? { className: MASONRY_CLASS, html: profileShellHtml(null, '', extras) } : null;
-  const hoverData = model.hasPoints && model.interactive && model.footBySummitKm.size
-    ? buildElevationProfileSVG({ profile:day.elevationProfile, summits:day.profileSummits || [], waypoints:day.profileWaypoints || [],
-        width:800, height:320, color:race?.colorHex, lang:getLang() }).hoverData
-    : null;
-  return { className: extras ? MASONRY_CLASS : model.className, html: profileShellHtml(model, model.hasPoints ? keyRowsHtml(model, day, model.initial, hoverData) : '', extras) };
+  const hoverData = keyRowsHoverData(model, day, race);
+  return { className: extras ? MASONRY_CLASS : model.className, html: profileShellHtml(model, model.hasPoints ? keyRowsHtml(model, day, model.initial, hoverData) : '', extras, title) };
+}
+
+/** Panel de Puntos clave de la jornada para la página del mapa; cadena vacía
+ *  si la jornada no tiene puntos. */
+export function stageKeyPointsHtml(day, race, { timeZoneLabel = null } = {}) {
+  const model = profileModel(day, { points: true, timeZoneLabel, map: true });
+  return model.hasPoints ? keyPanelHtml(model, keyRowsHtml(model, day, model.initial, keyRowsHoverData(model, day, race))) : '';
+}
+
+/** Lista de Puntos clave junto al mapa: horas del visitante, «Ver todos» y
+ *  selección. `onSelect(desde, hasta)` recibe el tramo de la fila pulsada (del
+ *  pie a la cima en un puerto) o nada al retirarla. Un puerto con pie abre su
+ *  ficha: encuadra el puerto al abrir, `onCursor(km)` sigue el cursor de la
+ *  ficha y al cerrar se restaura la selección anterior. */
+export function mountStageKeyPoints(panel, { day, race, timeZoneLabel = null, onSelect, onCursor } = {}) {
+  panel._keyPointsCleanup?.();
+  const model = profileModel(day, { points: true, timeZoneLabel, map: true });
+  const { en, keyRows, initial, footBySummitKm } = model;
+  const hoverData = keyRowsHoverData(model, day, race);
+  const list = panel.querySelector('.stage-key-list'), toggle = panel.querySelector('.stage-key-toggle');
+  let all = false, pressedKm = null, currentKm = null;
+  // Marca la fila pulsada o, con un km elegido, las de ±1 km.
+  const mark = km => {
+    currentKm = km ?? null;
+    if (currentKm == null) pressedKm = null;
+    list.querySelectorAll('[data-point-km]').forEach(row => {
+      const rowKm = Number(row.dataset.pointKm);
+      row.setAttribute('aria-pressed', String(currentKm != null && (currentKm === pressedKm ? rowKm === pressedKm : Math.abs(rowKm - currentKm) <= 1)));
+    });
+  };
+  const draw = () => {
+    toggle.textContent = all ? (en ? 'Show less' : 'Ver menos') : (en ? 'Show all' : 'Ver todos');
+    list.innerHTML = keyRowsHtml(model, day, all ? keyRows : initial, hoverData);
+    mark(currentKm);
+  };
+  const onClick = event => {
+    if (event.target.closest('.stage-key-toggle')) { all = !all; draw(); return; }
+    const row = event.target.closest('[data-point-km]');
+    if (!row) return;
+    const km = Number(row.dataset.pointKm);
+    const summit = sheetSummit(day, km);
+    if (summit) {
+      const previous = pressedKm;
+      pressedKm = summit.km;
+      mark(summit.km);
+      openClimbSheet({ day, race, summit, onCursor,
+        onOpen: () => onSelect?.(summit.startKm, summit.km),
+        onClose: () => {
+          pressedKm = previous;
+          mark(previous);
+          if (previous == null) onSelect?.(); else onSelect?.(footBySummitKm.get(previous) ?? previous, previous);
+        } });
+      return;
+    }
+    if (pressedKm === km && currentKm === km) { mark(null); onSelect?.(); return; }
+    pressedKm = km;
+    mark(km);
+    onSelect?.(footBySummitKm.get(km) ?? km, km);
+  };
+  panel.addEventListener('click', onClick);
+  panel._keyPointsCleanup = () => panel.removeEventListener('click', onClick);
+  draw();
 }
 
 // Monta el armazón del perfil. En la mampostería solo sustituye el panel del
@@ -121,13 +203,15 @@ export function stageProfileHtml(day, race, assets = [], { points = false, timeZ
 function placeShell(host, model) {
   const main = host.querySelector(':scope > .stage-main');
   const side = host.querySelector(':scope > .stage-side');
+  // Conserva el título que trae el HTML («Perfil y datos» en la columna lateral).
+  const title = host.querySelector('.stage-profile-heading > h2')?.textContent || '';
   if (!main || !side || !host.classList.contains('stage-profile-layout--videos')) {
     host.className = model.className;
-    host.innerHTML = profileShellHtml(model);
+    host.innerHTML = profileShellHtml(model, '', null, title);
     return;
   }
   const shell = document.createElement('template');
-  shell.innerHTML = profileShellHtml(model, '', { main: '', side: '' });
+  shell.innerHTML = profileShellHtml(model, '', { main: '', side: '' }, title);
   const newSide = shell.content.querySelector('.stage-side');
   main.querySelector(':scope > .stage-profile-panel')?.remove();
   main.prepend(shell.content.querySelector('.stage-profile-panel'));
@@ -181,10 +265,11 @@ export function mountStageProfile(host, { day, race, assets = [], points = false
     const line = svgNode('.stage-profile-selection', 'line', 'stage-profile-selection');
     setAttrs(line, { x1:hoverData.X(selectedKm), x2:hoverData.X(selectedKm), y1:hoverData.MT, y2:hoverData.BL });
     line.removeAttribute('display');
-    const text = `${fmt(selectedKm)} km · ${Math.round(hoverData.interpolateAlt(selectedKm)).toLocaleString(locale, { useGrouping:'always' })} m`;
-    readout.innerHTML = `<span class="stage-profile-readout__main"><strong>${text}</strong></span>`;
+    const kmText = `${fmt(selectedKm)} km`;
+    const altText = `${Math.round(hoverData.interpolateAlt(selectedKm)).toLocaleString(locale, { useGrouping:'always' })} m`;
+    readout.innerHTML = `<span class="stage-profile-readout__main"><strong>${kmText}${SEP}${altText}</strong></span>`;
     graphic.setAttribute('aria-valuenow', selectedKm.toFixed(1));
-    graphic.setAttribute('aria-valuetext', text);
+    graphic.setAttribute('aria-valuetext', `${kmText}, ${altText}`);
     // El punto se marca a ±1 km de la posición señalada en el perfil.
     host.querySelectorAll('[data-point-km]').forEach(button => button.setAttribute('aria-pressed', String(Math.abs(Number(button.dataset.pointKm)-selectedKm) <= 1)));
   };
@@ -223,7 +308,8 @@ export function mountStageProfile(host, { day, race, assets = [], points = false
   };
   // Alto común de los dos formatos: el oficial ocupa el mismo hueco que el
   // interactivo y el panel no cambia de tamaño al alternar.
-  const graphicHeight = width => Math.max(264, Math.min(400, width * .4));
+  // Los rótulos verticales de los puertos necesitan altura libre sobre la silueta.
+  const graphicHeight = width => width < 520 ? 264 : Math.max(330, Math.min(450, width * .55));
   const draw = () => {
     host.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
     if (mode !== 'interactive') clearReadout();
@@ -243,7 +329,7 @@ export function mountStageProfile(host, { day, race, assets = [], points = false
       const width = Math.max(240, graphic.clientWidth);
       const result = buildElevationProfileSVG({ profile:day.elevationProfile, summits:day.profileSummits || [], waypoints:day.profileWaypoints || [],
         startLocation:rdLocation(day,'startLocation'), finishLocation:rdLocation(day,'finishLocation') || rdLocation(day,'startLocation'),
-        width, hidePointNames, height:graphicHeight(width), color:race.colorHex, lang:getLang(), progressFraction:temporal ? profileProgress(day) : null,
+        width, hidePointNames, height:graphicHeight(width), color:race.colorHex, theme:profileThemeName(race?.slug || race?.slugEn ? race : day), lang:getLang(), progressFraction:temporal ? profileProgress(day) : null,
         timeHatch:temporal && profileUsesTimeHatch(day) });
       graphic.innerHTML = result.svg; hoverData=result.hoverData;
       graphic.setAttribute('tabindex','0'); graphic.setAttribute('role','slider');
@@ -268,6 +354,9 @@ export function mountStageProfile(host, { day, race, assets = [], points = false
     if (!button) return;
     if (button.dataset.mode) { mode=button.dataset.mode; try { localStorage.setItem('cc_profile_mode',mode); } catch {} draw(); }
     else if (button.dataset.pointKm != null) {
+      // Un puerto con pie abre su ficha.
+      const summit = sheetSummit(day, Number(button.dataset.pointKm));
+      if (summit) { openClimbSheet({ day, race, summit }); return; }
       // Un punto clave pulsado muestra su tramo (el puerto entero si es una
       // cima); pulsarlo de nuevo lo retira.
       const wasPressed = button.getAttribute('aria-pressed') === 'true';
@@ -282,14 +371,27 @@ export function mountStageProfile(host, { day, race, assets = [], points = false
     else { all=!all; button.textContent=all ? (en ? 'Show less' : 'Ver menos') : (en ? 'Show all' : 'Ver todos'); drawPoints(); }
   };
   host.addEventListener('click', onHostClick);
+  // Puerto bajo el puntero: el marcador o el nombre (`data-climb-km`) o el
+  // tramo, entre el pie y la cima y por debajo de la curva.
+  const climbAtPointer = (target, event) => {
+    const marked = target?.closest?.('[data-climb-km]');
+    if (marked) return sheetSummit(day, Number(marked.dataset.climbKm));
+    const km = kmAt(event.clientX);
+    const curveY = hoverData.Y(hoverData.interpolateAlt(km)), y = event.clientY - graphic.getBoundingClientRect().top;
+    if (y < curveY - 4) return null;
+    const climb = hoverData.climbs.find(c => km >= c.startKm && km <= c.endKm);
+    return climb ? sheetSummit(day, climb.endKm) : null;
+  };
   // Ratón: el puntero recorre el perfil. Pulsar y arrastrar (también con el
   // dedo, en horizontal) mide un tramo; una pulsación sin arrastre fija un punto.
   graphic.addEventListener('pointerdown', event => {
     if (mode !== 'interactive' || !hoverData || event.button > 0) return;
-    drag = { km:kmAt(event.clientX), x:event.clientX, moved:false, id:event.pointerId };
+    drag = { km:kmAt(event.clientX), x:event.clientX, moved:false, id:event.pointerId, target:event.target };
   });
   graphic.addEventListener('pointermove', event => {
     if (mode !== 'interactive' || !hoverData) return;
+    // Sobre un puerto pulsable (marcador, nombre o tramo), cursor de clic.
+    if (event.pointerType !== 'touch') graphic.style.cursor = !drag && climbAtPointer(event.target, event) ? 'pointer' : '';
     if (drag && drag.id === event.pointerId) {
       if (!drag.moved && Math.abs(event.clientX - drag.x) < 6) return;
       if (!drag.moved) { drag.moved = true; try { graphic.setPointerCapture(event.pointerId); } catch { /* Sin captura, el arrastre sigue dentro del gráfico. */ } }
@@ -302,28 +404,30 @@ export function mountStageProfile(host, { day, race, assets = [], points = false
   // Al salir del perfil, el punto de paso del puntero desaparece; se conserva
   // el punto fijado con un clic o el tramo medido.
   graphic.addEventListener('pointerleave', event => {
+    graphic.style.cursor = '';
     if (event.pointerType === 'touch' || range || drag) return;
     if (pinnedKm != null) selectKm(pinnedKm); else clearPoint();
   });
   graphic.addEventListener('pointerup', event => {
     if (!drag || drag.id !== event.pointerId) return;
-    const wasDrag = drag.moved;
+    const { moved: wasDrag, target } = drag;
     drag = null;
-    if (!wasDrag) { clearRange(); pinnedKm = kmAt(event.clientX); selectKm(pinnedKm); }
+    if (wasDrag) return;
+    // Pulsar un puerto (marcador, nombre o tramo) abre su ficha.
+    const summit = climbAtPointer(target, event);
+    if (summit) { openClimbSheet({ day, race, summit }); return; }
+    clearRange(); pinnedKm = kmAt(event.clientX); selectKm(pinnedKm);
   });
   graphic.addEventListener('pointercancel', () => { drag = null; });
-  // Doble clic sobre la zona sombreada de un puerto: su tramo, del pie a la cima.
-  graphic.addEventListener('dblclick', event => {
-    if (mode !== 'interactive' || !hoverData?.climbs?.length) return;
-    const km = kmAt(event.clientX);
-    const climb = hoverData.climbs.find(c => km >= c.startKm && km <= c.endKm);
-    if (!climb) return;
-    event.preventDefault();
-    drawRange(climb.startKm, climb.endKm, climb.name || (en ? 'Climb' : 'Puerto'));
-  });
   graphic.addEventListener('keydown', event => {
     if (mode !== 'interactive' || !hoverData) return;
     if (event.key === 'Escape' && range) { clearRange(); if (selectedKm != null) selectKm(selectedKm); else clearReadout(); return; }
+    if (event.key === 'Enter' && selectedKm != null) {
+      const climb = hoverData.climbs.find(c => selectedKm >= c.startKm && selectedKm <= c.endKm);
+      const summit = climb && sheetSummit(day, climb.endKm);
+      if (summit) { event.preventDefault(); openClimbSheet({ day, race, summit }); }
+      return;
+    }
     if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
     event.preventDefault();
     const step = event.key === 'ArrowRight' ? 1 : -1;

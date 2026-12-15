@@ -1,6 +1,7 @@
 package app.calendariociclismo.android.ui.today
 
 import app.calendariociclismo.android.ui.cyclocross.cxTitle
+import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.util.CxPresentation
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
@@ -8,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -26,6 +28,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -44,9 +48,10 @@ import app.calendariociclismo.android.data.model.TodayHighlight
 import app.calendariociclismo.android.data.model.CxRace
 import app.calendariociclismo.android.data.model.CxTournament
 import app.calendariociclismo.android.util.CyclocrossLogic
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CancellationException
 import app.calendariociclismo.android.ui.calendar.CalendarNavigation
-import app.calendariociclismo.android.ui.components.CC_CARD_ELEVATION
+import app.calendariociclismo.android.ui.components.ccCardShadow
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.rememberApp
@@ -89,9 +94,14 @@ fun TodayHighlightsBanner(navController: NavController, scopes: List<String> = l
     val bannerState = state ?: ownState
     val items = bannerState.items.orEmpty()
 
+    // Solo se guarda una carga completada: el estado lo comparten Hoy y Próximas
+    // durante toda la sesión, y un fallo de red o una cancelación envuelta en
+    // otra excepción al salir de la pantalla dejaría el cintillo vacío. Sin
+    // carga, se reintenta la próxima vez que se muestre.
     LaunchedEffect(bannerState) {
         if (bannerState.items != null) return@LaunchedEffect
-        bannerState.items = try { loadHighlights(app, bannerState.scopes) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+        val loaded = try { loadHighlights(app, bannerState.scopes) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+        if (loaded != null && isActive) bannerState.items = loaded
     }
 
     AnimatedVisibility(
@@ -127,7 +137,7 @@ fun TodayHighlightsBanner(navController: NavController, scopes: List<String> = l
                         navController.navigate(Routes.startOrder(item.raceDay.id))
                     item.highlight.targetType == "championships" ->
                         navController.navigate(Routes.CHAMPIONSHIPS)
-                    item.highlight.targetType == "transfers" ->
+                    item.highlight.targetType == "transfers" || item.isFeaturedTeams ->
                         navController.navigate(Routes.TRANSFERS_HIGHLIGHT)
                     // Calendario es pestaña: se fijan antes la subvista Temporada
                     // y el año para que CalendarScreen abra ya en ellos.
@@ -164,6 +174,7 @@ internal data class HighlightItem(
     val accentHex: String? get() = race?.colorHex ?: cxRace?.colorHex ?: cxRace?.tournament?.colorHex ?: cxTournament?.colorHex
     val isChampionships: Boolean get() = highlight.targetType == "championships"
     val isTransfers: Boolean get() = highlight.targetType == "transfers"
+    val isFeaturedTeams: Boolean get() = highlight.targetType == "featuredTeams"
     val isSeason: Boolean get() = highlight.targetType == "season"
 
     fun title(isEn: Boolean): String {
@@ -174,6 +185,7 @@ internal data class HighlightItem(
         cxTournament?.let { return if (isEn) it.nameEn?.takeIf(String::isNotBlank) ?: it.name else it.name }
         if (isChampionships) return LocaleHolder.t("Campeonatos Nacionales", "National Championships")
         if (isTransfers) return LocaleHolder.t("Mercado de Fichajes", "Transfer Market")
+        if (isFeaturedTeams) return LocaleHolder.t("Todas las plantillas de 2027", "All 2027 squads")
         if (isSeason) highlight.seasonYear?.let { return LocaleHolder.t("Calendario $it", "$it calendar") }
         return ""
     }
@@ -203,10 +215,14 @@ private suspend fun loadHighlights(
     app: app.calendariociclismo.android.CalendarioCiclismoApp,
     scopes: List<String>,
 ): List<HighlightItem> {
-    // Una sección que falla no impide mostrar las demás.
+    // Una sección que falla no impide mostrar las demás; si fallan todas, la
+    // carga falla y se reintenta más tarde.
+    var failure: Exception? = null
+    var anyLoaded = false
     val highlights = scopes.distinct().flatMap { scope ->
-        try { app.repository.todayHighlights(scope) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+        try { app.repository.todayHighlights(scope).also { anyLoaded = true } } catch (cancelled: CancellationException) { throw cancelled } catch (e: Exception) { failure = e; emptyList() }
     }
+    if (!anyLoaded) failure?.let { throw it }
     if (highlights.isEmpty()) return emptyList()
 
     val raceIds = highlights.mapNotNull { it.raceId }.distinct()
@@ -239,7 +255,7 @@ private suspend fun loadHighlights(
         if (h.targetType == "cxTournament") return@mapNotNull HighlightItem.forCxTournament(h, h.cxTournamentId?.let { cxTournamentById[it] })
         val rd = h.raceDayId?.let { raceDaysById[it] }
         // Campeonatos, Fichajes y Calendario: destinos sin carrera (abren pantalla nativa).
-        if (h.targetType == "championships" || h.targetType == "transfers") {
+        if (h.targetType == "championships" || h.targetType == "transfers" || h.targetType == "featuredTeams") {
             return@mapNotNull HighlightItem(highlight = h, race = null, raceDay = null)
         }
         if (h.targetType == "season") {
@@ -321,13 +337,14 @@ private fun BannerCarousel(
     ElevatedCard(
         shape = RoundedCornerShape(CCRadius.Surface),
         colors = CardDefaults.elevatedCardColors(containerColor = bannerBackground),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = CC_CARD_ELEVATION),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .wrapContentWidth(Alignment.CenterHorizontally)
             .widthIn(max = AdaptiveLayoutPolicy.HEADER_STRIP_MAX_DP.dp)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .ccCardShadow(RoundedCornerShape(CCRadius.Surface)),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             HorizontalPager(
@@ -389,8 +406,8 @@ private fun BannerArrow(
             .background(backgroundColor),
     ) {
         Icon(
-            imageVector = if (forward) Icons.AutoMirrored.Filled.KeyboardArrowRight
-            else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            imageVector = if (forward) CCIcons.ChevronRight
+            else CCIcons.ChevronLeft,
             contentDescription = if (forward) {
                 LocaleHolder.t("Destacado siguiente", "Next highlight")
             } else {
@@ -437,7 +454,7 @@ private fun SlideContent(item: HighlightItem, isEn: Boolean, hasControls: Boolea
         if (item.isChampionships) {
             // Mismo logo que la fila de Campeonatos de Mes/Temporada: el globo
             // Europa/África (`ic_globe_europe_africa`) teñido con el accent, en vez
-            // del antiguo `Icons.Filled.Flag`. Paridad con iOS.
+            // del antiguo `CCIcons.Flag`. Paridad con iOS.
             Box(
                 modifier = Modifier.size(34.dp),
                 contentAlignment = Alignment.Center,
@@ -456,12 +473,14 @@ private fun SlideContent(item: HighlightItem, isEn: Boolean, hasControls: Boolea
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Filled.SyncAlt,
+                    CCIcons.ArrowRightLeft,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp),
                 )
             }
+        } else if (item.isFeaturedTeams) {
+            FeaturedTeamsIcon(modifier = Modifier.size(40.dp))
         } else if (item.isSeason) {
             // Mismo icono que la pestaña Calendario.
             Box(
@@ -469,7 +488,7 @@ private fun SlideContent(item: HighlightItem, isEn: Boolean, hasControls: Boolea
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Filled.CalendarMonth,
+                    CCIcons.Calendar,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp),
@@ -513,7 +532,7 @@ private fun SlideContent(item: HighlightItem, isEn: Boolean, hasControls: Boolea
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    CCIcons.ChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.size(12.dp),
@@ -532,4 +551,34 @@ private fun parseHex(hex: String): Color? {
         val v = h.toLong(16).toInt()
         Color(android.graphics.Color.rgb((v shr 16) and 0xFF, (v shr 8) and 0xFF, v and 0xFF))
     }.getOrNull()
+}
+
+/**
+ * Logos de UAE, Lease a Bike, Movistar y Lidl-Trek en rejilla 2 × 2. UAE y Lease
+ * a Bike llevan una variante para la vista oscura. La web y iOS llevan los
+ * mismos archivos (`flags/equipos-destacados/`).
+ */
+@Composable
+private fun FeaturedTeamsIcon(modifier: Modifier = Modifier) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val logos = listOf(
+        if (dark) R.drawable.team_uae_oscuro else R.drawable.team_uae,
+        if (dark) R.drawable.team_lease_a_bike_oscuro else R.drawable.team_lease_a_bike,
+        R.drawable.team_movistar,
+        R.drawable.team_lidl_trek,
+    )
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        logos.chunked(2).forEach { pair ->
+            Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                pair.forEach { logo ->
+                    Image(
+                        painter = painterResource(logo),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
 }

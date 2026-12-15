@@ -15,18 +15,22 @@ EnvironmentFile=/etc/calendario-ciclismo/publicador.env
 Environment=CC_GZ=1
 Environment=CC_DATOS_MISMO_ORIGEN=1
 Environment=NODE_OPTIONS=--max-old-space-size=2048
+# Puerta de frescura en 127.0.0.1 (tools/publicacion/puerta.mjs); nginx solo la consulta con puerta-activa.inc.
+Environment=PUERTA_PUERTO=8790
 ExecStart=/usr/bin/node --no-warnings tools/publicacion/servicio.mjs --trabajo /var/lib/cc-publicador/trabajo --salida /var/lib/cc-publicador/arbol --base /var/lib/cc-publicador/base --fuente /var/lib/cc-publicador/fuente
 Restart=always
 RestartSec=10
-# La primera pasada lee y pinta toda la web: unos 4 minutos.
+# La primera pasada lee y pinta toda la web: unos 10 minutos. Cada paso completado prorroga el plazo
+# 15 minutos (EXTEND_TIMEOUT_USEC).
 TimeoutStartSec=15min
 TimeoutStopSec=30s
 WatchdogSec=10min
-# La biblioteca y los workers van primero.
+# La biblioteca y los workers van primero. El VPS tiene dos núcleos: con un núcleo como máximo, nginx
+# conserva el otro durante un repintado completo (con 150 % servía archivos estáticos con segundos de retraso).
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
-CPUQuota=150%
+CPUQuota=100%
 CPUWeight=20
 MemoryHigh=2600M
 MemoryMax=3G

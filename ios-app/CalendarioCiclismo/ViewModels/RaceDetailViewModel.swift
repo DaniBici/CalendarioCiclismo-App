@@ -67,13 +67,9 @@ final class RaceDetailViewModel {
         return DateFormatting.formatDateRange(start: r.startDate, end: r.endDate)
     }
 
-    /// Etapas activas (no descanso ni canceladas).
-    var activeStages: [EnrichedRaceDay] {
-        days.filter { !$0.raceDay.isRestDay && !$0.raceDay.isCancelledDay }
-    }
-
-    /// Número total de etapas.
+    /// Número total de etapas: todas las jornadas que no son de descanso. Las
+    /// canceladas cuentan, como en Android y en la web.
     var stageCount: Int {
-        activeStages.count
+        days.filter { !$0.raceDay.isRestDay }.count
     }
 }

@@ -22,10 +22,12 @@
 
 import {startlistIconHtml,resultsTrophyHtml,tvStatusChipHtml} from './services/race-presentation.js';
 import {cxLogoHtml} from './components/cx-logo.js';
-import {buildRaceHeader,buildCxRoundList,raceLayoutHtml,sideLinksNavHtml,raceDateRangeText,findMatchingTeam,filterBroadcastsByRegion,broadcastRegionBadgeLabel,seoLongDate,seoLongDateWeekday} from './shared.js';
+import {buildRaceHeader,buildCxRoundList,raceLayoutHtml,findMatchingTeam,filterBroadcastsByRegion,broadcastRegionBadgeLabel,seoLongDate,seoLongDateWeekday, SEP, sepHtml } from './shared.js';
 import {t,getLang,getLocale} from './i18n.js';
 import {cxIsHidden} from './services/cx-data.js';
-import {cxEsc as esc,cxCategories,cxCategoryDate,cxRaceName,cxRaceUrl,cxRacePageUrl,cxRacePageLocation,cxClassificationSelection,cxLegacyGeneralFragment,cxTime,cxHeaderClassName,cxRankSort,cxRaceMedia,cxTvStatus,CX_TV_STATUS_CHIPS,cxProgrammeOrder,cxResultCategories,cxGeneralCategories,cxGeneralSourceCategory,cxStandingMode,cxRoundLabel,cxResultCells,cxResultRank,cxCompetesBySelection,cxCategoryOrder,cxBonusRows,cxBonusSort,cxBonusText} from './cx/presentation.js';
+import {videoFacadeHtml} from './video-facade.js';
+import {rankTies,rankTieCellHtml} from './results/rank-tie.js';
+import {cxEsc as esc,cxRiderHeader,cxCategories,cxCategoryDate,cxRaceName,cxVenue,cxVenueLabel,cxRaceUrl,cxTournamentUrl,cxRacePageUrl,cxRacePageLocation,cxClassificationSelection,cxLegacyGeneralFragment,cxTime,cxHeaderClassName,cxRankSort,cxRaceMedia,cxTvStatus,CX_TV_STATUS_CHIPS,cxProgrammeOrder,cxResultCategories,cxGeneralCategories,cxGeneralSourceCategory,cxStandingMode,cxRoundLabel,cxResultCells,cxResultRank,cxCompetesBySelection,cxCategoryOrder,cxBonusRows,cxBonusSort,cxBonusText} from './cx/presentation.js';
 import {nationalSelectionName} from './services/national-team-name.js';
 import {cxStandingsTableHtml} from './cx/standings-table.js';
 import {teamStripes} from './team-appearance.js';
@@ -49,28 +51,25 @@ function external(url,label,asset=false,attrs='') {const safe=safeLink(url);retu
 // web oficial · Libro de Ruta · Mapa en la tira enmarcada `.asset-links`.
 const R2_ASSET_BASE='https://assets.calendariociclismo.app';
 const CX_DOC_SVGS={
-  website:'<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
-  technicalGuide:'<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h11l5 5v13H4z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h6"/></svg>',
-  map:'<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.645v12.21a1 1 0 0 1-.553.894l-4 2a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.355V7.145a1 1 0 0 1 .553-.894l4-2a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15M9 3.236v15"/></svg>',
+  website:'<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+  technicalGuide:'<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h11l5 5v13H4z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h6"/></svg>',
+  map:'<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.645v12.21a1 1 0 0 1-.553.894l-4 2a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.355V7.145a1 1 0 0 1 .553-.894l4-2a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15M9 3.236v15"/></svg>',
 };
 // El mismo enlace en todos los anchos: los documentos propios llevan
 // data-asset-viewer y en escritorio los abre en el visor el manejador
-// delegado de js/shared.js. La celda de la tira lleva data-side-link: desde
-// 1360 px el CSS la oculta y quedan las copias de la columna lateral.
-function cxDocBtn(url,label,iconKey,sideLink=true) {
+// delegado de js/shared.js.
+function cxDocBtn(url,label,iconKey) {
   if(!url)return '';
   const own=url.startsWith(R2_ASSET_BASE);
-  return `<a class="asset-btn"${sideLink?` data-side-link="${iconKey}"`:''} href="${esc(url)}" target="_blank" rel="noopener"${own?' data-asset-viewer':''}>${CX_DOC_SVGS[iconKey]}<span class="asset-btn__label">${esc(label)}</span></a>`;
+  return `<a class="asset-btn" href="${esc(url)}" target="_blank" rel="noopener"${own?' data-asset-viewer':''}>${CX_DOC_SVGS[iconKey]}<span class="asset-btn__label">${esc(label)}</span></a>`;
 }
-// Tira de documentos (`bar`, bajo la cabecera) y su copia en la columna
-// lateral (`side`, solo desde 1360 px), como en carretera.
+// Tira de documentos bajo la cabecera, como la barra de carretera.
 function docsStrip(race,assets=[]) {
   const pick=type=>assets.find(a=>a.type===type&&a.url)?.url;
-  const docs=sideLink=>[cxDocBtn(safeLink(race.websiteUrl),t('stage.websiteLabel'),'website',sideLink),
-    cxDocBtn(pick('technicalGuide'),t('assets.technicalGuide'),'technicalGuide',sideLink),
-    cxDocBtn(pick('map'),t('assets.map'),'map',sideLink)].filter(Boolean).join('');
-  const buttons=docs(true);
-  return buttons?{bar:`<section class="jornada-section cx-race-docs"><div class="asset-links-wrap asset-links-wrap--side-only"><div class="asset-links">${buttons}</div></div></section>`,side:sideLinksNavHtml(docs(false))}:{bar:'',side:''};
+  const buttons=[cxDocBtn(safeLink(race.websiteUrl),t('stage.websiteLabel'),'website'),
+    cxDocBtn(pick('technicalGuide'),t('assets.technicalGuide'),'technicalGuide'),
+    cxDocBtn(pick('map'),t('assets.map'),'map')].filter(Boolean).join('');
+  return buttons?`<section class="jornada-section cx-race-docs"><div class="asset-links-wrap"><div class="asset-links">${buttons}</div></div></section>`:'';
 }
 // Equipo de la fila: la selección del país en Mundiales y Continentales, sin franjas;
 // en el resto, el equipo con sus franjas.
@@ -87,9 +86,10 @@ function table(rows,header,value,teamList,lang,bySelection=false,order=cxRankSor
   // Las vueltas perdidas necesitan una columna de tiempo más ancha en móvil
   // para no partirse en dos líneas y descuadrar la altura de la fila.
   const hasLaps=[...values.values()].some(html=>html.includes('class="res-lap"'));
-  return `<div class="res-table-wrap"><table class="so-table res-table${hasLaps?' res-table--laps':''}"><thead><tr><th class="so-th res-th--rank">#</th><th class="so-th res-th--rider">${t('cx.rider')}</th>${hasTeam?`<th class="so-th res-th--team">${t('cx.team')}</th>`:''}<th class="so-th res-th--result">${esc(header)}</th></tr></thead><tbody>${[...rows].sort(order).map(row=>{
-    const teamHtml=teamCells.get(row),rank=cxResultRank(row,lang);
-    return `<tr class="so-row"><td class="so-td res-td--rank">${typeof rank==='number'?rank:`<span class="res-rank-dnf">${esc(rank)}</span>`}</td><td class="so-td res-td--rider"><span class="so-flag">${soFlag(row.isoCode2)}</span><span class="res-rider-main"><span class="res-rider-name">${esc(row.riderDisplay)}</span>${teamHtml?`<span class="res-rider-team">${teamHtml}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team">${teamHtml?`<span class="res-team-cell">${teamHtml}</span>`:''}</td>`:''}<td class="so-td res-td--result">${values.get(row)}</td></tr>`;
+  const ties=rankTies(rows);
+  return `<div class="res-table-wrap"><table class="so-table res-table${hasLaps?' res-table--laps':''}"><thead><tr><th class="so-th res-th--rank">#</th><th class="so-th res-th--rider">${esc(cxRiderHeader(rows))}</th>${hasTeam?`<th class="so-th res-th--team">${t('cx.team')}</th>`:''}<th class="so-th res-th--result">${esc(header)}</th></tr></thead><tbody>${[...rows].sort(order).map(row=>{
+    const teamHtml=teamCells.get(row),rank=cxResultRank(row,lang),tie=ties.get(row);
+    return `<tr class="so-row"><td class="so-td res-td--rank">${tie?rankTieCellHtml(rank,tie,lang,esc):typeof rank==='number'?rank:`<span class="res-rank-dnf">${esc(rank)}</span>`}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(row.isoCode2)}</span><span class="res-rider-main"><span class="res-rider-name" translate="no">${esc(row.riderDisplay)}</span>${teamHtml?`<span class="res-rider-team" translate="no">${teamHtml}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${teamHtml?`<span class="res-team-cell" translate="no">${teamHtml}</span>`:''}</td>`:''}<td class="so-td res-td--result">${values.get(row)}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 function startlist(rows,teams,lang,bySelection=false) {
@@ -102,9 +102,9 @@ function startlist(rows,teams,lang,bySelection=false) {
   };
   const teamCells=new Map(rows.map(r=>[r,teamOf(r)]));
   const hasTeam=[...teamCells.values()].some(Boolean);
-  return `<div class="res-table-wrap"><table class="so-table res-table cx-startlist-table"><thead><tr><th class="so-th res-th--rank">${t('cx.bibShort')}</th><th class="so-th res-th--rider">${t('cx.rider')}</th>${hasTeam?`<th class="so-th res-th--team">${t('cx.team')}</th>`:''}</tr></thead><tbody>${[...rows].sort((a,b)=>a.sortOrder-b.sortOrder).map(r=>{
+  return `<div class="res-table-wrap"><table class="so-table res-table cx-startlist-table"><thead><tr><th class="so-th res-th--rank">${t('cx.bibShort')}</th><th class="so-th res-th--rider">${esc(cxRiderHeader(rows))}</th>${hasTeam?`<th class="so-th res-th--team">${t('cx.team')}</th>`:''}</tr></thead><tbody>${[...rows].sort((a,b)=>a.sortOrder-b.sortOrder).map(r=>{
     const teamHtml=teamCells.get(r);
-    return `<tr class="so-row"><td class="so-td res-td--rank">${esc(r.bib||'')}</td><td class="so-td res-td--rider"><span class="so-flag">${soFlag(r.countryCode)}</span><span class="res-rider-main"><span class="res-rider-name">${esc(`${r.firstName} ${r.lastName}`)}</span>${teamHtml?`<span class="res-rider-team">${teamHtml}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team">${teamHtml?`<span class="res-team-cell">${teamHtml}</span>`:''}</td>`:''}</tr>`;
+    return `<tr class="so-row"><td class="so-td res-td--rank">${esc(r.bib||'')}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(r.countryCode)}</span><span class="res-rider-main"><span class="res-rider-name" translate="no">${esc(`${r.firstName} ${r.lastName}`)}</span>${teamHtml?`<span class="res-rider-team" translate="no">${teamHtml}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${teamHtml?`<span class="res-team-cell" translate="no">${teamHtml}</span>`:''}</td>`:''}</tr>`;
   }).join('')}</tbody></table></div>`;
 }
 function tvEntry(row,hidden,locale,revive=false) {
@@ -124,7 +124,7 @@ function videoMedia(rows,lang) {
   if(!rows.length)return '';
   return `<section class="jornada-section cx-video-section" aria-label="${esc(t('cx.videos'))}"><div class="cx-video-grid">${rows.map(row=>{
     const id=cxYouTubeVideoId(row.url),title=esc(lang==='en'&&row.titleEn||row.title);
-    return `<article class="cx-video-card"><h3>${title}</h3>${row.channel?`<p class="cx-video-card__channel">${esc(row.channel)}</p>`:''}<iframe data-cx-video-src="https://www.youtube-nocookie.com/embed/${id}?playsinline=1" title="${title}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>${external(row.url,'YouTube ↗')}</article>`;
+    return `<article class="cx-video-card"><h3>${title}</h3>${row.channel?`<p class="cx-video-card__channel">${esc(row.channel)}</p>`:''}${videoFacadeHtml(`https://www.youtube-nocookie.com/embed/${id}?playsinline=1`,lang==='en'&&row.titleEn||row.title,{label:`${t('stage.watch')}: ${lang==='en'&&row.titleEn||row.title}`,extraClass:'video-facade--cx'})}${external(row.url,'YouTube ↗')}</article>`;
   }).join('')}</div></section>`;
 }
 // TV de la jornada CX en el cajón de carretera, dividida por
@@ -142,7 +142,7 @@ function tvGroups(broadcasts,categories,locale,{status=null,active=false}={}) {
   if(!html&&!chip)return '';
   const pending=chip==='pending'?tvStatusChipHtml('pending',esc(t('tv.status.pending'))):'';
   const statusRow=!html?`<div class="tv-panel__list"><div class="info-row"><span class="info-row__value" style="color:var(--text-muted);font-size:0.9rem">${esc(t(`tv.status.${chip}`))}</span></div></div>`:'';
-  return `<section class="tv-panel cx-media-section"><header class="stage-profile-heading"><div class="tv-panel__title"><h2>${t('cx.tv')}</h2>${pending}</div>${hasHidden?`<div class="tv-panel__actions"><button type="button" class="stage-key-toggle" data-cx-tv-filter="mine" aria-pressed="false">${t('tv.filterAll')}</button></div>`:''}</header>${html&&!mine.size?`<p class="cx-empty" data-cx-no-region>${t('tv.noTvRegion')}</p>`:''}${html||statusRow}</section>`;
+  return `<section class="tv-panel cx-media-section" id="cx-tv"><header class="stage-profile-heading"><div class="tv-panel__title"><h2>${t('cx.tv')}</h2>${pending}</div>${hasHidden?`<div class="tv-panel__actions"><button type="button" class="stage-key-toggle" data-cx-tv-filter="mine" aria-pressed="false">${t('tv.filterAll')}</button></div>`:''}</header>${html&&!mine.size?`<p class="cx-empty" data-cx-no-region>${t('tv.noTvRegion')}</p>`:''}${html||statusRow}</section>`;
 }
 function mapImageUrl(assets) {
   const url=safeLink(assets.find(asset=>asset.type==='map'&&asset.url)?.url);
@@ -155,7 +155,7 @@ function mapPreview(assets) {
   const url=mapImageUrl(assets);
   if(!url)return '';
   const label=esc(t('assets.map'));
-  return `<section class="stage-profile-panel cx-programme-map"><header class="stage-profile-heading"><h2>${label}</h2></header>${mapLink(url,label)}</section>`;
+  return `<section class="stage-profile-panel cx-programme-map" id="cx-map"><header class="stage-profile-heading"><h2>${label}</h2></header>${mapLink(url,label)}</section>`;
 }
 // Solo cuentan las categorías con horario verificado.
 function scheduledCategories(race,categories) {
@@ -180,7 +180,7 @@ function programme(model) {
     const cancelled=race.isCancelled||c.isCancelled,badges=categoryBadges(model,c);
     return `<section class="cx-programme-row" id="${c.category}"><div class="cx-programme-top"><div class="cx-programme-heading"><time title="${esc(t('stage.yourTimezone'))}: ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}">${esc(cancelled?t('stage.cancelled'):cxTime(c.startTimeUtc,locale))}</time><h3>${esc(t(`cx.category.${c.category}`))}</h3></div>${badges?`<div class="cx-programme-actions">${badges}</div>`:''}</div>${multiDate?`<p>${esc(seoLongDate(cxCategoryDate(race,c),lang))}</p>`:''}</section>`;
   }).join('');
-  const map=mapPreview(assets),schedule=rows?`<section class="stage-profile-panel cx-programme-schedule"><header class="stage-profile-heading"><h2>${t('stage.schedule')}</h2></header><div class="cx-programme-grid">${rows}</div></section>`:extra?'':`<p class="cx-empty">${t('cx.noCategories')}</p>`;
+  const map=mapPreview(assets),schedule=rows?`<section class="stage-profile-panel cx-programme-schedule" id="cx-schedule"><header class="stage-profile-heading"><h2>${t('cx.schedule')}</h2></header><div class="cx-programme-grid">${rows}</div></section>`:extra?'':`<p class="cx-empty">${t('cx.noCategories')}</p>`;
   if(map)return `<div class="cx-programme-layout">${map}<div class="cx-programme-side">${schedule}${extra}</div></div>`;
   return schedule&&extra?`<div class="cx-programme-layout cx-programme-layout--schedule">${schedule}<div class="cx-programme-side">${extra}</div></div>`:schedule+extra;
 }
@@ -261,15 +261,15 @@ export function cxRaceContextHtml(model,{selected}) {
   const dayLabel=date=>new Intl.DateTimeFormat(locale,{weekday:'short',day:'numeric',timeZone:'UTC'}).format(new Date(`${date}T12:00:00Z`));
   const rows=scheduledCategories(race,categories).map(c=>{
     const value=race.isCancelled||c.isCancelled?t('stage.cancelled'):`${multiDate?`${dayLabel(cxCategoryDate(race,c))} · `:''}${cxTime(c.startTimeUtc,locale)}`;
-    const badges=categoryBadges(model,c);
-    return `<div class="cx-schedule__row${c.category===selected.category?' cx-schedule__row--active':''}" data-cx-context-category="${esc(c.category)}"><dt>${esc(t(`cx.category.${c.category}`))}</dt><dd>${badges?`<span class="cx-schedule__icons">${badges}</span>`:''}${esc(value)}</dd></div>`;
+    // Solo categoría y hora, como en las apps: la lista y los resultados de cada
+    // categoría están en las pestañas y en el selector de categoría.
+    return `<div class="cx-schedule__row${c.category===selected.category?' cx-schedule__row--active':''}" data-cx-context-category="${esc(c.category)}"><dt>${esc(t(`cx.category.${c.category}`))}</dt><dd>${sepHtml(value)}</dd></div>`;
   }).join('');
-  const data=rows?`<section class="res-stage-data"><h2>${t('stage.schedule')}</h2><dl>${rows}</dl></section>`:'';
+  const data=rows?`<section class="res-stage-data"><h2>${t('cx.schedule')}</h2><dl>${rows}</dl></section>`:'';
   return map+data;
 }
 // Columna lateral de resultados, como en carretera: mapa reducido y datos
-// esenciales de la jornada (en CX, el horario de cada categoría con sus badges
-// de Lista y Resultados). Existe con
+// esenciales de la jornada (en CX, la hora de cada categoría). Existe con
 // mapa o con alguna categoría con horario, en cualquier zona.
 const hasContext=({race,categories,docAssets})=>!!mapImageUrl(docAssets)||scheduledCategories(race,categories).length>0;
 
@@ -343,13 +343,13 @@ export function cxRaceSkeletonHtml(model,sel,section=()=>({inner:''})) {
   const {race,lang,tournament,tournamentRaces,categories,generalCategories,publishedCategories,hasProgramme,hasMedia,hasStartlist,videoRows,rounds,docAssets}=model;
   const {page,tabsPage,selected}=sel;
   const sectionTabs=[
-    hasProgramme||hasMedia||tabsPage==='programme'?['programme',t('stage.info')]:null,
+    hasProgramme||hasMedia||tabsPage==='programme'?['programme',t('cx.programme')]:null,
     hasStartlist||tabsPage==='startlist'?['startlist',t('cx.startlist')]:null,
     publishedCategories.length||tabsPage==='results'?['results',t('stage.results')]:null,
     generalCategories.length?['general',t('cx.general')]:null,
     videoRows.length?['videos',t('cx.videos')]:null,
   ].filter(Boolean);
-  if(!sectionTabs.length)sectionTabs.push(['programme',t('stage.info')]);
+  if(!sectionTabs.length)sectionTabs.push(['programme',t('cx.programme')]);
   const codes=categories.map(c=>c.category);
   const categoryNavigation=`<nav class="res-stages cx-classification-nav cx-category-nav" data-cx-category-nav aria-label="${esc(t('cx.categories'))}"${['results','startlist'].includes(page)&&codes.length?'':' hidden'}><div class="res-stages__inner">${categories.map(c=>`<a ${activeClass('res-stage-btn',c.category===selected.category,'res-stage-btn--active')} data-cx-classification="${c.category}" href="#${c.category}" aria-label="${esc(t(`cx.category.${c.category}`))}">${c.category}</a>`).join('')}</div></nav>`;
   // Categorías de la general: pueden incluir una general derivada sin manga
@@ -362,20 +362,25 @@ export function cxRaceSkeletonHtml(model,sel,section=()=>({inner:''})) {
   const capitalizeDate=value=>value?value.charAt(0).toLocaleUpperCase(lang)+value.slice(1):value;
   const headerDate=race.dateKey?capitalizeDate(seoLongDateWeekday(race.dateKey,lang))+(race.endDateKey&&race.endDateKey!==race.dateKey?` – ${capitalizeDate(seoLongDateWeekday(race.endDateKey,lang))}`:''):'';
   const roundLabel=cxRoundLabel(rounds?.get(race.id));
-  const className=cxHeaderClassName(race,tournament,lang),tournamentName=tournament&&cxRaceName(tournament,lang),venue=race.venue&&race.venue!==cxRaceName(race,lang)?race.venue:'';
-  const headerDetail=[className,tournamentName,roundLabel?.text,venue].filter(Boolean).join(' · ');
-  // Datos de la columna lateral (desde 1360 px sustituyen al detalle y a la
-  // fecha de la cabecera): categoría, torneo con su número de prueba, sede y fechas.
-  const facts=[className,[tournamentName,roundLabel?.text].filter(Boolean).join(' · '),venue,raceDateRangeText(race.dateKey,race.endDateKey,lang)].filter(Boolean);
-  const headerHtml=buildRaceHeader({race:{...race,logoUrl:null},logoHtml:cxLogoHtml(race,tournament,{className:'race-header__logo',onUnavailable:race.class==='CN'?'':"var s=document.createElement('span');s.className='race-header__logo logo-ph';s.setAttribute('aria-hidden','true');this.replaceWith(s)"})||(race.class==='CN'?'':logoPlaceholderHtml('race-header__logo')),nameHref:'',detail:headerDetail,date:esc(headerDate),action:'',facts:facts.length?`<div class="race-header__facts">${facts.map(line=>`<span class="race-header__fact">${esc(line)}</span>`).join('')}</div>`:'',extraHtml:race.isCancelled?`<p class="jornada-cancelled-banner">${t('stage.cancelled')}</p>`:''});
+  const className=cxHeaderClassName(race,tournament,lang),tournamentName=tournament&&cxRaceName(tournament,lang),venue=cxVenueLabel(race,lang),fullVenue=cxVenue(race,lang);
+  const headerDetail=[tournamentName,roundLabel?.text,venue].filter(Boolean).join(' · ');
+  const pinIcon='<svg class="race-header__cx-pin" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
+  const cxMetaParts=[];
+  if(fullVenue)cxMetaParts.push(`<div class="race-header__cx-venue">${pinIcon}<span>${esc(fullVenue)}</span></div>`);
+  if(tournamentName){
+    const nameEl=tournament?.slug?`<a class="race-header__cx-tournament-link" href="${esc(cxTournamentUrl(tournament,lang))}">${esc(tournamentName)}</a>`:`<span>${esc(tournamentName)}</span>`;
+    cxMetaParts.push(`<div class="race-header__cx-tournament">${nameEl}${roundLabel?.text?`${SEP}<span class="race-header__cx-round">${esc(roundLabel.text)}</span>`:''}</div>`);
+  }
+  const cxMetaHtml=cxMetaParts.length?`<div class="race-header__cx-meta">${cxMetaParts.join('')}</div>`:'';
+  const headerHtml=buildRaceHeader({race:{...race,logoUrl:null},logoHtml:cxLogoHtml(race,tournament,{className:'race-header__logo',onUnavailable:race.class==='CN'?'':"var s=document.createElement('span');s.className='race-header__logo logo-ph';s.setAttribute('aria-hidden','true');this.replaceWith(s)"})||(race.class==='CN'?'':logoPlaceholderHtml('race-header__logo')),nameHref:'',category:className||'',detail:headerDetail,date:esc(headerDate),facts:cxMetaHtml,extraHtml:race.isCancelled?`<p class="jornada-cancelled-banner">${t('stage.cancelled')}</p>`:''});
   const containers=SECTIONS.map(([key,cls])=>filled(`<div${cls} data-cx-section="${key}"${key===page?'':' hidden'}>`,'</div>',section(key))).join('');
   const docs=docsStrip(race,docAssets);
-  // Como en carretera (raceLayoutHtml): desde 1360 px la cabecera y los
-  // enlaces van en la columna lateral y las barras y secciones en la
-  // principal; por debajo se apilan en este orden.
+  // Como en carretera (raceLayoutHtml): desde 1360 px la cabecera ocupa todo
+  // el ancho, las rondas del torneo van en la columna lateral y las barras y
+  // secciones en la principal; por debajo se apilan en este orden.
   // Rondas del torneo: la lista de la columna lateral, como la de etapas en carretera.
   const roundItems=tournament&&rounds?[...tournamentRaces.values()].filter(row=>rounds.has(row.id)).map(row=>({id:row.id,...rounds.get(row.id),name:cxRaceName(row,lang),href:cxIsHidden(row,lang)?'':cxRaceUrl(row,lang)})).sort((a,b)=>a.n-b.n):[];
-  return raceLayoutHtml({headerHtml,sideLinksHtml:docs.side,sideExtraHtml:buildCxRoundList(roundItems,race.id,cxRaceName(tournament||race,lang)),mainHtml:`${docs.bar}<div class="cx-sticky-nav" data-cx-sticky-nav>${sectionNavigation}${categoryNavigation}${generalNavigation}</div>${containers}`});
+  return raceLayoutHtml({headerHtml,cardHtml:docs,sideHtml:buildCxRoundList(roundItems,race.id,cxRaceName(tournament||race,lang)),mainHtml:`<div class="cx-sticky-nav" data-cx-sticky-nav>${sectionNavigation}${categoryNavigation}${generalNavigation}</div>${containers}`});
 }
 
 /** Ficha completa (sin página generada): todos los huecos llenos, sin huellas. */

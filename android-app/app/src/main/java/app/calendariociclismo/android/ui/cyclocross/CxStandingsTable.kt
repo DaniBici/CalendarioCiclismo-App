@@ -1,6 +1,8 @@
 package app.calendariociclismo.android.ui.cyclocross
 
+import app.calendariociclismo.android.ui.components.WholeWordText
 import app.calendariociclismo.android.ui.theme.CCRadius
+import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -79,7 +81,10 @@ internal fun CxStandingsTable(
     val breakdown = remember(state, mode, locale) { CxPresentation.standingsBreakdown(state, mode, locale) }
     val valueHeader = stringResource(if (mode == "points") R.string.results_col_points else R.string.results_col_time)
     if (breakdown == null) {
-        ResultsClassificationTable(vms, showTeam = true, showUciPoints = false, valueHeader = valueHeader)
+        ResultsClassificationTable(
+            vms, showTeam = true, showUciPoints = false, valueHeader = valueHeader,
+            isFemale = CxPresentation.isFemaleCategory(rows.firstOrNull()?.category),
+        )
         return
     }
     CxRoundsTable(sorted, vms, breakdown, valueHeader, rounds, races, onOpenRace)
@@ -119,7 +124,7 @@ private fun CxRoundsTable(
             ) {
                 Row(Modifier.width(fixedWidth).padding(start = EdgePadding), horizontalArrangement = Arrangement.spacedBy(CellGap)) {
                     CxHeaderCell("#", Modifier.width(RankWidth))
-                    CxHeaderCell(stringResource(R.string.results_col_rider), Modifier.weight(1f))
+                    CxHeaderCell(stringResource(CxPresentation.riderHeader(rows.firstOrNull()?.category)), Modifier.weight(1f))
                 }
                 Spacer(Modifier.width(CellGap))
                 Box(Modifier.weight(1f).onSizeChanged { viewportWidth = it.width }.horizontalScroll(scroll)) {
@@ -171,7 +176,7 @@ private fun CxRoundsTable(
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.cx_more_rounds),
+                            Icon(CCIcons.ChevronRight, contentDescription = stringResource(R.string.cx_more_rounds),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -202,8 +207,8 @@ private fun CxStandingRider(vm: UciResultsLogic.ResultRowVM, modifier: Modifier)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (vm.countryCode.isNotEmpty()) CountryFlag(countryCode = vm.countryCode, height = 13.dp)
-            Text(vm.riderName.ifEmpty { "-" }, style = CCText.S14, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Dos líneas sin partir palabras: «Pogačar» nunca queda en «Poga-čar».
+            WholeWordText(vm.riderName.ifEmpty { "-" }, style = CCText.S14, fontWeight = FontWeight.SemiBold)
         }
         if (vm.teamName.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

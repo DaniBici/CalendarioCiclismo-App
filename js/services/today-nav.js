@@ -4,8 +4,8 @@ import { toDateKey } from '../shared.js';
 import { roadRaceMatches } from '../race-filters.js';
 import { annotateDoubleSectors, buildInhouseResultsMatcher } from './races.js';
 
-export const ACTIVE_RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable';
-export const YEAR_NAV_COLUMNS = 'name,year,startDate,endDate,raceFormat,uciCategory,gender,countryCode,isCancelled';
+export const ACTIVE_RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable';
+export const YEAR_NAV_COLUMNS = 'name,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,isCancelled';
 
 
 // Calcula si dateKey cae en el rango de la carrera y si es día de carrera

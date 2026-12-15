@@ -5,10 +5,12 @@
 //  (`widget_day`).
 // ─────────────────────────────────────────────────────────────────
 
-// Grandes Vueltas, Mundiales, WorldTour, Continental europeo, ProSeries, .1,
-// Continentales de otras áreas, Nacionales y .2. Sin excepciones por país.
+// Grandes Vueltas, Mundiales y Juegos Olímpicos, WorldTour, Continental europeo, ProSeries, .1,
+// Continentales de otras áreas, Nacionales, .2 y juegos continentales y
+// regionales. Sin excepciones por país.
 export const UCI_ORDER = {
-  'WC': 1,
+  // Juegos Olímpicos (races.eventClass), al nivel de los Mundiales.
+  'WC': 1, 'JO': 1,
   '1.UWT': 2, '2.UWT': 3, '1.WWT': 4, '2.WWT': 5,
   'CC': 6,
   '1.Pro': 7, '2.Pro': 8,
@@ -16,6 +18,8 @@ export const UCI_ORDER = {
   'CN': 12,
   '1.2': 13, '2.2': 14, '1.2U': 15, '2.2U': 16,
   '1.Ncup': 17, '2.Ncup': 18, '1.NE': 19, '2.NE': 20,
+  // Juegos continentales y regionales (races.eventClass), tras todas las .2.
+  'JC': 21, 'JR': 22,
 };
 // Continental que no es el Europeo: tras las .1 y antes de las Nacionales.
 const CC_OTHER = 11;

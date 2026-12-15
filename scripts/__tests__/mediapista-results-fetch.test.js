@@ -34,6 +34,23 @@ describe('Mediapista: etapa 1 de la Vuelta del Biobío 2026', () => {
     expect(parse('etapa-1-en-carrera')).toBeNull();
   });
 
+  // Etapa 5 del Biobío 2026, circuito en Concepción: la llegada mostró un paso
+  // por meta (ganador en 2:02:26, corredores ya retirados con 1:04:47) mientras
+  // la cabecera daba 2:17:34.
+  it('espera mientras la llegada no coincide con el tiempo del ganador de la cabecera', () => {
+    const lap = page('etapa-1').replace(/(Tiempo ganador<\/div>\s*<div[^>]*>\s*)2:56:55/, '$13:12:03');
+    expect(parseStage(lap, { competitionId: -23111, stageNumber: 1, dateKey: '2026-12-02' })).toBeNull();
+    const pending = page('etapa-1').replace(/(Tiempo ganador<\/div>\s*<div[^>]*>\s*)2:56:55[^<]*/, '$1');
+    expect(parseStage(pending, { competitionId: -23111, stageNumber: 1, dateKey: '2026-12-02' })).toBeNull();
+  });
+
+  it('rechaza una llegada con alguien más rápido que el ganador', () => {
+    const html = page('etapa-1');
+    const second = html.indexOf('<div class="col-12">2</div>', html.indexOf('id="todas"'));
+    const lapped = html.slice(0, second) + html.slice(second).replace('2:56:55', '1:04:47');
+    expect(() => parseStage(lapped, { competitionId: -23111, stageNumber: 1, dateKey: '2026-12-02' })).toThrow('dorsal 33');
+  });
+
   it('rechaza una página de otra jornada', () => {
     expect(() => parse('etapa-1', { dateKey: '2026-12-03' })).toThrow('2026-12-02');
   });

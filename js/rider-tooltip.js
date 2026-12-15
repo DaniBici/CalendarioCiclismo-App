@@ -1,8 +1,12 @@
 // ─────────────────────────────────────────────────────────────────
-//  RIDER TOOLTIP — motivo de abandono
+//  RIDER TOOLTIP — motivo de abandono y distintivos
 //  Tooltip reutilizable para filas de corredor que estén FUERA DE
 //  CARRERA en listas con resultados in-house. Muestra únicamente el
 //  motivo del abandono ("ABN · etapa 2"), leído de data-rider-dnf.
+//  En /inscritos/ el motivo va ya en la fila y el aviso solo explica
+//  los distintivos junto al nombre (.rider-mark: J/Y, W, P, D, S) y el
+//  maillot (.cc-jersey-mark), con el texto de su aria-label; el distintivo
+//  tiene prioridad sobre la fila.
 //  Usado por /inscritos/ y /resultados/. Un único nodo reutilizable,
 //  posicionado dentro del viewport. En táctil el tap abre/cierra.
 //
@@ -10,7 +14,7 @@
 //  ya NO muestra bandera, edad, equipo ni enlaces.)
 // ─────────────────────────────────────────────────────────────────
 
-import { esc } from './shared.js';
+import { esc, sepHtml } from './shared.js';
 import { t, getLang } from './i18n.js';
 import { irmLabel } from './results/uci-irm.js';
 
@@ -49,7 +53,7 @@ function _buildDnfLineHtml(row) {
         ? t('startlist.dnfReasonPrologue', { label })
         : t('startlist.dnfReasonStage', { label, n: sn }))
     : t('startlist.dnfReason', { label });
-  return `<div class="rider-tip__dnf">${esc(dnfText)}</div>`;
+  return `<div class="rider-tip__dnf">${sepHtml(dnfText)}</div>`;
 }
 
 function _positionRiderTip(row) {
@@ -75,15 +79,23 @@ function _positionRiderTip(row) {
   tip.dataset.placement = placement;
 }
 
+// Distintivos de corredor (J/Y, W, P, D, S) y maillot de líder o de campeón.
+const MARK_SELECTOR = '.rider-mark, .cc-jersey-mark';
+
 function _showRiderTip(row) {
-  // Solo se muestra para corredores fuera de carrera (data-rider-dnf); el resto
-  // ya no tiene tooltip (las fichas se retiraron).
-  if (!row || !row.dataset.riderDnf) return;
-  const html = _buildDnfLineHtml(row);
+  // Distintivo: su texto. Fila: solo para corredores fuera de carrera
+  // (data-rider-dnf); el resto ya no tiene tooltip (las fichas se retiraron).
+  if (!row) return;
+  const isMark = row.matches(MARK_SELECTOR);
+  if (!isMark && !row.dataset.riderDnf) return;
+  const html = isMark
+    ? `<div class="rider-tip__mark">${esc(row.getAttribute('aria-label') || '')}</div>`
+    : _buildDnfLineHtml(row);
   if (!html) return;
   if (_hideTimer) { clearTimeout(_hideTimer); _hideTimer = null; }
   const tip = _ensureRiderTip();
   tip.innerHTML = html;
+  tip.classList.toggle('rider-tip--mark', isMark);
   _riderTipAnchor = row;
   tip.classList.add('rider-tip--visible');
   _positionRiderTip(row);
@@ -112,16 +124,29 @@ export function setupRiderTooltips(content, rowSelector = '.startlist-rider') {
   if (!content) return;
   const coarse = _isCoarsePointer();
 
+  // Ancla: el distintivo bajo el puntero o, si no, la fila.
+  const anchorOf = (target) => target.closest?.(MARK_SELECTOR) || target.closest?.(rowSelector);
+
+  // Teclado: el foco en un distintivo muestra su texto. Solo el foco visible:
+  // el de un toque lo gestiona el clic, que alterna el aviso.
+  content.addEventListener('focusin', (e) => {
+    const mark = e.target.closest?.(MARK_SELECTOR);
+    if (mark && content.contains(mark) && mark !== _riderTipAnchor && mark.matches(':focus-visible')) _showRiderTip(mark);
+  });
+  content.addEventListener('focusout', (e) => {
+    if (e.target.closest?.(MARK_SELECTOR) && e.target.closest(MARK_SELECTOR) === _riderTipAnchor) _scheduleHideRiderTip();
+  });
+
   if (!coarse) {
     // Desktop: hover. Delegación sobre el contenedor.
     content.addEventListener('mouseover', (e) => {
-      const row = e.target.closest(rowSelector);
+      const row = anchorOf(e.target);
       if (!row || !content.contains(row)) return;
       if (row === _riderTipAnchor) { if (_hideTimer) { clearTimeout(_hideTimer); _hideTimer = null; } return; }
       _showRiderTip(row);
     });
     content.addEventListener('mouseout', (e) => {
-      const row = e.target.closest(rowSelector);
+      const row = anchorOf(e.target);
       if (!row) return;
       // Si el ratón va al propio tooltip o sigue dentro de la fila, no cerrar.
       const to = e.relatedTarget;
@@ -133,7 +158,7 @@ export function setupRiderTooltips(content, rowSelector = '.startlist-rider') {
   } else {
     // Táctil: tap abre/cierra.
     content.addEventListener('click', (e) => {
-      const row = e.target.closest(rowSelector);
+      const row = anchorOf(e.target);
       if (!row || !content.contains(row)) return;
       if (e.target.closest('a')) return;
       if (row === _riderTipAnchor) { _hideRiderTip(); return; }

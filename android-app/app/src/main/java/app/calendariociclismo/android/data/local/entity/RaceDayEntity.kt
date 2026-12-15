@@ -10,6 +10,7 @@ import app.calendariociclismo.android.data.model.RaceDay
 import app.calendariociclismo.android.data.model.RaceDayTranslations
 import app.calendariociclismo.android.data.model.TimeLimitBasis
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
 
 @Entity(
     tableName = "race_days",
@@ -95,10 +96,10 @@ data class RaceDayEntity(
             runCatching { entityJson.decodeFromString<ElevationProfile>(it) }.getOrNull()
         },
         profileSummits = profileSummitsJson?.let {
-            runCatching { entityJson.decodeFromString<List<ProfileSummit>>(it) }.getOrNull()
+            decodeElements<ProfileSummit>(it)
         },
         profileWaypoints = profileWaypointsJson?.let {
-            runCatching { entityJson.decodeFromString<List<ProfileWaypoint>>(it) }.getOrNull()
+            decodeElements<ProfileWaypoint>(it)
         },
         profileNotViewable = profileNotViewable,
         routeGpxUrl = routeGpxUrl,
@@ -116,6 +117,18 @@ data class RaceDayEntity(
 
     companion object {
         private val entityJson = Json { ignoreUnknownKeys = true }
+
+        /**
+         * Decodifica una lista elemento a elemento: una fila mala se descarta y
+         * el resto de la lista se conserva. Un JSON que no es una lista da null.
+         */
+        private inline fun <reified T> decodeElements(raw: String): List<T>? {
+            val array = runCatching { entityJson.parseToJsonElement(raw) as? kotlinx.serialization.json.JsonArray }
+                .getOrNull() ?: return null
+            return array.mapNotNull { element ->
+                runCatching { entityJson.decodeFromJsonElement<T>(element) }.getOrNull()
+            }
+        }
 
         /** Las consultas amplias no incluyen elevación. Conservar esos campos de
          * una descarga completa al actualizar la fila slim; la salida real llega

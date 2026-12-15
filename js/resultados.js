@@ -1,5 +1,6 @@
 import { updateResultsHtml, limitScrollToStickyStart } from './results/dom.js';
 import { bindTeamFilterClear } from './results/team-filter.js';
+import { applyRelegationFilter, bindRelegations } from './results/relegations.js';
 import { mountStageProfile } from './stage/profile.js';
 import { stageMetricsHtml } from './stage/context.js';
 import { RACE_DAY_VIDEO_COLUMNS } from './services/stage-videos.js';
@@ -7,11 +8,13 @@ import { applyVideoRegion, bindStageVideos } from './stage/videos-panel.js';
 import { startlistTeamsQuery } from './team-appearance.js';
 import { classificationInventory, classificationLabel, classificationColor, visibleStageClassifications } from './services/race-presentation.js';
 import { installScrollRail, centerRailItem } from './scroll-rail.js';
+import { loadRaceJerseys, loadJerseyDesigns, designKeysOf } from './jerseys.js';
+import { setupRiderTooltips } from './rider-tooltip.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
 import { patchHtml } from './dom-patch.js';
 import { stagePathLabel, stageSlugSegment, statusIcon, resultsStages, resultsActive, resultsPageHtml, stageNavigationHtml,
          publicationHtml, createResultsResolver, enrichRiders, enrichOverrideTeams, classificationHtml, classificationTableHtml,
-         teamFilterHtml, cancelledNoticeHtml, emptyClassificationHtml, loadingHtml, isRaceFinalView, gcWinnerSeconds } from './resultados-html.js';
+         teamFilterHtml, cancelledNoticeHtml, emptyClassificationHtml, loadingHtml, isRaceFinalView, resultsSeoDescription } from './resultados-html.js';
 // ─────────────────────────────────────────────────────────────────
 //  RESULTADOS — clasificaciones oficiales (UCI) de una etapa
 //  URL: /resultados/<race-slug>/etapa-N/   ·   /resultados/<race-slug>/prologo/
@@ -34,7 +37,7 @@ import { stagePathLabel, stageSlugSegment, statusIcon, resultsStages, resultsAct
 // ─────────────────────────────────────────────────────────────────
 
 import { supabase, setMeta, setMetaProperty, raceName as getRaceName, enBase, loadRaceTechnicalGuide, withRaceTechnicalGuide,
-         setRaceRobots, raceSearchName, deArticulo, seoLongDateWeekday, seoDayMonth,
+         setRaceRobots, raceSearchName, raceUrl, mountMobileTopbar,
          embeddedId, orEqFilter, pickByPreference, esc, visitorTimeZoneLabel, filterBroadcastsByRegion } from './shared.js';
 import { isNearToday } from './services/refresh-window.js';
 import { feedPageFromPath } from './results/feed-pages.js';
@@ -82,42 +85,6 @@ function resultsSeoTitle(race, raceNameStr, stageNumber, suffix, isEn) {
   }
   if (isEn) return `${hero} ${stageNumber === 0 ? 'prologue' : `stage ${stageNumber}${suffix}`} results and classification`;
   return `Clasificación y resultados ${stageNumber === 0 ? 'prólogo' : `etapa ${stageNumber}${suffix}`} ${hero}`;
-}
-
-// Descripción SEO (espejo de gen_og_pages.py): ruta, km y día de la jornada.
-function resultsSeoDescription(race, raceNameStr, raceDay, stageNumber, suffix, isEn) {
-  const hero = `${raceNameStr} ${race.year || ''}`.trim();
-  const start = (isEn && raceDay?.startLocationEn) || raceDay?.startLocation || '';
-  const finish = (isEn && raceDay?.finishLocationEn) || raceDay?.finishLocation || '';
-  const route = start && finish && start !== finish ? `${start} > ${finish}` : (start || finish);
-  const km = raceDay?.distanceKm ? `${isEn ? raceDay.distanceKm : String(raceDay.distanceKm).replace('.', ',')} km` : '';
-  const routeKm = [route, km].filter(Boolean).join(', ');
-  const lang = isEn ? 'en' : 'es';
-  const day = raceDay?.dateKey
-    ? (() => {
-        const weekday = seoLongDateWeekday(raceDay.dateKey, lang).split(',')[0];
-        return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${seoDayMonth(raceDay.dateKey, lang)}`;
-      })()
-    : '';
-  const tail = `${day ? ` ${day}.` : ''}`;
-  const paren = routeKm ? ` (${routeKm})` : '';
-  if (race.raceFormat === 'one_day') {
-    const winnerEs = race.gender === 'female' ? 'ganadora' : 'ganador';
-    return isEn
-      ? `Classification and results of the ${hero}${paren}: full results and winner.${tail}`
-      : `Clasificación ${deArticulo(raceNameStr)} ${hero}${paren}: resultados completos y ${winnerEs}.${tail}`;
-  }
-  if (stageNumber == null) {
-    return isEn
-      ? `Final classification of the ${hero}: GC, points, KOM, youth and teams.`
-      : `Clasificación final ${deArticulo(raceNameStr)} ${hero}: general, puntos, montaña, jóvenes y equipos.`;
-  }
-  if (isEn) {
-    const stage = stageNumber === 0 ? 'the prologue' : `stage ${stageNumber}${suffix}`;
-    return `Classification and results for ${stage} of the ${hero}${paren}: stage results, GC, points, KOM and youth.${tail}`;
-  }
-  const stage = stageNumber === 0 ? 'del prólogo' : `de la ${suffix ? `etapa ${stageNumber}${suffix}` : `${stageNumber}ª etapa`}`;
-  return `Clasificación ${stage} ${deArticulo(raceNameStr)} ${hero}${paren}: resultados de etapa, general, puntos, montaña y jóvenes.${tail}`;
 }
 
 async function init(i18nReady = Promise.resolve()) {
@@ -197,7 +164,7 @@ async function init(i18nReady = Promise.resolve()) {
   // Todo lo que depende solo de la carrera va en un único viaje: clasificaciones
   // disponibles, jornadas, configuración, startlist y guía técnica. Desempate
   // por id: el build lee las mismas filas en el mismo orden.
-  const [stagesResponse, daysResponse, configResponse, slRidersResponse, slTeamsResponse, technicalGuide] = await Promise.all([
+  const [stagesResponse, daysResponse, configResponse, slRidersResponse, slTeamsResponse, technicalGuide, relegationsResponse, jerseysInitial] = await Promise.all([
     supabase.from('race_uci_stages').select('*').eq('raceId', raceId).eq('keepForWeb', true).gt('rowCount', 0)
       .order('stageNumber', { ascending: true }).order('id'),
     supabase.from('race_days')
@@ -218,8 +185,17 @@ async function init(i18nReady = Promise.resolve()) {
     // Equipos de la startlist con el equipo canónico y su temporada embebidos.
     startlistTeamsQuery(supabase, raceId, race.year),
     loadRaceTechnicalGuide(raceId),
+    // Relegaciones de los comisarios (anotación manual): las pinta classificationHtml.
+    supabase.from('race_result_relegations').select('stageNumber, classKind, globalRiderId, bib, fromRank')
+      .eq('raceId', raceId).order('id'),
+    // Maillots de líder y de campeón por tabla (docs/plans/maillots-campeones-lideres.md).
+    loadRaceJerseys(supabase, raceId),
     i18nReady,
   ]);
+  let raceJerseys = jerseysInitial;
+  // El mismo Map recibe los diseños que falten tras cada recarga de maillots.
+  const jerseyDesigns = await loadJerseyDesigns(supabase, designKeysOf(raceJerseys));
+  const relegations = relegationsResponse?.error ? [] : (relegationsResponse?.data || []);
 
   // Botón atrás — prioridad a la página de procedencia de OTRO apartado
   // (p. ej. la jornada o el calendario desde los que se navegó). Si no hay
@@ -322,31 +298,25 @@ async function init(i18nReady = Promise.resolve()) {
     history.replaceState(null, '', `${canonBase}${encodeURIComponent(canonSlug)}/${seg ? seg + '/' : ''}${hashClass ? '#'+encodeURIComponent(hashClass) : ''}`);
   }
 
-  // Tiempo del ganador de la general: solo lo usan los datos de la carrera de la
-  // general final (resultsPageHtml), así que solo se pide en esa página.
-  const gcStageIds = stages.activeKey === 'final' && race.raceFormat !== 'one_day'
-    ? stagesAll.filter(s => s.classKind === 'gc' && s.stageNumber == null).map(s => s.id) : [];
-
   // ── Reconstruir corredores por dorsal contra la startlist ──────────
   // Jornada de contexto y assets dependen solo de su id: salen a la vez que
   // la resolución de la startlist.
   const RD_COLS = '*';
+  const loadContextVideos = !!contextDayId && !isRaceFinalView(race, stages.activeKey);
   const stageDayRequest = Promise.all([
     contextDayId ? supabase.from('race_days').select(RD_COLS).eq('id', contextDayId).maybeSingle() : Promise.resolve({ data: null }),
     contextDayId ? supabase.from('assets').select('*').eq('raceDayId', contextDayId).order('id') : Promise.resolve({ data: [] }),
-    gcStageIds.length ? supabase.from('race_uci_results').select('rank,irm,timeText').in('stageRef', gcStageIds) : Promise.resolve({ data: [] }),
     // Vídeos de la jornada y sus emisiones (la de YouTube pasa a Vídeos), sin
     // filtro regional: el HTML es el mismo que el generado.
-    contextDayId ? supabase.from('broadcasts').select('*').eq('raceDayId', contextDayId).order('sortOrder').order('id') : Promise.resolve({ data: [] }),
-    contextDayId ? supabase.from('race_day_videos').select(RACE_DAY_VIDEO_COLUMNS).eq('raceDayId', contextDayId).order('sortOrder').order('id') : Promise.resolve({ data: [] }),
+    loadContextVideos ? supabase.from('broadcasts').select('*').eq('raceDayId', contextDayId).order('sortOrder').order('id') : Promise.resolve({ data: [] }),
+    loadContextVideos ? supabase.from('race_day_videos').select(RACE_DAY_VIDEO_COLUMNS).eq('raceDayId', contextDayId).order('sortOrder').order('id') : Promise.resolve({ data: [] }),
   ]);
   const resolver = createResultsResolver({ race, slRiders: slRidersResponse.data, slTeamsRows: slTeamsResponse.data, isEn: _isEn });
 
   // ── Jornada de la etapa activa (para detalle de cabecera + botón) ──
   // Cada clasificación keepForWeb arrastra su raceDayId; de él salen la ruta
   // (salida › meta), la distancia y el tipo (CRI/CRE), como en orden-salida.
-  const [{ data: rdRow }, { data: stageAssets, error: assetsError }, { data: gcRows }, { data: contextBroadcasts }, { data: contextVideos }] = await stageDayRequest;
-  const gcWinnerSecs = gcWinnerSeconds(gcRows);
+  const [{ data: rdRow }, { data: stageAssets, error: assetsError }, { data: contextBroadcasts }, { data: contextVideos }] = await stageDayRequest;
   let contextDay = rdRow || null;
   let raceDay = raceDayId ? contextDay : null;
   if (assetsError) throw assetsError;
@@ -398,17 +368,21 @@ async function init(i18nReady = Promise.resolve()) {
   // Esqueleto: la página generada en el build con la misma huella se conserva
   // (con sus huecos rellenos, cada uno con su propia huella).
   applyPrerenderedHtml(content, resultsPageHtml({
-    race, stages, active, raceDay, contextDay, contextAssets, actionAssets, canonBase, canonSlug, isEn: _isEn, gcWinnerSecs,
+    race, stages, active, raceDay, contextDay, contextAssets, actionAssets, canonBase, canonSlug, isEn: _isEn,
     contextBroadcasts: contextBroadcasts || [], contextVideos: contextVideos || [],
   }));
+  mountMobileTopbar({
+    title: _isEn ? 'Classifications' : 'Clasificaciones',
+    competitionHref: isOneDay ? '' : raceUrl(race),
+  });
   applyVideoRegion(content, country => filterBroadcastsByRegion([{ country }]).length > 0);
   bindStageVideos(content);
   // Datos de la jornada: la hora de salida va en la zona del visitante; fuera
   // de la del build solo se sustituye esta lista.
   const metricsList = content.querySelector('.res-stage-data dl');
-  if (metricsList && !isRaceFinalView(race, stages.activeKey)) updateResultsHtml(metricsList, stageMetricsHtml(contextDay, { timeZoneLabel: visitorTimeZoneLabel() }));
+  if (metricsList) updateResultsHtml(metricsList, stageMetricsHtml(contextDay, { timeZoneLabel: visitorTimeZoneLabel() }));
   syncStickyHeight('--res-tabs-h', content.querySelector('.res-tabs-bar'));
-  if (contextDay && !isRaceFinalView(race, stages.activeKey)) mountStageProfile(document.getElementById('resProfile'), { day:contextDay,race,assets:contextAssets,hidePointNames:true });
+  if (contextDay) mountStageProfile(document.getElementById('resProfile'), { day:contextDay,race,assets:contextAssets,hidePointNames:true });
   content.querySelectorAll('.res-tabs__scroll, #resStages').forEach(shell => installScrollRail(shell));
 
   // El selector de etapas ocupa siempre una sola línea. En vueltas largas la
@@ -427,6 +401,9 @@ async function init(i18nReady = Promise.resolve()) {
 
   // ── Render de una clasificación concreta (filas por stageRef) ──────
   const tableWrap = document.getElementById('resTableWrap');
+  bindRelegations(tableWrap);
+  // Texto del maillot junto al nombre, igual que los distintivos de Inscritos.
+  setupRiderTooltips(tableWrap, 'tr.so-row');
   const filterSlot = document.getElementById('resTeamFilterSlot');
   let _teamFilter = '';   // equipo seleccionado ('' = todos); persiste entre clasificaciones
   const sameTimeLbl = _isEn ? 's.t.' : 'm.t.';
@@ -463,6 +440,7 @@ async function init(i18nReady = Promise.resolve()) {
       empty.innerHTML=`<p>${_isEn ? 'No riders from this team in this classification.' : 'No hay corredores de este equipo en esta clasificación.'}</p><button type="button" class="btn btn--ghost">${_isEn ? 'Show all teams' : 'Mostrar todos los equipos'}</button>`;
       empty.querySelector('button').onclick=()=> { _teamFilter=''; const select=document.getElementById('resTeamFilter'); if(select) select.value=''; applyTeamFilter(); }; tableWrap.append(empty);
     }
+    applyRelegationFilter(tableWrap, _teamFilter);
   }
   // Filtro por equipo: el desplegable se rehace con cada clasificación (o
   // llega en el HTML generado); un solo manejador en su hueco.
@@ -505,6 +483,15 @@ async function init(i18nReady = Promise.resolve()) {
   publication.addEventListener('click', (event) => {
     if (event.target.closest('[data-results-retry]')) renderClassification(activeClass,{ refresh:true });
   });
+  // Rótulos propios de la carrera (labelEs/En) para el texto de los maillots de líder.
+  const jerseysFor = (stageRow) => ({
+    byRider: raceJerseys.get(stageRow.id),
+    designs: jerseyDesigns,
+    gender: race.gender,
+    classLabels: new Map([...configByKind.values()]
+      .filter(cfg => cfg?.[_isEn ? 'labelEn' : 'labelEs'])
+      .map(cfg => [cfg.classKind, cfg[_isEn ? 'labelEn' : 'labelEs']])),
+  });
   async function renderClassification(stageRow, { refresh = false } = {}) {
     const request = ++renderRequest;
     activeClass = stageRow;
@@ -519,7 +506,7 @@ async function init(i18nReady = Promise.resolve()) {
     if (!refresh && tableWrap.dataset.prerendered == null) updateResultsHtml(tableWrap, loadingHtml(_isEn));
     const { data: rows, error: rowsError } = await supabase
       .from('race_uci_results')
-      .select('rank, rankText, bib, riderDisplay, globalRiderId, teamId, resultValue, timeText, gapText, points, uciPoints, irm, sortOrder')
+      .select('rank, rankText, bib, riderDisplay, globalRiderId, teamId, resultValue, timeText, gapText, points, uciPoints, irm, rankTie, sortOrder')
       .eq('stageRef', stageRow.id)
       .order('sortOrder', { ascending: true })
       .order('id');
@@ -542,7 +529,7 @@ async function init(i18nReady = Promise.resolve()) {
     if (request !== renderRequest) return;
     displayedStage=stageRow;
     showPublication(stageRow);
-    const classification = classificationHtml(rows, stageRow, { race, raceDay, isOneDay, resolver, lang });
+    const classification = classificationHtml(rows, stageRow, { race, raceDay, isOneDay, resolver, lang, relegations, jerseys: jerseysFor(stageRow) });
     // CRE: los equipos desplegados siguen desplegados tras un refresco.
     const openTeams = [...tableWrap.querySelectorAll('tr.res-team-row[aria-expanded="true"]')].map(row => row.dataset.key);
     const changed = classification.ttt
@@ -643,6 +630,8 @@ async function init(i18nReady = Promise.resolve()) {
         patchHtml(stagesInner, stageNavigationHtml(stageKeys, activeKey, { canonBase, canonSlug, isEn: _isEn }));
         document.getElementById('resStages').hidden=stageKeys.length<2;
       }
+      raceJerseys=await loadRaceJerseys(supabase,raceId);
+      await loadJerseyDesigns(supabase,designKeysOf(raceJerseys));
       const fresh=activeStages.find(row=>row.classKind===activeClass.classKind)||activeStages[0];
       if(fresh) await renderClassification(fresh,{refresh:true});
       if(dayResult.data) {
@@ -650,7 +639,7 @@ async function init(i18nReady = Promise.resolve()) {
         if(JSON.stringify([nextDay.elevationProfile,nextDay.profileSummits,nextDay.profileWaypoints,nextDay.distanceKm])!==JSON.stringify([contextDay?.elevationProfile,contextDay?.profileSummits,contextDay?.profileWaypoints,contextDay?.distanceKm])) mountStageProfile(document.getElementById('resProfile'),{day:nextDay,race,assets:contextAssets,hidePointNames:true});
         contextDay=nextDay;
         if(raceDayId) raceDay=nextDay;
-        const list=content.querySelector('.res-stage-data dl');if(list&&!isRaceFinalView(race,stages.activeKey)) updateResultsHtml(list,stageMetricsHtml(contextDay,{timeZoneLabel:visitorTimeZoneLabel()}));
+        const list=content.querySelector('.res-stage-data dl');if(list) updateResultsHtml(list,stageMetricsHtml(contextDay,{timeZoneLabel:visitorTimeZoneLabel()}));
       }
       lastProbe = nextProbe;
     } catch { showPublication(displayedStage||activeClass,true); }

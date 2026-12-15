@@ -81,18 +81,6 @@ object ChampionshipsConfig {
 
         val isFemale: Boolean
             get() = this == LINEA_FEM || this == CRI_FEM || this == LINEA_SUB23_F || this == CRI_SUB23_F
-
-        /** Etiqueta compacta para las celdas de la rejilla (género + disciplina). */
-        fun shortLabel(): String = when (this) {
-            LINEA_MASC    -> LocaleHolder.t("M · Línea", "M · RR")
-            CRI_MASC      -> LocaleHolder.t("M · CRI", "M · ITT")
-            LINEA_FEM     -> LocaleHolder.t("F · Línea", "F · RR")
-            CRI_FEM       -> LocaleHolder.t("F · CRI", "F · ITT")
-            LINEA_SUB23_M -> LocaleHolder.t("M23 · Línea", "M23 · RR")
-            CRI_SUB23_M   -> LocaleHolder.t("M23 · CRI", "M23 · ITT")
-            LINEA_SUB23_F -> LocaleHolder.t("F23 · Línea", "F23 · RR")
-            CRI_SUB23_F   -> LocaleHolder.t("F23 · CRI", "F23 · ITT")
-        }
     }
 
     /** Filtros (Hoy/Todas/Pro/Masc/Fem) → qué slots se muestran. `TODAY` no

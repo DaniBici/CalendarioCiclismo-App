@@ -3,6 +3,8 @@ import SwiftUI
 /// Badge de categoría UCI: "1.UWT", "WC", "1.Pro", etc.
 struct CategoryBadge: View {
     let category: String?
+    /// Alto fijo: en la línea del nombre, el del acceso a la competición (20 pt).
+    var height: CGFloat? = nil
     @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
 
     private var isHighContrast: Bool { showButtonShapes }
@@ -13,7 +15,8 @@ struct CategoryBadge: View {
             Text(cat)
                 .ccFont(.s12, weight: .semibold)
                 .padding(.horizontal, 8)
-                .padding(.vertical, 3)
+                .padding(.vertical, height == nil ? 3 : 0)
+                .frame(height: height)
                 .background(colors.background)
                 .foregroundStyle(colors.foreground)
                 .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))

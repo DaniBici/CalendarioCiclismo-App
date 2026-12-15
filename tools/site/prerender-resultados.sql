@@ -56,9 +56,12 @@ select
   (select coalesce(json_agg(json_build_object('stageRef', x."stageRef", 'rank', x.rank, 'rankText', x."rankText",
             'bib', x.bib, 'riderDisplay', x."riderDisplay", 'globalRiderId', x."globalRiderId", 'teamId', x."teamId",
             'resultValue', x."resultValue", 'timeText', x."timeText", 'gapText', x."gapText", 'points', x.points,
-            'uciPoints', x."uciPoints", 'irm', x.irm, 'sortOrder', x."sortOrder") order by x.id), '[]'::json)
+            'uciPoints', x."uciPoints", 'irm', x.irm, 'rankTie', x."rankTie", 'sortOrder', x."sortOrder") order by x.id), '[]'::json)
      from race_uci_results x join race_uci_stages u on u.id = x."stageRef"
     where u."keepForWeb" and u."rowCount" > 0) as resultados_results,
+  (select coalesce(json_agg(json_build_object('raceId', g."raceId", 'stageNumber', g."stageNumber", 'classKind', g."classKind",
+            'globalRiderId', g."globalRiderId", 'bib', g.bib, 'fromRank', g."fromRank") order by g.id), '[]'::json)
+     from race_result_relegations g) as resultados_relegations,
   (select coalesce(json_agg(json_build_object('id', m.id, 'firstName', m."firstName", 'lastName', m."lastName",
             'nationality', m.nationality, 'currentTeamId', m."currentTeamId") order by m.id), '[]'::json)
      from riders_men m where not m."historicalCatalogOnly") as resultados_riders_men,
@@ -79,4 +82,10 @@ select
             'category', s.category, 'headerBg', s."headerBg", 'headerText', s."headerText",
             'badgeTorsoCenter', s."badgeTorsoCenter", 'badgeTorsoSides', s."badgeTorsoSides",
             'badgeInnerCircle', s."badgeInnerCircle", 'badgeShorts', s."badgeShorts") order by s.id), '[]'::json)
-     from team_seasons s) as resultados_team_seasons;
+     from team_seasons s) as resultados_team_seasons,
+  -- Maillots: vacíos en el volcado local. Calcularlos para todas las carreras
+  -- en una consulta carga la base (memoria «volcados completos»); el navegador
+  -- los pinta al cargar la página.
+  (select '[]'::json) as resultados_jerseys,
+  (select coalesce(json_agg(json_build_object('key', g.key, 'spec', g.spec) order by g.key), '[]'::json)
+     from champion_jersey_designs g) as resultados_jersey_designs;

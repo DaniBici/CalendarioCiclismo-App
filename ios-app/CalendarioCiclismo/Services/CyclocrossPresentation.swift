@@ -140,6 +140,12 @@ enum CxAgendaSort: String, CaseIterable {
 
 @MainActor
 enum CyclocrossPresentation {
+    /// Categoría femenina (WE, WU, WJ). Espejo de `cxRiderHeader` (web).
+    static func isFemaleCategory(_ category: String?) -> Bool { category?.hasPrefix("W") == true }
+    /// Cabecera de la columna de corredores: «Corredora» en las categorías femeninas.
+    static func riderHeader(category: String?) -> String {
+        t(isFemaleCategory(category) ? "Corredora" : "Corredor", "Rider")
+    }
     static func categoryCardState(race: CxRace, category: CxCategory, at: Date) -> CxCategoryCardState {
         if race.isCancelled || category.isCancelled { return .cancelled }
         if ["official", "provisional"].contains(category.resultsStatus) { return .results }
@@ -163,7 +169,8 @@ enum CyclocrossPresentation {
             UciResultsLogic.ResultRowVM(
                 rank: vm.rank, rankBadge: vm.rankBadge, isOut: vm.isOut, riderName: vm.riderName, countryCode: vm.countryCode,
                 teamName: Team.selectionName(vm.countryCode, isEnglish: LocaleService.isEnglish) ?? "", team: nil,
-                uciPoints: vm.uciPoints, valueKind: vm.valueKind, valueText: vm.valueText, rowGap: vm.rowGap
+                uciPoints: vm.uciPoints, valueKind: vm.valueKind, valueText: vm.valueText, rowGap: vm.rowGap,
+                tie: vm.tie
             )
         }
     }
@@ -196,6 +203,17 @@ enum CyclocrossPresentation {
     }
     static func t(_ es: String, _ en: String) -> String { LocaleService.shared.t(es, en) }
     static func name(_ race: CxRace) -> String { LocaleService.shared.current.rawValue == "en" ? race.nameEn.flatMap { $0.isEmpty ? nil : $0 } ?? race.name : race.name }
+    /// Sede en el idioma de la app: en inglés, `venueEn` si existe; si no,
+    /// `venue`. Espejo de `cxVenue` (web) y `CxPresentation.venue` (Android).
+    static func venue(_ race: CxRace) -> String? {
+        let english = LocaleService.shared.current.rawValue == "en" ? race.venueEn.flatMap { $0.isEmpty ? nil : $0 } : nil
+        return english ?? race.venue
+    }
+    /// Sede de la línea secundaria: nil si está vacía o repite el nombre.
+    static func venueLabel(_ race: CxRace) -> String? {
+        guard let venue = venue(race)?.trimmingCharacters(in: .whitespaces), !venue.isEmpty, venue != name(race) else { return nil }
+        return venue
+    }
     static func title(_ video: CxVideo) -> String { LocaleService.shared.current.rawValue == "en" ? video.titleEn.flatMap { $0.isEmpty ? nil : $0 } ?? video.title : video.title }
     static func category(_ code: String) -> String {
         switch code {
@@ -303,8 +321,11 @@ enum CyclocrossPresentation {
     static func resultRows(_ rows: [CxResult], matcher: UciResultsLogic.TeamMatcher) -> [UciResultsLogic.ResultRowVM] {
         let winnerSeconds = finishSeconds(rows.first { $0.rank == 1 && ($0.irm ?? "").isEmpty })
         var head = true
-        return rows.sorted { ($0.rank ?? Int.max, $0.sortOrder) < ($1.rank ?? Int.max, $1.sortOrder) }.map { row in
-            let vm = resultRow(row, winnerSeconds: winnerSeconds, head: head, matcher: matcher)
+        let sorted = rows.sorted { ($0.rank ?? Int.max, $0.sortOrder) < ($1.rank ?? Int.max, $1.sortOrder) }
+        let ties = UciResultsLogic.rankTieKinds(ranks: sorted.map(\.rank), irms: sorted.map(\.irm), marks: sorted.map(\.rankTie))
+        return sorted.enumerated().map { index, row in
+            var vm = resultRow(row, winnerSeconds: winnerSeconds, head: head, matcher: matcher)
+            vm.tie = vm.isOut ? nil : ties[index]
             if row.rank != 1 && vm.valueKind != .sameTime { head = false }
             return vm
         }
@@ -816,10 +837,15 @@ enum CyclocrossPresentation {
     }
     /// Badge de dorsales de la tarjeta de Agenda, espejo de
     /// `cxAgendaStartlistCategory`: primera categoría del día con lista
-    /// cargada que aún no tiene resultados ni está cancelada.
+    /// cargada que aún no tiene resultados ni está cancelada. Desaparece,
+    /// aunque falten resultados, cuando ninguna categoría del día sigue en
+    /// disputa (`agendaLive`). Solo cuenta el horario de las categorías, haya
+    /// o no emisiones.
     static func agendaStartlistCategory(race: CxRace, date: String, at now: Date = Date()) -> CxCategory? {
         guard !race.isCancelled else { return nil }
-        return CyclocrossLogic.categories(on: date, race: race).first { category in
+        let categories = CyclocrossLogic.categories(on: date, race: race)
+        guard categories.contains(where: { agendaLive(race, $0, at: now) }) else { return nil }
+        return categories.first { category in
             category.startlistImportedAt != nil
                 && ![.results, .cancelled].contains(categoryCardState(race: race, category: category, at: now))
         }

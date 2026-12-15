@@ -35,6 +35,11 @@ data class RaceEntity(
     val originalName: String?,
     val startlistImportedAt: String?,
     val startlistProvisional: Boolean = false,
+    val startlistScore: Int? = null,
+    val startlistGrade: String? = null,
+    val startlistScoreRankingDate: String? = null,
+    val startlistScoreFrozen: Boolean? = null,
+    val levelSortIndex: Double? = null,
     val createdAt: String?,
     val cachedAt: Long,
 ) {
@@ -60,6 +65,11 @@ data class RaceEntity(
         originalName = originalName,
         startlistImportedAt = startlistImportedAt,
         startlistProvisional = startlistProvisional,
+        startlistScore = startlistScore,
+        startlistGrade = startlistGrade,
+        startlistScoreRankingDate = startlistScoreRankingDate,
+        startlistScoreFrozen = startlistScoreFrozen,
+        levelSortIndex = levelSortIndex,
         createdAt = createdAt,
     )
 
@@ -86,6 +96,11 @@ data class RaceEntity(
             originalName = race.originalName,
             startlistImportedAt = race.startlistImportedAt,
             startlistProvisional = race.startlistProvisional,
+            startlistScore = race.startlistScore,
+            startlistGrade = race.startlistGrade,
+            startlistScoreRankingDate = race.startlistScoreRankingDate,
+            startlistScoreFrozen = race.startlistScoreFrozen,
+            levelSortIndex = race.levelSortIndex,
             createdAt = race.createdAt,
             cachedAt = cachedAt,
         )

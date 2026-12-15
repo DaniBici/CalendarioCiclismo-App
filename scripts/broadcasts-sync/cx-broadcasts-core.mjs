@@ -281,7 +281,7 @@ export function matchCxRace(event, races) {
     .map((race) => ({
       race,
       venueHit: venue.length > 0
-        && overlap(venue, venueTokens(`${race.venue || ''} ${race.name || ''} ${race.nameEn || ''}`)) > 0,
+        && overlap(venue, venueTokens(`${race.venue || ''} ${race.venueEn || ''} ${race.name || ''} ${race.nameEn || ''}`)) > 0,
       tournamentHit: tournamentsRelated(tournament, tournamentTokens(race.tournamentName))
         || tournamentsRelated(tournament, tournamentTokens(race.tournamentNameEn)),
     }));
@@ -382,7 +382,7 @@ export function planCxRace({ raceId, rows, entries, newId = randomUUID }) {
       if (row.url !== desired.url) set.url = desired.url;
       if (minuteIso(row.startTimeUtc) !== desired.startTimeUtc) {
         const delta = Math.abs(Date.parse(desired.startTimeUtc) - Date.parse(row.startTimeUtc || desired.startTimeUtc));
-        if (row.startTimeUtc && delta > MAX_CHANGE_MS) implausible = { desired, row };
+        if (row.startTimeUtc && delta > MAX_CHANGE_MS && !entry.allowLargeChange) implausible = { desired, row };
         else set.startTimeUtc = desired.startTimeUtc;
       }
       plannedUpdates.push({ desired, row, set });

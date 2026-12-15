@@ -44,7 +44,10 @@ select
     where x."stageRef" in (select id from stages where "rowCount" > 0)
       and x."globalRiderId" is not null and x.irm is not null) as results,
   (select coalesce(jsonb_agg(to_jsonb(d) || jsonb_build_object('assets', coalesce((
-            select jsonb_agg(to_jsonb(a) order by a.id) from assets a where a."raceDayId" = d.id), '[]'::jsonb))
+            select jsonb_agg(to_jsonb(a) order by a.id) from assets a where a."raceDayId" = d.id), '[]'::jsonb),
+          'races', jsonb_build_object('race_uci_stages', coalesce((
+            select jsonb_agg(jsonb_build_object('raceId', u."raceId", 'raceDayId', u."raceDayId", 'stageNumber', u."stageNumber") order by u.id)
+              from race_uci_stages u where u."raceId" = d."raceId" and u."keepForWeb" and u."rowCount" > 0), '[]'::jsonb)))
           order by d."dateKey", d.id), '[]'::jsonb)
      from race_days d
     where d."raceId" in (select id from scope where "raceFormat" = 'one_day')
@@ -52,4 +55,10 @@ select
   (select coalesce(jsonb_agg(to_jsonb(a) || jsonb_build_object('race_days',
             jsonb_build_object('raceId', d."raceId", 'dateKey', d."dateKey")) order by a.id), '[]'::jsonb)
      from assets a join race_days d on d.id = a."raceDayId"
-    where a.type = 'technicalGuide' and d."raceId" in (select id from scope)) as guides;
+    where a.type = 'technicalGuide' and d."raceId" in (select id from scope)) as guides,
+  -- Maillots: vacíos en el volcado local. Calcularlos para todas las carreras
+  -- en una consulta carga la base (memoria «volcados completos»); el navegador
+  -- los pinta al cargar la página.
+  (select '[]'::jsonb) as jerseys,
+  (select coalesce(jsonb_agg(jsonb_build_object('key', g.key, 'spec', g.spec) order by g.key), '[]'::jsonb)
+     from champion_jersey_designs g) as "jerseyDesigns";

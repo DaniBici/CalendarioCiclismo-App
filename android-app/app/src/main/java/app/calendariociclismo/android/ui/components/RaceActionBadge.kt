@@ -1,7 +1,7 @@
 package app.calendariociclismo.android.ui.components
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
+import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -23,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.theme.BadgeColor
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
@@ -113,14 +115,19 @@ internal fun CCBadgeSurface(
  *  secundario clicable de altura contenida para la agenda y el programa CX. */
 @Composable
 fun ResultsTrophyAction(onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier, boxSize: Dp = 24.dp, glyphSize: Dp = 18.dp) {
-    RaceGlyphAction(Icons.Outlined.EmojiEvents, onClick, contentDescription, modifier, boxSize, glyphSize)
+    RaceGlyphAction(CCIcons.Trophy, onClick, contentDescription, modifier, boxSize, glyphSize)
 }
 
 /** Acción solo-icono con el mismo cuadro y color que la copa de resultados
  *  (dorsales en el programa CX). */
 @Composable
 fun RaceGlyphAction(icon: ImageVector, onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier, boxSize: Dp = 24.dp, glyphSize: Dp = 18.dp) {
-    Box(modifier.size(boxSize).clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.size(boxSize)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(glyphSize))
     }
 }
@@ -154,7 +161,8 @@ fun RaceCompetitionButton(label: String, onClick: () -> Unit) {
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Menu, label, Modifier.size(12.dp))
+                // Lista de jornadas encadenadas, el mismo dibujo que la web.
+                Icon(painterResource(R.drawable.ic_competition_milestones), label, Modifier.size(12.dp))
             }
         }
     }

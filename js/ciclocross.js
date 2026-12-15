@@ -36,7 +36,7 @@ await i18nReady;
 const locale=getLocale();
 const tournamentName=tournament?cxRaceName(tournament,lang):'';
 if(tournament) {
-  const url=`${location.origin}${cxTournamentUrl(tournament,lang)}`,title=`${tournamentName} · ${tournament.seasonKey} - Calendario Ciclismo`;
+  const url=`${location.origin}${cxTournamentUrl(tournament,lang)}`,title=`${tournamentName} ${tournament.seasonKey} - Calendario Ciclismo`;
   document.title=title;setMetaProperty('og:title',title);setMetaProperty('og:url',url);
   document.querySelector('link[rel=canonical]')?.setAttribute('href',url);
   for(const language of ['es','en','x-default']) {
@@ -83,7 +83,8 @@ else root.innerHTML=tournamentMode
   :`<div class="cx-agenda-sticky">${heading}<div class="date-bar" id="cxDateBar"></div>${filterBarHtml()}</div><p id="cxAgendaError" role="alert"></p><div id="cxAgendaList" class="cx-day-list"></div>`;
 const list=root.querySelector('#cxAgendaList'),error=root.querySelector('#cxAgendaError');
 const filteredRows=rows=>cxFiltersActive()?rows.filter(race=>cxRaceMatches(race,agendaFilters,CX_FILTER_GROUPS)):rows;
-function refreshFilter(){ if(currentDay)void goDay(currentDay); }
+// Al cambiar los filtros, Hoy vuelve al día en curso (o al próximo con carreras del filtro).
+function refreshFilter(){ if(currentDay)void goDay(agendaToday()); }
 const filterSlot=root.querySelector('#cxAgendaFilterSlot');
 if(filterSlot)bindMenuButtons();
 if(filterSlot)bindFilterMenu(filterSlot,{
@@ -95,11 +96,10 @@ if(sortSlot)bindSortMenu(sortSlot,{idPrefix:'cxAgendaSort',getCurrent:()=>agenda
 if(filterSlot)scheduleTodayTips(root.querySelector('#cxAgendaFilterBtn'),root.querySelector('#cxAgendaSortBtn'),'cx');
 let measureNavigation=()=>{};
 if(tournamentMode) {
-  const header=root.querySelector('.cx-agenda-sticky'),title=root.querySelector('.race-header');
-  // Por debajo de 1360 px la cabecera del torneo se fija sobre las secciones
-  // (--cx-tournament-header-h las baja bajo ella); desde 1360 px va en la
-  // columna lateral y solo quedan fijas las secciones. La fila de columnas de
-  // la general se fija bajo lo que quede fijo.
+  const header=root.querySelector('.cx-agenda-sticky'),title=root.querySelector('.race-layout > .race-headcard')||root.querySelector('.race-header');
+  // La cabecera del torneo se fija sobre las secciones y, desde 1360 px, sobre
+  // la columna lateral (--cx-tournament-header-h las baja bajo ella). La fila
+  // de columnas de la general se fija bajo lo que quede fijo.
   measureNavigation=()=>{
     const pinned=getComputedStyle(title).position==='sticky'?title.offsetHeight:0,total=pinned+header.offsetHeight;
     root.style.setProperty('--cx-tournament-header-h',`${pinned}px`);

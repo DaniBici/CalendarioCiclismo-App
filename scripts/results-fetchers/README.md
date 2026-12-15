@@ -245,7 +245,11 @@ la montaña y la regularidad generales, en dos columnas sin `Pts` (una general e
 ese formato que no supera la validación se omite sin bloquear la etapa), y la
 general por equipos con el puesto como `-1`. Una `|` ante una cabecera
 `CLASIFICACION` (general sub-23 de su etapa 9) se retira antes de leer las
-secciones. Una etapa
+secciones. La Vuelta a Costa Rica 2026 publica tras la tabla
+`CORREDORES FUERA DEL LIMITE DE CLASIFICACION/OTL`, con dorsal, UCI ID, tiempo y
+diferencia pero sin puesto, y `CORREDORES FUERA RETIRADOS EN LA ETAPA/DNF`, con
+dorsal, UCI ID, nombre y nación sin categoría ni equipo; salen como OTL y DNF y
+la tabla de la etapa termina en esas cabeceras. Una etapa
 cuyo encabezado anuncia C.R.I., contrarreloj o cronoescalada, o cuya tabla trae
 `T.Inter`, se emite con `raceType='ITT'`. Las diferencias se derivan del tiempo
 final cuando la fila lo publica; la columna de diferencia solo se usa sin tiempo.

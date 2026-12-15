@@ -100,6 +100,17 @@ extension SupabaseService {
             .value
     }
 
+    /// Relegaciones anotadas de una carrera (todas sus clasificaciones). Pocas
+    /// filas: una consulta por carrera, cacheada en `ResultsRowsCache`.
+    func raceResultRelegations(raceId: String) async throws -> [RaceResultRelegation] {
+        try await client.from("race_result_relegations")
+            .select("id,raceId,stageNumber,classKind,globalRiderId,bib,fromRank")
+            .eq("raceId", value: raceId)
+            .order("fromRank", ascending: true)
+            .execute()
+            .value
+    }
+
     /// Filas con abandono (irm) de un conjunto de etapas — para tachar inscritos.
     /// CLAVE: el filtro `globalRiderId IS NOT NULL` + `irm IS NOT NULL` va EN EL
     /// SERVIDOR (no en memoria): traer todas las filas de todas las etapas y filtrar
@@ -400,6 +411,7 @@ extension SupabaseService {
         async let daysReq: [RaceDay] = (try? await raceDays(byRaceId: raceId, columns: dayColumns)) ?? []
         async let assetsReq: [Asset] = (try? await assets(byPublishedRaceId: raceId)) ?? []
         async let staticReq = resultsStaticData(raceId: raceId, reusing: reuse)
+        async let jerseyRowsReq = raceJerseyRows(raceId: raceId)
 
         let rawStages = try await stagesReq
         var allDays = await daysReq
@@ -476,6 +488,9 @@ extension SupabaseService {
             assets: resultAssets
         )
         data.staticFetchedAt = reuse?.staticFetchedAt ?? Date()
+        let jerseyRows = await jerseyRowsReq
+        data.jerseys = RaceJerseys(rows: jerseyRows, designs: await championJerseyDesigns(for: jerseyRows), gender: staticData.race.gender,
+                                   classLabels: Self.jerseyClassLabels(staticData.classificationConfig))
         return data
     }
 
@@ -676,6 +691,34 @@ extension SupabaseService {
         return rows.first?.stageDate
     }
 
+    /// Fecha y carrera de las clasificaciones del feed anteriores a `beforeKey`,
+    /// de la más reciente a la más antigua (como mucho `limit` filas). Sitúa
+    /// de una vez el inicio que reúne los días mínimos con un filtro estrecho.
+    /// Espejo de `filteredFillStart` en `js/resultados-feed.js`.
+    struct FeedDateProbe: Decodable {
+        struct RaceRef: Decodable {
+            let uciCategory: String?
+            let gender: String?
+            let name: String?
+        }
+        let stageDate: String?
+        let race: RaceRef?
+    }
+
+    func resultsFeedDates(before beforeKey: String, limit: Int) async throws -> [FeedDateProbe] {
+        try await client.from("race_uci_stages")
+            .select("stageDate,race:races!inner(uciCategory,gender,name)")
+            .eq("keepForWeb", value: true)
+            .gt("rowCount", value: 0)
+            .in("classKind", values: ["stage", "gc"])
+            .lt("stageDate", value: beforeKey)
+            .gte("stageDate", value: ResultsFeedLogic.seasonStart)
+            .order("stageDate", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+    }
+
     /// Jornadas publicadas del rango del feed (km/desnivel/tipos/hora de las
     /// filas in-house, vía raceDayId). Del perfil solo se pide el desnivel
     /// positivo (`raceDayFeedColumns`), que es lo único que muestra la fila.
@@ -709,13 +752,14 @@ extension SupabaseService {
         let teamId: String?
         let riderDisplay: String?
         let irm: String?
+        let rankTie: String?
     }
 
     /// Filas rank=1 de un conjunto de clasificaciones (ganadores del feed).
     private func raceUciRank1(stageRefs: [String]) async throws -> [FeedRank1Row] {
         try await inChunks(stageRefs) { chunk in
             try await self.client.from("race_uci_results")
-                .select("stageRef,raceId,bib,globalRiderId,teamId,riderDisplay,irm")
+                .select("stageRef,raceId,bib,globalRiderId,teamId,riderDisplay,irm,rankTie")
                 .in("stageRef", values: chunk)
                 .eq("rank", value: 1)
                 .execute()
@@ -1104,6 +1148,11 @@ extension SupabaseService {
 
             let canonicalTeamNames = await canonicalTeamNamesReq
             let rowsByRef = Dictionary(grouping: rows) { $0.stageRef }
+            // Empate en la primera plaza: marca explícita o pareja sin marca (más
+            // filas rank 1 sin marca son una CRE). Misma regla que la web.
+            let tiedRefs = Set(rowsByRef.compactMap { ref, group -> String? in
+                group.count > 1 && (group.count == 2 || group.contains { $0.rankTie != nil }) ? ref : nil
+            })
 
             func resolvedRiderId(_ row: FeedRank1Row) -> String? {
                 row.globalRiderId ?? Int(row.bib ?? "").flatMap { startlistByBib["\(row.raceId)#\($0)"]?.globalRiderId }
@@ -1130,7 +1179,17 @@ extension SupabaseService {
                     if nonWinnerRefs.contains(ref), leaders.isEmpty { entries[i].winner = "" }
                     if leaders.count == 1, entries[i].rd?.primaryType != "ttt" {
                         entries[i].winner = leaders[0].name
+                        entries[i].winnerTie = nil
                         if let gid = leaders[0].riderId { teamPairs.append((raceId, gid)) }
+                    } else if tiedRefs.contains(ref), entries[i].rd?.primaryType != "ttt" {
+                        // Dos ganadores en la misma línea, en el orden de la clasificación.
+                        let group = rowsByRef[ref] ?? []
+                        let names = group.compactMap { resolvedRiderName($0) }
+                        if names.count == group.count {
+                            entries[i].winner = names.joined(separator: " / ")
+                            entries[i].winnerTie = group.allSatisfy { $0.rankTie == "photo_finish" } ? "photo_finish" : "ex_aequo"
+                            entries[i].winnerTeam = nil
+                        }
                     }
                 }
 
@@ -1197,7 +1256,7 @@ extension SupabaseService {
                 let e = entries[i]
                 guard e.kind == .inhouse, let ref = e.stageRefId, !e.isGcFinal else { return nil }
                 let rank1Ids = byRef[ref] ?? []
-                guard e.rd?.primaryType == "ttt" || rank1Ids.count > 1 else { return nil }
+                guard e.rd?.primaryType == "ttt" || (rank1Ids.count > 1 && !tiedRefs.contains(ref)) else { return nil }
                 let ids = Set(rank1Ids.prefix(3))
                 return ids.isEmpty ? nil : CreTarget(index: i, raceId: e.race.id, riderIds: ids)
             }

@@ -3,7 +3,7 @@
 //  Lo usan js/app.js (pintado en el navegador) y la publicación por página.
 //  Los oyentes van delegados en la lista y en la barra de fechas (js/app.js).
 // ─────────────────────────────────────────────────────────────────
-import { formatTime, formatTimeUser, stageLabel, countryFlag, effectiveCountryCode, resolveTypeBadges,
+import { formatTime, formatTimeUser, stageLabel, countryFlag, effectiveCountryCode, stageTypesHtml,
          categoryBadge, raceUrl, raceName, rdLocation, tsSeconds, needsFemaleMark, cleanFeminineName,
          startlistUrl, startOrderUrl, jornadaUrl, esc } from './shared.js';
 import { t, getLang, getLocale } from './i18n.js';
@@ -19,7 +19,7 @@ import { noExtraInfoMessage, stageRouteText, formatStageMetrics, stageSubHtml, s
          startOrderBadgeHtml, scheduleHtml, elevationProfileHtml, resultsActionsHtml } from './components/stage-card.js';
 
 const attr = value => String(value ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-const _liveTextSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m14 14-4-4-4 4 4 4"/><path d="M5 7H3v14h14v-2"/></svg>';
+const _liveTextSvg = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m14 14-4-4-4 4 4 4"/><path d="M5 7H3v14h14v-2"/></svg>';
 const _startlistSvg = startlistIconHtml;
 
 function tvBadgeHtml(tvStatus, broadcasts, neutralStartTs, liveTextUrl, regionBlocked = false, nowMs = Date.now()) {
@@ -129,7 +129,7 @@ const catBadgesHtml = (race, uci, agendaCat) => `<span class="race-card__name-ca
 
 // Nombre accesible de una tarjeta: sin él el lector lee el amasijo de
 // nombre, badges, horas y kilómetros que contiene el grid.
-const cardAriaLabel = (name, stage, uci) => [name, stage, uci].filter(Boolean).join(' · ');
+const cardAriaLabel = (name, stage, uci) => [name, stage, uci].filter(Boolean).join(', ');
 
 function placeholderCardHtml(race, agendaCat) {
   const flag = race.hideFlag ? '' : countryFlag(race.countryCode, { outline: true });
@@ -144,9 +144,8 @@ function placeholderCardHtml(race, agendaCat) {
     }),
     html: raceCardHtml({
       logo: cardLogoHtml(race.logoUrl, flag, race.hideFlag, race.uciCategory !== 'CN'),
-      name: `<span>${name}</span>`,
+      name: `<span>${name}</span>${catBadgesHtml(race, uci, agendaCat)}`,
       sub: stage ? `<span class="race-card__stage">${stage}</span>` : '',
-      badges: catBadgesHtml(race, uci, agendaCat),
     }),
   });
 }
@@ -174,9 +173,8 @@ function stageCardHtml(rd, { agendaCat, agendaSort, variantes, now }) {
     return cardHtml({
       key, race, color: race.colorHex, classes: ['race-card--rest-day'],
       html: raceCardHtml({
-        logo, name: `<span>${name}</span>${overviewBtn}`,
+        logo, name: `<span>${name}</span>${catBadgeHtml}${overviewBtn}`,
         sub: `<span class="race-card__stage">${t('stage.restDay')}</span>`,
-        badges: catBadgeHtml,
       }),
     });
   }
@@ -186,8 +184,8 @@ function stageCardHtml(rd, { agendaCat, agendaSort, variantes, now }) {
       key, race, color: race.colorHex, classes: ['race-card--placeholder', 'race-card--cancelled'], style: NO_POINTER,
       attrs: infoTooltipAttrs({ message: t('race.cancelled'), name, flag: hideFlag ? '' : flag, sub: uci }),
       html: raceCardHtml({
-        logo, name: `<span>${name}</span>`,
-        badges: `${catBadgeHtml}<span class="badge badge--cancelled-day">${t('stage.cancelled')}</span>`,
+        logo, name: `<span>${name}</span>${catBadgeHtml}`,
+        badges: `<span class="badge badge--cancelled-day">${t('stage.cancelled')}</span>`,
       }),
     });
   }
@@ -202,11 +200,12 @@ function stageCardHtml(rd, { agendaCat, agendaSort, variantes, now }) {
   const metaState = agendaMetaState(metaTime,
     { start: startTU?.display ?? null, finish: finishTU?.display ?? null, lang: getLang(), isTimeTrial });
 
-  // Fila de badges bajo el nombre, en orden iOS: Categoría → Cancelada → Tipo
-  // (solo CRI/CRE: en el resto el perfil ya lo comunica) → TV → Inscritos →
-  // Orden de salida. Una jornada cancelada no tiene tipo ni emisión.
-  const typeBadgeHtml = isTimeTrial && !rd.isCancelledDay
-    ? `<span class="race-card__types--inline">${resolveTypeBadges(rd.primaryType, rd.secondaryType, race.countryCode)}</span>` : '';
+  // La categoría va junto al nombre. Fila de badges bajo él, en orden iOS:
+  // Cancelada → TV → Inscritos → Orden de salida. Una jornada cancelada no tiene tipo ni
+  // emisión. El tipo (solo CRI/CRE: en el resto el perfil ya lo comunica) va
+  // como texto tras la etapa.
+  const typeHtml = isTimeTrial && !rd.isCancelledDay
+    ? stageTypesHtml(rd.primaryType, rd.secondaryType, race.countryCode) : '';
   const liveTextUrl = rd._assets?.find(a => a.type === 'live_text')?.url || null;
   const tvOf = (broadcasts, blocked) => (showResults || waiting || rd.isCancelledDay) ? ''
     : tvBadgeHtml(rd.tvStatus, broadcasts, rd.neutralStartTimeUtc, liveTextUrl, blocked, now);
@@ -277,9 +276,9 @@ function stageCardHtml(rd, { agendaCat, agendaSort, variantes, now }) {
     key, race, color: race.colorHex, classes, attrs, style,
     html: raceCardHtml({
       logo,
-      name: `<span>${name}</span>${overviewBtn}`,
-      sub: stageSubHtml({ stage, route: stageRouteText(rd, rdLocation), km, elev }),
-      badges: `${catBadgeHtml}${rd.isCancelledDay ? `<span class="badge badge--cancelled-day">${t('stage.cancelled')}</span>` : ''}${typeBadgeHtml}${tvHtml}${startlistGroupHtml}${startOrderHtml}`,
+      name: `<span>${name}</span>${catBadgeHtml}${overviewBtn}`,
+      sub: stageSubHtml({ stage, type: typeHtml, route: stageRouteText(rd, rdLocation), km, elev }),
+      badges: `${rd.isCancelledDay ? `<span class="badge badge--cancelled-day">${t('stage.cancelled')}</span>` : ''}${tvHtml}${startlistGroupHtml}${startOrderHtml}`,
       meta,
     }) + profile + seoLink,
   });
@@ -318,7 +317,7 @@ export function dateBarHtml(dateKey, today) {
     + `<div class="date-bar__right">${arrow('next', t('today.nextDayLabel'))}</div>`;
 }
 
-const EMPTY_DAY_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>';
+const EMPTY_DAY_ICON = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>';
 
 /** Aviso de un día sin carreras. `loadDay` lo expone js/app.js en `window`. */
 export function emptyDayHtml(message, nextDateKey) {

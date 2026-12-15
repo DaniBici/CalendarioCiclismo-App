@@ -42,6 +42,7 @@ struct StageVideoList: View {
 
     @State private var openId: String?
     @State private var didSetInitial = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var localeService = LocaleService.shared
 
     private var firstEmbeddable: String? {
@@ -70,7 +71,7 @@ struct StageVideoList: View {
             VStack(spacing: 0) {
                 Button {
                     Haptics.play(.selection)
-                    withAnimation(.easeInOut(duration: 0.2)) { openId = isOpen ? nil : entry.id }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { openId = isOpen ? nil : entry.id }
                     if !isOpen { AnalyticsService.shared.logEvent("video_open", parameters: ["platform": "youtube", "video_kind": entry.kind]) }
                 } label: {
                     HStack(spacing: 12) {
@@ -124,10 +125,11 @@ struct StageVideoList: View {
             if let channel, !channel.isEmpty {
                 Text(channel)
                     .ccFont(.s13)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textMuted)
                     .lineLimit(1)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
     /// Plataforma del evento `video_open`, con los valores de la web.

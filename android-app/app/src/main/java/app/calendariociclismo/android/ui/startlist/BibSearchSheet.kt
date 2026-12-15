@@ -1,5 +1,7 @@
 package app.calendariociclismo.android.ui.startlist
 
+import androidx.compose.ui.semantics.heading
+import app.calendariociclismo.android.ui.components.MetaText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,20 +58,28 @@ import app.calendariociclismo.android.util.TeamNames
 import app.calendariociclismo.android.util.UciResultsLogic
 
 /**
- * «Busca dorsal»: hoja de la tarjeta de Hoy con la jornada en curso. Se teclea
- * un dorsal y el corredor aparece sin confirmar, con su equipo y sus
- * compañeros. Lee la misma lista que la pantalla de inscritos.
+ * «Busca dorsal»: hoja de la tarjeta de Hoy con la jornada en curso y de la
+ * pantalla de inscritos. Se teclea un dorsal y el corredor aparece sin
+ * confirmar, con su equipo y sus compañeros. Lee la misma lista que la
+ * pantalla de inscritos; con [loaded] (desde la propia lista) no la vuelve a
+ * pedir ni ofrece «Lista completa».
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BibSearchSheet(race: Race, onDismiss: () -> Unit, onShowFullList: () -> Unit) {
+fun BibSearchSheet(
+    race: Race,
+    onDismiss: () -> Unit,
+    onShowFullList: (() -> Unit)? = null,
+    loaded: StartlistData? = null,
+) {
     val app = rememberApp()
-    var data by remember(race.id) { mutableStateOf<StartlistData?>(null) }
+    var data by remember(race.id) { mutableStateOf(loaded)}
     var failed by remember(race.id) { mutableStateOf(false) }
     var query by remember(race.id) { mutableStateOf("") }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(race.id) {
+        if (loaded != null) return@LaunchedEffect
         runCatching { app.repository.loadStartlistData(race.id) }
             .onSuccess { data = it }
             .onFailure { failed = true }
@@ -93,11 +103,13 @@ fun BibSearchSheet(race: Race, onDismiss: () -> Unit, onShowFullList: () -> Unit
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.today_bib_search_badge),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).semantics { heading() },
                     style = CCText.S16,
                     fontWeight = FontWeight.Bold,
                 )
-                TextButton(onClick = onShowFullList) { Text(stringResource(R.string.bib_search_full_list)) }
+                onShowFullList?.let { show ->
+                    TextButton(onClick = show) { Text(stringResource(R.string.bib_search_full_list)) }
+                }
             }
             val numberLabel = stringResource(R.string.bib_search_number)
             OutlinedTextField(
@@ -197,7 +209,7 @@ private fun Hit(race: Race, data: StartlistData, rider: StartlistRider) {
                     out.stageNumber == 0 -> stringResource(R.string.startlist_dnf_reason_prologue, label)
                     else -> stringResource(R.string.startlist_dnf_reason_stage, label, out.stageNumber)
                 }
-                Text(reason, style = CCText.S13, color = MaterialTheme.colorScheme.error)
+                MetaText(reason, style = CCText.S13, color = MaterialTheme.colorScheme.error)
             }
         }
     }

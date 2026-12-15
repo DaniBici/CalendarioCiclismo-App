@@ -94,14 +94,16 @@ write("\(assets)/HeaderPlate.imageset/plate.svg", svg("62 32", "#1a73e8", header
 write("\(drawable)/ic_cc_header_plate.xml",
       vector("Logotipo en placa de la cabecera; se tiñe con el acento.", dp: (62, 32), viewport: (62, 32), color: "#1A73E8", header))
 
-// Arranque de iOS: lienzo de 100 × 212 con la placa centrada en sus 100 pt superiores.
+// Arranque de iOS: lienzo de 100 × 168 con la placa centrada en sus 100 pt superiores.
 let launch = plate(scale: 1.25, center: CGPoint(x: 50, y: 50))
-write("\(assets)/LaunchLogo.imageset/logo.svg", svg("100 212", "#1a73e8", launch))
-write("\(assets)/LaunchLogo.imageset/logo-dark.svg", svg("100 212", "#b7f34a", launch))
+write("\(assets)/LaunchLogo.imageset/logo.svg", svg("100 168", "#1a73e8", launch))
+write("\(assets)/LaunchLogo.imageset/logo-dark.svg", svg("100 168", "#b7f34a", launch))
 
-// Arranque de Android: la placa cabe entera en el círculo visible del sistema
-// (dos tercios del lienzo).
+// Arranque de Android: el sistema dibuja el lienzo a 240 o 288 dp según la
+// versión; a escala 0,43 la placa mide unos 77 dp de ancho en 288 dp, como la
+// de iOS (77,5 pt), y cabe en el círculo visible del sistema. `SplashOverlay`
+// deduce de esta escala dónde empieza el texto.
 write("\(drawable)/ic_splash_logo.xml",
       vector("Logotipo en placa del arranque (sistema y SplashOverlay): azul en claro y lima en oscuro.",
              dp: (108, 108), viewport: (100, 100), color: "@color/splash_logo",
-             plate(scale: 0.9, center: CGPoint(x: 50, y: 50))))
+             plate(scale: 0.43, center: CGPoint(x: 50, y: 50))))

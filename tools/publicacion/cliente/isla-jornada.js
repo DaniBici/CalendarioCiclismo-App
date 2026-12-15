@@ -1,6 +1,11 @@
 // Isla de la jornada: lo interactivo sobre el HTML ya completo. No lee Supabase
 // ni vuelve a pintar la página. El perfil y los diálogos van en trozos aparte.
+// Pantalla de carga de marca si la jornada tarda en cargar: la página publicada
+// no lleva marcador, así que se retira al terminar la carga completa (css,
+// fuentes e imágenes) y solo aparece en cargas lentas.
+import '../../../js/page-loading.js';
 import { patchHtml } from '../../../js/dom-patch.js';
+import { bindSearch } from '../../../js/header-search.js';
 import { getBroadcastEmbed } from '../../../js/broadcast-embed.js';
 import { isNearToday } from '../../../js/services/refresh-window.js';
 import { writeCalendarParams } from '../../../js/calendario-query.js';
@@ -13,7 +18,6 @@ const en = raiz.lang === 'en';
 const clave = doc.querySelector('meta[name="cc:clave"]').content;
 const metaVersion = doc.querySelector('meta[name="cc:v"]');
 const parametros = new URLSearchParams(location.search);
-const anchoEscritorio = matchMedia('(min-width: 761px)');
 
 let datosPromesa = null;
 const datosPagina = (refrescar = false) => {
@@ -28,6 +32,7 @@ new ResizeObserver(() => {
   raiz.style.setProperty('--site-header-h', `${fija ? cabecera.getBoundingClientRect().height : 0}px`);
 }).observe(cabecera);
 doc.getElementById('navAppsBtn')?.addEventListener('click', event => window.openAppsModal?.(event));
+bindSearch(cabecera);
 
 // Enlace «volver», como render() de js/jornada.js.
 function enlaceVolver() {
@@ -60,10 +65,15 @@ function enlaceVolver() {
 enlaceVolver();
 
 // ── Televisión, notas y sugerencias, delegados ───────────────────
+// Filas a la vista con «Mi región» y con «Todas» (`.tv-panel--all`): la hoja de
+// estilos oculta las demás por clase.
+const FILAS_TV = [
+  '.tv-panel__list>.tv-entry:not(.tv-entry--regional-hidden),.tv-panel__list>.info-row',
+  '.tv-panel__list>.tv-entry,.tv-panel__list>.info-row:not(.tv-no-region-msg)',
+];
 function anchoTv() {
   main.querySelectorAll('.tv-panel').forEach(panel => {
-    const filas = [...panel.querySelectorAll('.tv-panel__list>:is(.tv-entry,.info-row)')].filter(el => el.style.display !== 'none');
-    panel.classList.toggle('tv-panel--single', filas.length <= 1);
+    panel.classList.toggle('tv-panel--single', panel.querySelectorAll(FILAS_TV[+panel.classList.contains('tv-panel--all')]).length <= 1);
   });
 }
 
@@ -77,9 +87,7 @@ main.addEventListener('click', event => {
   const filtro = event.target.closest('[data-tv-filter]');
   if (filtro) {
     const enMias = filtro.dataset.tvFilter === 'mine';
-    main.querySelectorAll('.tv-entry--regional-hidden').forEach(el => { el.style.display = enMias ? '' : 'none'; });
-    main.querySelectorAll('.tv-region-badge').forEach(el => { el.style.display = enMias ? 'inline-flex' : 'none'; });
-    main.querySelectorAll('.tv-no-region-msg').forEach(el => { el.style.display = enMias ? 'none' : ''; });
+    main.querySelectorAll('.tv-panel').forEach(panel => panel.classList.toggle('tv-panel--all', enMias));
     filtro.dataset.tvFilter = enMias ? 'all' : 'mine';
     filtro.textContent = enMias ? main.dataset.tvMias : main.dataset.tvTodas;
     filtro.classList.toggle('tv-filter-btn--active', enMias);
@@ -151,6 +159,16 @@ if (innerWidth >= 600) {
 // ── Vídeos: acordeón con el reproductor al abrir ─────────────────
 bindStageVideos(main);
 
+// ── Tiempo: previsión de la tarjeta Horario ──────────────────────
+// Solo se lee en el plazo en que la columna puede verse: de 6 días antes al día
+// siguiente (js/stage/weather.js). Tras aplicar una versión nueva se vuelve a añadir.
+const conTiempo = isNearToday(main.dataset.dateKey, main.dataset.dateKey, { before: 7, after: 1 });
+function montarTiempo() {
+  if (!conTiempo) return;
+  Promise.all([import('./tiempo.js'), datosPagina()]).then(([{ montar }, { rd }]) => montar(main, rd)).catch(() => {});
+}
+montarTiempo();
+
 // ── Perfil: se monta al acercarse a la pantalla ──────────────────
 // En la mampostería de la jornada con vídeos, el contenedor del perfil reúne
 // también Información, Revive y Vídeos (data-profile-extra): el montaje los
@@ -164,25 +182,12 @@ const sinExtras = el => {
 const mamposteria = el => el.classList.contains('stage-profile-layout--videos');
 let perfilPrístino = perfil ? sinExtras(perfil) : null;
 let perfilMontado = false;
-const barra = doc.getElementById('icalBar');
-
-function colocarBarra() {
-  if (!barra) return;
-  const hueco = doc.querySelector('.stage-side__actions');
-  const pie = doc.querySelector('footer.site-footer');
-  if (hueco && anchoEscritorio.matches) { if (barra.parentElement !== hueco) hueco.append(barra); }
-  else if (pie && barra.nextElementSibling !== pie) pie.before(barra);
-}
-anchoEscritorio.addEventListener('change', colocarBarra);
 
 async function montarPerfil() {
   if (!perfil || perfil.hidden) return;
   const [{ montar }, datos] = await Promise.all([import('./perfil.js'), datosPagina()]);
-  // El montaje rehace el interior del hueco: la barra sale y vuelve a su sitio.
-  if (barra?.isConnected && perfil.contains(barra)) barra.remove();
   await montar(perfil, datos);
   perfilMontado = true;
-  colocarBarra();
 }
 
 if (perfil && !perfil.hidden) {
@@ -195,16 +200,15 @@ if (perfil && !perfil.hidden) {
   (window.requestIdleCallback || setTimeout)(() => import('./perfil.js'));
 }
 
-// ── Diálogos: al primer uso ──────────────────────────────────────
-let accionesListas = false;
-barra?.addEventListener('click', async event => {
-  const boton = event.target.closest('#icalOpenBtn,#reportBarBtn');
-  if (!boton || accionesListas) return;
-  accionesListas = true;
-  const [{ preparar }, datos] = await Promise.all([import('./acciones.js'), datosPagina()]);
-  await preparar(datos);
-  colocarBarra();
-  doc.getElementById(boton.id)?.click();
+// ── Diálogo de calendario: al primer uso del botón de la tira ─────────────────
+let abrirCalendario = null;
+main.addEventListener('click', async event => {
+  if (!event.target.closest('[data-ical-open]')) return;
+  if (!abrirCalendario) {
+    const [{ preparar }, datos] = await Promise.all([import('./acciones.js'), datosPagina()]);
+    abrirCalendario = await preparar(datos);
+  }
+  abrirCalendario();
 });
 
 // ── Cambios con la pestaña abierta ───────────────────────────────
@@ -230,6 +234,7 @@ function vaciarPendientes(forzar) {
     aplicarPar(viejo, nuevo);
   }
   anchoTv();
+  montarTiempo();
   window.ccVivo = { ...window.ccVivo, pendientes: pendientes.size, aplicado: performance.now() };
 }
 
@@ -322,6 +327,7 @@ function aplicarFragmento(html) {
   sonda.remove();
   for (const anterior of doc.querySelectorAll('body > template:is([data-tv],[data-videos])')) anterior.remove();
   anchoTv();
+  montarTiempo();
   window.ccVivo = { ...window.ccVivo, recibido: performance.now(), pendientes: pendientes.size };
 }
 

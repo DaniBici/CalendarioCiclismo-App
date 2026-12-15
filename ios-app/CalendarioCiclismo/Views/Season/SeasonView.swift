@@ -6,17 +6,15 @@ struct SeasonView: View {
     /// Acción del toggle Temporada↔Mes (solo cuando se renderiza dentro de
     /// `CalendarTabView`, apps 3.1). nil = sin botón de alternar.
     var switchAction: (() -> Void)? = nil
-    var embedded = false
     var onOpenStage: ((String) -> Void)?
     var onOpenRace: ((Race) -> Void)?
-    /// Enlace con la agenda en la maqueta ancha de `CalendarTabView`.
-    var link: CalendarLink? = nil
     @State private var viewModel = SeasonViewModel()
     @State private var placeholderItem: PlaceholderModalItem?
     @State private var loadingOneDayRaceId: String?
     @State private var loadingStageRaceId: String?
     /// Challenges desplegados (muestran sus pruebas bajo la fila del grupo).
     @State private var expandedChallengeIds: Set<String> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Mes visible en el TabView (1-12; 0 = "Todos"). Selección por mes y no
     /// por índice: al filtrar cambian las páginas disponibles y un índice
     /// pasaría a señalar otro mes.
@@ -42,7 +40,7 @@ struct SeasonView: View {
                             }
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
-                            .accessibilityLabel("Ir a \(label)")
+                            .accessibilityLabel(label)
                             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                         }
                     }
@@ -70,7 +68,8 @@ struct SeasonView: View {
                         Task { await viewModel.loadSeason(force: true) }
                     } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "arrow.clockwise")
+                            Image(ccSymbol: "arrow.clockwise")
+                                .accessibilityHidden(true)
                             Text(localeService.t("Reintentar", "Retry"))
                         }
                         .ccFont(.s14, weight: .medium)
@@ -124,51 +123,41 @@ struct SeasonView: View {
         // Sin título: año, país, filtros y cambio de vista no dejan sitio
         // para «Calendario», que ya nombra la pestaña.
         .navigationBarTitleDisplayMode(.inline)
+        .ccBackButton()
         .toolbar {
             // Año a la izquierda, como en Mes; país y cambio de vista a la
             // derecha. Menús nativos: el fondo es la cápsula de la barra.
             // También en la maqueta ancha, que no repite el título.
-            ToolbarItem(placement: .topBarLeading) {
+            CCToolbarItem(placement: .topBarLeading) {
                 yearMenu
             }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                countryMenu
-                filtersMenu
-                if let switchAction {
-                    Button {
-                        Haptics.play(.navigation)
-                        switchAction()
-                    } label: {
-                        Image(systemName: "calendar")
+            // Botones planos y neutros, como en el resto de barras.
+            CCToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 14) {
+                    SearchButton()
+                    countryMenu
+                    filtersMenu
+                    if let switchAction {
+                        Button {
+                            Haptics.play(.navigation)
+                            switchAction()
+                        } label: {
+                            Image(ccSymbol: "calendar")
+                        }
+                        .accessibilityLabel(localeService.t("Cambiar a vista de mes", "Switch to month view"))
                     }
-                    .accessibilityLabel(localeService.t("Cambiar a vista de mes", "Switch to month view"))
                 }
             }
         }
         .onChange(of: viewModel.year) { _, newValue in
             currentMonth = 0
-            link?.year = newValue
             Task { await viewModel.loadSeason() }
-        }
-        .onChange(of: currentMonth) { _, newValue in
-            if newValue != 0 { link?.month = newValue }
-        }
-        .onChange(of: link?.year) { _, newValue in
-            // Año pedido desde la agenda (botón Hoy).
-            if let newValue, newValue != viewModel.year { viewModel.year = newValue }
-        }
-        .onChange(of: link?.month) { _, newValue in
-            // Mes movido desde la agenda; «Todos» se conserva.
-            guard let newValue, currentMonth != 0, newValue != currentMonth,
-                  viewModel.racesByMonth.contains(where: { $0.month == newValue }) else { return }
-            currentMonth = newValue
         }
         .onChange(of: notifications.pendingSeasonYear) { _, _ in
             applyPendingSeasonYear()
         }
         .placeholderModal(item: $placeholderItem)
         .task {
-            link?.year = viewModel.year
             // Apertura desde el cintillo con otro año: carga onChange(of: year).
             if let year = notifications.pendingSeasonYear, year != viewModel.year {
                 applyPendingSeasonYear()
@@ -208,7 +197,7 @@ struct SeasonView: View {
     /// género, compartidos con Hoy y Mes (`RaceFilterStore`).
     private var filtersMenu: some View {
         RoadFiltersMenu { isActive in
-            Image(systemName: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            Image(ccSymbol: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
         }
         .accessibilityIdentifier(AccessibilityID.categoryFilters)
     }
@@ -308,10 +297,10 @@ struct SeasonView: View {
         } label: {
             CalendarSelectorLabel(icon: "calendar", label: String(viewModel.year))
         }
-        .accessibilityLabel("Año \(viewModel.year)")
-        .accessibilityHint("Pulsa dos veces para cambiar de año")
+        .accessibilityLabel("\(LocaleService.t("Año", "Year")) \(viewModel.year)")
+        .accessibilityHint(LocaleService.t("Cambia de año", "Changes the year"))
         .accessibilityIdentifier(AccessibilityID.yearPicker)
-        .accessibilityInputLabels(["Año", "Cambiar año", "Selector de año"])
+        .accessibilityInputLabels(LocaleService.t("Año|Cambiar año", "Year|Change year").components(separatedBy: "|"))
     }
 
     /// Selector de país de la barra (menú nativo).
@@ -330,9 +319,9 @@ struct SeasonView: View {
             )
         }
         .accessibilityLabel(viewModel.activeCountry == "all" ? localeService.t("Todos los países", "All countries") : "\(localeService.t("País", "Country")): \(AccessibilityCountryNames.name(for: viewModel.activeCountry) ?? viewModel.activeCountry)")
-        .accessibilityHint("Pulsa dos veces para filtrar por país")
+        .accessibilityHint(LocaleService.t("Filtra por país", "Filters by country"))
         .accessibilityIdentifier(AccessibilityID.countryPicker)
-        .accessibilityInputLabels(["País", "Filtrar país", "Selector de país"])
+        .accessibilityInputLabels(LocaleService.t("País|Filtrar país", "Country|Filter country").components(separatedBy: "|"))
     }
 
     /// Agrupa las carreras de la página "Todos" por mes calendario, ordenadas.
@@ -366,7 +355,7 @@ struct SeasonView: View {
         VStack(spacing: 0) {
             Button {
                 Haptics.play(.selection)
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                     if expanded { expandedChallengeIds.remove(group.id) } else { expandedChallengeIds.insert(group.id) }
                 }
             } label: {
@@ -381,7 +370,7 @@ struct SeasonView: View {
             .buttonStyle(CalendarPressStyle())
             .accessibilityLabel("\(group.name), \(races.count) \(localeService.t("carreras", "races"))")
             .accessibilityValue(expanded ? localeService.t("Desplegado", "Expanded") : localeService.t("Plegado", "Collapsed"))
-            .accessibilityHint(localeService.t("Pulsa dos veces para ver sus carreras", "Double tap to show its races"))
+            .accessibilityHint(localeService.t("Muestra sus carreras", "Shows its races"))
 
             if expanded {
                 ForEach(races) { race in
@@ -429,7 +418,7 @@ struct SeasonView: View {
             .disabled(loadingOneDayRaceId == race.id)
             .id(race.id)
             .accessibilityLabel(AccessibilityRaceDescription.seasonRaceLabel(race: race))
-            .accessibilityHint("Pulsa dos veces para ver el detalle")
+            .accessibilityHint(LocaleService.t("Muestra el detalle", "Shows the detail"))
         } else {
             Button {
                 Haptics.play(.navigation)
@@ -445,7 +434,7 @@ struct SeasonView: View {
             .disabled(loadingStageRaceId == race.id)
             .id(race.id)
             .accessibilityLabel(AccessibilityRaceDescription.seasonRaceLabel(race: race))
-            .accessibilityHint("Pulsa dos veces para ver las etapas")
+            .accessibilityHint(LocaleService.t("Muestra las etapas", "Shows the stages"))
         }
     }
 
@@ -569,7 +558,7 @@ private struct SeasonChampionshipsRow: View {
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ChampionshipsConfig.title)
-        .accessibilityHint(LocaleService.t("Pulsa dos veces para ver los campeonatos nacionales", "Double tap to see the national championships"))
+        .accessibilityHint(LocaleService.t("Muestra los campeonatos nacionales", "Shows the national championships"))
     }
 }
 
@@ -634,8 +623,8 @@ private struct SeasonRowChevron: View {
     var expanded = false
 
     var body: some View {
-        Image(systemName: "chevron.right")
-            .font(.caption)
+        Image(ccSymbol: "chevron.right")
+            .font(.cc(.caption))
             .foregroundStyle(.tertiary)
             .rotationEffect(.degrees(expanded ? 90 : 0))
             .accessibilityHidden(true)

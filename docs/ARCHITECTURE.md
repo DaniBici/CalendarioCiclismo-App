@@ -5,7 +5,7 @@
 ```mermaid
 graph TB
     subgraph Clientes
-        WEB[Web\nGitHub Pages + Cloudflare CDN]
+        WEB[Web\nGitHub Pages]
         IOS[iOS\nSwiftUI / Xcode Cloud]
         AND[Android\nJetpack Compose / Play Console]
     end
@@ -47,11 +47,11 @@ graph TB
 
 | Servicio | Rol | URL / Ubicación |
 |---|---|---|
-| GitHub Pages | Hosting web estático | `calendariociclismo.app` |
-| Cloudflare CDN | CDN + DNS sobre GitHub Pages | Proxy transparente |
+| GitHub Pages | Hosting web estático, build por push y cada 6 horas | `calendariociclismo.app` |
+| Cloudflare | DNS (solo DNS, sin proxy) | Zona `calendariociclismo.app` |
 | Supabase | PostgreSQL + REST API + Auth + Edge Functions | `bcecwlkynpgovnzhbpah.supabase.co` |
 | Cloudflare R2 | Assets de jornadas (perfiles, mapas, etc.) | `assets.calendariociclismo.app` |
-| Hetzner VPS | Nginx proxy para R2, resultados, ránking UCI y observación de emisiones oficiales | Acceso privado · `/opt/calendario-ciclismo` |
+| Hetzner VPS | Nginx proxy para R2 y para las lecturas públicas de Supabase (`datos.calendariociclismo.app`), resultados, ránking UCI y observación de emisiones oficiales | Acceso privado · `/opt/calendario-ciclismo` |
 | Cloudflare Worker `og` | Generación de imágenes OpenGraph | Uso interno |
 | Firebase | Analytics + Cloud Messaging (FCM) | SDK en apps nativas |
 | APNs | Push notifications iOS | Via Supabase Edge Function |
@@ -63,9 +63,8 @@ graph TB
 ### Dato de carrera → pantalla de usuario
 
 ```
-Panel editorial (panel/app.html)
-    └── js/panel/ → Supabase REST (INSERT/UPDATE races, race_days)
-            └── PostgreSQL (tabla races + race_days)
+Agentes con las skills cc-* (SQL por cc_agent o MCP)
+    └── PostgreSQL (tabla races + race_days)
                     ├── Web: js/app.js / jornada.js / etc. → Supabase REST → render DOM
                     ├── iOS: SupabaseService.swift → CacheManager → SwiftUI views
                     └── Android: SupabaseService.kt → Room DB → Compose screens
@@ -74,7 +73,7 @@ Panel editorial (panel/app.html)
 ### Asset de jornada → dispositivo
 
 ```
-Panel → r2-upload (Edge Function) → Cloudflare R2
+Skill cc-assets → Cloudflare R2
     └── CDN / VPS nginx → URL pública assets.calendariociclismo.app/...
             ├── Web: <img> / <a> directo
             ├── iOS: CacheManager descargas offline
@@ -136,7 +135,7 @@ calendario-ciclismo/
 │   ├── results/                                  Módulos de resultados (DOM, tiempos, IRM, ranking UCI)
 │   ├── stage/                                    Módulos de jornada y perfil (elevación, puertos, digitalizador)
 │   ├── startlist/                                Módulos de inscritos (datos, importación, contrato de fuente)
-│   └── panel/                                    Panel editorial (entrada: main.js)
+│   └── panel/                                    Panel de administración: Métricas, Fichajes, Notificaciones y Resultados (entrada: main.js)
 ├── css/app.css                                   Estilos públicos comunes (índice y puntos de corte en su cabecera)
 ├── css/resultados.css                            Resultados, ciclocross y orden de salida (tras app.css)
 ├── css/calendario.css                            Calendario: Temporada y Mes (tras app.css)
@@ -228,12 +227,38 @@ calendario-ciclismo/
 - Excepción: los GPX del mapa (`route-gpx`) se sirven desde Supabase Storage
   porque el mapa los descarga con `fetch()` y necesita CORS directo.
 
+### Web: GitHub Pages con datos leídos en el navegador
+
+- `build-site.yml` compone el sitio y lo publica en GitHub Pages en cada push de
+  fuentes del sitio y cada 6 horas. El navegador lee los datos al cargar, por
+  `datos.calendariociclismo.app`: nginx del VPS hace de proxy de Supabase con
+  copia de 3 s, fuera de las IP de Cloudflare que los operadores bloquean
+  durante los partidos (`docs/runbooks/datos-vps.md`). El panel lee Supabase
+  directamente.
+- Motivos: del 2026-11-05 al 2026-12-12 la web se sirvió desde el VPS con el
+  HTML repintado en cada cambio de datos (`cc-publicador`). En un VPS de 3,8 GB,
+  ese servicio acabó ocupando la memoria y dejaba nginx lento durante horas
+  (`docs/plans/vuelta-a-pages.md`). El publicador está parado y se conserva.
+- Consecuencias: el HTML generado (buscadores, primer pintado) tarda hasta el
+  siguiente build, salvo las instantáneas vivas de Últimos resultados, Próximas,
+  Vídeos, Calendario Temporada y Fichajes, que regenera el VPS; `404.html` lleva las jornadas, inscritos y resultados aún
+  sin página a sus versiones genéricas. Si el VPS cae, las páginas cargan sin
+  datos hasta quitar `DATOS_URL` del build.
+
 ### Servicios del VPS
 
 - **Resultados automáticos y manuales**: watcher y cola privada en el VPS;
   GitHub Actions queda como fallback manual independiente.
 - **Ránking UCI de equipos**: observación horaria lunes/martes en el VPS y pasada
   de seguridad el miércoles.
+- **Instantáneas vivas de páginas**: `cc-instantaneas.timer` cada minuto;
+  regenera las de Últimos resultados, Próximas, Vídeos, Calendario Temporada y
+  Fichajes cuando cambian sus datos o pasa la revisión periódica, y nginx las sirve en
+  `datos.calendariociclismo.app/d/`, que la web pide antes que las del build
+  (`docs/runbooks/instantaneas-vps.md`).
+- **Previsión del tiempo**: `cc-weather.timer` cada 4 horas; una petición por
+  ubicación a MET Norway y escritura del resumen en `race_weather`
+  (`docs/runbooks/weather-vps.md`; `weather.env` en el mapa de secretos).
 - **Emisiones oficiales**: servicio aislado con escrituras protegidas; toda
   acción queda auditada.
 

@@ -2,6 +2,7 @@ import { classificationInventory, loadFeaturedRaces } from './race-presentation.
 import { fetchByIds } from './paged-query.js';
 import { isNonWinnerIrm } from '../results/uci-irm.js';
 import { localizedTeamName } from './national-team-name.js';
+import { winnerTie } from '../results/rank-tie.js';
 import { loadNameHistory, riderNameAt } from '../rider-name-history.js';
 
 // Equipo de cada corredor en cada carrera: entrada = [{raceId, globalRiderId}],
@@ -98,7 +99,7 @@ export async function enrichResultFeed(client, entries, isEn=false) {
   }
   const refs=[...new Set(entries.flatMap(e=>[e._stageRef,...e.leaderClasses.map(c=>c.stage.id)]).filter(Boolean))];
   if(!refs.length) return entries;
-  const winners=await fetchByIds(client,'race_uci_results','stageRef,raceId,bib,globalRiderId,teamId,riderDisplay,irm','stageRef',refs,q=>q.eq('rank',1));
+  const winners=await fetchByIds(client,'race_uci_results','stageRef,raceId,bib,globalRiderId,teamId,riderDisplay,irm,rankTie','stageRef',refs,q=>q.eq('rank',1));
   const valid=winners.filter(r=>!isNonWinnerIrm((r.irm||'').toUpperCase()));
   const nonWinnerRefs=new Set(winners.filter(r=>isNonWinnerIrm((r.irm||'').toUpperCase())).map(r=>r.stageRef));
   // Nombres canónicos primero: el cruce por dorsal de la startlist también
@@ -182,6 +183,17 @@ export async function enrichResultFeed(client, entries, isEn=false) {
       const { name, country, team } = withTeam(primary[0],entry.race.id);
       entry.winner=name; entry.winnerCountry=country;
       if(team) entry.winnerTeam=team; else delete entry.winnerTeam;
+      delete entry.winnerTie;
+    } else if(primary.length>=2 && entry.rd?.primaryType!=='ttt') {
+      // Empate en la primera plaza (ex aequo o foto-finish): dos ganadores en
+      // la misma línea. Sin marca solo cuenta la pareja; más filas rank 1 sin
+      // marca son una CRE y siguen su camino.
+      const rows=valid.filter(r=>r.stageRef===entry._stageRef);
+      const tie=rows.some(r=>r.rankTie)||rows.length===2?winnerTie(rows):null;
+      if(tie) {
+        entry.winner=primary.map(p=>p.name).join(' / ');
+        entry.winnerTie=tie; entry.winnerCountry=null; delete entry.winnerTeam;
+      }
     }
     entry.leaders=entry.leaderClasses.flatMap(c=>{
       const winners=leaders(c.stage.id,c.classKind==='teams').map(w=>withTeam(w,entry.race.id));

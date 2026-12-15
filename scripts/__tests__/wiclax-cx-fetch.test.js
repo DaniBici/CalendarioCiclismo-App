@@ -29,6 +29,8 @@ describe('Wiclax CX', () => {
   it('convierte la URL del visor G-Live en la del archivo', () => {
     expect(wiclaxFileUrl('https://becrono.es/G-Live/g-live.html?f=/resultados26/CX/a.clax'))
       .toBe('https://becrono.es/resultados26/CX/a.clax');
+    expect(wiclaxFileUrl('https://www.stsport.fr/LIVE/g-live.html?f=FFC/2026-CDF-M3-SAINT-PROUANT.clax'))
+      .toBe('https://www.stsport.fr/LIVE/FFC/2026-CDF-M3-SAINT-PROUANT.clax');
     expect(wiclaxSeconds("00h45'44,082")).toBeCloseTo(2744.082);
     expect(wiclaxSeconds('Abandono')).toBeNull();
   });
@@ -78,7 +80,9 @@ describe('Wiclax CX', () => {
     expect(doc.skipped).toEqual([{ course: 'CX MEN U23', category: 'ME', reason: 'Recorrido sin terminar en el cronometraje' }]);
   });
 
-  it('rechaza un archivo de otra fecha', () => {
-    expect(() => parseWiclaxCx(xml, { map: { 'FEM ELITE': 'WE' }, dateKey: '2026-10-05' })).toThrow('Fecha del archivo');
+  it('acepta el fin de semana de un archivo fechado el primer día y rechaza otras fechas', () => {
+    expect(parseWiclaxCx(xml, { map: { 'FEM ELITE': 'WE' }, dateKey: '2026-10-06' }).categories[0].dateKey).toBe('2026-10-06');
+    for (const dateKey of ['2026-10-03', '2026-10-08', '2025-10-04'])
+      expect(() => parseWiclaxCx(xml, { map: { 'FEM ELITE': 'WE' }, dateKey })).toThrow('Fecha del archivo');
   });
 });

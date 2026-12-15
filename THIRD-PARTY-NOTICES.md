@@ -40,7 +40,7 @@ Quien reutilice este código es responsable de cómo obtiene y usa esos datos.
 
 Iconos de banderas de países, redistribuidos en las apps de iOS y Android
 (`ios-app/CalendarioCiclismo/Assets.xcassets/Flags/`,
-`android-app/app/src/main/assets/flags/`) y cargados desde CDN en la web.
+`android-app/app/src/main/assets/flags/`) y en la web (`flags/`).
 
 - Proyecto: https://github.com/lipis/flag-icons
 - Versión: 7.2.3
@@ -114,11 +114,12 @@ SOFTWARE.
 
 ## Google Sans
 
-Google Sans Medium se redistribuye en las cabeceras nativas de iOS y Android.
-Subconjuntos latinos de Google Sans Regular, Medium y Bold se sirven desde
-`fonts/pdf/` para el PDF de inscritos de la web. La fuente variable completa de
-la interfaz web se sirve autoalojada desde `fonts/web/` (subconjuntos latino,
-cirílico, griego, vietnamita y símbolos).
+La web sirve desde `fonts/web/` los subconjuntos cirílico, griego y de símbolos,
+y los caracteres latinos que Cronometro Sans no cubre. Los 42 caracteres latinos
+de respaldo de Google Sans Regular, Medium y Bold (`fonts/cronometro/resto/`)
+también van integrados en los TTF de `fonts/pdf/` usados por los PDF de inscritos
+y de orden de salida, y las flechas de `google-sans-symbols.woff2` se fusionan
+en los cuatro pesos de Cronometro Sans para iOS y Android (`tools/apps-iconos/genera_fuentes.py`).
 
 - Proyecto: https://github.com/googlefonts/googlesans
 - Versión: 13.002
@@ -127,6 +128,57 @@ cirílico, griego, vietnamita y símbolos).
 
 El binario conserva el aviso de copyright, el nombre del proyecto y la URL de
 la licencia en sus metadatos.
+
+---
+
+## Cronometro Sans (Google Sans Flex)
+
+Cronometro Sans, en `fonts/cronometro/`, `fonts/web/`, `fonts/pdf/`,
+`ios-app/CalendarioCiclismo/Resources/Fonts/` y
+`android-app/app/src/main/res/font/`, es la letra de la interfaz web, de los PDF
+de inscritos y de orden de salida y de las apps de iOS y Android en sus cuatro
+pesos (Regular, Medium, SemiBold y Bold). Es una versión modificada de Google
+Sans Flex hecha para Calendario Ciclismo. No usa las marcas de Google ni está
+afiliada a Google LLC. Las modificaciones figuran en `fonts/cronometro/README.md`.
+
+- Proyecto de origen: https://github.com/googlefonts/googlesans-flex
+- Versión de origen: 5.000
+- Copyright: Copyright 2015 The Google Sans Flex Authors; Copyright 2026 The
+  Cronometro Sans Project Authors
+- Licencia: [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/),
+  copia en `fonts/cronometro/OFL.txt`
+
+Los binarios conservan los avisos de copyright y la URL de la licencia en sus
+metadatos.
+
+---
+
+## Lucide Icons
+
+Iconos vectoriales de trazo fino usados en la web y convertidos a símbolos y
+vectores propios en las apps de iOS (`ios-app/CalendarioCiclismo/Assets.xcassets/CCIcons/`)
+y Android (`android-app/app/src/main/java/app/calendariociclismo/android/ui/theme/CCIcons.kt`)
+mediante `tools/apps-iconos/`.
+
+- Proyecto: https://lucide.dev · https://github.com/lucide-icons/lucide
+- Copyright: Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+- Licencia: ISC
+
+```text
+ISC License
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
 
 ---
 

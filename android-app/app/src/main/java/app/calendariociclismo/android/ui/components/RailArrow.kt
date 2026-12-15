@@ -1,6 +1,8 @@
 package app.calendariociclismo.android.ui.components
 
+import app.calendariociclismo.android.ui.theme.scaledByFont
 import androidx.compose.foundation.background
+import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,8 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,15 +49,6 @@ fun RailArrow(
             .width(48.dp)
             .fillMaxHeight()
             .background(colors.railBackground)
-            .drawBehind {
-                val x = if (forward) 0f else size.width
-                drawLine(
-                    color = colors.outlineVariant,
-                    start = Offset(x, 0f),
-                    end = Offset(x, size.height),
-                    strokeWidth = 1.dp.toPx(),
-                )
-            }
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
@@ -68,11 +59,11 @@ fun RailArrow(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = if (forward) Icons.AutoMirrored.Filled.KeyboardArrowRight
-            else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            imageVector = if (forward) CCIcons.ChevronRight
+            else CCIcons.ChevronLeft,
             contentDescription = null,
             tint = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.48f),
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(22.dp.scaledByFont()),
         )
     }
 }

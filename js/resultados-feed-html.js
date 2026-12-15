@@ -1,15 +1,16 @@
 // HTML de Últimos resultados: filas de carretera y de ciclocross, ránking y
 // pestañas. Sin DOM: lo usan el navegador y el servidor que publica la página.
-import { esc, countryFlag, raceName as getRaceName, resolveTypeBadges, categoryBadge, nameImpliesFemale, effectiveCountryCode, femaleMark } from './shared.js';
+import { esc, countryFlag, raceName as getRaceName, stageTypesHtml, nameImpliesFemale, effectiveCountryCode, femaleMark, SEP } from './shared.js';
 import { t } from './i18n.js';
 import { roadRaceLevel, roadRaceGenders } from './category-filter.js';
 import { cxRaceLevel } from './race-filters.js';
 import { classificationLabel, classificationColor } from './services/race-presentation.js';
 import { roadPinButtonHtml } from './components/discipline-switch.js';
-import { cxRaceName, cxRacePageUrl, cxRoundBadge, cxClassLabel } from './cx/presentation.js';
-import { decorateUciRanking, formatUciRankingUpdated, formatUciRankingUpdatedAt, UciRankingTier, uciRankingBasisText, uciRankingInvitationYear, uciRankingRuleText, uciRankingUpdatedAt } from './results/uci-team-ranking.js';
+import { cxRaceName, cxVenueLabel, cxRacePageUrl, cxRoundBadge } from './cx/presentation.js';
+import { decorateUciRanking, formatUciRankingUpdated, formatUciRankingUpdatedAt, UciRankingTier, uciRankingInvitationYear, uciRankingRuleText, uciRankingUpdatedAt } from './results/uci-team-ranking.js';
 import { LOGO_ONERROR, logoPlaceholderHtml } from './components/logo-placeholder.js';
 import { feedPagePath, viewPage } from './results/feed-pages.js';
+import { tieLabel, tieFeedLabel } from './results/rank-tie.js';
 
 // Nivel y género de la fila (js/category-filter.js): con ellos la página publicada
 // aplica los filtros recordados sobre las filas ya pintadas (tools/publicacion).
@@ -64,8 +65,8 @@ export function roadRowHead(race, rd) {
   };
 }
 
-/** Línea secundaria de una jornada: etapa, km y desnivel + badge solo para CRI/CRE/cronoescalada. Un día: sin etiqueta. */
-export function roadRowSubHtml(rd, race, { sn, suffix = '', isEn, locale, withCategory = false }) {
+/** Línea secundaria de una jornada: etapa, tipo (solo CRI/CRE/cronoescalada, en texto de color), km y desnivel. Un día: sin etiqueta. */
+export function roadRowSubHtml(rd, race, { sn, suffix = '', isEn, locale }) {
   const km = rd?.distanceKm
     ? `${Number(rd.distanceKm).toLocaleString(locale)} km` : '';
   const gain = rd?.elevationGain;
@@ -75,37 +76,37 @@ export function roadRowSubHtml(rd, race, { sn, suffix = '', isEn, locale, withCa
     ? `+${Number(Math.round(gain / 10) * 10).toLocaleString(locale, { useGrouping: 'always' })} m`
     : '';
   const stagePart = stageLabel(sn, isEn, suffix || '');
-  const seg = [];
-  if (stagePart) seg.push(`<strong>${esc(stagePart)}</strong>`);
-  if (km) seg.push(`<strong>${esc(km)}</strong>`);
-  if (elevation) seg.push(esc(elevation));
-  const text = seg.join(' · ');
   const showType = rd?.primaryType === 'itt' || rd?.primaryType === 'ttt';
   const resultSecondary = rd?.primaryType === 'itt' && ['chrono_climb', 'summit_finish'].includes(rd?.secondaryType)
     ? rd.secondaryType : null;
-  // Categoría UCI (Últimos resultados) junto a los distintivos de tipo.
-  const categoryHtml = withCategory && race.uciCategory ? categoryBadge(race.uciCategory) : '';
-  const typeHtml = showType ? resolveTypeBadges(rd.primaryType, resultSecondary, race.countryCode) : '';
-  const badges = categoryHtml || typeHtml ? `<span class="feed-row__badges">${categoryHtml}${typeHtml}</span>` : '';
-  return `${text}${badges}`;
+  const seg = [];
+  if (stagePart) seg.push(`<strong>${esc(stagePart)}</strong>`);
+  if (showType) seg.push(stageTypesHtml(rd.primaryType, resultSecondary, race.countryCode));
+  if (km) seg.push(`<strong>${esc(km)}</strong>`);
+  if (elevation) seg.push(esc(elevation));
+  return seg.filter(Boolean).join(SEP);
 }
 
 // ── Render de una fila ─────────────────────────────────────────────
+// Rótulo gris del empate en la primera plaza, al final de la línea del ganador.
+const tieHtml = (kind, isEn) => kind
+  ? `<span class="feed-row__tie" title="${esc(tieLabel(kind, isEn ? 'en' : 'es'))}">${esc(tieFeedLabel(kind, isEn ? 'en' : 'es'))}</span>` : '';
+
 function entryRowHtml(e, isEn, locale, hidden = false) {
   const gcFinalLabel = t('stage.gcRow');
   const { leftCol, name, color } = roadRowHead(e.race, e.rd);
 
-  // Línea 2: etapa, km y desnivel + badge solo para CRI/CRE/cronoescalada.
+  // Línea 2: etapa, tipo (solo CRI/CRE/cronoescalada), km y desnivel.
   // Las generales finales solo llevan su etiqueta. Un
   // día: sin etiqueta.
   const subHtml = e.isGcFinal
     ? `<span class="feed-row__gclabel">${esc(gcFinalLabel)}</span>`
-    : roadRowSubHtml(e.rd, e.race, { sn: e.sn, suffix: e.suffix, isEn, locale, withCategory: true });
+    : roadRowSubHtml(e.rd, e.race, { sn: e.sn, suffix: e.suffix, isEn, locale });
 
   // Equipo entre paréntesis y en peso normal tras el nombre (solo corredores).
-  const teamHtml = team => team ? ` <span class="feed-row__team">(${esc(team)})</span>` : '';
+  const teamHtml = team => team ? ` <span class="feed-row__team" translate="no">(${esc(team)})</span>` : '';
   const winnerHtml = e.winner
-    ? `<span class="feed-row__winner">${TROPHY_SVG} <strong>${esc(e.winner)}</strong>${teamHtml(e.winnerTeam)}</span>` : '';
+    ? `<span class="feed-row__winner">${TROPHY_SVG} <strong>${esc(e.winner)}</strong>${teamHtml(e.winnerTeam)}${tieHtml(e.winnerTie, isEn)}</span>` : '';
 
   // Destacada (espejo de FeedRowView en iOS/Android): la misma fila con sus
   // clasificaciones complementarias debajo. Solo las vueltas por etapas las
@@ -114,7 +115,7 @@ function entryRowHtml(e, isEn, locale, hidden = false) {
     const dot = classificationColor(c)
       ? `<span class="feed-row__leader-dot" style="background:${classificationColor(c)}"></span>` : '';
     const winners = c.winners.map(w => esc(w.name) + teamHtml(w.team)).join(' / ');
-    return `<span class="feed-row__leader">${dot}<span class="feed-row__leader-label">${esc(classificationLabel(c, isEn ? 'en' : 'es'))}</span>${winners ? `<span class="feed-row__leader-name">${winners}</span>` : ''}</span>`;
+    return `<span class="feed-row__leader">${dot}<span class="feed-row__leader-label">${esc(classificationLabel(c, isEn ? 'en' : 'es'))}</span>${winners ? `<span class="feed-row__leader-name" translate="no">${winners}</span>` : ''}</span>`;
   }).join('') : '';
 
   return `
@@ -147,7 +148,7 @@ export function cxRowHead(race, isEn, rounds, strong = false) {
   const flag = race.countryCode ? `<span class="feed-row__flag">${countryFlag(race.countryCode, { outline: true })}</span>` : '';
   const name = cxRaceName(race, lang);
   const tournamentName = tournament ? esc(cxRaceName(tournament, lang)) : '';
-  const sub = [strong && tournamentName ? `<span class="feed-row__tournament">${tournamentName}</span>` : tournamentName, cxRoundBadge(rounds?.get(race.id), strong), race.venue && race.venue !== name ? esc(race.venue) : ''].filter(Boolean).join(' · ');
+  const sub = [strong && tournamentName ? `<span class="feed-row__tournament">${tournamentName}</span>` : tournamentName, cxRoundBadge(rounds?.get(race.id), strong), esc(cxVenueLabel(race, lang))].filter(Boolean).join(SEP);
   return { logo, flag, name, sub };
 }
 
@@ -157,18 +158,16 @@ function cxEntryRowHtml(e, isEn, rounds, teams, hidden = false) {
   const { logo, flag, name, sub } = cxRowHead(race, isEn, rounds, true);
   // Ganador de cada categoría con el marcado del ganador de carretera (trofeo,
   // nombre en negrita y equipo entre paréntesis, si ya se conoce: cx_results,
-  // por lotes) y el código de categoría en la insignia neutra de carretera.
+  // por lotes) y el código de categoría en texto, como en las apps.
   const winners = e.categories.map(c => {
-    const team = teams?.get(`${race.id}:${c.category}`);
-    return `<span class="feed-row__winner"><span class="badge badge--1" title="${esc(t(`cx.category.${c.category}`))}">${esc(c.category)}</span> <strong>${esc(c.winnerName)}</strong>${team ? ` <span class="feed-row__team">(${esc(team)})</span>` : ''}</span>`;
+    const team = c.winnerTie ? '' : teams?.get(`${race.id}:${c.category}`);
+    return `<span class="feed-row__winner"><span class="feed-row__cat" title="${esc(t(`cx.category.${c.category}`))}">${esc(c.category)}</span> <strong>${esc(c.winnerName)}</strong>${team ? ` <span class="feed-row__team" translate="no">(${esc(team)})</span>` : ''}${tieHtml(c.winnerTie, isEn)}</span>`;
   }).join('');
-  // Clase UCI (C2, CDM…) como distintivo de la fila.
-  const classBadge = race.class ? `<span class="feed-row__badges"><span class="badge badge--1">${esc(cxClassLabel(race.class, lang))}</span></span>` : '';
   return `
       <a class="feed-row feed-row--featured feed-row--cx" href="${esc(cxRacePageUrl(race, lang, 'results', e.categories[0].category))}" data-level="${cxRaceLevel(race)}"${hidden ? ' hidden' : ''}>
         <span class="feed-row__logo">${logo}${flag}</span>
         <span class="feed-row__main"><span class="feed-row__race"><span class="feed-row__race-name">${esc(name)}</span></span>
-          ${sub || classBadge ? `<span class="feed-row__sub">${sub}${classBadge}</span>` : ''}
+          ${sub ? `<span class="feed-row__sub">${sub}</span>` : ''}
           ${winners}</span>
         <span class="feed-row__chevron" aria-hidden="true">›</span>
       </a>`;
@@ -225,12 +224,17 @@ export const cxEmptyHtml = (hasEntries, isEn) => `<div class="startlist-empty">$
 
 export const feedMoreHtml = (id, isEn) => `<div class="feed-more-wrap"><button class="feed-more" id="${id}">${isEn ? 'Load more results' : 'Cargar más resultados'}</button></div>`;
 
-// Conmutador Ciclocross / Carretera / Ránking (components/discipline-switch.js)
-// con Ciclocross entre las vistas; pestañas sin ella. Cada vista es un enlace a
-// su página (results/feed-pages.js): la página publicada cambia de vista sin
-// recargar. Carretera lleva la chincheta, como en Hoy, mientras la home es
-// Ciclocross (`pinnable`): en contorno si está activa y llena si está fijada.
-export const feedViews = cxTab => (cxTab ? ['cx', 'latest', 'ranking'] : ['latest', 'ranking']);
+// Vistas de Resultados (services/today-season.js): Ciclocross / Carretera /
+// Ránking mientras la home es Ciclocross (`cxHome`); Carretera / Ciclocross /
+// Ránking mientras Ciclocross está disponible (`cxAvailable`), y Últimos
+// resultados / Ránking del primer lunes de marzo al tercer lunes de agosto.
+// Con Ciclocross, conmutador (components/discipline-switch.js); sin ella,
+// pestañas. Cada vista es un enlace a su página (results/feed-pages.js): la
+// página publicada cambia de vista sin recargar. Carretera lleva la chincheta,
+// como en Hoy, mientras la home es Ciclocross (`pinnable`): en contorno si está
+// activa y llena si está fijada.
+export const feedViews = (cxHome, cxAvailable) => (cxHome ? ['cx', 'latest', 'ranking']
+  : cxAvailable ? ['latest', 'cx', 'ranking'] : ['latest', 'ranking']);
 
 export function feedTabsHtml({ views, activeView, pinnable = false, pinned = false, isEn }) {
   const withCx = views.includes('cx');
@@ -287,7 +291,6 @@ export function rankingBodyHtml(rows, rankingGender, isEn) {
   const updatedHtml = updatedAt
     ? `<time datetime="${esc(new Date(updatedAt).toISOString())}" data-uci-updated="${_isEn ? 'en' : 'es'}">${esc(formatUciRankingUpdatedAt(updatedAt, _isEn, 'UTC'))}</time>`
     : esc(formatUciRankingUpdated(selected[0]?.rankingDate, _isEn));
-  const basis = uciRankingBasisText(selected, _isEn);
   // Puntos enteros con separador de millares siempre: las cifras se alinean.
   const pointsFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 0, useGrouping: 'always' });
   // Explicación de cada etiqueta de puesto (columna izquierda en escritorio):
@@ -329,7 +332,7 @@ export function rankingBodyHtml(rows, rankingGender, isEn) {
       <div class="${classes}"${rule ? ` tabindex="0" role="button" aria-expanded="false" data-tooltip="${esc(rule)}"` : ''}>
         <span class="uci-ranking-row__rank">${esc(String(row.rank))}</span>
         <span class="uci-ranking-row__flag">${countryFlag(row.countryCode)}</span>
-        <span class="uci-ranking-row__team">${esc(row.displayName || row.sourceName)}</span>
+        <span class="uci-ranking-row__team" translate="no">${esc(row.displayName || row.sourceName)}</span>
         <span class="uci-ranking-row__category">${esc(row.teamCategory || '')}</span>
         <span class="uci-ranking-row__points">${esc(pointsFormat.format(Number(row.points)))}</span>
       </div>`;
@@ -343,7 +346,6 @@ export function rankingBodyHtml(rows, rankingGender, isEn) {
         </nav>
         <p class="uci-ranking-updated">${updatedHtml}</p>
       </div>
-      ${basis ? `<p class="uci-ranking-basis">${esc(basis)}</p>` : ''}
       <div class="uci-ranking-layout">
       ${keyHtml}
       <!-- Sin role="table": las filas son <div> sin role="row"/"cell" y

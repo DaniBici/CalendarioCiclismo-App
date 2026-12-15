@@ -38,6 +38,7 @@ enum TodayHighlightTarget: Hashable {
     case startOrder(raceDayId: String)
     case championships
     case transfers
+    case featuredTeams
     case season(year: Int)
     case cxRace(raceId: String)
     case cxTournament(tournamentId: String)
@@ -50,6 +51,7 @@ enum TodayHighlightTarget: Hashable {
         case "startOrder":   if let id = highlight.raceDayId { self = .startOrder(raceDayId: id); return }
         case "championships": self = .championships; return
         case "transfers":     self = .transfers; return
+        case "featuredTeams": self = .featuredTeams; return
         case "season":        if let year = highlight.seasonYear { self = .season(year: year); return }
         case "cxRace": if let id = highlight.cxRaceId, !id.isEmpty { self = .cxRace(raceId: id); return }
         case "cxTournament": if let id = highlight.cxTournamentId, !id.isEmpty { self = .cxTournament(tournamentId: id); return }
@@ -82,6 +84,7 @@ struct TodayHighlightView: Identifiable {
     var target: TodayHighlightTarget? { TodayHighlightTarget(highlight: highlight) }
     var isChampionships: Bool { highlight.targetType == "championships" }
     var isTransfers: Bool { highlight.targetType == "transfers" }
+    var isFeaturedTeams: Bool { highlight.targetType == "featuredTeams" }
     var isSeason: Bool { highlight.targetType == "season" }
 
     @MainActor var title: String {
@@ -91,6 +94,7 @@ struct TodayHighlightView: Identifiable {
         if let cxTournament { return CyclocrossPresentation.t(cxTournament.name, cxTournament.nameEn ?? cxTournament.name) }
         if isChampionships { return ChampionshipsConfig.title }
         if isTransfers { return LocaleService.t("Mercado de Fichajes", "Transfer Market") }
+        if isFeaturedTeams { return LocaleService.t("Todas las plantillas de 2027", "All 2027 squads") }
         if isSeason, let year = highlight.seasonYear { return LocaleService.t("Calendario \(year)", "\(year) calendar") }
         return ""
     }

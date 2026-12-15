@@ -14,7 +14,7 @@ import {
   resolveResultLeaderName,
 } from '../results/panel-logic.js';
 import { formatDateTime, formatTimeHHMM, showToast, panelIconSvg } from './helpers.js';
-import { buildResolvedRiderMapForRace } from './start-order.js';
+import { buildResolvedRiderMapForRace } from './resolved-riders.js';
 import {
   _deleteUciLink, _UCI_SEASON, _writeUciLink,
 } from './uci-link.js';

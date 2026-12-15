@@ -1,0 +1,42 @@
+{
+ "TabConfig": {
+  "Lists": [
+   {
+    "Name": "03: Online Result Lists|Overall Results",
+    "Mode": "",
+    "Contest": "14",
+    "ShowAs": "Results",
+    "Format": "VP",
+    "Live": 1,
+    "Sortable": 1,
+    "Leader": 0,
+    "Details": "details0",
+    "ID": "E9D617"
+   },
+   {
+    "Name": "04: Lap Reports|Lap Report [10 Laps]",
+    "Mode": "",
+    "Contest": "14",
+    "ShowAs": "Lap Report",
+    "Format": "VP",
+    "Live": 1,
+    "Sortable": 1,
+    "Leader": 0,
+    "Details": "details0",
+    "ID": "03F1B2"
+   },
+   {
+    "Name": "02: Printed Results Lists|Photo Finish",
+    "Mode": "",
+    "Contest": "14",
+    "ShowAs": "",
+    "Format": "P",
+    "Live": 0,
+    "Sortable": 1,
+    "Leader": 0,
+    "Details": "details0",
+    "ID": "BBAE11"
+   }
+  ]
+ }
+}

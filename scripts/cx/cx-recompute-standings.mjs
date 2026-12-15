@@ -2,7 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { recomputeCxStandings } from '../../js/cx/standings.js';
-import { databaseUrl } from '../db/env.mjs';
+import { databaseUrl, postgresSsl } from '../db/env.mjs';
 
 export async function computeAndPublish(client, tournamentId, category, { dryRun = false } = {}) {
   const { rows: [{ snapshot }] } = await client.query('SELECT public.cx_standings_snapshot($1,$2) AS snapshot', [tournamentId, category]);
@@ -67,7 +67,7 @@ async function main() {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('--limit inválido');
     if (!databaseUrl()) throw new Error('DATABASE_URL requerido por el runtime del worker');
     const { default: pg } = await import('pg');
-    const client = new pg.Client({ connectionString: databaseUrl() });
+    const client = new pg.Client({ connectionString: databaseUrl(), ssl: postgresSsl(databaseUrl()) });
     await client.connect();
     try {
       output = args.queue ? await processStandingsQueue(client, { limit })
