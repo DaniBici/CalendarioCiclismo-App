@@ -376,6 +376,7 @@ struct ResultsView: View {
                 ScrollView { headerBlock(data) }
             }
         }
+        .environment(\.raceAccent, RaceAccent.forSlug(data.race.slug))
         .background(AppTheme.background)
     }
 

@@ -5206,3 +5206,33 @@ html.videos-wait .videos-wait__loading { position: absolute; inset: 0 0 auto; }
 }
 #competicionContent .race-card:has(> .race-card__stage-short) :is(.race-card__sep--in-route, .race-card__sep--after-route) { display: none; }
 #competicionContent .race-card:has(> .race-card__stage-short) .race-card__km { font-weight: 400; color: var(--text-muted); }
+
+/* Grandes Vueltas (propuesta de Alejandro Monteagudo Niella): el color de cada
+   una en la etapa actual y la pestaña activa de sus páginas. Se detecta por la
+   URL canónica o por «Ver todas las etapas»; el «-2» del año evita otras
+   carreras (giro-della-…). */
+:root:has(:is(link[rel="canonical"], a.stage-list__all):is([href*="/tour-de-francia-2"], [href*="/tour-de-francia-femenino-2"], [href*="/tour-de-france-2"], [href*="/tour-de-france-femmes-2"])) {
+  --race-accent: #FFE100;
+  --race-accent-ink: #10233f;
+}
+:root:has(:is(link[rel="canonical"], a.stage-list__all):is([href*="/giro-de-italia-2"], [href*="/giro-de-italia-femenino-2"], [href*="/giro-ditalia-2"], [href*="/giro-ditalia-women-2"])) {
+  --race-accent: #EF5A9D;
+  --race-accent-ink: #fff;
+}
+:root:has(:is(link[rel="canonical"], a.stage-list__all):is([href*="/la-vuelta-2"], [href*="/la-vuelta-femenina-2"])) {
+  --race-accent: #E30613;
+  --race-accent-ink: #fff;
+}
+:root .stage-list__item[aria-current="page"], :root .stage-list__all[aria-current="page"],
+:root .asset-btn[aria-current] {
+  background: var(--race-accent, color-mix(in srgb, var(--accent) 16%, transparent));
+  color: var(--race-accent-ink, var(--accent-text));
+}
+:root .res-stage-btn--active:not(.cx-category-nav *), :root .res-tab--active {
+  background: var(--race-accent, transparent);
+  color: var(--race-accent-ink, var(--text));
+}
+:root .res-stage-btn--active:not(.cx-category-nav *):hover, :root .res-tab--active:hover {
+  background: var(--race-accent, var(--hover-bg));
+  color: var(--race-accent-ink, var(--text));
+}

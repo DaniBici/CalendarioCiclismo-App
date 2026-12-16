@@ -1,5 +1,6 @@
 package app.calendariociclismo.android.ui.results
 
+import app.calendariociclismo.android.ui.components.LocalRaceAccent
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.components.JerseyIcon
 import app.calendariociclismo.android.ui.components.LocalRiderJerseys
@@ -331,7 +332,10 @@ internal fun ResultsStageSelector(
     )
 }
 
-/** Celda de la banda de etapas y categorías: la activa, con el acento al 15 % y texto de acento. */
+/**
+ * Celda de la banda de etapas y categorías: la activa, con el acento al 15 % y
+ * texto de acento; en las Grandes Vueltas, con el color de la carrera.
+ */
 @Composable
 private fun StageBandCell(
     label: String,
@@ -341,9 +345,10 @@ private fun StageBandCell(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val race = LocalRaceAccent.current
     Box(
         modifier = modifier
-            .background(if (selected) colors.primary.copy(alpha = 0.15f) else Color.Transparent)
+            .background(if (selected) race?.fill ?: colors.primary.copy(alpha = 0.15f) else Color.Transparent)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = accessibilityLabel },
         contentAlignment = Alignment.Center,
@@ -353,7 +358,7 @@ private fun StageBandCell(
             modifier = Modifier.padding(horizontal = 8.dp),
             style = CCText.S14,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (selected) colors.accentText else colors.onSurfaceVariant,
+            color = if (selected) race?.ink ?: colors.accentText else colors.onSurfaceVariant,
             maxLines = 1,
         )
     }
@@ -467,7 +472,8 @@ internal fun ResultsClassTabsBar(
  * Pestaña de la banda de clasificaciones: el color del maillot, si la
  * clasificación lo declara, va pegado al borde superior de la celda (Etapa y
  * Equipos no lo llevan); la activa, con texto principal en negrita y subrayado
- * de acento de 2 dp; las inactivas, en gris.
+ * de acento de 2 dp; las inactivas, en gris. En las Grandes Vueltas la activa
+ * se rellena con el color de la carrera.
  */
 @Composable
 private fun ClassBandTab(
@@ -478,7 +484,12 @@ private fun ClassBandTab(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier = modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)) {
+    val race = LocalRaceAccent.current.takeIf { selected }
+    Column(
+        modifier = modifier
+            .background(race?.fill ?: Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+    ) {
         Box(Modifier.fillMaxWidth().height(3.dp).background(tint ?: Color.Transparent))
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
@@ -486,14 +497,14 @@ private fun ClassBandTab(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 style = CCText.S13,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                color = race?.ink ?: if (selected) colors.onSurface else colors.onSurfaceVariant,
                 maxLines = 1,
                 // Sin partir el rótulo: la celda mide su ancho natural y, si el
                 // redondeo la dejase un píxel corta, se recorta en vez de cortar letras.
                 softWrap = false,
             )
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected) colors.primary else Color.Transparent))
+        Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected) race?.ink ?: colors.primary else Color.Transparent))
     }
 }
 

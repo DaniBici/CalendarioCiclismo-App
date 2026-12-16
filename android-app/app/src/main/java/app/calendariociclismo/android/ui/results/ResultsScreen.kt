@@ -2,6 +2,8 @@ package app.calendariociclismo.android.ui.results
 
 import app.calendariociclismo.android.ui.components.CompetitionLinkAction
 import app.calendariociclismo.android.ui.components.LocalRiderJerseys
+import app.calendariociclismo.android.ui.components.LocalRaceAccent
+import app.calendariociclismo.android.ui.components.RaceAccent
 import androidx.compose.runtime.CompositionLocalProvider
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCLayout
@@ -193,23 +195,27 @@ fun ResultsScreen(
                     // a un PullToRefreshBox que solo escucha el nested-scroll de la
                     // lista. El indicador se superpone manualmente arriba-centro.
                     Box(modifier = Modifier.fillMaxSize()) {
-                        ResultsContent(
-                            data = current.data,
-                            initialStageNumber = initialStageNumber,
-                            initialStageSuffix = initialStageSuffix,
-                            initialClassKind = initialClassKind,
-                            reloadToken = reloadToken,
-                            rootModifier = Modifier.pullToRefresh(
-                                isRefreshing = isRefreshing,
-                                state = pullRefreshState,
-                                onRefresh = { isRefreshing = true },
-                            ),
-                            onProfileTap = { navController.navigate(Routes.elevationProfile(it)) },
-                            onMapTap = { navController.navigate(Routes.routeMap(it)) },
-                            onStartlistTap = { navController.navigate(Routes.startlist(it)) },
-                            onStartOrderTap = { navController.navigate(Routes.startOrder(it)) },
-                            onStageTap = { stageId -> navController.navigate(Routes.stage(stageId, raceId)) },
-                        )
+                        CompositionLocalProvider(
+                            LocalRaceAccent provides RaceAccent.forSlug(current.data.race.slug),
+                        ) {
+                            ResultsContent(
+                                data = current.data,
+                                initialStageNumber = initialStageNumber,
+                                initialStageSuffix = initialStageSuffix,
+                                initialClassKind = initialClassKind,
+                                reloadToken = reloadToken,
+                                rootModifier = Modifier.pullToRefresh(
+                                    isRefreshing = isRefreshing,
+                                    state = pullRefreshState,
+                                    onRefresh = { isRefreshing = true },
+                                ),
+                                onProfileTap = { navController.navigate(Routes.elevationProfile(it)) },
+                                onMapTap = { navController.navigate(Routes.routeMap(it)) },
+                                onStartlistTap = { navController.navigate(Routes.startlist(it)) },
+                                onStartOrderTap = { navController.navigate(Routes.startOrder(it)) },
+                                onStageTap = { stageId -> navController.navigate(Routes.stage(stageId, raceId)) },
+                            )
+                        }
                         PullToRefreshDefaults.Indicator(
                             state = pullRefreshState,
                             isRefreshing = isRefreshing,

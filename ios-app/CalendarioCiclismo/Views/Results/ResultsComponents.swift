@@ -40,12 +40,13 @@ struct ResultsPlainHeader: View {
 
 /// Celda de la banda de etapas y de categorías: el fondo de banda de las demás
 /// celdas y de las zonas de flecha; la activa lleva el acento al 15 % y el
-/// texto de acento.
+/// texto de acento. En las Grandes Vueltas la activa lleva el color de la carrera.
 private struct ResultsBandCell: View {
     let label: String
     let selected: Bool
     var accessibilityLabel: String? = nil
     let onTap: () -> Void
+    @Environment(\.raceAccent) private var raceAccent
 
     var body: some View {
         Button(action: onTap) {
@@ -53,7 +54,7 @@ private struct ResultsBandCell: View {
             // orden de salida) toma su ancho y las demás se reparten el resto.
             Text(label)
                 .ccFont(.s14, weight: selected ? .bold : .semibold)
-                .foregroundStyle(selected ? AppTheme.accentText : AppTheme.textMuted)
+                .foregroundStyle(selected ? raceAccent?.ink ?? AppTheme.accentText : AppTheme.textMuted)
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 8)
@@ -61,7 +62,7 @@ private struct ResultsBandCell: View {
                 .background {
                     ZStack {
                         AppTheme.railBackground
-                        if selected { Color.accentColor.opacity(0.15) }
+                        if selected { raceAccent?.fill ?? Color.accentColor.opacity(0.15) }
                     }
                 }
                 .contentShape(Rectangle())
@@ -237,12 +238,14 @@ extension View {
 /// Pestaña de la banda de clasificaciones: el color del maillot, si la
 /// clasificación lo declara, va pegado al borde superior de la celda (Etapa y
 /// Equipos no lo llevan); la activa, con texto principal en negrita y
-/// subrayado de acento de 2 pt; las inactivas, en gris.
+/// subrayado de acento de 2 pt; las inactivas, en gris. En las Grandes Vueltas
+/// la activa se rellena con el color de la carrera.
 private struct ResultsBandTab: View {
     let label: String
     let selected: Bool
     let tint: Color?
     let onTap: () -> Void
+    @Environment(\.raceAccent) private var raceAccent
 
     var body: some View {
         Button(action: onTap) {
@@ -250,7 +253,7 @@ private struct ResultsBandTab: View {
                 (tint ?? Color.clear).frame(height: 3)
                 Text(label)
                     .ccFont(.s13, weight: selected ? .bold : .semibold)
-                    .foregroundStyle(selected ? Color.primary : AppTheme.textMuted)
+                    .foregroundStyle(selected ? raceAccent?.ink ?? Color.primary : AppTheme.textMuted)
                     .lineLimit(1)
                     // Sin truncar: un rótulo más ancho que el 1/n («Montaña»)
                     // toma su ancho y las demás pestañas se reparten el resto;
@@ -259,10 +262,10 @@ private struct ResultsBandTab: View {
                     .padding(.horizontal, 8)
                     .frame(minWidth: 44, maxWidth: .infinity, minHeight: 39, maxHeight: .infinity)
                 Rectangle()
-                    .fill(selected ? Color.accentColor : Color.clear)
+                    .fill(selected ? raceAccent?.ink ?? Color.accentColor : Color.clear)
                     .frame(height: 2)
             }
-            .background(AppTheme.railBackground)
+            .background(selected ? raceAccent?.fill ?? AppTheme.railBackground : AppTheme.railBackground)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

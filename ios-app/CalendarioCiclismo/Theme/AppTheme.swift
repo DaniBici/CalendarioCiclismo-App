@@ -203,6 +203,37 @@ enum AppTheme {
     }
 }
 
+// MARK: - Grandes Vueltas
+
+/// Color de Tour, Giro o Vuelta y el texto que va sobre él, igual en claro y en
+/// oscuro (web: `--race-accent` de `css/app.css`). Lo llevan la etapa actual y la
+/// pestaña activa de sus clasificaciones.
+struct RaceAccent {
+    let fill: Color
+    let ink: Color
+
+    private static let tour = RaceAccent(fill: Color(hex: "ffe100"), ink: Color(hex: "10233f"))
+    private static let giro = RaceAccent(fill: Color(hex: "ef5a9d"), ink: .white)
+    private static let vuelta = RaceAccent(fill: Color(hex: "e30613"), ink: .white)
+
+    // El «-2» del año evita otras carreras (giro-della-…, la-vuelta-a-…).
+    private static let slugs: [(accent: RaceAccent, bases: [String])] = [
+        (tour, ["tour-de-francia", "tour-de-francia-femenino", "tour-de-france", "tour-de-france-femmes"]),
+        (giro, ["giro-de-italia", "giro-de-italia-femenino", "giro-ditalia", "giro-ditalia-women"]),
+        (vuelta, ["la-vuelta", "la-vuelta-femenina"]),
+    ]
+
+    static func forSlug(_ slug: String?) -> RaceAccent? {
+        guard let slug else { return nil }
+        return slugs.first { entry in entry.bases.contains { slug.hasPrefix($0 + "-2") } }?.accent
+    }
+}
+
+extension EnvironmentValues {
+    /// Color de la Gran Vuelta en pantalla; nil en el resto de carreras.
+    @Entry var raceAccent: RaceAccent?
+}
+
 // MARK: - Tipografía
 
 /// Cronometro Sans, la letra de la web (`--font-body`), en los cuatro pesos que
