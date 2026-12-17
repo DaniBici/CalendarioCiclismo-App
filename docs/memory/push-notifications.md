@@ -81,6 +81,7 @@ La vista Notificaciones de `panel/app.html` (`js/panel/notifications.js`) tiene 
 
 - Carretera: categoría `general`; destinos de competición, jornada, dorsales, perfil, orden de salida, mercado de fichajes y equipo. El recuento filtra `push_subscription_categories.category='general'`.
 - Ciclocross: categoría `cyclocross`; destinos `cxRace/<id>` y pestaña `cyclocross`. El recuento usa `cxPushSubscriberQuery`.
+- Ciclocross a todo el público: con destino CX aparece la casilla «Enviar a todo el público (avisos generales)». Marcada, el envío lleva `cxBroadcast: true`, categoría `general` y el destino solo en el deep link (sin `cxRaceId`); el recuento es el de `general`. Sin marcar se conserva la normalización a `cyclocross`. La cola guarda la marca en `scheduled_push_notifications."cxBroadcast"` y «Enviar ahora» la reenvía. Detalle en `docs/runbooks/cc-cx-push.md`.
 - `loadScheduledNotifications()` y `loadPushHistory()` reúnen `general` y `cyclocross` y omiten los avisos automáticos de manga (`cx_auto_dispatch`).
 
 Todas las categorías son gratuitas.

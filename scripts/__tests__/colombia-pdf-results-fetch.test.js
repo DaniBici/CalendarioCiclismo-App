@@ -487,4 +487,50 @@ Corredores clasificados : 2
     expect(() => assertSelectedPdfsParsed(0, 0, 0)).not.toThrow();
     expect(() => assertSelectedPdfsParsed(2, 1, 1)).not.toThrow();
   });
+
+  it('sigue el orden impreso de la montaña cuando una sanción deja los puestos sin renumerar (Costa Rica, E6)', () => {
+    const text = `
+                             CLASIFICACION SEXTA ETAPA VELODROMO NACIONAL-PACAYAS
+Fecha                : 16/12/26
+Cls     Dor UCI-ID       Apellido,Nombre      Categ Nac Equipo                       Tiempos Diferen Bonif
+  1     132 10077651716 AGUILAR,Luis Carlos ELITE CRC DISTRI CRUZ-TECNOFOREST        03:39:36          -10
+
+Corredores clasificados : 1
+
+                                      CLASIFICACION GENERAL DE LA MONTAÑA
+  1   132 AGUILAR,Luis Carlos           ELITE 40 Pts
+ 2   147 FERNANDEZ,Kendal              SUB23   35 Pts
+ 4    13 MONTENEGRO,Jymmi Efrai        ELITE   6 Pts
+ 3    12 ROSERO,Nixon Efrain           ELITE   4 Pts
+ 5    61 CALDERON,Sebastian            ELITE   0 Pts
+`;
+    const kom = parsePdfText('60-vuelta-costa-rica-telecable-2026', 6, text, null, 2026, '2026-12-16')
+      .stage.classifications.find((item) => item.classKind === 'kom');
+    expect(kom.rows.map(({ bib, rank }) => [bib, rank])).toEqual([['132', 1], ['147', 2], ['13', 3], ['12', 4], ['61', 5]]);
+  });
+
+  it('lee los retirados de Costa Rica cuando la cabecera llega sin el sufijo /DNF (E6)', () => {
+    const text = `
+                             CLASIFICACION SEXTA ETAPA VELODROMO NACIONAL-PACAYAS
+Fecha                : 16/12/26
+Cls     Dor UCI-ID       Apellido,Nombre      Categ Nac Equipo                       Tiempos Diferen Bonif
+  1     132 10077651716 AGUILAR,Luis Carlos ELITE CRC DISTRI CRUZ-TECNOFOREST        03:39:36          -10
+
+Corredores clasificados : 1
+
+                                      CORREDORES QUE NO TOMARON LA PARTIDA
+--------------------------------------------------------------------------------------------------------
+ 93 10100618686 ZHENG ARRIETA Yong        CRC
+
+                                        CORREDORES RETIRADOS EN LA ETAPA
+--------------------------------------------------------------------------------------------------------
+ 65 10120819645 HERNANDEZ VILLEGAS Rodrigo       CRC
+ 73 10079876248 BOLIVAR GUEVARA       Jose       COL
+
+                                        CLASIFICACION DE LA ETAPA SUB23
+`;
+    const rows = parsePdfText('60-vuelta-costa-rica-telecable-2026', 6, text, null, 2026, '2026-12-16')
+      .stage.classifications.find((item) => item.classKind === 'stage').rows;
+    expect(rows.map(({ bib, irm }) => [bib, irm])).toEqual([['132', null], ['93', 'DNS'], ['65', 'DNF'], ['73', 'DNF']]);
+  });
 });

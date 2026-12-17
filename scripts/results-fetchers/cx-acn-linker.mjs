@@ -15,12 +15,10 @@
 import { fileURLToPath } from 'node:url';
 import { countryCode } from '../uci-catalog/countries.mjs';
 import { databaseUrl, PG_CONNECTION_LIMITS, postgresSsl } from '../db/env.mjs';
-import { acnCategories, acnTarget, resolveAcnContext } from './acn-cx-fetch.mjs';
+import { acnCategories, acnTarget, fetchAcnEvent, fetchAcnTree, resolveAcnContext } from './acn-cx-fetch.mjs';
 
 export const ACN_DISCOVERY_PAGES = Object.freeze(['https://hgcross.be/uitslagen/']);
 const UA = 'calendariociclismo-bot/1.0 (+https://calendariociclismo.app)';
-const EVENT_API = 'https://prod.chronorace.be/api/Event/view/';
-const RESULTS_API = 'https://results.chronorace.be/api/results/';
 const DAY_MS = 86_400_000;
 const args = process.argv.slice(2);
 const getArg = (name, fallback = null) => { const index = args.indexOf(`--${name}`); return index === -1 ? fallback : args[index + 1]; };
@@ -72,12 +70,6 @@ export function matchAcnEvent(race, events, { slackDays = 1 } = {}) {
   return { status: 'match', event: matches[0] };
 }
 
-const getJson = async url => {
-  const response = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new Error(`HTTP ${response.status} en ${url}`);
-  return response.json();
-};
-
 async function loadCandidateRaces(client) {
   const { rows } = await client.query(`/* cx_acn_linker_candidates */
     SELECT to_jsonb(r) AS race FROM public.cx_races r
@@ -102,7 +94,10 @@ async function discoverEvents(pages, { fetchText, fetchEvent }, window) {
     if (dated && (Date.parse(dated) < window.from || Date.parse(dated) > window.to)) continue;
     if (!dated && lookups >= MAX_EVENT_LOOKUPS) continue;
     if (!dated) lookups++;
-    try { events.push({ ...(await fetchEvent(target.eventId)), ctxHint: target.ctx }); } catch { /* evento no disponible */ }
+    try {
+      const event = await fetchEvent(target.eventId);
+      if (event) events.push({ ...event, ctxHint: target.ctx });
+    } catch { /* evento no disponible */ }
   }
   return events;
 }
@@ -123,22 +118,31 @@ async function main() {
     const to = Math.max(...races.map(race => Date.parse(race.endDateKey || race.dateKey))) + DAY_MS;
     const events = (await discoverEvents(ACN_DISCOVERY_PAGES, {
       fetchText: async url => (await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) })).text(),
-      fetchEvent: id => getJson(`${EVENT_API}${id}`),
+      fetchEvent: fetchAcnEvent,
     }, { from, to })).filter(event => !occupied.has(String(event.EventId)));
     for (const race of races) {
       if (summary.linked.length >= MAX_LINKS) break;
       const result = matchAcnEvent(race, events);
       if (result.status !== 'match') { summary.skipped.push({ raceId: race.id, reason: result.reason }); continue; }
       const eventId = String(result.event.EventId);
-      const ctx = result.event.ctxHint || await resolveAcnContext(eventId);
-      const { found } = acnCategories(await getJson(`${RESULTS_API}generic/uci/${encodeURIComponent(ctx)}/dh?key=cms`));
-      if (!found.length) { summary.skipped.push({ raceId: race.id, reason: 'El evento ACN no publica categorías CX individuales' }); continue; }
-      if (DRY_RUN) { summary.linked.push({ raceId: race.id, eventId, ctx, dryRun: true }); continue; }
-      const { rows } = await client.query(`INSERT INTO public.cx_race_timing_links
-        ("raceId",provider,"eventId",ctx,"syncEnabled","syncStartOffsetMinutes","syncStopOffsetMinutes","syncIntervalMinutes")
-        VALUES ($1,'acn',$2,$3,true,-15,720,5) ON CONFLICT DO NOTHING RETURNING "raceId","eventId"`, [race.id, eventId, ctx]);
-      if (rows[0]) { occupied.add(eventId); summary.linked.push({ ...rows[0], ctx }); }
-      else summary.skipped.push({ raceId: race.id, reason: 'Conflicto de enlace ACN; requiere revisión' });
+      // El fallo de un evento no detiene el enlace de las demás carreras.
+      try {
+        const ctx = result.event.ctxHint || await resolveAcnContext(eventId);
+        // ACN anuncia el evento antes de que Chronorace publique su árbol (204).
+        const tree = await fetchAcnTree(ctx);
+        if (!tree) { summary.skipped.push({ raceId: race.id, reason: 'Chronorace aún no publica las categorías del evento ACN' }); continue; }
+        if (!acnCategories(tree).found.length) { summary.skipped.push({ raceId: race.id, reason: 'El evento ACN no publica categorías CX individuales' }); continue; }
+        if (DRY_RUN) { summary.linked.push({ raceId: race.id, eventId, ctx, dryRun: true }); continue; }
+        const { rows } = await client.query(`INSERT INTO public.cx_race_timing_links
+          ("raceId",provider,"eventId",ctx,"syncEnabled","syncStartOffsetMinutes","syncStopOffsetMinutes","syncIntervalMinutes")
+          VALUES ($1,'acn',$2,$3,true,-15,720,5) ON CONFLICT DO NOTHING RETURNING "raceId","eventId"`, [race.id, eventId, ctx]);
+        if (rows[0]) { occupied.add(eventId); summary.linked.push({ ...rows[0], ctx }); }
+        else summary.skipped.push({ raceId: race.id, reason: 'Conflicto de enlace ACN; requiere revisión' });
+      } catch (error) {
+        summary.skipped.push({ raceId: race.id, reason: error.message });
+        console.error(`cx-acn-linker: ${race.id} (evento ${eventId}): ${error.message}`);
+        process.exitCode = 1;
+      }
     }
     console.log(JSON.stringify(summary));
   } finally {

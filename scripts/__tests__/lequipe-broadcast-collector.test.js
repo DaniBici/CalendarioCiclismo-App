@@ -90,6 +90,15 @@ describe('colector aislado de emisiones L\'Équipe TV', () => {
     });
   });
 
+  it('tolera el día futuro sin publicar que llega con 200 y sin items', async () => {
+    const unpublished = JSON.parse(readFileSync(fileURLToPath(new URL(
+      '../broadcasts-sync/fixtures/lequipe-grid-unpublished.json', import.meta.url,
+    )), 'utf8'));
+    const fetcher = async (url) => (url.endsWith('20261224') ? unpublished : { items: [] });
+    await expect(collectLequipe(new Date('2026-12-16T10:00:00Z'), { fetcher })).resolves.toEqual([]);
+    await expect(collectLequipe(new Date('2026-12-25T10:00:00Z'), { fetcher })).rejects.toThrow(/parrilla no utilizable/);
+  });
+
   it('registra una ventana sin ciclismo como diagnóstico y no como fallo', async () => {
     const diagnostics = [];
     const observations = await collectLequipe(new Date('2026-11-02T10:00:00Z'), {

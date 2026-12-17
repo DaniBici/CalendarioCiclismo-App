@@ -1294,6 +1294,7 @@ interface ScheduledRow {
   raceId: string | null;
   raceDayId: string | null;
   cxRaceId: string | null;
+  cxBroadcast: boolean | null;
   scheduledAt: string;
   createdBy: string | null;
 }
@@ -1324,7 +1325,7 @@ async function handleProcessScheduled(adminClient: SupabaseClient): Promise<Resp
     .update({ status: 'processing' })
     .eq('status', 'pending')
     .lte('scheduledAt', now)
-    .select('id, title, subtitle, imageUrl, deepLink, category, targetRegions, targetPlatforms, targetCountryGroups, targetLanguages, raceId, raceDayId, cxRaceId, scheduledAt, createdBy');
+    .select('id, title, subtitle, imageUrl, deepLink, category, targetRegions, targetPlatforms, targetCountryGroups, targetLanguages, raceId, raceDayId, cxRaceId, cxBroadcast, scheduledAt, createdBy');
 
   if (claimError) {
     console.error('[send-push][cron] Error reclamando notificaciones:', claimError.message);
@@ -1391,10 +1392,13 @@ async function handleProcessScheduled(adminClient: SupabaseClient): Promise<Resp
     };
 
     try {
-      const target = resolveCxPushTarget({ category, deepLink: msg.deepLink, cxRaceId: row.cxRaceId, raceId: row.raceId, raceDayId: row.raceDayId });
+      // `cxBroadcast`: aviso CX a todo el público (categoría general, sin
+      // cxRaceId); la carrera del enlace debe seguir disponible igualmente.
+      const target = resolveCxPushTarget({ category, deepLink: msg.deepLink, cxRaceId: row.cxRaceId, raceId: row.raceId, raceDayId: row.raceDayId, cxBroadcast: row.cxBroadcast === true });
       category = target.category;
       msg.deepLink = target.deepLink;
-      if (target.cxRaceId && !await cxPushRaceIsAvailable(adminClient, target.cxRaceId)) throw new Error(CX_RACE_UNAVAILABLE);
+      const linkedCxRaceId = target.cxRaceId ?? target.linkedCxRaceId;
+      if (linkedCxRaceId && !await cxPushRaceIsAvailable(adminClient, linkedCxRaceId)) throw new Error(CX_RACE_UNAVAILABLE);
       if (row.createdBy === 'cx_auto_dispatch') {
         const { data: available, error: availabilityError } = await adminClient.rpc('cx_auto_push_is_available', { p_notification_id: row.id });
         if (availabilityError || available !== true) throw new Error('Evento automático CX vencido, retirado o modificado');
@@ -1552,17 +1556,23 @@ Deno.serve(async (req) => {
     }
 
     let cxRaceId: string | undefined;
+    // Aviso CX a todo el público: categoría general sin cxRaceId; solo con la
+    // marca explícita del panel (`cxBroadcast: true`).
+    let cxBroadcast = false;
+    let linkedCxRaceId: string | undefined;
     try {
-      const target = resolveCxPushTarget({ category, deepLink, cxRaceId: body.cxRaceId, raceId: body.raceId, raceDayId: body.raceDayId });
+      const target = resolveCxPushTarget({ category, deepLink, cxRaceId: body.cxRaceId, raceId: body.raceId, raceDayId: body.raceDayId, cxBroadcast: body.cxBroadcast });
       category = target.category;
       deepLink = target.deepLink;
       cxRaceId = target.cxRaceId;
+      cxBroadcast = target.cxBroadcast === true;
+      linkedCxRaceId = target.cxRaceId ?? target.linkedCxRaceId;
     } catch (error) {
       return new Response(JSON.stringify({ error: String(error) }), {
         status: 400, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
       });
     }
-    if (cxRaceId && !await cxPushRaceIsAvailable(adminClient, cxRaceId)) {
+    if (linkedCxRaceId && !await cxPushRaceIsAvailable(adminClient, linkedCxRaceId)) {
       return new Response(JSON.stringify({ error: CX_RACE_UNAVAILABLE }), {
         status: 400, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
       });
@@ -1671,6 +1681,7 @@ Deno.serve(async (req) => {
           deepLink:            deepLink      || null,
           category,
           cxRaceId:            cxRaceId ?? null,
+          cxBroadcast,
           targetRegions:       targetRegions ?? null,
           targetPlatforms:     targetPlatforms ?? null,
           targetCountryGroups: targetCountryGroups ?? null,

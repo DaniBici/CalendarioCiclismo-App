@@ -301,7 +301,7 @@ struct ContentView: View {
 
     private var cyclocrossStack: some View {
         NavigationStack(path: $cxNavigationPath) {
-            homeDestinations(cyclocrossRoot)
+            homeDestinations(cyclocrossRoot.environment(\.isTabStackCovered, !cxNavigationPath.isEmpty))
         }
         .environment(\.stackNavigate, StackNavigate { cxNavigationPath.append($0) })
     }

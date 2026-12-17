@@ -85,6 +85,7 @@
    la prueba sin horarios reserva caja más estado (badges). */
 .cx-category-state {display:flex;align-items:center;justify-content:center;min-height:20px;color:var(--text);font: 600 var(--fs-1) var(--font-body);white-space:nowrap}
 .cx-category-hour {font: 600 var(--fs-4) var(--font-body);font-variant-numeric:tabular-nums;color:var(--text)}
+a.cx-category-hour {text-decoration:none}a.cx-category-hour:hover {text-decoration:underline}
 .cx-category-cancelled {color:var(--text-muted);font-size: var(--fs-1)}
 .cx-category-section {scroll-margin-top:calc(var(--site-header-h,56px) + var(--primary-nav-h) + 1rem);margin-bottom:16px;overflow:hidden}.cx-category-content {padding:10px 12px}.cx-category-header p {font-size: var(--fs-3);color:var(--text-muted);margin:0}.cx-category-section .res-table-wrap {width:100%;max-width:none;padding:.4rem 0}.cx-category-section .res-publication {padding:.3rem 0}.cx-category-content>h3 {font: 600 var(--fs-3) var(--font-body);margin:1rem 0 .5rem}
 .cx-category-section[hidden], [data-cx-general][hidden] {display:none!important}

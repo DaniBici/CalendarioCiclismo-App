@@ -82,6 +82,7 @@ struct TodayView: View {
                 Task { await viewModel.refreshDay() }
             }
             .allowsHitTesting(!isAnimatingNavigation)
+            .tipScreen()
     }
 
     private var withObservers: some View {

@@ -120,7 +120,9 @@ function deepLinkDisplayLabel(dl) {
 // ── Destinos de carretera y de ciclocross ─────────────────────────
 // Un solo formulario reúne los destinos de las dos disciplinas: el destino
 // elegido decide la categoría del envío (resolveCxPushTarget), que reutiliza la
-// misma vía (`send-push`) y las mismas funciones de envío y recuento.
+// misma vía (`send-push`) y las mismas funciones de envío y recuento. Un destino
+// CX va a quien activó ciclocross salvo con «Enviar a todo el público», que lo
+// manda como aviso `general` (`cxBroadcast`).
 const PUSH_DEEPLINK_OPTIONS = [
   ['', 'Sin destino específico'], ['tab', 'Pestaña de la app'],
   ['race', 'Competición'], ['stage', 'Jornada / Etapa'], ['startlist', 'Dorsales'],
@@ -158,13 +160,42 @@ function resetPushForm() {
   }
 
   ++_pushCxRaceRequest;
-  ['push-tabSelector', 'push-cxRaceSelector', 'push-raceSelector', 'push-stageSelector', 'push-startlistSelector', 'push-teamSelector']
+  ['push-tabSelector', 'push-cxRaceSelector', 'push-cxBroadcastField', 'push-raceSelector', 'push-stageSelector', 'push-startlistSelector', 'push-teamSelector']
     .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+  const broadcast = document.getElementById('push-cxBroadcast');
+  if (broadcast) broadcast.checked = false;
 
   try {
     const target = getPushAudienceTarget();
-    _setPushAudience(target.category === 'cyclocross' ? cxPushAudienceLabel(target.cxRaceId) : '');
+    _setPushAudience(pushAudienceText(target));
   } catch (error) { _setPushAudience(error.message); }
+}
+
+/**
+ * Público del aviso a todo el público con destino CX (`cxBroadcast`): la
+ * categoría `general` llega a todos los dispositivos con avisos generales.
+ */
+const CX_BROADCAST_AUDIENCE_LABEL = 'Todo el público con avisos generales';
+
+/** Texto de público de un destino: vacío en carretera. */
+function pushAudienceText(target) {
+  if (target.cxBroadcast) return CX_BROADCAST_AUDIENCE_LABEL;
+  return target.category === 'cyclocross' ? cxPushAudienceLabel(target.cxRaceId) : '';
+}
+
+/**
+ * La opción de todo el público solo aparece con destino CX (carrera o
+ * pestaña de Ciclocross); sin ella se conserva el aviso a quien activó
+ * ciclocross.
+ */
+function _syncCxBroadcastField() {
+  const field = document.getElementById('push-cxBroadcastField');
+  if (!field) return;
+  const type = document.getElementById('push-deepLinkType').value;
+  const cxDestination = type === 'cxRace' ||
+    (type === 'tab' && document.getElementById('push-deepLinkTab').value === 'cyclocross');
+  field.style.display = cxDestination ? '' : 'none';
+  if (!cxDestination) document.getElementById('push-cxBroadcast').checked = false;
 }
 
 // La audiencia solo se muestra en ciclocross o ante un error; en carretera queda oculta.
@@ -222,16 +253,17 @@ export async function setupNotificationsView() {
     } else {
       bigPreview.style.display = 'none';
     }
+    _syncCxBroadcastField();
     try {
       const target = getPushAudienceTarget();
-      _setPushAudience(target.category === 'cyclocross' ? cxPushAudienceLabel(target.cxRaceId) : '');
+      _setPushAudience(pushAudienceText(target));
     } catch (error) { _setPushAudience(error.message); }
   }
 
   titleInput.addEventListener('input', updatePreview);
   subtitleInput.addEventListener('input', updatePreview);
   imageInput.addEventListener('input', updatePreview);
-  ['push-deepLinkType', 'push-deepLinkTab', 'push-deepLinkCxRace'].forEach(id =>
+  ['push-deepLinkType', 'push-deepLinkTab', 'push-deepLinkCxRace', 'push-cxBroadcast'].forEach(id =>
     document.getElementById(id).addEventListener('change', updatePreview));
   updatePreview();
 
@@ -551,6 +583,8 @@ function _clearPushForm() {
   document.getElementById('push-imageUrl').value = '';
   document.getElementById('push-deepLinkType').value = '';
   document.getElementById('push-cxRaceSelector').style.display = 'none';
+  document.getElementById('push-cxBroadcastField').style.display = 'none';
+  document.getElementById('push-cxBroadcast').checked = false;
   _setPushAudience('');
   document.getElementById('push-tabSelector').style.display = 'none';
   document.getElementById('push-raceSelector').style.display = 'none';
@@ -610,7 +644,12 @@ function getPushAudienceTarget() {
       document.getElementById('push-deepLinkCxRace').disabled) throw new Error('Espera a que se carguen las carreras de ciclocross.');
   if (type === 'cxRace' &&
       !document.getElementById('push-deepLinkCxRace').value) throw new Error('Selecciona una carrera de ciclocross antes de enviar.');
-  return resolveCxPushTarget({ category: 'general', deepLink: getComposedDeepLink() });
+  const field = document.getElementById('push-cxBroadcastField');
+  const cxBroadcast = field?.style.display !== 'none' && document.getElementById('push-cxBroadcast')?.checked === true;
+  // Sin la marca, un destino CX se normaliza a la categoría `cyclocross`.
+  return resolveCxPushTarget(cxBroadcast
+    ? { category: 'general', deepLink: getComposedDeepLink(), cxBroadcast: true }
+    : { category: 'general', deepLink: getComposedDeepLink() });
 }
 
 async function sendPushNotification() {
@@ -652,7 +691,9 @@ async function _sendPushNotification(target) {
 
   errorDiv.style.display = 'none';
   const { category, deepLink, cxRaceId } = target;
-  const audienceInfo = category === 'cyclocross' ? `\nPúblico: ${cxPushAudienceLabel(cxRaceId)}` : '';
+  const cxBroadcast = target.cxBroadcast === true;
+  const audienceText = pushAudienceText(target);
+  const audienceInfo = audienceText ? `\nPúblico: ${audienceText}` : '';
   if (!title) {
     errorDiv.textContent = 'El título es obligatorio.';
     errorDiv.style.display = 'block';
@@ -703,6 +744,7 @@ async function _sendPushNotification(target) {
           deepLink:        deepLink    || undefined,
           category,
           cxRaceId,
+          cxBroadcast:     cxBroadcast || undefined,
           targetPlatforms: targetPlatforms,
           scheduledAt:     scheduledDate.toISOString(),
         }),
@@ -765,6 +807,7 @@ async function _sendPushNotification(target) {
         deepLink:        deepLink || undefined,
         category,
         cxRaceId,
+        cxBroadcast:     cxBroadcast || undefined,
         targetPlatforms: debugToken ? undefined : targetPlatforms,
         targetToken:     debugToken || undefined,
       }),
@@ -891,7 +934,7 @@ async function loadScheduledNotifications() {
           </div>
           ${n.subtitle ? `<div class="u-fs-2 u-c-muted">${esc(n.subtitle)}</div>` : ''}
           <div class="u-fs-1 u-c-dim u-mt-020">${scheduledDate}${dlLabel}</div>
-          ${n.category === 'cyclocross' ? `<div class="u-fs-2 u-c-muted">${esc(cxPushAudienceLabel(n.cxRaceId))}</div>` : ''}
+          ${n.cxBroadcast || n.category === 'cyclocross' ? `<div class="u-fs-2 u-c-muted">${esc(pushAudienceText(n))}</div>` : ''}
           ${errorNote}
         </div>
         <div class="u-flex u-gap-040 u-shrink-0">
@@ -916,8 +959,10 @@ async function sendScheduledNotificationNow(id) {
     if (fetchError) throw fetchError;
     if (!notification) throw new Error('Notificación no encontrada');
     const target = resolveCxPushTarget({ category: notification.category || 'general', deepLink: notification.deepLink,
-      cxRaceId: notification.cxRaceId, raceId: notification.raceId, raceDayId: notification.raceDayId });
-    if (target.category === 'cyclocross' && !await confirmDialog(`¿Enviar ahora este aviso?\n\n${notification.title}\n${cxPushAudienceLabel(target.cxRaceId)}`, { title: 'Enviar aviso de ciclocross', confirmText: 'Enviar' })) return;
+      cxRaceId: notification.cxRaceId, raceId: notification.raceId, raceDayId: notification.raceDayId,
+      cxBroadcast: notification.cxBroadcast === true });
+    const audienceText = pushAudienceText(target);
+    if (audienceText && !await confirmDialog(`¿Enviar ahora este aviso?\n\n${notification.title}\n${audienceText}`, { title: target.cxBroadcast ? 'Enviar a todos' : 'Enviar aviso de ciclocross', confirmText: 'Enviar' })) return;
 
     // Invocar send-push como envío inmediato. Propaga targetRegions
     // de la fila programada para mantener el targeting elegido al crearla.
@@ -932,6 +977,7 @@ async function sendScheduledNotificationNow(id) {
         deepLink: target.deepLink || undefined,
         category: target.category,
         cxRaceId: target.cxRaceId,
+        cxBroadcast: target.cxBroadcast || undefined,
         targetRegions: Array.isArray(notification.targetRegions) && notification.targetRegions.length > 0
           ? notification.targetRegions
           : undefined,

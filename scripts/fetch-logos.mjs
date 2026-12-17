@@ -14,9 +14,10 @@
  *   - Cuando se añadan carreras nuevas y quieras refrescar el bundle.
  *
  * Uso:
- *   node scripts/fetch-logos.mjs             # descarga lo que falte
+ *   node scripts/fetch-logos.mjs             # descarga temporada activa y purga viejos
  *   node scripts/fetch-logos.mjs --force     # re-descarga todo
- *   node scripts/fetch-logos.mjs --prune     # borra además los que ya no están en BD
+ *   node scripts/fetch-logos.mjs --all       # incluye también temporadas cerradas
+ *   node scripts/fetch-logos.mjs --no-prune  # conserva archivos antiguos en disco
  *
  * Requiere SUPABASE_ANON_KEY en el entorno o en .env (la clave publishable,
  * la misma que sirve la web; no hace falta la service_role).
@@ -39,7 +40,8 @@ const IOS_DIR = join(REPO_ROOT, 'ios-app/CalendarioCiclismo/BundledLogos');
 const ANDROID_DIR = join(REPO_ROOT, 'android-app/app/src/main/assets/bundled_logos');
 
 const FORCE = process.argv.includes('--force');
-const PRUNE = process.argv.includes('--prune');
+const ALL_SEASONS = process.argv.includes('--all');
+const PRUNE = !process.argv.includes('--no-prune');
 
 /** Lee SUPABASE_ANON_KEY del entorno o, si no está, del .env de la raíz. */
 async function resolveAnonKey() {
@@ -81,8 +83,8 @@ function logoFilename(url) {
   return `logo_${sha1}.${ext}`;
 }
 
-/** Trae todas las logoUrl de `races`, paginando (PostgREST corta en 1000). */
-async function fetchLogoUrls(anonKey) {
+/** Trae las logoUrl de `races` para un filtro dado, paginando (PostgREST corta en 1000). */
+async function queryLogoUrls(anonKey, extraParams) {
   const urls = new Set();
   for (let offset = 0; ; offset += 1000) {
     const params = new URLSearchParams({
@@ -90,6 +92,7 @@ async function fetchLogoUrls(anonKey) {
       logoUrl: 'not.is.null',
       limit: '1000',
       offset: String(offset),
+      ...extraParams,
     });
     const res = await fetch(`${SUPABASE_URL}/rest/v1/races?${params}`, {
       headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
@@ -101,6 +104,28 @@ async function fetchLogoUrls(anonKey) {
     if (rows.length < 1000) break;
   }
   return urls;
+}
+
+/**
+ * Trae las logoUrl a empaquetar: temporada activa y siguientes (las cerradas
+ * siguen en R2 y cargan de red en el histórico). En nov-dic se omiten las ya
+ * terminadas del año que cierra, conservando las aún en curso por endDate.
+ */
+async function fetchLogoUrls(anonKey) {
+  if (ALL_SEASONS) return queryLogoUrls(anonKey, {});
+
+  const now = new Date();
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() + 1;
+  const today = now.toISOString().slice(0, 10);
+
+  if (month >= 11) {
+    const urls = await queryLogoUrls(anonKey, {
+      or: `(year.gte.${year + 1},endDate.gte.${today})`,
+    });
+    if (urls.size > 0) return urls;
+  }
+  return queryLogoUrls(anonKey, { year: `gte.${year}` });
 }
 
 const exists = (p) => access(p).then(() => true, () => false);
@@ -144,19 +169,20 @@ async function main() {
     }
   }
 
-  if (PRUNE) {
+  let pruned = 0;
+  if (PRUNE && logoUrls.size > 0) {
     const current = new Set([...logoUrls].map(logoFilename));
     for (const dir of [IOS_DIR, ANDROID_DIR]) {
       for (const name of await readdir(dir)) {
         if (name.startsWith('logo_') && !current.has(name)) {
           await unlink(join(dir, name));
-          console.log(`  Purgado: ${name}`);
+          pruned++;
         }
       }
     }
   }
 
-  console.log(`Descargados: ${downloaded} | Omitidos: ${skipped} | Errores: ${errors}`);
+  console.log(`Descargados: ${downloaded} | Omitidos: ${skipped} | Purgados: ${pruned} | Errores: ${errors}`);
   if (errors > 0) {
     console.log('\nLos errores suelen ser logos cuya URL de origen ya no responde.');
     console.log('No bloquean el build: esas carreras caen al logo remoto o al placeholder.');

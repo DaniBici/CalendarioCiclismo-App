@@ -18,7 +18,7 @@ import {cxTournamentDescription} from './cx/tournament-seo.js';
 import {cxClampDay,cxRaceDays,cxAdjacentRaceDay,cxStepDay,cxDateStrip} from './cx/today.js';
 import {cxOpenTvEmbed} from './cx/tv-modal.js';
 import {applyPrerenderedHtml} from './html-fingerprint.js';
-import {CX_EMPTY_ICON_HTML,cxCardScheduleHtml,cxCardBadgesHtml,cxAgendaCardEntries,cxAgendaCardHtml,cxTournamentStandingCategories,cxTournamentSkeletonHtml,cxTournamentDays,cxTournamentListHtml,cxTournamentFactsHtml,cxTournamentRacesHtml} from './cx-agenda-html.js';
+import {CX_EMPTY_ICON_HTML,cxCardScheduleHtml,cxCategoryBoxHref,cxCardBadgesHtml,cxAgendaCardEntries,cxAgendaCardHtml,cxTournamentStandingCategories,cxTournamentSkeletonHtml,cxTournamentDays,cxTournamentListHtml,cxTournamentFactsHtml,cxTournamentRacesHtml} from './cx-agenda-html.js';
 
 // El diccionario EN se carga a la vez que los metadatos del torneo.
 const i18nReady=initI18n();
@@ -127,6 +127,9 @@ function refreshTiming() {
     const pair=renderedCategories.get(node.dataset.cxTiming);if(!pair)continue;
     const stateCell=node.querySelector('.cx-category-state');if(!stateCell)continue;
     stateCell.innerHTML=cxCardScheduleHtml(pair[0],pair[1],true);
+    // La caja pasa de los dorsales a la categoría cuando deja de verse la hora.
+    const box=node.querySelector('a.cx-category-box'),href=cxCategoryBoxHref(pair[0],pair[1]);
+    if(box&&box.getAttribute('href')!==href)box.setAttribute('href',href);
   }
   // TV y dorsales cambian con la hora: directo, conclusión y resultados.
   for(const node of list.querySelectorAll('[data-cx-badges]')) {

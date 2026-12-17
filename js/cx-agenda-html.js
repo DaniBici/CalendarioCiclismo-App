@@ -19,7 +19,7 @@ import {raceCardHtml,overviewButtonHtml} from './components/race-card.js';
 import {countryFlag,categoryBadge,buildRaceHeader,raceLayoutHtml,raceDateRangeText,formatDateLabel,filterBroadcastsByRegion,seoShortMonth, SEP } from './shared.js';
 import {t,getLang,getLocale} from './i18n.js';
 import {cxListedInAgenda,CX_SPANISH_AUDIENCE} from './services/cx-data.js';
-import {cxEsc as esc,cxMonthDays,cxCategories,cxColor,cxRaceName,cxVenueLabel,cxRaceUrl,cxTournamentUrl,cxTournamentPageUrl,cxRacePageUrl,cxAgendaTv,CX_TV_STATUS_CHIPS,cxAgendaVideo,cxAgendaStartlistCategory,cxCategoryCardState,cxUsesCategoryBadges,cxTime,cxClassLabel,cxRoundBadge,cxRoundLabel,cxRacePlaceholder,cxPlaceholderMessage} from './cx/presentation.js';
+import {cxEsc as esc,cxMonthDays,cxCategories,cxColor,cxRaceName,cxVenueLabel,cxRaceUrl,cxTournamentUrl,cxTournamentPageUrl,cxRacePageUrl,cxAgendaTv,CX_TV_STATUS_CHIPS,cxAgendaVideo,cxAgendaStartlistCategory,cxCategoryCardState,cxCategoryOpensStartlist,cxUsesCategoryBadges,cxTime,cxClassLabel,cxRoundBadge,cxRoundLabel,cxRacePlaceholder,cxPlaceholderMessage} from './cx/presentation.js';
 import {CX_CATEGORIES} from './cx/editor-logic.js';
 import {cxTvEmbedAttrs} from './cx/tv-modal.js';
 import {logoPlaceholderHtml} from './components/logo-placeholder.js';
@@ -32,6 +32,13 @@ function cellMeta(race,c) {
   const lang=getLang(),phase=cxCategoryCardState(race,c),results=phase==='results';
   const value=phase==='cancelled'?t('stage.cancelled'):results?t('cx.result'):phase==='awaiting'?t('cx.pendingShort'):(cxTime(c.startTimeUtc,getLocale())||'');
   return {results,href:results?cxRacePageUrl(race,lang,'results',c.category):cxRaceUrl(race,lang,c.category),label:`${t(`cx.category.${c.category}`)}: ${phase==='time'&&!c.startTimeUtc?t('stage.noSchedule'):value}`};
+}
+// Destino de la caja de categoría con horarios: sus dorsales mientras la
+// categoría muestra la hora y tiene lista (cxCategoryOpensStartlist); si no,
+// la categoría en la ficha. refreshTiming() de js/ciclocross.js lo actualiza.
+export function cxCategoryBoxHref(race,c) {
+  const lang=getLang();
+  return cxCategoryOpensStartlist(race,c)?cxRacePageUrl(race,lang,'startlist',c.category):cxRaceUrl(race,lang,c.category);
 }
 // Horario, copa, espera o cancelación bajo la caja de categoría, fuera de
 // ella, con la tipografía de salida/meta de Hoy en Carretera. Solo las cards
@@ -47,6 +54,11 @@ export function cxCardScheduleHtml(race,c,open) {
   // Cancelada: aspa roja de trazo grueso, como la X del emblema de
   // ciclocross, en la mitad central del hueco de la categoría.
   if(phase==='cancelled')return `<svg class="cx-category-cross" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${esc(t('stage.cancelled'))}"><path d="M0 0L100 100M100 0L0 100" vector-effect="non-scaling-stroke"/></svg>`;
+  // La hora, como su caja, abre los dorsales de la categoría si hay lista.
+  if(open&&cxCategoryOpensStartlist(race,c)) {
+    const label=`${t(`cx.category.${c.category}`)}: ${t('stage.startlistLabel')}`;
+    return `<a class="cx-category-hour" href="${esc(cxRacePageUrl(race,lang,'startlist',c.category))}" aria-label="${esc(label)}" title="${esc(label)}">${esc(time||'-')}</a>`;
+  }
   return `<strong class="cx-category-hour"${time?'':` title="${esc(t('stage.noSchedule'))}"`}>${esc(time||'-')}</strong>`;
 }
 // Badge de TV de la Agenda (cxAgendaTv), el de Hoy de carretera: chip del
@@ -133,7 +145,9 @@ export function cxAgendaCardHtml(race,date,{rounds=null,inTournament=false,dynam
     // horario o el copa debajo, fuera de la caja. Las abiertas los repintan
     // con la hora (refreshTiming); las placeholder, no.
     const key=`${race.id}:${c.category}:${date}`;
-    const boxAttrs=open?` href="${esc(cxRaceUrl(race,lang,c.category))}" aria-label="${esc(catName)}" title="${esc(catName)}"`:` aria-label="${esc(catName)}" title="${esc(catName)}"`;
+    // La caja abre los dorsales con hora y lista (cxCategoryBoxHref); sin
+    // `dynamic`, la categoría hasta que refreshTiming() la actualiza.
+    const boxAttrs=open?` href="${esc(dynamic?cxCategoryBoxHref(race,c):cxRaceUrl(race,lang,c.category))}" aria-label="${esc(catName)}" title="${esc(catName)}"`:` aria-label="${esc(catName)}" title="${esc(catName)}"`;
     return `<span class="cx-category-cell"${open?` data-cx-timing="${esc(key)}"`:''}><${open?'a':'span'} class="cx-category-box"${boxAttrs}>${c.category}</${open?'a':'span'}><span class="cx-category-state">${dynamic||!open?cxCardScheduleHtml(race,c,open):''}</span></span>`;
   }).join('')}</div>`;
   // Logo con el de su torneo de respaldo; sin ninguno, el hueco se oculta.

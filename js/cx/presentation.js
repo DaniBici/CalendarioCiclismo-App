@@ -117,6 +117,12 @@ export function cxCategoryCardState(race,category,at=new Date()) {
   const timing=cxCategoryTiming(race,category,at);
   return timing.displayState==='cancelled'?'cancelled':['official','provisional'].includes(timing.resultsStatus)?'results':timing.temporalState==='estimated_finished'&&cxAwaitsResults(race)?'awaiting':'time';
 }
+// Caja y horario de una categoría de la tarjeta (Hoy y torneo) abren sus
+// dorsales mientras muestra la hora y tiene lista cargada; con copa, espera,
+// aspa o sin lista conservan su destino (resultados o la categoría).
+export function cxCategoryOpensStartlist(race,category,at=new Date()) {
+  return Boolean(category.startlistImportedAt)&&cxCategoryCardState(race,category,at)==='time';
+}
 // La espera de resultados solo se muestra en pruebas con servidor de resultados
 // inmediato: Mundiales (CM), Continentales (CC) y Copa del Mundo (CDM), más las
 // pruebas de los torneos Copa del Mundo, Superprestige y X2O. El resto de

@@ -116,6 +116,29 @@ enum TodayTips {
         return top
     }
 
+    /// La barra de pestañas recibe los toques con una burbuja abierta. Sin
+    /// esto, el primer toque fuera solo cerraba el popover y la pestaña
+    /// pulsada no respondía; al cambiar de pestaña, `dismissPopovers` lo cierra.
+    /// Devuelve si hay un popover abierto.
+    @MainActor @discardableResult static func passTabBarThrough() -> Bool {
+        guard let controller = openPopover()?.popoverPresentationController else { return false }
+        guard let root = UIApplication.shared.connectedScenes
+                .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController,
+              let tabBar = tabBarController(in: root)?.tabBar,
+              controller.passthroughViews?.contains(tabBar) != true
+        else { return true }
+        controller.passthroughViews = (controller.passthroughViews ?? []) + [tabBar]
+        return true
+    }
+
+    @MainActor private static func tabBarController(in controller: UIViewController) -> UITabBarController? {
+        if let tabs = controller as? UITabBarController { return tabs }
+        for child in controller.children {
+            if let tabs = tabBarController(in: child) { return tabs }
+        }
+        return nil
+    }
+
     /// Cierra el popover que haya abierto. El cambio de pestaña por código
     /// (enlace profundo, notificación) no lo cierra y quedaba sobre la pantalla
     /// nueva. La burbuja no se da por vista: su regla de elegibilidad vuelve a
@@ -210,36 +233,125 @@ extension EnvironmentValues {
     }
 }
 
+private struct TabStackCoveredKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct TipScreenSettledKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// `true` en la raíz de una pila con algo empujado (lo fija `ContentView`).
+    var isTabStackCovered: Bool {
+        get { self[TabStackCoveredKey.self] }
+        set { self[TabStackCoveredKey.self] = newValue }
+    }
+
+    /// `false` hasta que la pantalla de `tipScreen` se asienta a la vista.
+    fileprivate var isTipScreenSettled: Bool {
+        get { self[TipScreenSettledKey.self] }
+        set { self[TipScreenSettledKey.self] = newValue }
+    }
+}
+
+/// Pantalla entera con burbujas. El `onAppear` del ancla no basta: la fila de
+/// orden se inserta al terminar de cargar la agenda, quizá ya con una ficha
+/// apilada encima. Los 600 ms (como en Android) dejan que un enlace que abre Hoy
+/// y apila la ficha a continuación lo haga antes de presentar nada.
+private struct TipScreenModifier: ViewModifier {
+    @State private var isSettled = false
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.isTipScreenSettled, isSettled)
+            .task {
+                try? await Task.sleep(for: .milliseconds(600))
+                if !Task.isCancelled { isSettled = true }
+            }
+            .onDisappear { isSettled = false }
+    }
+}
+
 /// Burbuja anclada a una vista, que solo es elegible con su pantalla a la
-/// vista: pestaña seleccionada y vista en pantalla. Sin esto, una pestaña que
-/// SwiftUI monta sin estar seleccionada (arranque directo a otra sección o
-/// enlace profundo) presentaba su burbuja fuera de su pantalla y TipKit la
-/// daba por vista: la burbuja debe salir la primera vez que se abre su vista,
-/// se venga de donde se venga.
+/// vista: pestaña seleccionada, sin nada apilado encima y ancla en pantalla.
+/// Sin esto, una pestaña que SwiftUI monta sin estar seleccionada (arranque
+/// directo a otra sección o enlace profundo) presentaba su burbuja fuera de su
+/// pantalla y TipKit la daba por vista: la burbuja debe salir la primera vez
+/// que se abre su vista, se venga de donde se venga.
 private struct ScreenTipModifier<T: Tip>: ViewModifier {
     let tip: T?
     let setVisible: (Bool) -> Void
     let onAction: () -> Void
+    /// Identificador de la burbuja vigente, o nil si ya no queda ninguna.
+    let currentTipID: () -> String?
+    /// Da por vista la burbuja vigente y deja paso a la siguiente.
+    let closeCurrent: () -> Void
     @Environment(\.isTabSelected) private var isTabSelected
+    @Environment(\.isTabStackCovered) private var isStackCovered
+    @Environment(\.isTipScreenSettled) private var isScreenSettled
     @State private var isOnScreen = false
+    /// Veces que la pantalla ha dejado de verse: identifica la capa que presenta.
+    @State private var presenter = 0
 
     func body(content: Content) -> some View {
-        let isVisible = isTabSelected && isOnScreen
+        let isVisible = isTabSelected && !isStackCovered && isScreenSettled && isOnScreen
         // La regla de elegibilidad retira la burbuja del estado de TipKit, pero
         // no cierra un popover ya abierto: de eso se encarga
-        // `TodayTips.dismissPopovers` al cambiar de pestaña.
+        // `TodayTips.dismissPopovers` al cambiar de pestaña y, si se apila una
+        // ficha con la burbuja ya abierta (enlace que espera a la red),
+        // `retirePopovers` aquí debajo.
+        // Tras cerrar un popover por código, `popoverTip` se sigue creyendo
+        // presentado y no vuelve a mostrar la burbuja pendiente hasta reiniciar
+        // la app. Lo aloja una capa de fondo que se recrea cada vez que la
+        // pantalla deja de verse, sin recrear el control anclado.
         content
-            .popoverTip(isVisible ? tip : nil, arrowEdge: .top) { _ in
-                onAction()
+            .background {
+                Color.clear
+                    .popoverTip(isVisible ? tip : nil, arrowEdge: .top) { _ in
+                        onAction()
+                    }
+                    .tipViewStyle(TodayTipStyle())
+                    .id(presenter)
             }
-            .tipViewStyle(TodayTipStyle())
             .onAppear { isOnScreen = true }
             .onDisappear { isOnScreen = false }
             .onChange(of: isVisible, initial: true) { _, visible in setVisible(visible) }
+            .onChange(of: isVisible) { wasVisible, visible in
+                if wasVisible, !visible { presenter += 1 }
+            }
+            .onChange(of: isStackCovered) { _, covered in
+                if covered, isTabSelected, tip != nil { TodayTips.retirePopovers() }
+            }
+            // TipKit no avisa al presentar ni al retirar el popover: mientras
+            // pueda haber una burbuja, se comprueba cada 0,3 s. Con el popover
+            // abierto, la barra de pestañas recibe los toques. Si se cierra
+            // tocando fuera, TipKit no da la burbuja por vista y el grupo no
+            // pasaba a «Ordenar»: se da por vista aquí, como con su botón.
+            .task(id: isVisible && tip != nil) {
+                guard isVisible, tip != nil else { return }
+                var openTipID: String?
+                while !Task.isCancelled {
+                    let isOpen = TodayTips.passTabBarThrough()
+                    if isOpen {
+                        openTipID = openTipID ?? currentTipID()
+                    } else if let id = openTipID {
+                        openTipID = nil
+                        // Siguiente, Entendido y la X ya cambian la vigente.
+                        if currentTipID() == id { closeCurrent() }
+                    }
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+            }
     }
 }
 
 extension View {
+    /// Pantalla cuyas burbujas (`todayTip`) solo salen con ella a la vista.
+    func tipScreen() -> some View {
+        modifier(TipScreenModifier())
+    }
+
     /// Burbuja de `tips` anclada a esta vista cuando el grupo está en el paso
     /// `T`; la acción la retira y da paso a la siguiente. Solo con la pantalla
     /// a la vista.
@@ -247,7 +359,9 @@ extension View {
         modifier(ScreenTipModifier(
             tip: tips.currentTip as? T,
             setVisible: { TodayFiltersTip.setVisible($0, discipline) },
-            onAction: { tips.currentTip?.invalidate(reason: .actionPerformed) }
+            onAction: { tips.currentTip?.invalidate(reason: .actionPerformed) },
+            currentTipID: { tips.currentTip?.id },
+            closeCurrent: { tips.currentTip?.invalidate(reason: .tipClosed) }
         ))
     }
 
@@ -256,7 +370,9 @@ extension View {
         modifier(ScreenTipModifier(
             tip: tip,
             setVisible: { ResultsFiltersTip.visible = $0 },
-            onAction: { tip.invalidate(reason: .actionPerformed) }
+            onAction: { tip.invalidate(reason: .actionPerformed) },
+            currentTipID: { tip.shouldDisplay ? tip.id : nil },
+            closeCurrent: { tip.invalidate(reason: .tipClosed) }
         ))
     }
 }

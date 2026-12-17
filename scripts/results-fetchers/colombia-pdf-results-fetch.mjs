@@ -353,6 +353,17 @@ function validateRows(rows, expected, label) {
   return rows;
 }
 
+// Vuelta a Costa Rica 2026, E6: tras una sanción en puntos el cronometrador baja
+// la fila a su sitio y conserva el número antiguo (… 9, 11, 12, 13, 10, 14 …).
+// Manda el orden impreso solo si los números son exactamente 1..N y los puntos
+// no crecen hacia abajo; en otro caso, `validateRows` rechaza como siempre.
+function renumberSanctionedPoints(rows) {
+  const ranks = rows.map((row) => row.rank).sort((a, b) => a - b);
+  if (ranks.some((rank, index) => rank !== index + 1)) return rows;
+  if (rows.some((row, index) => index && row.points > rows[index - 1].points)) return rows;
+  return rows.map((row, index) => ({ ...row, rank: index + 1, rankText: String(index + 1) }));
+}
+
 function classification(code, stageNumber, kind, scope, eventName, rows, isTeamEvent = false, expectedRowCount = null) {
   if (!rows.length || rows[0].rank !== 1) return null;
   return { eventId: synthEventId(code, stageNumber, kind, scope), classKind: kind, scope, eventName, isTeamEvent,
@@ -441,10 +452,11 @@ function stageRowsWithIrms(text, mainRows) {
     /\n\s*(?:CORREDORES FUERA\b|CORREDORES RETIRADOS\b|CORREDORES EXPULSADOS\b|CLASIFICACI[OÓ]N|FDO\b)/i);
   // Vuelta a Costa Rica 2026: `CORREDORES FUERA DEL LIMITE DE CLASIFICACION/OTL`
   // y `CORREDORES FUERA RETIRADOS EN LA ETAPA/DNF` (la etapa 1 omite `FUERA`),
-  // ambos tras la tabla y antes de la clasificación sub-23.
-  const otlBlock = sectionAfter(text, /CORREDORES FUERA DEL LIMITE DE (?:TIEMPO|CLASIFICACION)\/OTL[^\n]*/i,
+  // ambos tras la tabla y antes de la clasificación sub-23. Desde la etapa 4
+  // pueden llegar sin el sufijo `/OTL` o `/DNF`.
+  const otlBlock = sectionAfter(text, /CORREDORES FUERA DEL LIMITE DE (?:TIEMPO|CLASIFICACION)(?:\/OTL)?[^\n]*/i,
     /\n\s*(?:CORREDORES (?:FUERA )?RETIRADOS\b|CORREDORES EXPULSADOS\b|CLASIFICACI[OÓ]N|FDO\b)/i);
-  const dnfBlock = sectionAfter(text, /CORREDORES (?:FUERA )?RETIRADOS(?: EN LA ETAPA)?\/DNF[^\n]*/i,
+  const dnfBlock = sectionAfter(text, /CORREDORES (?:FUERA )?RETIRADOS(?: EN LA ETAPA)?(?:\/DNF)?[^\n]*/i,
     /\n\s*(?:CORREDORES EXPULSADOS\b|CLASIFICACI[OÓ]N|FDO\b)/i);
   const dsqBlock = sectionAfter(text, /CORREDORES EXPULSADOS\/DSQ[^\n]*/i, /\n\s*FDO\b/i);
   // Vuelta a Venezuela 2026: retiros y fueras de control solo figuran en el
@@ -583,14 +595,14 @@ export function parsePdfText(code, stageNumber, rawText, totalStages = null, exp
     ?? sectionAfter(text, /CLASIFICACI[OÓ]N\s+(?:POR\s+PUNTOS|DE\s+(?:LA\s+)?REGULARIDAD)(?![^\n]*DE LA ETAPA(?! Y GENERAL))[^\n]*/i);
   if (pointsBlock) {
     const listed = parseRows(pointsBlock, pointsRow);
-    const rows = listed.length ? validateRows(listed, null, `puntos etapa ${stageNumber}`) : twoColumnRowsOrSkip(pointsBlock, `puntos etapa ${stageNumber}`);
+    const rows = listed.length ? validateRows(renumberSanctionedPoints(listed), null, `puntos etapa ${stageNumber}`) : twoColumnRowsOrSkip(pointsBlock, `puntos etapa ${stageNumber}`);
     if (rows.length) classifications.push(classification(code, stageNumber, 'points', 'overall', 'Overall Points Classification', rows));
   }
   const komBlock = sectionAfter(text, /CLASIFICACI[OÓ]N\s+GENERAL\s+(?:PREMIOS\s+DE\s+|DE\s+(?:LA\s+)?)?MONTA[ÑN]A[^\n]*/i)
     ?? sectionAfter(text, /CLASIFICACI[OÓ]N\s+(?:PREMIOS\s+DE\s+|DE\s+)?MONTA[ÑN]A(?![^\n]*DE LA ETAPA(?! Y GENERAL))[^\n]*/i);
   if (komBlock) {
     const listed = parseRows(komBlock, pointsRow);
-    const rows = listed.length ? validateRows(listed, null, `montaña etapa ${stageNumber}`) : twoColumnRowsOrSkip(komBlock, `montaña etapa ${stageNumber}`);
+    const rows = listed.length ? validateRows(renumberSanctionedPoints(listed), null, `montaña etapa ${stageNumber}`) : twoColumnRowsOrSkip(komBlock, `montaña etapa ${stageNumber}`);
     if (rows.length) classifications.push(classification(code, stageNumber, 'kom', 'overall', 'Overall Mountains Classification', rows));
   }
   const youthBlock = sectionAfter(text, /CLASIFICACI[OÓ]N\s+GENERAL\s+(?:DE\s+)?(?:SUB\s?23|JOVENES)[^\n]*/i)

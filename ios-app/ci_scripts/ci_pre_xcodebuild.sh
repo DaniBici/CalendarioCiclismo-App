@@ -96,7 +96,7 @@ mkdir -p "${LOGOS_DIR}"
 
 SUPABASE_URL="${SUPABASE_URL}" SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY}" LOGOS_DIR="${LOGOS_DIR}" \
 python3 <<'PYEOF' || true
-import hashlib, json, os, sys, urllib.parse
+import datetime, hashlib, json, os, sys, urllib.parse
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -118,23 +118,39 @@ def get(path):
     with urlopen(req, timeout=30) as r:
         return json.loads(r.read())
 
-try:
-    urls, offset = set(), 0
+def fetch_urls(extra_params):
+    found, offset = set(), 0
     while True:
-        q = urllib.parse.urlencode({"select": "logoUrl", "logoUrl": "not.is.null",
-                                    "limit": 1000, "offset": offset})
+        params = {"select": "logoUrl", "logoUrl": "not.is.null",
+                  "limit": 1000, "offset": offset}
+        params.update(extra_params)
+        q = urllib.parse.urlencode(params)
         rows = get(f"races?{q}")
         for row in rows:
             if row.get("logoUrl"):
-                urls.add(row["logoUrl"])
+                found.add(row["logoUrl"])
         if len(rows) < 1000:
             break
         offset += 1000
+    return found
+
+# Solo empaquetar logos de la temporada activa y siguientes (las cerradas se
+# cargan de red si el usuario consulta histórico). En nov-dic, cuando la
+# temporada del año siguiente ya está cargada, se omiten las ya terminadas del
+# año que cierra y se conservan las aún en curso por endDate >= hoy.
+today = datetime.date.today()
+try:
+    if today.month >= 11:
+        urls = fetch_urls({"or": f"(year.gte.{today.year + 1},endDate.gte.{today.isoformat()})"})
+        if not urls:
+            urls = fetch_urls({"year": f"gte.{today.year}"})
+    else:
+        urls = fetch_urls({"year": f"gte.{today.year}"})
 except Exception as e:
     print(f"BundledLogos: no se pudo listar logos ({e}); build sigue con red.", file=sys.stderr)
     sys.exit(0)
 
-downloaded = skipped = errors = 0
+downloaded = skipped = errors = pruned = 0
 for url in sorted(urls):
     dest = DIR / logo_filename(url)
     if dest.exists():
@@ -148,7 +164,14 @@ for url in sorted(urls):
     except Exception as e:
         errors += 1
 
-print(f"BundledLogos: descargados {downloaded} | en caché {skipped} | fallidos {errors}")
+if urls:
+    current = {logo_filename(u) for u in urls}
+    for existing in DIR.iterdir():
+        if existing.is_file() and existing.name.startswith("logo_") and existing.name not in current:
+            existing.unlink()
+            pruned += 1
+
+print(f"BundledLogos: total {len(urls)} | descargados {downloaded} | en caché {skipped} | purgados {pruned} | fallidos {errors}")
 PYEOF
 
 echo "BundledLogos step done"

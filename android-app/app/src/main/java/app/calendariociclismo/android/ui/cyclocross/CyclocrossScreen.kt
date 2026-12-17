@@ -893,8 +893,12 @@ private fun CxRaceCard(race: CxRace, date: String, clock: Instant, round: CxRoun
                         }
                     } else {
                         Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            // Caja y hora abren los dorsales de la categoría
+                            // mientras muestra la hora y tiene lista.
                             for (category in categories) CxCategoryActions(race, category, clock,
-                                expanded = true, modifier = Modifier.weight(1f), onProgramme = { onOpen(category.category) }, onResults = { onOpen("resultados-${category.category}") })
+                                expanded = true, modifier = Modifier.weight(1f), onProgramme = {
+                                    onOpen(if (CxPresentation.categoryOpensStartlist(race, category, clock)) "inscritos-${category.category}" else category.category)
+                                }, onResults = { onOpen("resultados-${category.category}") })
                         }
                     }
                 })
@@ -1001,8 +1005,9 @@ internal fun CxCategoryActions(race: CxRace, category: CxCategory, clock: Instan
             // tipografía de salida/meta de Hoy en Carretera.
             // Los dorsales se enlazan desde la fila de badges de la tarjeta.
             // Caja y fila de estado forman un único objetivo táctil que abre
-            // la categoría (sus resultados, con la copa): ninguna zona de la
-            // columna cae en la tarjeta.
+            // la categoría (sus dorsales con hora y lista, que decide quien
+            // llama; sus resultados, con la copa): ninguna zona de la columna
+            // cae en la tarjeta.
             Column(
                 Modifier
                     .then(if (expanded) Modifier.fillMaxWidth() else Modifier)

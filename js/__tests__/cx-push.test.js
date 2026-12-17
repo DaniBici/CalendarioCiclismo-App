@@ -13,6 +13,23 @@ describe('destinos push CX', () => {
     expect(resolveCxPushTarget({ category: 'general', deepLink: 'cyclocross' }).category).toBe('cyclocross');
     expect(resolveCxPushTarget({ category: 'general', deepLink: 'race/cx-1' })).toEqual({ category: 'general', deepLink: 'race/cx-1' });
   });
+  it('el aviso a todo el público conserva la categoría general solo con la marca explícita', () => {
+    expect(resolveCxPushTarget({ category: 'general', deepLink: 'cxRace/cx-1#ME', cxBroadcast: true }))
+      .toEqual({ category: 'general', deepLink: 'cxRace/cx-1#ME', cxBroadcast: true, linkedCxRaceId: 'cx-1' });
+    expect(resolveCxPushTarget({ category: 'general', deepLink: 'cyclocross', cxBroadcast: true }))
+      .toEqual({ category: 'general', deepLink: 'cyclocross', cxBroadcast: true, linkedCxRaceId: undefined });
+    expect(resolveCxPushTarget({ category: 'general', deepLink: 'cxRace/cx-1#ME', cxBroadcast: false }).category).toBe('cyclocross');
+    for (const input of [
+      { category: 'cyclocross', deepLink: 'cxRace/cx-1' },
+      { category: 'results', deepLink: 'cxRace/cx-1' },
+      { category: 'general', deepLink: 'cxRace/cx-1', cxRaceId: 'cx-1' },
+      { category: 'general', deepLink: 'cxRace/cx-1', raceId: 'r-1' },
+      { category: 'general', deepLink: 'today' },
+      { category: 'general' },
+      { category: 'general', deepLink: 'cxRace/cx-1#foo' },
+    ]) expect(() => resolveCxPushTarget({ ...input, cxBroadcast: true })).toThrow();
+    expect(() => resolveCxPushTarget({ category: 'general', deepLink: 'cxRace/cx-1', cxBroadcast: 'true' })).toThrow();
+  });
   it('rechaza ambigüedades, enlaces mal formados y mezcla con filtros de carretera', () => {
     for (const deepLink of ['cxRace/', 'cxRace/cx-1/', 'cxRace/cx-1#', 'cxRace/cx-1#foo', 'cxRace/cx-1#ME#WE', 'cxRace/../cx-1']) {
       expect(() => resolveCxPushTarget({ category: 'general', deepLink })).toThrow();

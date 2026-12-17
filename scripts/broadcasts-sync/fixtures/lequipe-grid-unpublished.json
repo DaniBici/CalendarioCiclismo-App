@@ -1,0 +1,17 @@
+{
+  "__type": "tv_guide_schedule",
+  "periods": [
+    {
+      "__type": "tv_guide_schedule_period",
+      "label": "Tous les programmes",
+      "type": "all"
+    },
+    {
+      "__type": "tv_guide_schedule_period",
+      "end_date": "2026-12-25T00:00:00+01:00",
+      "label": "Le soir",
+      "start_date": "2026-12-24T19:30:00+01:00",
+      "type": "range"
+    }
+  ]
+}

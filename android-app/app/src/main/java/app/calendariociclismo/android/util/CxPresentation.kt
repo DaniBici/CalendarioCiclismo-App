@@ -94,6 +94,15 @@ object CxPresentation {
     fun riderHeader(category: String?): Int =
         if (isFemaleCategory(category)) R.string.results_col_rider_female else R.string.results_col_rider
 
+    /**
+     * Caja y horario de una categoría de la tarjeta (Hoy y torneo) abren sus
+     * dorsales mientras muestra la hora y tiene lista cargada; con copa,
+     * espera, aspa o sin lista conservan su destino (`cxCategoryOpensStartlist`
+     * de js/cx/presentation.js).
+     */
+    fun categoryOpensStartlist(race: CxRace, category: CxCategory, at: Instant): Boolean =
+        category.startlistImportedAt != null && categoryCardState(race, category, at) == CxCategoryCardState.TIME
+
     fun categoryCardState(race: CxRace, category: CxCategory, at: Instant): CxCategoryCardState = when {
         race.isCancelled || category.isCancelled -> CxCategoryCardState.CANCELLED
         category.resultsStatus in listOf("official", "provisional") -> CxCategoryCardState.RESULTS

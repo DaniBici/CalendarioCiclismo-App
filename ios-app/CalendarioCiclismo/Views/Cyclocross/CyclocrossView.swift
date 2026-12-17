@@ -94,6 +94,7 @@ struct CyclocrossView: View {
             tournamentHidden = !(await CyclocrossRepository.shared.tournamentIsVisible(id))
         }
         .task(id: tournament?.id) { await loadStandings() }
+        .tipScreen()
     }
 
     private var standingsSeason: String { tournament?.seasonKey ?? selectedSeason ?? model.season }
@@ -1081,8 +1082,12 @@ struct CxRaceCard: View {
                     }
                     ForEach(open ? categories : []) { category in
                         let results = CyclocrossPresentation.categoryCardState(race: race, category: category, at: now) == .results
-                        Button(CyclocrossPresentation.category(category.category) + (results ? ": " + CyclocrossPresentation.t("Resultados", "Results") : "")) {
-                            navigate.push(CxDestination(raceId: race.id, anchor: results ? "resultados-" + category.category : category.category, title: CyclocrossPresentation.name(race)))
+                        // Como la columna con horarios: dorsales con hora y lista.
+                        let startlist = !usesCategoryBadges && CyclocrossPresentation.categoryOpensStartlist(race: race, category: category, at: now)
+                        Button(CyclocrossPresentation.category(category.category) + (results ? ": " + CyclocrossPresentation.t("Resultados", "Results")
+                            : startlist ? ": " + CyclocrossPresentation.t("Dorsales", "Startlist") : "")) {
+                            navigate.push(CxDestination(raceId: race.id, anchor: results ? "resultados-" + category.category
+                                : startlist ? "inscritos-" + category.category : category.category, title: CyclocrossPresentation.name(race)))
                         }
                     }
                 }
@@ -1123,12 +1128,13 @@ struct CxCategoryActions: View {
             // Con horarios: la caja solo lleva el código (mismo ancho, menos
             // alta); hora o copa van debajo, fuera de la caja, con la
             // tipografía de salida/meta de Hoy en Carretera. Caja y fila de
-            // estado forman un único objetivo táctil que abre la categoría
-            // (sus resultados, con la copa): ninguna zona de la columna cae
-            // en la tarjeta.
+            // estado forman un único objetivo táctil que abre los dorsales de
+            // la categoría mientras muestra la hora y tiene lista, sus
+            // resultados con la copa o, si no, la categoría: ninguna zona de
+            // la columna cae en la tarjeta.
             Group {
                 if let destination {
-                    NavigationLink(value: CxDestination(raceId: destination, anchor: phase == .results ? "resultados-" + category.category : category.category, title: CyclocrossPresentation.name(race))) { column }
+                    NavigationLink(value: CxDestination(raceId: destination, anchor: columnAnchor, title: CyclocrossPresentation.name(race))) { column }
                 } else {
                     Button(action: phase == .results ? onResults ?? onProgramme : onProgramme) { column }
                 }
@@ -1136,6 +1142,11 @@ struct CxCategoryActions: View {
             .buttonStyle(CxCategoryColumnStyle(selected: selected))
             .frame(maxWidth: expanded ? .infinity : nil)
         }
+    }
+    private var columnAnchor: String {
+        if phase == .results { return "resultados-" + category.category }
+        return CyclocrossPresentation.categoryOpensStartlist(race: race, category: category, at: now)
+            ? "inscritos-" + category.category : category.category
     }
     private var column: some View {
         VStack(spacing: Self.statusSpacing) {

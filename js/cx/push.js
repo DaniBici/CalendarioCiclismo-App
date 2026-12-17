@@ -8,10 +8,18 @@ const validAnchor = value => value === 'general' || categories.some(code => [cod
 
 /**
  * Resuelve destinos CX sin interpretar IDs de carretera como carreras CX.
- * @param {{category: typeof CX_PUSH_CATEGORIES[number], deepLink?: unknown, cxRaceId?: unknown, raceId?: unknown, raceDayId?: unknown}} input
- * @returns {{category: typeof CX_PUSH_CATEGORIES[number], deepLink?: string, cxRaceId?: string}}
+ *
+ * `cxBroadcast: true` es el aviso CX a todo el público: categoría `general`,
+ * destino CX en el deep link (`cxRace/<id>[#ancla]` o `cyclocross`) y sin
+ * `cxRaceId`, que limitaría el público a quien sigue la carrera. Devuelve en
+ * `linkedCxRaceId` la carrera del enlace para comprobar que sigue disponible.
+ * Sin la marca, una categoría `general` con destino CX se normaliza a
+ * `cyclocross` como hasta ahora.
+ * @param {{category: typeof CX_PUSH_CATEGORIES[number], deepLink?: unknown, cxRaceId?: unknown, raceId?: unknown, raceDayId?: unknown, cxBroadcast?: unknown}} input
+ * @returns {{category: typeof CX_PUSH_CATEGORIES[number], deepLink?: string, cxRaceId?: string, cxBroadcast?: true, linkedCxRaceId?: string}}
  */
 export function resolveCxPushTarget(input) {
+  if (input.cxBroadcast != null && typeof input.cxBroadcast !== 'boolean') throw new Error('La marca de aviso a todo el público debe ser booleana.');
   if (input.deepLink != null && typeof input.deepLink !== 'string') throw new Error('El deep link debe ser texto.');
   let deepLink = typeof input.deepLink === 'string' ? input.deepLink : undefined;
   let cxRaceId;
@@ -19,6 +27,13 @@ export function resolveCxPushTarget(input) {
     const parts = deepLink.slice(7).split('#');
     if (!validId(parts[0]) || parts.length > 2 || (parts.length === 2 && !validAnchor(parts[1]))) throw new Error('Destino CX inválido.');
     cxRaceId = parts[0];
+  }
+  if (input.cxBroadcast === true) {
+    if (input.category !== 'general') throw new Error('El aviso CX a todo el público requiere la categoría general.');
+    if (input.cxRaceId != null) throw new Error('El aviso CX a todo el público no admite cxRaceId: el destino va en el deep link.');
+    if (input.raceId != null || input.raceDayId != null) throw new Error('El destino CX no admite IDs de carretera.');
+    if (!cxRaceId && deepLink !== 'cyclocross') throw new Error('El aviso CX a todo el público requiere un destino CX.');
+    return { category: 'general', deepLink, cxBroadcast: true, linkedCxRaceId: cxRaceId };
   }
   if (input.cxRaceId != null) {
     if (!validId(input.cxRaceId)) throw new Error('Identificador CX inválido.');

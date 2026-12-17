@@ -40,7 +40,10 @@ function gridDay(dateKey) {
 export function parseLequipeGrid(payload, sourceUrl = LEQUIPE_GUIDE_URL) {
   const parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;
   if (!Array.isArray(parsed?.items)) {
-    throw new Error('L\'Équipe devolvió una parrilla no utilizable');
+    const error = new Error('L\'Équipe devolvió una parrilla no utilizable');
+    // Un día sin publicar llega con 200, envoltura de parrilla y sin `items`.
+    error.unpublished = parsed?.__type === 'tv_guide_schedule' && !('items' in parsed);
+    throw error;
   }
   const events = [];
   for (const item of parsed.items) {
@@ -97,7 +100,7 @@ export async function collectLequipe(now = new Date(), { fetcher = null, dateKey
       events.push(...parseLequipeGrid(await fetchJson(gridDay(day)), LEQUIPE_GUIDE_URL));
     } catch (error) {
       // Un día futuro sin parrilla publicada no invalida el resto de la ventana.
-      if (error.status === 404 && day > today) continue;
+      if ((error.status === 404 || error.unpublished) && day > today) continue;
       throw error;
     }
   }

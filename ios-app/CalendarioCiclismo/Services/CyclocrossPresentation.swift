@@ -152,6 +152,13 @@ enum CyclocrossPresentation {
         guard CyclocrossLogic.timing(race: race, category: category, at: at).temporalState == .estimatedFinished else { return .time }
         return awaitsResults(race) ? .awaiting : .time
     }
+    /// Caja y horario de una categoría de la tarjeta (Hoy y torneo) abren sus
+    /// dorsales mientras muestra la hora y tiene lista cargada; con copa,
+    /// espera, aspa o sin lista conservan su destino (`cxCategoryOpensStartlist`
+    /// de js/cx/presentation.js).
+    static func categoryOpensStartlist(race: CxRace, category: CxCategory, at: Date) -> Bool {
+        category.startlistImportedAt != nil && categoryCardState(race: race, category: category, at: at) == .time
+    }
     /// La espera de resultados solo se muestra en pruebas con servidor de
     /// resultados inmediato: Mundiales (CM), Continentales (CC) y Copa del Mundo
     /// (CDM), más las pruebas de los torneos Copa del Mundo, Superprestige y X2O.
