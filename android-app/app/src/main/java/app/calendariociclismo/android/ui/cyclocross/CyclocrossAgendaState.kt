@@ -134,13 +134,20 @@ class CyclocrossAgendaState(
         get() = seasonRaces.filter(filter::matches)
 
     /** Carreras de la temporada sin duplicados. En Hoy, el índice con el
-     *  detalle de los días consultados sobre las mismas pruebas. */
+     *  detalle de los días consultados sobre las mismas pruebas; los días se
+     *  aplican del más antiguo al más reciente y el mostrado al final para que
+     *  una copia vecina no pise una prueba de varios días. */
     private val seasonRaces: List<CxRace>
         get() {
             if (!dayMode) return CyclocrossLogic.months(season).flatMap { cache[it]?.data.orEmpty() }.distinctBy { it.id }
             val byId = LinkedHashMap<String, CxRace>()
             index?.data.orEmpty().forEach { byId[it.id] = it }
-            dayDetails.keys.sorted().forEach { key -> dayDetails[key]?.data.orEmpty().forEach { byId[it.id] = it } }
+            val orderedKeys = dayDetails.keys.sortedWith(
+                compareBy<String> { it == dateKey }
+                    .thenBy { dayDetails[it]?.cachedAt ?: Long.MIN_VALUE }
+                    .thenBy { it },
+            )
+            orderedKeys.forEach { key -> dayDetails[key]?.data.orEmpty().forEach { byId[it.id] = it } }
             return byId.values.toList()
         }
 
@@ -285,7 +292,15 @@ class CyclocrossAgendaState(
                         loaded = true
                     }
                 }
-                try { downloadToday(requested, includeIndex = true, forceRounds = false) } finally { fallback.cancel() }
+                try {
+                    downloadToday(requested, includeIndex = true, forceRounds = false) { dayData ->
+                        if (generation == revision && loaded) {
+                            dayDetails[requested] = dayData
+                            if (!dayData.offline) freshDay = requested
+                            release(requested)
+                        }
+                    }
+                } finally { fallback.cancel() }
             }
             if (generation != revision) return
             applyToday(outcome, requested)
@@ -316,8 +331,14 @@ class CyclocrossAgendaState(
 
     /** Descarga a la vez el día, el índice de la temporada (si [includeIndex]),
      *  las destacadas y las rondas. Un fallo del día o del índice conserva lo
-     *  que ya hubiera; la cancelación se propaga. */
-    private suspend fun downloadToday(day: String, includeIndex: Boolean, forceRounds: Boolean): TodayDownload = coroutineScope {
+     *  que ya hubiera; la cancelación se propaga. Si [onDay] está presente,
+     *  recibe el detalle del día en cuanto llega sin esperar al índice. */
+    private suspend fun downloadToday(
+        day: String,
+        includeIndex: Boolean,
+        forceRounds: Boolean,
+        onDay: ((CxCached<List<CxRace>>) -> Unit)? = null,
+    ): TodayDownload = coroutineScope {
         val selectedSeason = season
         val featuredDeferred = async { repo.featuredRaceIds() }
         val roundsDeferred = async { repo.rounds(selectedSeason, force = forceRounds) }
@@ -328,6 +349,7 @@ class CyclocrossAgendaState(
         val dayDeferred = async { capture { repo.day(selectedSeason, day) } }
         val indexDeferred = if (includeIndex) async { capture { repo.seasonIndex(selectedSeason) } } else null
         val dayResult = dayDeferred.await()
+        dayResult.getOrNull()?.let { onDay?.invoke(it) }
         val indexResult = indexDeferred?.await()
         TodayDownload(
             index = indexResult?.getOrNull(),
@@ -554,15 +576,46 @@ class CyclocrossAgendaState(
         if (dateKey != requested) loadDay(dateKey, generation)
     }
 
-    /** Hoy mostrado con alguna manga sin resultados ni cancelación: el latido
-     *  de la pantalla vuelve a descargar la temporada. */
-    fun hasPendingToday(at: Instant = Instant.now()): Boolean =
-        tournamentId == null && loaded && dateKey == todayKey() &&
+    /** Alguna categoría del día mostrado está esperando resultados (`🏁 ...`). */
+    fun hasAwaitingResults(at: Instant = Instant.now()): Boolean =
+        tournamentId == null && loaded &&
             dayRaces.any { race ->
                 CyclocrossLogic.categoriesOn(race, dateKey).any {
-                    CxPresentation.categoryCardState(race, it, at) !in setOf(CxCategoryCardState.RESULTS, CxCategoryCardState.CANCELLED)
+                    CxPresentation.categoryCardState(race, it, at) == CxCategoryCardState.AWAITING
                 }
             }
+
+    /** Aplica al estado en memoria los estados de categoría más recientes ya
+     *  descargados por otras vistas (Resultados o ficha de carrera). */
+    fun applyObservedCategories() {
+        index?.let { current ->
+            val (updated, changed) = repo.applyObservedCategories(current.data, current.cachedAt)
+            if (changed) index = current.copy(data = updated)
+        }
+        for (key in dayDetails.keys.toList()) {
+            val current = dayDetails[key] ?: continue
+            val (updated, changed) = repo.applyObservedCategories(current.data, current.cachedAt)
+            if (changed) dayDetails[key] = current.copy(data = updated)
+        }
+        for (month in cache.keys.toList()) {
+            val current = cache[month] ?: continue
+            val (updated, changed) = repo.applyObservedCategories(current.data, current.cachedAt)
+            if (changed) cache[month] = current.copy(data = updated)
+        }
+    }
+
+    /** Hoy mostrado con alguna manga sin resultados ni cancelación, o el día
+     *  mostrado con alguna manga esperando resultados: el latido de la
+     *  pantalla vuelve a descargar el día. */
+    fun hasPendingToday(at: Instant = Instant.now()): Boolean =
+        hasAwaitingResults(at) || (
+            tournamentId == null && loaded && dateKey == todayKey() &&
+                dayRaces.any { race ->
+                    CyclocrossLogic.categoriesOn(race, dateKey).any {
+                        CxPresentation.categoryCardState(race, it, at) !in setOf(CxCategoryCardState.RESULTS, CxCategoryCardState.CANCELLED)
+                    }
+                }
+            )
 
     private var silentRefreshing = false
 

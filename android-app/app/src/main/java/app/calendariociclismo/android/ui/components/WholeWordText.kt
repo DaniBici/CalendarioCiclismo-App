@@ -28,13 +28,14 @@ fun WholeWordText(
     style: TextStyle,
     modifier: Modifier = Modifier,
     fontWeight: FontWeight? = null,
+    maxLines: Int = 2,
 ) {
     val measurer = rememberTextMeasurer()
     val effectiveStyle = if (fontWeight != null) style.copy(fontWeight = fontWeight) else style
     BoxWithConstraints(modifier) {
         val maxWidthPx = constraints.maxWidth
-        val lines = remember(text, effectiveStyle, maxWidthPx) {
-            wholeWordLines(text, maxWidthPx, measurer, effectiveStyle)
+        val lines = remember(text, effectiveStyle, maxWidthPx, maxLines) {
+            wholeWordLines(text, maxWidthPx, measurer, effectiveStyle, maxLines)
         }
         Column(modifier = Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }) {
             lines.forEach { line ->
@@ -50,24 +51,42 @@ fun WholeWordText(
 }
 
 /**
- * Reparte [text] en una o dos líneas por palabras enteras. La segunda línea
+ * Reparte [text] en hasta [maxLines] líneas por palabras enteras. La última línea
  * recoge todo el resto (el `Text` que la pinta la corta con puntos suspensivos).
  */
-internal fun wholeWordLines(text: String, maxWidthPx: Int, measurer: TextMeasurer, style: TextStyle): List<String> {
+internal fun wholeWordLines(
+    text: String,
+    maxWidthPx: Int,
+    measurer: TextMeasurer,
+    style: TextStyle,
+    maxLines: Int = 2,
+): List<String> {
     val clean = text.trim()
-    if (clean.isEmpty() || maxWidthPx <= 0 || maxWidthPx == Int.MAX_VALUE) return listOf(clean)
+    if (clean.isEmpty() || maxWidthPx <= 0 || maxWidthPx == Int.MAX_VALUE || maxLines <= 1) return listOf(clean)
     fun fits(s: String) = measurer.measure(s.trimEnd(), style, maxLines = 1, softWrap = false).size.width <= maxWidthPx
     if (fits(clean)) return listOf(clean)
     // Fragmentos que terminan en espacio o guion: puntos donde se permite cortar.
-    val pieces = clean.split(Regex("(?<=[\\s-])"))
-    var first = ""
+    val pieces = clean.split(Regex("(?<=[\\s-])")).filter { it.isNotEmpty() }
+    val result = mutableListOf<String>()
     var index = 0
-    while (index < pieces.size && fits(first + pieces[index])) {
-        first += pieces[index]
-        index++
+    while (index < pieces.size && result.size < maxLines - 1) {
+        var line = ""
+        val start = index
+        while (index < pieces.size && fits(line + pieces[index])) {
+            line += pieces[index]
+            index++
+        }
+        if (index == start) {
+            // Ni la primera palabra cabe: se queda sola en esta línea (con puntos suspensivos).
+            result.add(pieces[index].trimEnd())
+            index++
+        } else {
+            result.add(line.trimEnd())
+        }
     }
-    // Ni la primera palabra cabe: se queda sola en la primera línea (con puntos suspensivos).
-    if (index == 0) return listOf(pieces[0].trimEnd(), pieces.drop(1).joinToString("")).filter { it.isNotBlank() }
-    val rest = pieces.drop(index).joinToString("")
-    return listOf(first.trimEnd(), rest).filter { it.isNotBlank() }
+    if (index < pieces.size) {
+        val rest = pieces.drop(index).joinToString("").trim()
+        if (rest.isNotEmpty()) result.add(rest)
+    }
+    return result.ifEmpty { listOf(clean) }
 }

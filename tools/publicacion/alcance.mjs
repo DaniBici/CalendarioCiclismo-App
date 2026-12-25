@@ -18,10 +18,12 @@
 // cuentan para el grafo del principal. Un módulo que el principal necesite se importa con ruta literal, nunca con
 // load(). El grafo común de los procesos de pintado (cabecera, pie, jornadas e inscritos) repinta todas las
 // familias en caliente.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { crearGrafos } from './grafos.mjs';
 
 const opcion = (nombre, porDefecto) => { const at = process.argv.indexOf(`--${nombre}`); return at === -1 ? porDefecto : process.argv[at + 1]; };
 
@@ -29,7 +31,7 @@ const opcion = (nombre, porDefecto) => { const at = process.argv.indexOf(`--${no
 const IGNORADO = [
   /^(android-app|ios-app|supabase|workers|archive|\.github|\.agents|\.claude)\//, /^deploy\/(?!publicador-vps\/)/, /^docs\/(?!cc-cx-points-schemes\.json$)/, /^(AGENTS|CLAUDE)\.md$/, /(^|\/)__tests__\//,
   /^scripts\/(?!db\/)/, /^tools\/(og|gpx-to-profile|apps-iconos)\//, /^tools\/(seed-classification-colors|static-server)\.mjs$/,
-  /^(\.gitignore|\.ignore|deno\.lock|knip\.json|vitest\.config\.js|README\.md)$/,
+  /^(\.gitignore|\.ignore|deno\.lock|jsconfig\.json|knip\.json|vitest\.config\.js|README\.md)$/, /\.d\.ts$/,
 ];
 // Herramientas de tools/publicacion/ que el servicio no ejecuta: comprobaciones y medidas en local, y lo que
 // corre en cada despliegue desde la copia nueva (este clasificador y la espera del despliegue).
@@ -58,39 +60,7 @@ const algun = (patrones, archivo) => patrones.some(patron => patron.test(archivo
 async function grafos(raiz, esbuildDe) {
   const { build } = createRequire(join(esbuildDe, 'package.json'))('esbuild');
   const dir = join(raiz, 'tools/publicacion');
-  // Lo que importa un módulo, también por import() con literal; `fuera`, módulos que no se siguen.
-  // Los mismos renderizadores se cargan desde varias familias: cada grafo se calcula una vez.
-  const calculados = new Map();
-  const grafo = (entrada, fuera = []) => {
-    const clave = `${entrada}|${fuera.join()}`;
-    if (!calculados.has(clave)) calculados.set(clave, calcular(entrada, fuera));
-    return calculados.get(clave);
-  };
-  const calcular = async (entrada, fuera) => {
-    const externos = { name: 'fuera', setup(b) { b.onResolve({ filter: /familia(s)?-[a-z-]+\.mjs$/ }, args => (fuera.some(nombre => args.path.endsWith(nombre)) ? { path: args.path, external: true } : null)); } };
-    const resultado = await build({
-      entryPoints: [join(raiz, entrada)], absWorkingDir: raiz, bundle: true, platform: 'node', format: 'esm', write: false, metafile: true,
-      packages: 'external', logLevel: 'silent', plugins: [externos],
-      loader: { '.sql': 'text', '.html': 'text', '.css': 'empty', '.svg': 'text', '.woff2': 'empty', '.png': 'empty' },
-    });
-    return Object.keys(resultado.metafile.inputs).filter(ruta => !ruta.includes('node_modules'));
-  };
-  // Los renderizadores cargan sus módulos con load('ruta'), una importación dinámica sin literal que esbuild no sigue.
-  // En el proceso principal y en los de pintado se siguen las de tools/publicacion/; en el prerender del sitio base,
-  // las de tools/site/.
-  const conCargas = async (entrada, fuera = [], desde = 'tools/publicacion/') => {
-    const archivos = new Set(await grafo(entrada, fuera));
-    for (const archivo of [...archivos].filter(ruta => ruta.startsWith(desde))) {
-      const texto = readFileSync(join(raiz, archivo), 'utf8');
-      // load('js/…') y también import(pathToFileURL(join(ROOT, 'js/…')).href).
-      for (const [, cargado, unido] of texto.matchAll(/\bload\(['"]([^'"]+)['"]\)|\bimport\(\s*pathToFileURL\(\s*join\(ROOT,\s*['"]([^'"]+\.m?js)['"]\)/g)) {
-        // Una ruta generada al construir (js/config.js) no está en el checkout.
-        if (!existsSync(join(raiz, cargado || unido))) continue;
-        for (const ruta of await grafo(cargado || unido)) archivos.add(ruta);
-      }
-    }
-    return archivos;
-  };
+  const { grafo, conCargas } = crearGrafos(raiz, build);
   const modulos = readdirSync(dir).filter(nombre => /^familia-[a-z-]+\.mjs$/.test(nombre));
   // Sin las cargas load('js/…'): en el proceso principal no se ejecutan.
   const nucleo = new Set(await grafo('tools/publicacion/servicio.mjs'));

@@ -6,6 +6,7 @@ import app.calendariociclismo.android.data.model.Race
 import app.calendariociclismo.android.data.model.RaceDay
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
@@ -16,6 +17,14 @@ import java.time.ZoneOffset
  * como `junit` tests normales.
  */
 object RaceLogic {
+
+    /**
+     * Prueba de carretera sin ficha propia (sin jornadas publicadas) que se
+     * abre directamente en sus inscritos: no cancelada y con lista importada.
+     * Sin lista, el aviso «Por ahora sin información extra».
+     */
+    fun opensStartlistDirectly(race: Race, hasPublishedDays: Boolean): Boolean =
+        !hasPublishedDays && !race.isCancelled && race.startlistImportedAt != null
 
     /**
      * Orden del programa de una carrera: por número de etapa y, en dobles
@@ -38,7 +47,9 @@ object RaceLogic {
         }
     }
 
-    fun calendarYear(now: Instant = Instant.now()): Int = now.atOffset(ZoneOffset.UTC).year
+    /** Año civil en Madrid: el feed y las suscripciones cambian de año a medianoche
+     *  de Madrid, no a la UTC (una hora antes). */
+    fun calendarYear(now: Instant = Instant.now()): Int = now.atZone(ZoneId.of("Europe/Madrid")).year
 
     fun hasCalendarForYear(year: Int?, now: Instant = Instant.now()): Boolean =
         year != null && year >= calendarYear(now)
@@ -604,22 +615,24 @@ object RaceLogic {
     // ── Limpieza de nombres femeninos ───────────────────────────
 
     private val FEMALE_NAME_EXCEPTIONS = listOf(
-        "women cycling pro", "sanremo women", "tour de feminin",
+        "women cycling pro", "sanremo women", "veneto women", "tour de feminin",
     )
 
     private val CLEAN_FEMININE_REGEX = Regex(
         """\s*\b(women'?s?\s+elite|femenino|femenina|féminas|femeninos|féminin|féminine|femmes|women'?s?|ladies|donne|dames|elite women|emakumeen|pour dames)\b\s*""",
         RegexOption.IGNORE_CASE,
     )
+    private val FEMALE_SYMBOL_REGEX = Regex("""\s*♀[\uFE0E\uFE0F]?\s*""")
     private val DOUBLE_SPACE_REGEX = Regex("""  +""")
     private val TRIM_DASHES_REGEX = Regex("""^[\s\-–]+|[\s\-–]+$""")
 
-    /** Limpia los sufijos femeninos cuando se aplica filtro WWT/Femenino. */
+    /** Limpia los sufijos femeninos y el símbolo ♀ cuando se aplica filtro WWT/Femenino o en fichas femeninas. */
     fun cleanFeminineDisplayName(name: String): String {
         val lower = name.lowercase()
         if (FEMALE_NAME_EXCEPTIONS.any { lower.contains(it) }) return name
 
-        var cleaned = CLEAN_FEMININE_REGEX.replace(name, " ")
+        var cleaned = FEMALE_SYMBOL_REGEX.replace(name, " ")
+        cleaned = CLEAN_FEMININE_REGEX.replace(cleaned, " ")
         cleaned = DOUBLE_SPACE_REGEX.replace(cleaned, " ")
         cleaned = cleaned.trim()
         cleaned = TRIM_DASHES_REGEX.replace(cleaned, "")

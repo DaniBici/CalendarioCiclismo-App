@@ -731,13 +731,19 @@ enum UciResultsLogic {
         // → `winnerIndex` solo cuenta como ganadora si su irm NO es de abandono.
         // (Swift no tiene identidad de referencia en structs → se compara por índice.)
         // ¿Esta fila marca "mismo tiempo que la ganadora"? Mira el gap publicado y,
-        // si no lo hay, el tiempo absoluto (cuando los gaps se derivan). Se usa para
+        // si no lo hay, el tiempo absoluto (cuando los gaps se derivan) o el gap
+        // disfrazado en timeText (caso B: "00:00:00" = mismo tiempo; Giro de Italia
+        // Women 2026 et.3, el grupo de cabeza entero publica 00:00:00). Se usa para
         // delimitar el bloque de cabeza; el gap final se formatea más abajo.
-        func isZeroGapRow(_ r: RaceUciResultRow, winnerSec: Double?, deriveGaps: Bool) -> Bool {
+        func isZeroGapRow(_ r: RaceUciResultRow, winnerSec: Double?, deriveGaps: Bool, gapsDisguised: Bool) -> Bool {
             let raw = (r.gapText ?? "").trimmingCharacters(in: .whitespaces)
             if !raw.isEmpty {
                 let v = raw.hasPrefix("+") ? String(raw.dropFirst()) : raw
                 return (tttToSeconds(v) ?? -1) == 0
+            }
+            if gapsDisguised {
+                guard let sec = tttToSeconds(r.timeText) else { return false }
+                return sec.rounded(.down) == 0
             }
             guard deriveGaps, let ws = winnerSec, let sec = tttToSeconds(r.timeText) else { return false }
             return sec.rounded(.down) == ws.rounded(.down)
@@ -795,7 +801,7 @@ enum UciResultsLogic {
             while i < rows.count {
                 // Los abandonos van al final y no rompen el bloque si aún no empezaron.
                 guard rows[i].rank != nil, (rows[i].irm ?? "").isEmpty else { break }
-                if !isZeroGapRow(rows[i], winnerSec: winnerSec, deriveGaps: deriveGaps) { break }
+                if !isZeroGapRow(rows[i], winnerSec: winnerSec, deriveGaps: deriveGaps, gapsDisguised: gapsDisguised) { break }
                 last = i
                 i += 1
             }

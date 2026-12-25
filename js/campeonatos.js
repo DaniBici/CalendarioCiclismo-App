@@ -6,7 +6,10 @@
 //  carrera de la vista de competición (race-assets.js / race-data-modal.js).
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, setMeta, setMetaProperty, jornadaUrl, setPressed } from './shared.js';
+import { supabase } from './shared/supabase.js';
+import { jornadaUrl, startlistUrl } from './shared/urls.js';
+import { setMeta, setMetaProperty } from './shared/page-meta.js';
+import { setPressed } from './shared/a11y.js';
 import { getLang, initI18n } from './i18n.js';
 import { openRaceDataModal, openResultsModal } from './race-data-modal.js';
 import { initCintillo } from './cintillo.js';
@@ -80,6 +83,7 @@ async function init() {
       const race = _state.raceById[cell.dataset.raceid];
       if (!rd) return;
       if (nav === 'jornada') { sessionStorage.removeItem('cc_nav'); window.location.href = jornadaUrl(rd); }
+      else if (nav === 'startlist') { sessionStorage.removeItem('cc_nav'); window.location.href = startlistUrl(race); }
       else { openRaceDataModal(rd, race); }
     });
 

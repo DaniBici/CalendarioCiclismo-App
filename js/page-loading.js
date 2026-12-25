@@ -45,7 +45,7 @@
 import { cyclocrossLanding } from './services/today-season.js';
 
 // Los « · » de las leyendas se dibujan como filetes (mismo marcado que `SEP`
-// de js/shared.js, que aquí no se importa para no cargarlo con la capa).
+// de js/shared/html.js).
 const SEP = ' <span class="sep" aria-hidden="true">·</span> ';
 
 const PROFILES = [

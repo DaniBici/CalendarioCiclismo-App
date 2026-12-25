@@ -66,6 +66,12 @@ enum AdaptiveLayoutPolicy {
         isRegular && width >= detailThreshold
     }
 
+    /// Estética web de escritorio en tabletas en horizontal (iPad apaisado):
+    /// en vertical, las fichas de Equipos y Corredores siguen la vista móvil.
+    static func usesLandscapeDesktopLayout(size: CGSize, isRegular: Bool) -> Bool {
+        usesWideDetail(width: size.width, isRegular: isRegular) && size.width > size.height
+    }
+
     static func rows<Item: Identifiable>(
         _ items: [Item],
         columns: Int,

@@ -10,27 +10,34 @@
 //  por la red; ciclocross, de la temporada en memoria). Con filtros, cada vista
 //  amplía la ventana hasta RESULTS_MIN_DAYS días con vídeos que los pasen, como
 //  Últimos resultados, y espera a tenerlos antes de pintar. Sondeo de 60 s con
-//  marca de agua de race_day_videos y de race_uci_stages (una clasificación
-//  nueva convierte la emisión) y recarga completa cada CX_FULL_REFRESH_MS para
-//  las emisiones, sin updatedAt, y la temporada CX.
+//  la marca de services/video-feed-data.js y recarga completa cada
+//  CX_FULL_REFRESH_MS para lo que esa marca no cubre en la lectura desde
+//  Supabase (emisiones, sin updatedAt, y la temporada CX). La página llega con
+//  las dos vistas pintadas (tools/site/prerender-videos.mjs): el conmutador
+//  cambia a la otra sin esperar a los datos.
+//
+//  Los datos entran solo por services/video-feed-data.js: Supabase en la página
+//  del sitio base y archivos ya escritos en la publicada por el VPS
+//  (tools/publicacion/cliente/videos-datos-estaticos.js).
 // ─────────────────────────────────────────────────────────────────
-import { supabase, setMetaProperty, filterBroadcastsByRegion, esc } from './shared.js';
+import { esc } from './shared/html.js';
+import { filterBroadcastsByRegion } from './shared/broadcast-region.js';
+import { setMetaProperty } from './shared/page-meta.js';
 import { getLang, t, initI18n } from './i18n.js';
 import { filtersActive, bindFilterMenu } from './components/filter-menu.js';
 import { bindMenuButtons } from './components/menu-button.js';
 import { patchHtml } from './dom-patch.js';
 import { fadeView } from './view-fade.js';
 import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, CX_FILTERS_KEY, cxFilterGroups, loadRoadFilters, loadCxFilters, roadRaceMatches, cxRaceMatches, filterLabels } from './race-filters.js';
-import { fetchRoadVideoDays, roadVideoEntries, cxVideoEntries, videoFeedDays, latestVideoDate } from './services/video-feed-entries.js';
+import { roadVideoEntries, cxVideoEntries, videoFeedDays, latestVideoDate } from './services/video-feed-entries.js';
 import { videoDaysHtml, videosEmptyHtml, videosHeroHtml, videosMoreHtml, videosSwitchHtml, videosFilterSlotHtml } from './videos-feed-html.js';
 import { bindVideoCards } from './stage/videos-panel.js';
-import { cxSeasonRows, cxSeasonRounds, cxListedInAgenda } from './services/cx-data.js';
+import { videoFeedMark, videoFeedSource } from './services/video-feed-data.js';
 import { cxSeason } from './cx/presentation.js';
 import { CX_FULL_REFRESH_MS } from './cx/results-feed.js';
 import { cyclocrossAvailable, cyclocrossHome, roadPinned, setRoadPinned } from './services/today-season.js';
 import { RESULTS_SEASON_START, RESULTS_MIN_DAYS, initialResultsFromKey, resultsStartKey, shownStartKey } from './services/result-feed-pagination.js';
 import { htmlFingerprint } from './html-fingerprint.js';
-import { fetchSnapshot } from './services/page-snapshots.js';
 
 const MORE_DAYS = 7;
 function shiftKey(key, days) {
@@ -47,20 +54,12 @@ function olderWindow(fromKey) {
 
 const toDateKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-// Marca de agua del sondeo: últimas escrituras de vídeos y de clasificaciones,
-// y el número de vídeos (una baja no mueve updatedAt).
-async function watermark() {
-  const [videos, stages, count] = await Promise.all([
-    supabase.from('race_day_videos').select('updatedAt').order('updatedAt', { ascending: false }).limit(1),
-    supabase.from('race_uci_stages').select('updatedAt').eq('keepForWeb', true).gt('rowCount', 0).order('updatedAt', { ascending: false }).limit(1),
-    supabase.from('race_day_videos').select('id', { count: 'exact', head: true }),
-  ]);
-  if (videos.error) throw videos.error;
-  if (stages.error) throw stages.error;
-  return JSON.stringify([videos.data?.[0]?.updatedAt || null, stages.data?.[0]?.updatedAt || null, count.count ?? null]);
-}
-
 const LOADING = text => `<div class="loading" role="status" aria-live="polite"><p class="loading__text">${esc(text)}</p><div class="loading__dots"><span></span><span></span><span></span></div></div>`;
+
+// Se cumple cuando la página atiende el conmutador, las tarjetas y «Cargar más
+// vídeos»: la isla publicada repite entonces lo pulsado antes de cargar este módulo.
+let markBound;
+export const videosBound = new Promise(done => { markBound = done; });
 
 async function init() {
   window.__spaDrivenAnalytics = true;
@@ -82,30 +81,45 @@ async function init() {
   // hay conmutador y la vista es Carretera (services/today-season.js).
   const initialView = () => (cyclocrossHome(todayKey) && !roadPinned() ? 'cx' : 'road');
   const switchHtml = () => (cyclocrossAvailable(todayKey) ? videosSwitchHtml({ view, pinned: roadPinned(), isEn }) : '');
-  let view = initialView();
+  // Con el conmutador pulsado antes de cargar este módulo, la vista que puso el script en línea.
+  let view = window.ccVideosVista || initialView();
   // Vista inicial pintada en el build (tools/site/prerender-videos.mjs): se
   // conserva sin capa de carga y, si los datos vivos dan el mismo HTML, sin
   // repintar.
   let prerendered = content.dataset.prerendered || null;
+  // La otra vista del build, con su huella: el conmutador la pone mientras no
+  // hay datos de esa vista. El script en línea de videos/index.html ya ha
+  // cambiado de vista o puesto la chincheta antes del primer pintado; la
+  // reserva de carretera que no ha usado sobra.
+  const builtViews = new Map();
+  for (const tpl of content.querySelectorAll('template[data-videos-view]')) {
+    builtViews.set(tpl.dataset.videosView, { node: tpl.content, prerendered: tpl.dataset.prerendered || null });
+    tpl.remove();
+  }
+  content.querySelector('template[data-videos-pin]')?.remove();
+  content.querySelectorAll('#videosFeedPanel > .feed-day[hidden]').forEach(day => day.remove());
+  // El conmutador del build lleva la chincheta solo en Carretera.
+  const builtSwitch = prerendered && content.querySelector('.feed-view-switch');
+  if (builtSwitch) builtSwitch.outerHTML = switchHtml();
   // `from.road`: inicio de lo cargado en vivo, completo hasta hoy; `roadWindow`:
   // la ventana anclada, sin ampliar por los filtros.
   const from = { road: null, cx: null };
   let roadWindow = null;
-  // Mientras se ve la instantánea: su ventana y el inicio de sus jornadas, que
-  // traen lo que se pinta con cualquier filtro pero no lo cargado entero
-  // (tools/site/snapshot-paginas.mjs).
-  let snapshotRoadFrom = null;
   // Inicio fijado por «Cargar más vídeos»: se muestra al menos desde él.
   let roadShownMin = null;
-  // Con los datos vivos ya leídos, una instantánea que llegue tarde no los pisa.
-  let roadFetched = false;
   let roadDays = [];
   let cxRaces = [];
   let cxRounds = null;
+  // Lecturas de la carga en curso (services/video-feed-data.js) y su marca.
+  let source = null;
   let mark = null;
   let loadedAt = 0;
   // Vistas con datos ya leídos: la activa se pinta sin esperar a la otra.
   const loaded = { road: false, cx: false };
+  // Vista pintada por render() con los datos en memoria.
+  let renderedView = null;
+  // «Cargar más vídeos» pulsado en esta vista antes de tener sus datos.
+  let moreWanted = null;
   let busy = false;
 
   // Filtros de carreras: la misma selección de Hoy, Calendario y Resultados
@@ -128,16 +142,14 @@ async function init() {
   const filtersOn = which => which === 'cx' ? filtersActive(cxGroups, cxFilters) : filtersActive(ROAD_FILTER_GROUPS, roadFilters);
   // Carretera: la ventana o, si en ella hay menos de RESULTS_MIN_DAYS días que
   // pasen los filtros, los RESULTS_MIN_DAYS más recientes (shownStartKey).
-  const roadLoadedFrom = () => snapshotRoadFrom ? snapshotRoadFrom.fromKey : from.road;
+  const roadLoadedFrom = () => from.road;
   const roadVisibleDates = () => visibleEntries(roadEntries(roadDays), 'road').map(entry => entry.date)
     .filter(date => date >= roadLoadedFrom() && date <= todayKey);
   function roadStart() {
-    const start = shownStartKey(roadVisibleDates(), snapshotRoadFrom ? snapshotRoadFrom.windowKey : roadWindow, roadLoadedFrom());
+    const start = shownStartKey(roadVisibleDates(), roadWindow, roadLoadedFrom());
     return roadShownMin && roadShownMin < start ? roadShownMin : start;
   }
   const roadFeedDays = () => videoFeedDays(visibleEntries(roadEntries(roadDays), 'road'), [], { fromKey: roadStart(), toKey: todayKey });
-  // Lo que se pinta: la instantánea y la carga en vivo se comparan por esto.
-  const roadViewKey = () => JSON.stringify([roadStart(), roadFeedDays()]);
 
   // Desde 761 px la lista lleva un panel a la derecha (css/resultados.css): la
   // primera carrera queda abierta para que el panel no esté vacío, como el
@@ -149,6 +161,7 @@ async function init() {
     if (first) first.open = true;
   };
   wide.addEventListener('change', openFirstCard);
+  const filterMenus = {};
 
   function render({ panelOnly = false } = {}) {
     // Ciclocross tiene la temporada en memoria: la ventana llega sin esperas
@@ -176,19 +189,27 @@ async function init() {
       if (panel && panel.dataset.view === view) {
         panel.querySelector('.videos-wait__loading')?.remove();
         patchHtml(panel, body);
-        document.getElementById(`${FILTER_MENUS[view].idPrefix}Btn`)?.classList.toggle(FILTER_ACTIVE_CLASS, filtersOn(view));
+        // El menú del build sale con todo marcado.
+        filterMenus[view]?.render();
       } else content.innerHTML = html;
     } else if (!prerendered) content.innerHTML = html;
     prerendered = null;
+    renderedView = view;
     delete content.dataset.prerendered;
     content.querySelector('.videos-wait__loading')?.remove();
     document.documentElement.classList.remove('videos-wait');
-    content.querySelector('#videosMoreBtn')?.addEventListener('click', loadMore);
+    const more = content.querySelector('#videosMoreBtn');
+    more?.addEventListener('click', loadMore);
     openFirstCard();
+    if (moreWanted === view && more) {
+      more.disabled = false;
+      more.click();
+    }
+    moreWanted = null;
   }
 
   for (const [which, menu] of Object.entries(FILTER_MENUS)) {
-    bindFilterMenu(content, {
+    filterMenus[which] = bindFilterMenu(content, {
       idPrefix: menu.idPrefix, groups: menu.groups, storageKey: menu.storageKey, activeClass: FILTER_ACTIVE_CLASS,
       clearLabel: filterLabels().clearLabel, getFilters: menu.get, setFilters: menu.set, patch: patchHtml,
       // Antes de tener los datos, la selección solo se guarda: la usa el primer pintado.
@@ -203,10 +224,56 @@ async function init() {
     });
   }
 
+  // Vista con datos vivos listos para pintarla.
+  const viewReady = which => loaded[which];
+  // Cambio de vista: con datos, se pinta; sin ellos, la vista del build
+  // (filtrada por el script en línea, como al cargar) o la capa de carga, y la
+  // pinta onViewReady cuando llegan.
+  function showView(previous) {
+    if (viewReady(view)) { render(); return; }
+    const built = builtViews.get(view);
+    builtViews.delete(view);
+    // La vista que se deja, si es la del build y aún no tiene datos, se guarda para volver a ella.
+    if (prerendered && !viewReady(previous) && !document.documentElement.classList.contains('videos-wait')) {
+      const node = document.createDocumentFragment();
+      node.append(...content.childNodes);
+      builtViews.set(previous, { node, prerendered });
+    }
+    document.documentElement.classList.remove('videos-wait');
+    renderedView = null;
+    if (!built) {
+      prerendered = null;
+      delete content.dataset.prerendered;
+      content.innerHTML = `${videosHeroHtml(switchHtml(), filterSlotHtml())}<div id="videosFeedPanel" data-view="${view}">${LOADING(isEn ? 'Loading videos' : 'Cargando vídeos')}</div>`;
+      return;
+    }
+    content.replaceChildren(built.node);
+    prerendered = built.prerendered;
+    if (prerendered) content.dataset.prerendered = prerendered;
+    const viewSwitch = content.querySelector('.feed-view-switch');
+    if (viewSwitch) viewSwitch.outerHTML = switchHtml();
+    content.querySelectorAll('#videosFeedPanel .videos-wait__loading').forEach(node => node.remove());
+    // Con un filtro que deja menos días de los que trae el build, se espera a los datos.
+    if (window.ccVideosPreparar?.(content)) {
+      paintPanelLoading();
+      prerendered = null;
+      delete content.dataset.prerendered;
+    }
+    content.querySelectorAll('#videosFeedPanel > .feed-day[hidden]').forEach(day => day.remove());
+    filterMenus[view]?.render();
+    content.querySelector('#videosMoreBtn')?.addEventListener('click', loadMore);
+    openFirstCard();
+  }
+
   // Conmutador y chincheta, delegados: el contenido se repinta entero.
   content.addEventListener('click', event => {
-    // La vista pintada en el build no cambia hasta tener los datos.
-    if (!loadedAt) return;
+    // Con la vista del build, «Cargar más vídeos» espera a los datos vivos (render()).
+    const more = event.target.closest('#videosMoreBtn');
+    if (more && !viewReady(view)) {
+      moreWanted = view;
+      more.disabled = true;
+      return;
+    }
     if (event.target.closest('button.discipline-switch__pin')) {
       setRoadPinned(!roadPinned());
       content.querySelector('.feed-view-switch').outerHTML = switchHtml();
@@ -217,29 +284,29 @@ async function init() {
     if (!option || option.dataset.videosView === view) return;
     // La vista nueva entra con el fundido de las páginas (js/view-fade.js).
     fadeView(() => {
+      const previous = view;
       view = option.dataset.videosView;
-      render();
+      showView(previous);
       content.querySelector(`[data-videos-view="${view}"]`)?.focus();
     });
   });
+  // Desde aquí el conmutador es de este módulo, no del script en línea.
+  window.ccVideosListo = true;
   bindVideoCards(content);
+  markBound();
 
   // Carretera con un filtro estrecho: los días que faltan pueden quedar meses
   // atrás. Una consulta ligera de las jornadas con vídeo sitúa el inicio y los
   // días se piden de una vez; después se completa por semanas si aún faltan.
-  const PROBE_ROWS = 1000;
   const roadFilteredDays = () => new Set(visibleEntries(roadEntries(roadDays), 'road')
     .filter(entry => entry.date >= from.road && entry.date <= todayKey).map(entry => entry.date)).size;
   const roadShort = () => from.road != null && !!olderWindow(from.road) && roadFilteredDays() < RESULTS_MIN_DAYS;
   async function roadProbeStart(beforeKey, missing) {
-    const { data, error } = await supabase.from('race_days')
-      .select('dateKey, race:races!inner(uciCategory, gender, name), race_day_videos!inner(id)')
-      .lt('dateKey', beforeKey).gte('dateKey', RESULTS_SEASON_START)
-      .order('dateKey', { ascending: false }).limit(PROBE_ROWS);
-    if (error || !data) return null;
-    const matching = [...new Set(data.filter(row => roadRaceMatches(row.race, roadFilters)).map(row => row.dateKey))];
+    const probe = await source.roadProbe(beforeKey);
+    if (!probe) return null;
+    const matching = [...new Set(probe.rows.filter(row => roadRaceMatches(row.race, roadFilters)).map(row => row.dateKey))];
     if (matching.length >= missing) return matching[missing - 1];
-    return data.length < PROBE_ROWS ? RESULTS_SEASON_START : (data.at(-1)?.dateKey || null);
+    return probe.complete ? RESULTS_SEASON_START : (probe.rows.at(-1)?.dateKey || null);
   }
   // Devuelve false si otra ampliación posterior la sustituye.
   let fillRun = 0;
@@ -249,14 +316,14 @@ async function init() {
     const start = await roadProbeStart(from.road, RESULTS_MIN_DAYS - roadFilteredDays()).catch(() => null);
     if (run !== fillRun) return false;
     if (start && start < from.road) {
-      const older = await fetchRoadVideoDays(supabase, start, shiftKey(from.road, -1));
+      const older = await source.roadDays(start, shiftKey(from.road, -1));
       if (run !== fillRun) return false;
       roadDays = [...roadDays, ...older];
       from.road = start;
     }
     while (roadShort()) {
       const slot = olderWindow(from.road);
-      const older = await fetchRoadVideoDays(supabase, slot.fromKey, slot.toKey);
+      const older = await source.roadDays(slot.fromKey, slot.toKey);
       if (run !== fillRun) return false;
       roadDays = [...roadDays, ...older];
       from.road = slot.fromKey;
@@ -269,9 +336,8 @@ async function init() {
   }
 
   async function loadCx() {
-    const season = cxSeason();
-    const [rows, rounds] = await Promise.all([cxSeasonRows(supabase, season), cxSeasonRounds(supabase, season).catch(() => null)]);
-    cxRaces = rows.filter(race => cxListedInAgenda(race, isEn ? 'en' : 'es'));
+    const { races, rounds } = await source.cxSeason(cxSeason(), isEn ? 'en' : 'es');
+    cxRaces = races;
     cxRounds = rounds;
   }
 
@@ -282,43 +348,37 @@ async function init() {
     let guess = null;
     if (from.road == null) {
       const guessKey = initialResultsFromKey(todayKey);
-      guess = { key: guessKey, days: fetchRoadVideoDays(supabase, guessKey, todayKey) };
+      guess = { key: guessKey, days: source.roadDays(guessKey, todayKey) };
       guess.days.catch(() => {});
-      const anchor = await fetchRoadVideoDays(supabase, null, todayKey);
+      const anchor = await source.roadAnchor(todayKey);
       from.road = initialResultsFromKey(latestVideoDate(anchor, [], todayKey) || todayKey);
     }
     roadWindow ??= from.road;
-    const fresh = guess?.key === from.road ? await guess.days : await fetchRoadVideoDays(supabase, from.road, todayKey);
-    snapshotRoadFrom = null;
-    roadFetched = true;
+    const fresh = guess?.key === from.road ? await guess.days : await source.roadDays(from.road, todayKey);
     roadDays = fresh;
     try { await fillRoad(); } catch (error) { console.error('[videos] filtros', error); }
     loaded.road = true;
-    // Solo se repinta si lo que pinta la instantánea no coincide con los datos vivos.
-    return snapshotRoad === null || roadViewKey() !== snapshotRoad;
+    return true;
   }
 
   async function loadCxView() {
     await loadCx();
     from.cx ??= initialResultsFromKey(latestVideoDate([], cxEntries(), todayKey) || todayKey);
     loaded.cx = true;
-    return snapshotCx === null || JSON.stringify(cxRaces) !== snapshotCx;
+    return true;
   }
 
-  // Las dos vistas y la marca de agua van en paralelo; `onViewReady` pinta la
-  // vista activa en cuanto llegan sus datos, sin esperar a la otra (la
-  // temporada CX pesa ~95 KB y Carretera no la usa).
+  // Las dos vistas y la marca de agua van en paralelo; `onViewReady` recibe
+  // cada vista en cuanto llegan sus datos, sin esperar a la otra (la temporada
+  // CX pesa ~95 KB y Carretera no la usa).
   async function loadAll({ onViewReady } = {}) {
-    const markRead = watermark().catch(() => null);
-    const road = loadRoad();
-    const cx = loadCxView();
-    const both = Promise.all([road, cx]);
-    both.catch(() => {});
-    if (onViewReady) {
-      const changed = await (view === 'cx' ? cx : road);
-      onViewReady(changed);
-    }
-    await both;
+    source = videoFeedSource();
+    const markRead = videoFeedMark().catch(() => null);
+    const loads = { road: loadRoad(), cx: loadCxView() };
+    if (onViewReady) for (const [which, load] of Object.entries(loads)) load.then(changed => onViewReady(which, changed), () => {});
+    const settled = await Promise.allSettled(Object.values(loads));
+    const failed = settled.find(result => result.status === 'rejected');
+    if (failed) throw failed.reason;
     mark = await markRead;
     loadedAt = Date.now();
   }
@@ -330,8 +390,8 @@ async function init() {
     const button = event.currentTarget;
     const wrap = button.closest('.feed-more-wrap');
     const panelView = view;
-    // Con la instantánea de carretera a la vista, se espera a los datos vivos.
-    if (panelView === 'road' && snapshotRoadFrom) return;
+    // Con la vista del build, el oyente de `content` lo deja pedido.
+    if (!viewReady(panelView)) return;
     button.disabled = true;
     try {
       let days = [];
@@ -343,7 +403,7 @@ async function init() {
         if (panelView === 'road') {
           // Solo se piden los días que no están cargados.
           if (fromKey < from.road) {
-            const older = await fetchRoadVideoDays(supabase, fromKey, shiftKey(from.road, -1));
+            const older = await source.roadDays(fromKey, shiftKey(from.road, -1));
             roadDays = [...roadDays, ...older];
             from.road = fromKey;
           }
@@ -378,7 +438,7 @@ async function init() {
         todayKey = nowKey;
         if (seasonChanged) view = initialView();
       }
-      const next = await watermark();
+      const next = await videoFeedMark();
       if (!dayChanged && next === mark && Date.now() - loadedAt < CX_FULL_REFRESH_MS) return;
       await loadAll();
       const y = scrollY;
@@ -392,51 +452,18 @@ async function init() {
   }
 
   if (!prerendered) content.innerHTML = `${videosHeroHtml(switchHtml())}${LOADING(isEn ? 'Loading videos' : 'Cargando vídeos')}`;
-  let painted = false;
-  // Instantánea del VPS o del build (services/page-snapshots.js): pinta la vista activa
-  // mientras llegan los datos vivos, que solo la sustituyen si cambian. La de carretera
-  // solo vale para hoy; la de ciclocross, la temporada.
-  let snapshotPainted = false;
-  let snapshotRoad = null;
-  let snapshotCx = null;
-  const snapshotView = view;
-  fetchSnapshot(view === 'cx' ? 'temporada-cx.json' : 'videos-carretera.json').then(snapshot => {
-    if (!snapshot || painted || view !== snapshotView) return;
-    if (view === 'cx') {
-      if (snapshot.season !== cxSeason() || loaded.cx) return;
-      cxRaces = snapshot.rows.filter(race => cxListedInAgenda(race, isEn ? 'en' : 'es'));
-      cxRounds = new Map(snapshot.rounds);
-      from.cx ??= initialResultsFromKey(latestVideoDate([], cxEntries(), todayKey) || todayKey);
-      snapshotCx = JSON.stringify(cxRaces);
-    } else {
-      if (snapshot.today !== todayKey || roadFetched) return;
-      // `windowKey` y `fromKey`: su ventana y el inicio de sus jornadas, que
-      // cubren cualquier filtro; sin `windowKey` (formato anterior), las
-      // jornadas son la ventana completa desde `fromKey`. La carga en vivo
-      // parte de la ventana.
-      const windowKey = snapshot.windowKey || snapshot.fromKey;
-      from.road ??= windowKey;
-      roadDays = snapshot.days;
-      snapshotRoadFrom = { fromKey: snapshot.fromKey, windowKey };
-      // Si al filtro le faltan días (instantánea del formato anterior o vídeos
-      // que no se ven en la región), se espera a la carga en vivo.
-      if (new Set(roadVisibleDates()).size < RESULTS_MIN_DAYS && snapshot.fromKey > RESULTS_SEASON_START) {
-        snapshotRoadFrom = null;
-        return;
-      }
-      snapshotRoad = roadViewKey();
-    }
-    render();
-    snapshotPainted = true;
-  });
   try {
-    await loadAll({ onViewReady: changed => { if (changed || !snapshotPainted) render(); painted = true; } });
+    // La vista activa se pinta al llegar sus datos vivos (render() compara huella con el build).
+    await loadAll({ onViewReady: which => {
+      if (which !== view) return;
+      if (renderedView !== which) render();
+    } });
   } catch (error) {
     console.error('[videos]', error);
   }
   // Con la vista activa ya pintada, un fallo de la otra lo reintenta el sondeo
   // (loadedAt sigue a 0).
-  if (!painted && !snapshotPainted) {
+  if (!viewReady(view)) {
     content.querySelector('.videos-wait__loading')?.remove();
     document.documentElement.classList.remove('videos-wait');
     // Sin red, la vista del build se conserva.

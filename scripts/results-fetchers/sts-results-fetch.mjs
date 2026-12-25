@@ -191,6 +191,9 @@ const IRM_MAP = {
   // Wiclax en castellano (Becrono y otros cronometradores españoles).
   ABANDONO: 'DNF', RETIRADO: 'DNF', 'NO SALE': 'DNS', 'NO PRESENTADO': 'DNS',
   DESCALIFICADO: 'DSQ', 'FUERA DE CONTROL': 'OTL',
+  // Wiclax en catalán (FCC / ciclisme.cat, Balaguer 2026: «Abandonament»).
+  ABANDONAMENT: 'DNF', RETIRAT: 'DNF', 'NO SURT': 'DNS', 'NO SORTIT': 'DNS', 'NO PRESENTAT': 'DNS',
+  DESQUALIFICAT: 'DSQ', 'FORA DE CONTROL': 'OTL',
   // Wiclax en inglés (Linia de Sosire, Timișoara 2026: «Withdrawal»).
   WITHDRAWAL: 'DNF', WITHDRAWN: 'DNF', 'DID NOT FINISH': 'DNF', 'DID NOT START': 'DNS', DISQUALIFIED: 'DSQ',
 };

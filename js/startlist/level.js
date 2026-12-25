@@ -4,7 +4,7 @@
 // de la carrera en la página de inscritos; la ayuda sale con data-ph-tooltip
 // (js/ph-tooltip.js): al pasar el ratón en escritorio y, con data-ph-anchor,
 // junto a la nota al tocar en móvil.
-import { esc } from '../shared.js';
+import { esc } from '../shared/html.js';
 import { t, getLang } from '../i18n.js';
 import { fixedDecimal } from '../fixed-number.js';
 

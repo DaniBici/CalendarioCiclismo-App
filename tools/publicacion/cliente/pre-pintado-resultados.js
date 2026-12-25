@@ -2,7 +2,7 @@
 // la colocación en dos columnas, que depende de la altura medida, y Carretera si está fijada,
 // que se monta en cuanto llegan sus plantillas. Va en línea, tras el panel.
 import { packCxDays, packFeaturedEntries } from '../../../js/resultados-feed-layout.js';
-import { aplicarFiltros, chinchetaPendiente } from './filtros-resultados.js';
+import { aplicarFiltros, chinchetaPendiente, esperaDatos } from './filtros-resultados.js';
 
 const panel = document.getElementById('resultsFeedPanel');
 const raiz = document.getElementById('resultsContent');
@@ -12,8 +12,9 @@ try {
 } catch { /* Almacenamiento no disponible. */ }
 const colocar = () => {
   aplicarFiltros(raiz, panel, panel.dataset.view);
-  // La chincheta de la 5.2.3 la convierte la isla, que entonces pinta la lista.
-  if (chinchetaPendiente(panel.dataset.view)) panel.style.visibility = 'hidden';
+  // La chincheta de la 5.2.3 la convierte la isla, que entonces pinta la lista; Victorias, con
+  // filtros, la pinta en cuanto llegan sus datos.
+  if (chinchetaPendiente(panel.dataset.view) || esperaDatos(panel.dataset.view, raiz.dataset.lang) || (panel.dataset.view === 'wins' && history.state?.victorias)) panel.style.visibility = 'hidden';
   packFeaturedEntries(raiz);
   packCxDays(raiz);
   raiz.dataset.colocado = '';

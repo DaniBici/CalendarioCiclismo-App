@@ -8,11 +8,17 @@
 //  Lo importa dinámicamente js/calendario.js cuando la subvista se activa.
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, toDateKey, stageLabel, categoryRank, countryFlag, effectiveCountryCode,
-         jornadaUrl, raceUrl, raceName, categoryBadge, rdLocation,
-         setMeta, setMetaProperty, initPhTooltip, setCachedRace, openPhBanner,
-         femaleMark, needsFemaleMark, cleanFeminineName, SEP, stageTypesHtml }
-         from './shared.js';
+import { SEP } from './shared/html.js';
+import { supabase } from './shared/supabase.js';
+import { toDateKey } from './shared/dates.js';
+import { raceName, femaleMark, needsFemaleMark, cleanFeminineName } from './shared/race-name.js';
+import { stageLabel, rdLocation, stageTypesHtml } from './shared/stage-labels.js';
+import { countryFlag, effectiveCountryCode } from './shared/countries.js';
+import { categoryBadge } from './shared/uci-category.js';
+import { jornadaUrl, raceUrl, placeholderStartlistUrl } from './shared/urls.js';
+import { setMeta, setMetaProperty } from './shared/page-meta.js';
+import { initPhTooltip, openPhBanner } from './ph-tooltip.js';
+import { categoryRank } from './services/race-order.js';
 import { bindMenuButtons } from './components/menu-button.js';
 import { bindFilterMenu } from './components/filter-menu.js';
 import { patchHtml } from './dom-patch.js';
@@ -44,7 +50,7 @@ let _rowRefs = new Map();  // id de fila → { rd, race } para la delegación de
 const MIN_YEAR = 2026;
 // El perfil completo solo decide si la fila enlaza a la jornada: basta la sonda.
 const MONTH_DAY_COLUMNS = `id,raceId,dateKey,stageNumber,slug,slugEn,startLocation,startLocationEn,finishLocation,finishLocationEn,countryCode,primaryType,isRestDay,isCancelledDay,hasAssets,${PROFILE_PROBE_COLUMN},profileNotViewable,distanceKm,neutralStartTimeUtc,estimatedFinishTimeUtc,tvStatus,description,notes`;
-const MONTH_RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable,websiteUrl';
+const MONTH_RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable,websiteUrl,startlistImportedAt,startlistProvisional';
 
 const LOADING_HTML = `<div class="loading"><div class="loading__icons"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg></div><p class="loading__text"></p><div class="loading__dots"><span></span><span></span><span></span></div></div>`;
 
@@ -71,7 +77,7 @@ function prepareMonthData(year, month0, { days, races }) {
   _daysByMonth[monthKey] = days;
   _racesByMonth[monthKey] = races;
   const raceMap = {};
-  races.forEach(r => { raceMap[r.id] = r; setCachedRace(r.id, r); });
+  races.forEach(r => { raceMap[r.id] = r; });
   return { rdDocs: days, races, raceMap, startKey, endKey, lastDay };
 }
 
@@ -223,6 +229,14 @@ function raceRowHtml(rd, refId) {
   if (!rd._placeholder && !isRestDay && !cancelled && isStageRace) {
     const month = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
     return `<a class="${cls}" href="${raceUrl(race, { from: 'mes', month })}" style="${style}" data-ref="${refId}" data-nav="1">${inner}</a>`;
+  }
+  // Sin página de carrera (placeholder o clásica sin perfil ni documentos)
+  // pero con lista de inscritos: la fila enlaza a la lista en lugar de abrir
+  // el modal con datos mínimos o el aviso (decisión de Dani; js/shared/urls.js,
+  // placeholderStartlistUrl).
+  const startlistHref = !isRestDay && !cancelled ? placeholderStartlistUrl(race) : null;
+  if (startlistHref) {
+    return `<a class="cal-race" href="${startlistHref}" style="${style}" data-ref="${refId}" data-nav="1">${inner}</a>`;
   }
   // Estas dos filas abren un diálogo en vez de navegar: <button> real, que
   // ya trae foco, Enter/Espacio y el rol anunciado (WCAG 2.1.1). No llevan

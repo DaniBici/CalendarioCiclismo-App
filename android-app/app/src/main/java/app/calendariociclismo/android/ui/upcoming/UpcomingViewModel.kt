@@ -117,7 +117,7 @@ class UpcomingState(
         try {
             val fresh = cxRepository.seasonIndex(season)
             cxRaces = fresh.data
-            cxRounds = UpcomingLogic.cxRoundsFromRaces(fresh.data, season)
+            cxRounds = cxRepository.rounds(season).ifEmpty { UpcomingLogic.cxRoundsFromRaces(fresh.data, season) }
             cxLoaded = true
             cxError = null
             lastCxRefreshMs = System.currentTimeMillis()

@@ -7,8 +7,8 @@ const leer = ruta => fetch(ruta, { cache: 'no-cache' }).then(respuesta => {
 
 export async function cargarProximas(kind, temporada) {
   if (kind === 'cx') {
-    const { rows, rondas } = await leer(`/d/cx/${temporada}.json`);
-    return { rows, rondas };
+    const { rows, rondas, rondasExternas } = await leer(`/d/cx/${temporada}.json`);
+    return { rows, rondas, rondasExternas };
   }
-  return { rows: await leer('/d/proximas-ruta.json'), rondas: null };
+  return { rows: await leer('/d/proximas-ruta.json'), rondas: null, rondasExternas: null };
 }

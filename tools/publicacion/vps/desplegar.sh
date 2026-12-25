@@ -4,7 +4,7 @@
 #   tools/publicacion/vps/desplegar.sh <directorio de trabajo>
 set -e
 T="$1"
-VPS=root@116.203.47.20
+VPS=root@159.195.114.62
 DIR=/var/tmp/cc-prototipo
 rm -rf "$T/arbol-vps" "$T"/publicada-*.html
 CC_GZ=1 node --no-warnings tools/publicacion/publicacion.mjs activos --trabajo "$T" --arbol "$T/arbol-vps"

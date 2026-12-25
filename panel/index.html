@@ -34,6 +34,20 @@
           Entrar
         </button>
       </form>
+
+      <form id="mfaForm" style="display:none" autocomplete="off">
+        <p class="u-fs-2 u-c-dim" style="margin:0 0 1rem">Introduce el código de 6 dígitos de tu app autenticadora.</p>
+        <div class="field">
+          <label for="mfaCode">Código de verificación</label>
+          <input type="text" id="mfaCode" name="mfaCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+        </div>
+        <button type="submit" class="btn btn--primary btn--full" id="mfaVerifyBtn" style="margin-top:0.5rem">
+          Verificar
+        </button>
+        <button type="button" class="btn btn--ghost btn--full" id="mfaCancelBtn" style="margin-top:0.5rem">
+          Cancelar y salir
+        </button>
+      </form>
     </div>
   </div>
 

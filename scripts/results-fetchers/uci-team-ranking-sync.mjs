@@ -26,9 +26,16 @@ import { refreshStartlistScores, syncRiderRanking } from './uci-rider-ranking-sy
  *   también la nota de las listas de salida (public.refresh_startlist_scores).
  * - Con --apply guarda además el ránking individual (uci-rider-ranking-sync.mjs,
  *   fuente «uci_rider_ranking» del monitor) y recalcula la nota de las listas.
+ * - En la misma pasada lee el ránking del trienio, que DataRide no publica y sí
+ *   uci.org (fuente «uci_team_triennial»), y guarda la última fila de cada
+ *   equipo en public.uci_team_triennial_official. El mismo recálculo le suma
+ *   nuestros puntos y reescribe public.uci_team_triennial_rankings.
  */
 
 const DATARIDE_BASE = 'https://dataride.uci.ch/iframe';
+// JSON público con las fechas del ránking del trienio de hombres y mujeres, el
+// que pinta https://www.uci.org/road/rankings.
+const TRIENNIAL_URL = 'https://www.uci.org/api/rankings/technical';
 const DISCIPLINE_ID = 10;
 const RANKING_TYPE_ID = 2;
 const PAGE_SIZE = 500;
@@ -543,6 +550,97 @@ async function syncSeason(client, season) {
   };
 }
 
+/** Última fecha publicada del trienio en cada género, una fila por equipo. */
+export function latestTriennial(payload) {
+  return [['male', payload?.mensResults], ['female', payload?.womensResults]].flatMap(([gender, moments]) => {
+    invariant(Array.isArray(moments) && moments.length, `Trienio sin fechas para ${gender}`);
+    const moment = [...moments].sort((a, b) => String(b.rankingDate).localeCompare(String(a.rankingDate)))[0];
+    invariant(/^\d{4}-\d{2}-\d{2}/.test(moment.rankingDate) && Number(moment.seasonOne) > 2000, `Fecha del trienio inesperada para ${gender}`);
+    invariant(moment.results?.length, `El trienio llegó sin equipos para ${gender}`);
+    return moment.results.map((row) => {
+      invariant(row.teamId && Number(row.rank) > 0 && Number.isFinite(Number(row.totalPoints)), `Fila del trienio inválida para ${gender}`);
+      return {
+        cycleStart: Number(moment.seasonOne),
+        gender,
+        sourceTeamId: Number(row.teamId),
+        rank: Number(row.rank),
+        sourceName: String(row.teamName ?? '').trim(),
+        teamCode: String(row.teamCode ?? '').trim() || null,
+        season1: row.season1 ?? null,
+        season2: row.season2 ?? null,
+        season3: row.season3 ?? null,
+        sanctionPoints: row.sanctionPoints ?? null,
+        points: Number(row.totalPoints),
+        rankingDate: moment.rankingDate.slice(0, 10),
+        momentId: Number(row.momentId),
+      };
+    });
+  });
+}
+
+const TRIENNIAL_COLUMNS = {
+  cycleStart: 'smallint', gender: 'text', sourceTeamId: 'integer', rank: 'smallint', teamId: 'text',
+  sourceName: 'text', teamCode: 'text', season1: 'numeric', season2: 'numeric', season3: 'numeric',
+  sanctionPoints: 'numeric', points: 'numeric', rankingDate: 'date', momentId: 'integer',
+};
+
+/**
+ * Trienio de uci.org; un fallo no tumba el ránking anual. Como en el anual, los
+ * equipos ausentes conservan su última fila. Solo escribe las que cambian.
+ */
+async function syncTriennial(client, publishedYear) {
+  let result;
+  try {
+    const response = await fetch(TRIENNIAL_URL, {
+      headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(30_000),
+    });
+    invariant(response.ok, `uci.org ${response.status} al consultar el trienio`);
+    // La UCI rotula cada fecha con los nombres de ahora: se casan con los de la temporada publicada.
+    const rows = resolveTeams(latestTriennial(await response.json()), await loadTeamSeasons(client, publishedYear));
+    const unmatched = rows.filter((row) => !row.teamId).map((row) => `${row.gender} #${row.rank} ${row.sourceName} (${row.matchIssue})`);
+    if (unmatched.length) console.warn(`Aviso: ${unmatched.length} equipos del trienio sin asociación:\n- ${unmatched.join('\n- ')}`);
+    let changed = 0;
+    if (shouldApply) {
+      const names = Object.keys(TRIENNIAL_COLUMNS);
+      const data = names.filter((name) => !['cycleStart', 'gender', 'sourceTeamId'].includes(name));
+      const list = (prefix, columns = names) => columns.map((name) => `${prefix}"${name}"`).join(', ');
+      ({ rowCount: changed } = await client.query(
+        `insert into public.uci_team_triennial_official as o (${list('')})
+         select ${list('x.')} from jsonb_to_recordset($1::jsonb) as x(${names.map((name) => `"${name}" ${TRIENNIAL_COLUMNS[name]}`).join(', ')})
+         on conflict ("cycleStart", gender, "sourceTeamId") do update
+           set ${data.map((name) => `"${name}" = excluded."${name}"`).join(', ')}, "syncedAt" = now()
+         where excluded."rankingDate" >= o."rankingDate" and (${list('o.', data)}) is distinct from (${list('excluded.', data)})`,
+        [JSON.stringify(rows)],
+      ));
+    }
+    result = {
+      status: unmatched.length ? 'warning' : 'success',
+      dates: Object.fromEntries(rows.map((row) => [row.gender, row.rankingDate])),
+      rows: rows.length,
+      changed,
+      unmatched,
+    };
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+    result = { status: 'error', rows: 0, changed: 0, unmatched: [], error: String(error?.message || error) };
+  }
+  if (process.env.CC_AUTOMATION_RUN_ID) {
+    await recordAutomationSourceRun(client, {
+      runId: process.env.CC_AUTOMATION_RUN_ID,
+      source: 'uci_team_triennial',
+      status: result.status,
+      itemsFound: result.rows,
+      itemsMatched: result.rows - result.unmatched.length,
+      itemsChanged: result.changed,
+      errors: result.error ? 1 : 0,
+      summary: result,
+    });
+  }
+  return result;
+}
+
 // Días sin fecha nueva del ránking individual a partir de los cuales se avisa.
 // En temporada DataRide publica cada martes.
 const RIDER_RANKING_STALE_DAYS = 9;
@@ -621,6 +719,7 @@ async function main() {
     if (unmatched.length) {
       console.warn(`Aviso: ${unmatched.length} equipos sin asociación canónica:\n- ${unmatched.join('\n- ')}`);
     }
+    const triennial = await syncTriennial(client, Number(published[0].seasonYear));
     const refresh = shouldApply ? await refreshPublished(client) : null;
     const riders = await syncRiders(client);
 
@@ -640,7 +739,7 @@ async function main() {
       });
     }
 
-    console.log(JSON.stringify({ ok: true, seasons: results, refresh, riders }));
+    console.log(JSON.stringify({ ok: true, seasons: results, triennial, refresh, riders }));
   } finally {
     await client.end();
   }

@@ -124,7 +124,7 @@ Migración: `038_broadcasts_country_groups.sql`.
 
 ## Filtro por región en cliente
 
-### Web (`js/shared.js → filterBroadcastsByRegion`)
+### Web (`js/shared/broadcast-region.js → filterBroadcastsByRegion`)
 
 Filtro estricto por TZ del usuario:
 - Usuario europeo: `ALL + EUROPA + (su grupo si está cubierto)`.
@@ -138,6 +138,6 @@ Jornada conserva además la lista completa sin filtrar para el selector «Todas�
 
 ### Reglas al modificar
 
-- Añadir TZ nueva a un grupo europeo → `_COUNTRY_TZ_MAP` en `js/shared.js`.
-- Añadir grupo extracontinental nuevo → `_extracontinentalGroup` en `js/shared.js` + `visibleBroadcastCountries` en `RaceLogic.swift` y `RaceLogic.kt` + CHECK constraints en migraciones + `VALID_COUNTRY_GROUPS` en `send-push/index.ts` + `detectedCountryGroup` en `RegionService.swift` y `RegionDetector.kt`.
+- Añadir TZ nueva a un grupo europeo → `_COUNTRY_TZ_MAP` en `js/shared/broadcast-region.js`.
+- Añadir grupo extracontinental nuevo → `_extracontinentalGroup` en `js/shared/broadcast-region.js` + `visibleBroadcastCountries` en `RaceLogic.swift` y `RaceLogic.kt` + CHECK constraints en migraciones + `VALID_COUNTRY_GROUPS` en `send-push/index.ts` + `detectedCountryGroup` en `RegionService.swift` y `RegionDetector.kt`.
 - Cambiar whitelist de las apps → `visibleBroadcastCountries` en `RaceLogic.swift` y `RaceLogic.kt`. Mantener paridad con la web.

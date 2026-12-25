@@ -104,6 +104,12 @@
 @media (hover: hover) and (pointer: fine) {
   .tr-row--link:hover { background: var(--card-hover); box-shadow: var(--card-hover-shadow); }
 }
+/* Con enlace de corredor dentro, la fila usa una cubierta estirada para abrir
+   el equipo sin anidar <a>. */
+.tr-row--stretched { position: relative; }
+.tr-row__cover { position: absolute; inset: 0; border-radius: inherit; z-index: 0; }
+.tr-row--stretched > :not(.tr-row__cover) { position: relative; z-index: 1; pointer-events: none; }
+.tr-row--stretched a.tr-row__entity { pointer-events: auto; }
 
 /* En el feed: el nombre del corredor va en negrita y la flecha (→) lo separa
    ya del equipo de destino, así que no hace falta divisor extra. */
@@ -230,7 +236,36 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
 .tr-team-card__name { overflow-wrap:anywhere; }
 .tr-team-card__label { min-width:0; }
 .tr-team-card__label .tr-chip { margin:4px 0 0; font-size: var(--fs-1); }
+/* Sobre el color del equipo el violeta translúcido no se leía: su tinte, sobre la superficie de tarjeta. */
+.tr-team-card__label .tr-chip--doubt { background:linear-gradient(rgba(139,92,246,.16),rgba(139,92,246,.16)),var(--bg-card); }
 .tr-team-chevron { flex:none; font-size: var(--fs-5); opacity: 0.75; }
+/* Maillot a la izquierda en las losetas de equipo (Fichajes y portada de Equipos),
+   sobre fondo neutro del tema (--bg-card). Sin maillot, la tarjeta queda igual. */
+.tr-team-card--leading { padding: 0; gap: 0; overflow: hidden; align-items: stretch; }
+.eq-tile-jersey {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  padding: 4px 5px;
+  background: var(--bg-card);
+  box-sizing: border-box;
+}
+.eq-tile-jersey img { display: block; height: 44px; width: auto; max-width: 100%; object-fit: contain; }
+.tr-team-card--leading .tr-team-card__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 0 10px 10px;
+}
+.tr-team-card--leading .tr-team-chevron {
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 8px;
+}
 @media (max-width:1099px) { .tr-team-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width:760px) { .tr-team-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:360px) { .tr-team-grid { grid-template-columns:1fr; } }
@@ -410,7 +445,7 @@ html.light {
    siguen alineadas. */
 .tr-section-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:0.6rem; }
 .tr-section-head .tr-section-title { margin:0; }
-.tr-sort-toggle { display:inline-flex; align-items:center; justify-content:center; margin-block:-6px; padding:4px; border:0; border-radius:var(--radius-sm); background:transparent; color:var(--text-muted); cursor:pointer; }
+.tr-sort-toggle { display:inline-flex; align-items:center; justify-content:center; min-width:28px; min-height:28px; margin-block:-6px; padding:4px; border:0; border-radius:var(--radius-sm); background:transparent; color:var(--text-muted); cursor:pointer; }
 .tr-sort-toggle:hover { background:var(--hover-bg); color:var(--text); }
 .tr-sort-toggle:focus-visible { outline:2px solid var(--accent-text); outline-offset:2px; }
 
@@ -454,3 +489,75 @@ html.light {
 #trTeamView :is(div,ul):has(> .tr-row) { overflow:hidden; border-radius:var(--radius); background:var(--bg-card); box-shadow:var(--card-shadow); }
 #trTeamView :is(div,ul):has(> .tr-row) > .tr-row { margin:0; border-radius:0; box-shadow:none; }
 #trTeamView :is(div,ul):has(> .tr-row) > .tr-row + .tr-row { border-top:1px solid var(--border); }
+
+/* ── Maillot en la cabecera de equipo (Equipos y Fichajes) ──────── */
+.tr-team-header--jersey { padding: 0; gap: 0; overflow: hidden; align-items: stretch; }
+.tr-team-header--jersey .tr-team-header__text { min-width: 0; padding: 10px 14px; justify-content: center; align-self: center; }
+.eq-team-jersey {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  background: var(--bg-card);
+}
+.eq-team-jersey--flippable { padding: 0; }
+.eq-team-jersey-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 48px;
+  height: 100%;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+.eq-team-jersey-btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; border-radius: var(--radius-sm); }
+.eq-team-jersey-stage { display: block; perspective: 420px; }
+.eq-team-jersey-card {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+  transform: rotateY(var(--flip, 0deg));
+  transition: transform 0.38s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.eq-team-jersey-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.eq-team-jersey-face--back { transform: rotateY(180deg); }
+.eq-team-jersey-hint {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: flex;
+  width: 12px;
+  height: 12px;
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity var(--transition);
+}
+.eq-team-jersey-hint svg { width: 100%; height: 100%; display: block; }
+.eq-team-jersey-btn:hover .eq-team-jersey-hint,
+.eq-team-jersey-btn:focus-visible .eq-team-jersey-hint { opacity: 1; }
+.eq-team-jersey img { display: block; height: 76px; width: auto; object-fit: contain; }
+@media (max-width: 760px) {
+  .tr-team-header--jersey .tr-team-header__text { padding: 9px 12px; }
+  .eq-team-jersey { padding: 5px 9px; }
+  .eq-team-jersey--flippable { padding: 0; }
+  .eq-team-jersey-btn { padding: 5px 9px; }
+  .eq-team-jersey img { height: 58px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq-team-jersey-card { transition: none; transform: none; }
+  .eq-team-jersey-face--back { transform: none; display: none; }
+  .eq-team-jersey-btn.is-back .eq-team-jersey-face--front { display: none; }
+  .eq-team-jersey-btn.is-back .eq-team-jersey-face--back { display: block; }
+}

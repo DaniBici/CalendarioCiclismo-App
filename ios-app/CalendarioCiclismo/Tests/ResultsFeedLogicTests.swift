@@ -351,4 +351,27 @@ final class ResultsFeedLogicTests: XCTestCase {
         XCTAssertEqual(days[1].entries.map(\.race.id), ["Dos días"])
         XCTAssertEqual(days[1].entries[0].winners.map(\.category), ["WE"])
     }
+
+    func testInlineTeamsLinkRoundTrip() {
+        let riderUrl = ResultsFeedLogic.inlineTeamsURL(.rider("rider-123"))
+        XCTAssertNotNil(riderUrl)
+        XCTAssertEqual(riderUrl.flatMap(ResultsFeedLogic.inlineTeamsTarget(from:)), .rider("rider-123"))
+
+        let teamUrl = ResultsFeedLogic.inlineTeamsURL(.team("uae/emirates?1"))
+        XCTAssertNotNil(teamUrl)
+        XCTAssertEqual(teamUrl.flatMap(ResultsFeedLogic.inlineTeamsTarget(from:)), .team("uae/emirates?1"))
+
+        XCTAssertNil(ResultsFeedLogic.inlineTeamsURL(.rider("")))
+        XCTAssertNil(ResultsFeedLogic.inlineTeamsTarget(from: URL(string: "https://calendariociclismo.app")!))
+    }
+
+    func testFeedWinnerNameCarriesIds() {
+        let rider = FeedWinnerName(name: "Tadej Pogačar", team: "UAE Team Emirates", riderId: "r1", teamId: "t1")
+        XCTAssertEqual(rider.riderId, "r1")
+        XCTAssertEqual(rider.teamId, "t1")
+
+        let legacy = FeedWinnerName(name: "Nombre", team: nil)
+        XCTAssertNil(legacy.riderId)
+        XCTAssertNil(legacy.teamId)
+    }
 }

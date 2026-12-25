@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { piezasBase } from './base-html.mjs';
 import { RESERVA_ANDROID } from './reserva-android.mjs';
+import { turnos } from './turnos.mjs';
 import { headerHtml } from '../../js/header-html.js';
 
 const quitarScripts = html => html.replace(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>\s*/g, '');
@@ -49,16 +50,21 @@ export function paginasBajo(base, dir, omitir = []) {
 // lista las publica su familia, aunque el sitio base aún no lo sepa.
 const SIN_LISTA = { inscritos: 'No hay lista de inscritos disponible para esta carrera.', 'en/startlist': 'No startlist available for this race' };
 
-export function publicarInscritosSinLista(activos, salida, escribir, conservar = () => {}) {
+export async function publicarInscritosSinLista(activos, salida, escribir, conservar = () => {}) {
   let paginas = 0;
+  const ceder = turnos();
   const { tema, fuente } = activos;
   for (const [dir, aviso] of Object.entries(SIN_LISTA)) {
     for (const ruta of paginasBajo(activos.base, dir)) {
+      // Son más de 2000: se cede entre una y otra. Mirar si ya tiene lista y escribirla va de una vez.
+      await ceder();
       if (existsSync(join(salida, ruta, 'index.html')) && readFileSync(join(salida, ruta, 'index.html'), 'utf8').includes('startlist-grid')) {
         conservar(`${ruta}/index.html`);
         continue;
       }
-      const source = readFileSync(join(activos.base, ruta, 'index.html'), 'utf8');
+      let source;
+      // El sitio base pudo retirarla mientras se cedía.
+      try { source = readFileSync(join(activos.base, ruta, 'index.html'), 'utf8'); } catch { continue; }
       if (!/class="[^"]*\bloading\b/.test(source)) continue;
       const pagina = conIsla(source, { tema, fuente, clasicos: activos.clasicos, css: activos.inscritos.css, isla: activos.inscritos.isla });
       if (!pagina) continue;

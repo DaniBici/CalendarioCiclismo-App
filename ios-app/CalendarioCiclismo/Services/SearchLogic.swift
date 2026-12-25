@@ -6,8 +6,9 @@ import Foundation
 /// Solo entra lo que tiene pantalla a la que ir: la carrera con jornadas
 /// publicadas (por etapas, su competición; de un día, su jornada), cada jornada
 /// de etapa, las pruebas de ciclocross publicadas y los equipos de las cuatro
-/// divisiones del mercado (con vista propia en Fichajes). Las carreras sin
-/// jornadas publicadas, las canceladas y las `isNoClickable` no entran.
+/// divisiones del mercado (con vista propia en Fichajes). Una carrera sin
+/// jornadas publicadas entra solo con lista importada, y abre esa lista. Las
+/// canceladas y las `isNoClickable` no entran.
 ///
 /// Años: el civil anterior, el actual y el siguiente. La frontera entre ellos no
 /// es un corte de datos sino el orden: a igual coincidencia de texto, primero lo
@@ -32,6 +33,8 @@ struct SearchRaceRow: Codable, Sendable {
     let startDate: String?
     let endDate: String?
     let eventClass: String?
+    let startlistImportedAt: String?
+    let startlistProvisional: Bool?
 
     /// Categoría con la clase del evento (JO, JC, JR) sobre la de la prueba.
     var category: String? { eventClass ?? uciCategory }
@@ -104,7 +107,19 @@ enum SearchLogic {
     static let maxResults = 24
     private static let minChars = 2
 
-    enum Kind: Sendable { case race, stage, cx, team }
+    enum Kind: Sendable { case race, stage, cx, team, rider }
+
+    /// Corredor con ficha (afiliación de la temporada en WT, PT, WWT o PRW).
+    struct Rider: Sendable {
+        let riderId: String
+        let name: String
+        let teamName: String?
+        let nationality: String?
+        var photoThumbUrl: String? = nil
+        var initials: String = ""
+        var backgroundHex: String? = nil
+        var textHex: String? = nil
+    }
 
     /// Equipo del mercado con su nombre anterior y la temporada de la que salen sus colores.
     struct Team: Sendable {
@@ -124,6 +139,9 @@ enum SearchLogic {
         var day: SearchDayRow? = nil
         var cx: SearchCxRow? = nil
         var team: Team? = nil
+        var rider: Rider? = nil
+        /// Carrera sin jornadas publicadas con lista importada: abre la lista.
+        var opensStartlist = false
         let main: String
         let extra: String
         let start: String
@@ -207,9 +225,19 @@ enum SearchLogic {
         let daysByRace = Dictionary(grouping: days, by: { $0.raceId ?? "" })
         for race in source.races {
             if race.isCancelled == true || race.isNoClickable == true { continue }
-            guard let own = daysByRace[race.id], !own.isEmpty, let raceStart = race.startDate else { continue }
+            guard let raceStart = race.startDate else { continue }
             let raceEnd = race.endDate ?? raceStart
             let rank = RaceLogic.categoryRank(category: race.category, name: race.name, country: race.countryCode)
+            guard let own = daysByRace[race.id], !own.isEmpty else {
+                // Sin jornadas publicadas: solo con lista importada, que es lo que abre.
+                if !(race.startlistImportedAt ?? "").isEmpty {
+                    entries.append(Entry(
+                        kind: .race, race: race, opensStartlist: true,
+                        main: foldAll(race.name, race.nameEn), extra: "",
+                        start: raceStart, end: raceEnd, rank: rank))
+                }
+                continue
+            }
             let playable = own.filter { $0.isRestDay != true && $0.isCancelledDay != true }
             if race.isOneDay {
                 let day = playable.first ?? own[0]
@@ -256,6 +284,14 @@ enum SearchLogic {
         return entries
     }
 
+    /// Entradas de los corredores con ficha, detrás de los equipos a igual coincidencia.
+    static func riderEntries(_ riders: [Rider]) -> [Entry] {
+        riders.map { rider in
+            Entry(kind: .rider, rider: rider, main: foldAll(rider.name), extra: "",
+                  start: "", end: "", rank: 10)
+        }
+    }
+
     private static func hasWords(_ text: String, _ words: [String]) -> Bool {
         words.allSatisfy { text.contains(" \($0)") }
     }
@@ -269,9 +305,10 @@ enum SearchLogic {
         return !entry.extra.isEmpty && hasWords(entry.extra, words) ? 2 : 0
     }
 
-    // Equipos antes que pruebas (-1); después, lo que está en curso o por venir (0) y lo disputado (1).
+    // Equipos y corredores antes que pruebas (-1); después, lo que está en curso
+    // o por venir (0) y lo disputado (1).
     private static func band(_ entry: Entry, _ todayKey: String) -> Int {
-        entry.kind == .team ? -1 : (entry.end >= todayKey ? 0 : 1)
+        entry.kind == .team || entry.kind == .rider ? -1 : (entry.end >= todayKey ? 0 : 1)
     }
 
     private static func isBefore(_ a: Result, _ b: Result, todayKey: String) -> Bool {

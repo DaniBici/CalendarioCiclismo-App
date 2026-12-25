@@ -25,12 +25,11 @@ guarda: quien tenía Cat. UCI sin haberlo cambiado pasa a Nivel. «Ordenar» mue
 flechas y el orden activo en las tres plataformas (web
 `js/components/sort-menu.js`).
 
-Burbujas de la primera visita (web y apps desde la 5.2.4): la primera vez que
-se ve Hoy de carretera y la primera vez que se ve Hoy de Ciclocross, una sobre
-«Filtros» y, tras «Siguiente», otra sobre «Ordenar». Nunca bajo el arranque,
-la bienvenida, la hoja de apoyo o el aviso de cookies. Web
-`js/components/today-tip.js`; iOS TipKit (`TodayTips.swift`); Android
-`RichTooltip` (`TodayTips.kt`).
+Burbujas de la primera visita (apps desde la 5.2.4; retiradas en la web el
+2026-12-20): en iOS (`TodayTips.swift`) y Android (`TodayTips.kt`), la primera
+vez que se ve Hoy de carretera y la primera vez que se ve Hoy de Ciclocross,
+una sobre «Filtros» y, tras «Siguiente», otra sobre «Ordenar». Nunca bajo el
+arranque, la bienvenida, la hoja de apoyo o el aviso de cookies.
 
 Posición: en Hoy de carretera y de Ciclocross, «Filtros» y «Ordenar» van a la
 derecha de la fila de la fecha (el día y el mes a la izquierda, «24 de
@@ -49,7 +48,7 @@ Franja web (Hoy de carretera y de Ciclocross, desde 2026-10-21): conmutador
 derecha y filete antes de las tarjetas. Fecha completa, «Miércoles, 21 de
 octubre», salvo en móvil sin conmutador, donde comparte fila con los
 desplegables y queda en «21 de octubre»; en móvil con conmutador pasa a su
-propia línea sobre el filete. `agendaDateHtml` (`js/shared.js`), `.agenda-date`.
+propia línea sobre el filete. `agendaDateHtml` (`js/shared/agenda-date.js`), `.agenda-date`.
 
 Las carreras seleccionadas como destacadas solo reciben prioridad y presentación especial en Nivel y Categoría. En Hora TV y Hora meta se ordenan por su horario y usan tarjetas normales; la selección se conserva y el formato destacado reaparece al volver a Nivel o Categoría. En layouts de varias columnas, solo las destacadas de Nivel y Categoría ocupan todo el ancho.
 
@@ -246,15 +245,26 @@ Web: cada cambio de día muestra la carga y relee el mes del día de destino.
   `mountDisciplineSwitch` (`js/components/discipline-switch.js`),
   `syncDayUrl` (`js/app.js`), `js/home.js`, `js/page-loading.js` y
   `viewSwitchHtml` (`js/resultados-feed.js`).
-- **Resultados:** en esos mismos periodos, Ciclocross, Carretera y Ránking UCI
-  con Ciclocross por defecto (web `feedViews`, iOS `ResultsFeedTabs`,
-  Android `ResultsSections`). Desde el primer lunes de enero hasta el domingo
+- **Resultados:** en esos mismos periodos, Ciclocross, Carretera, Victorias y
+  Ránking UCI con Ciclocross por defecto (web `feedViews`, iOS
+  `ResultsFeedTabs`, Android `ResultsSections`). Desde el primer lunes de enero hasta el domingo
   anterior al primer lunes de marzo, y desde el tercer lunes de agosto hasta la
-  Chrono des Nations, Carretera, Ciclocross y Ránking UCI con Carretera por
-  defecto (decisión de Dani, 2026-12-07). En la web las tres vistas forman
-  desde el 2026-10-23 un conmutador de tres opciones con el estilo del de Hoy
-  («CX | Ruta | Ránking» hasta 600 px); sin Ciclocross, Últimos resultados y
-  Ránking UCI siguen como títulos con subrayado.
+  Chrono des Nations, Carretera, Ciclocross, Victorias y Ránking UCI con
+  Carretera por defecto (decisión de Dani, 2026-12-07). En la web forman todo
+  el año un conmutador con el estilo del de Hoy («CX | Ruta | Victorias |
+  Ránking» hasta 600 px), y con ese mismo estilo van debajo los selectores de
+  Victorias y del Ránking UCI.
+- **Victorias (decisión de Dani, 2026-12-24):** corredores y equipos, en
+  masculino y femenino, por número de victorias: generales finales, etapas
+  (desde que se carga su clasificación, sin esperar a la general) y pruebas de
+  un día. No cuentan las clasificaciones complementarias ni los campeonatos
+  sub23. Abre en la temporada en curso y da acceso a la anterior. Comparte con
+  Hoy y Calendario el filtro de nivel; sin filtro cuenta todo. A igual número
+  comparten puesto. Datos: `season_win_ranking`.
+- **Ránking UCI:** «Anual | Trienio», cada uno en masculino y femenino. El
+  trienio es uno solo y no lleva años en el título (decisión de Dani,
+  2026-12-24); marca el corte de las licencias WorldTour. Cálculo en
+  `docs/runbooks/results-vps.md`.
 - **Barra de cinco destinos todo el año (5.2.0, D1 de
   `docs/plans/videos-5-2.md`, confirmada por Dani el 2026-11-11):** Hoy ·
   Resultados · Vídeos · Fichajes · Calendario. Ciclocross queda dentro de Hoy
@@ -269,7 +279,7 @@ Web: cada cambio de día muestra la carga y relee el mes del día de destino.
 - **Sin Ciclocross del primer lunes de marzo al domingo anterior al tercer
   lunes de agosto** (decisión de Dani, 2026-12-07; en 2027, del 1-3 al 15-8):
   Hoy muestra solo Hoy de carretera, sin conmutador «CX | Ruta»; Resultados,
-  Últimos resultados y Ránking UCI; Vídeos, Carretera sin conmutador. La web
+  Últimos resultados, Victorias y Ránking UCI; Vídeos, Carretera sin conmutador. La web
   conserva `/ciclocross/` y `/resultados/ciclocross/` por URL. Regla anual:
   web `cyclocrossAvailable` (`js/services/today-season.js`), apps
   `RoadTodayAvailability.isCyclocrossAvailable`; se reevalúa al volver a
@@ -334,14 +344,31 @@ Re-descarga sin togglear `isLoading`. Éxito → háptico `.success`.
 | iOS | `SeasonViewModel.swift` — `racesByMonth`, `shouldCollapseToAll` | `SeasonView.swift` — `bestMonthIndex()`, `syncMonthIndex()` |
 | Android | estado local en `SeasonScreen` | `SeasonScreen.kt` — `bestPageIndex()` |
 
+## Menú de la web con Equipos y Calendario desde la fecha (6.0, 2026-12-20)
+
+- Escritorio y tableta: Hoy · Próximas · Resultados · Equipos · Vídeos · Calendario. Barra inferior de móvil (hasta 760 px):
+  Hoy · Próximas · Resultados · Equipos · Vídeos, como las apps. `PRIMARY_NAV_ITEMS` y `NAV_DESKTOP_ONLY = {calendar}` en
+  `js/header-html.js`; `css/app.css` oculta `.primary-nav__main--desktop` hasta 760 px.
+- La fecha de la franja de Hoy y Próximas de carretera (todos los anchos) es un enlace a Calendario: icono de calendario, fecha
+  y flecha, `aria-label` «Abrir calendario» / «Open calendar» (`agendaDateLinkHtml` y `paintAgendaDate` en `js/shared/agenda-date.js`).
+  Abre Mes en el mes de la fecha (`/calendario/?vista=mes&mes=AAAA-MM`, `/en/calendar/?view=month&month=AAAA-MM`;
+  en Hoy sigue al día elegido); en ciclocross la fecha es texto (`agendaDateTextHtml`), porque Calendario es solo de carretera. Próximas no
+  tenía fecha en la web: lleva la de hoy, como las apps. La pintan `js/app.js`, `js/ciclocross.js`, `js/proximas.js` y, en
+  lo publicado, `familia-hoy.mjs`, `familia-portada.mjs` y `familia-proximas.mjs`.
+- En Calendario y Fichajes, hasta 760 px ningún destino de la barra está activo, y en Equipos la barra superior de móvil
+  lleva el título en vez de la marca: las tres llevan flecha de volver (`back-btn--movil`, que `headerHtml` pone sola si la
+  sección activa está en `BACK_MOVIL`); desde 761 px es el hueco invisible de siempre. Va a la página de origen si es del
+  sitio y, si no, a la portada: `volverMovil` (`tools/publicacion/cliente/volver.js`) en lo publicado, que descarta las
+  páginas cuya flecha lleva a la sección (fichas de Equipos, jornadas en Calendario), y `js/header.js` en el resto. Con la
+  flecha, las acciones de la cabecera se estrechan (como por debajo de 360 px) para caber en una fila desde 360 px.
+
 ## Próximas y rutas de Hoy (web, desde 2026-12-09)
 
 Rutas: Próximas en `/`, `/ciclocross/` y `/carretera/` (SEO de cada disciplina) y en `/proximas/`, `/proximas/ciclocross/` y
 `/proximas/carretera/` (SEO propio; permanentes); solo `/` lleva el SEO de la home (EN `/en/`, `/en/cyclocross/`, `/en/road/`, `/en/upcoming/`,
 `/en/upcoming/cyclocross/`, `/en/upcoming/road/`). El cintillo va entre la cabecera y la barra, como en Hoy; Hoy en `/hoy/` (la disciplina de la temporada), `/hoy/ciclocross/` y `/hoy/carretera/` (EN
-`/en/today/…`). El menú tiene cinco destinos (Hoy · Próximas · Resultados · Vídeos · Calendario, como las apps desde 2026-12-12; Fichajes solo en el pie y el cintillo; `PRIMARY_NAV_ITEMS` y `FOOTER_SECTION_ITEMS` en `js/header-html.js`), también en la barra inferior móvil, con Hoy siempre resaltado. Entre Próximas y Hoy hay un botón de vista
-(`viewLinkHtml` en `js/components/discipline-switch.js`) con la burbuja de primera visita (`scheduleProximasTip`,
-clave `cc_proximas_tip`). El conmutador de disciplina conserva la vista: `disciplineSwitchHtml(…, 'hoy'|'proximas')`.
+`/en/today/…`). El menú tuvo cinco destinos (Hoy · Próximas · Resultados · Vídeos · Calendario, como las apps desde 2026-12-12, hasta la 6.0: ver arriba; Fichajes solo en el pie y el cintillo; `PRIMARY_NAV_ITEMS` y `FOOTER_SECTION_ITEMS` en `js/header-html.js`), también en la barra inferior móvil, con Hoy siempre resaltado. Entre Próximas y Hoy hay un botón de vista
+(`viewLinkHtml` en `js/components/discipline-switch.js`; la burbuja de primera visita se retiró en la web). El conmutador de disciplina conserva la vista: `disciplineSwitchHtml(…, 'hoy'|'proximas')`.
 Chincheta en Próximas (web): `/` y `/proximas/` se publican en Ciclocross durante la temporada; `familia-proximas.mjs` les añade un script en el `<head>` que, con `cc_default_discipline=road`, redirige a `/carretera/` (`/en/road/`) antes de pintar. Android e iOS la leen al arrancar (`showsRoadToday`).
 
 Cambio de enero: se automatiza con la fecha de las apps. Desde el primer lunes de 2027 (4-1-2027,
@@ -351,7 +378,8 @@ Cambio de enero: se automatiza con la fecha de las apps. Desde el primer lunes d
 El conmutador CX / Ruta pone delante la disciplina inicial («CX | Ruta» hasta el primer lunes del año, «Ruta | CX» desde
 entonces: `cyclocrossHome` en `disciplineSwitchHtml`). La web ya no tiene botón Hoy / Próximas ni burbuja de presentación.
 
-Apps (5.6): barra de cinco destinos Hoy · Próximas · Resultados · Vídeos · Calendario; Fichajes sale de la barra y se
+Apps: barra de cinco destinos, desde la 6.0 Hoy · Próximas · Resultados · Equipos · Vídeos (en la 5.6, Vídeos ·
+Calendario al final; ahora Calendario se abre desde la fecha de Hoy y Próximas). Fichajes, fuera de la barra, se
 abre desde el cintillo y los enlaces sobre la pila de Hoy o de Próximas. Próximas es la pestaña inicial hasta el primer
 lunes de 2027 (4-1-2027) y Hoy desde entonces (`RoadTodayAvailability.isUpcomingDefault`, iOS y Android). Próximas y Hoy
 comparten el conmutador «CX | Ruta» con chincheta en Ruta (`default_discipline` en `UserDefaults` / `AppPreferences`),

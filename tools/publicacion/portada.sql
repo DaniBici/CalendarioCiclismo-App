@@ -46,8 +46,40 @@ select
      from publicadas r
     where r."dateKey" between (left(r."seasonKey", 4) || '-08-01')::date
                           and ((left(r."seasonKey", 4)::int + 1)::text || '-03-01')::date - 1) as rondas,
+  -- Rondas de otro torneo que cada reglamento suma a su clasificación (`extras.externalRounds`),
+  -- agrupadas por temporada y torneo para numerar `n/total` sin copiar todo `pointsScheme`.
+  (select coalesce(jsonb_object_agg(por_temporada."seasonKey", por_temporada.torneos), '{}'::jsonb)
+     from (select ext."seasonKey", jsonb_object_agg(ext.tournament_id, ext.race_ids) as torneos
+             from (select t."seasonKey", t.id as tournament_id,
+                          jsonb_agg(distinct e->>'raceId' order by e->>'raceId') as race_ids
+                     from cx_tournaments t,
+                          jsonb_each(coalesce(t."pointsScheme"->'categories', '{}'::jsonb)) cat(k, v),
+                          jsonb_array_elements(case when jsonb_typeof(cat.v->'extras'->'externalRounds') = 'array'
+                                                    then cat.v->'extras'->'externalRounds' else '[]'::jsonb end) e
+                    where nullif(e->>'raceId', '') is not null
+                    group by t."seasonKey", t.id) ext
+            group by ext."seasonKey") por_temporada) as rondas_externas,
   (select filas from destacadas) as featured,
   (select coalesce(jsonb_agg(to_jsonb(h) order by h.position), '[]'::jsonb) from cintillo h) as today_highlights,
+  -- Caras del cintillo de Equipos (targetType 'teams' y 'rider'), con la forma de cintillo_featured_riders.
+  (select coalesce(jsonb_agg(to_jsonb(f)), '[]'::jsonb)
+     from public.cintillo_featured_riders(array(
+       select distinct id from (
+         select unnest(c."featuredRiderIds") as id from cintillo c
+          where c."targetType" = 'teams' and c."featuredRiderIds" is not null
+         union
+         select c."riderId" as id from cintillo c
+          where c."targetType" = 'rider' and c."riderId" is not null
+       ) ids
+     )) f) as cintillo_riders,
+  -- Equipos de temporada para el cintillo (targetType 'team'): se lee el directorio entero
+  -- cuando hay alguna entrada de equipo para resolver exactamente el mismo slug desambiguado.
+  (select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb)
+     from public.season_teams(
+       extract(year from (now() at time zone 'Europe/Madrid'))::int
+       + case when extract(month from (now() at time zone 'Europe/Madrid')) >= 8 then 1 else 0 end
+     ) t
+    where exists (select 1 from cintillo c where c."targetType" = 'team')) as cintillo_teams,
   (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'nameEn', r."nameEn", 'logoUrl', r."logoUrl",
             'slug', r.slug, 'slugEn', r."slugEn", 'hideFlag', r."hideFlag", 'countryCode', r."countryCode",
             'startlistImportedAt', r."startlistImportedAt")), '[]'::jsonb)
@@ -62,7 +94,7 @@ select
             'seasonKey', t."seasonKey", 'logoUrl', t."logoUrl")), '[]'::jsonb)
      from cx_tournaments t where t.id in (select "cxTournamentId" from cintillo where "cxTournamentId" is not null)) as cx_tournaments,
   -- Próximas de carretera: carreras que terminan desde hace 5 días o empiezan en los próximos 70, con sus
-  -- jornadas publicadas y lo que hace falta para decir qué materiales tienen (perfil visible, GPX, TV, vídeos,
+  -- jornadas publicadas y lo que hace falta para decir qué materiales tienen (perfil visible, GPX, TV, orden de salida, vídeos,
   -- clasificaciones por jornada y meta estimada), más las 150 últimas terminadas antes (sin jornadas) para que
   -- «Recientes» tenga de dónde tirar con un filtro activo. Forma que lee js/services/proximas-road.js.
   (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'nameEn', r."nameEn", 'slug', r.slug, 'slugEn', r."slugEn",
@@ -80,6 +112,7 @@ select
                         'stageNumber', d."stageNumber", 'isRestDay', d."isRestDay", 'isCancelledDay', d."isCancelledDay",
                         'hasProfile', d."elevationProfile"->'points'->1 is not null and not coalesce(d."profileNotViewable", false),
                         'hasRoute', d."routeGpxUrl" is not null, 'tvStatus', d."tvStatus",
+                        'hasStartOrder', d."startOrderImportedAt" is not null,
                         'estimatedFinishTimeUtc', d."estimatedFinishTimeUtc",
                         'hasResults', exists (select 1 from race_uci_stages s
                                               where s."raceId" = r.id and s."keepForWeb" and s."rowCount" > 0

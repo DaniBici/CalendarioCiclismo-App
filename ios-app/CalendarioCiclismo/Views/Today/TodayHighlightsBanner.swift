@@ -49,7 +49,11 @@ struct TodayHighlightsBanner: View {
     /// la dirección de la transición de deslizamiento.
     @State private var slideForward: Bool = true
     @State private var advanceTimer: Timer?
+    /// Ventana de menos de 380 pt: la entrada de Equipos lleva tres caras, que
+    /// con cuatro el título no cabe en dos líneas (igual en web y Android).
+    @State private var isNarrow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     // MARK: - Métricas de diseño
@@ -71,14 +75,18 @@ struct TodayHighlightsBanner: View {
     // MARK: - Tarjeta
 
     private var bannerCard: some View {
-        // La tarjeta toma su altura del contenido. El color de
-        // marca tiñe muy levemente el material.
+        // La tarjeta toma la altura de la entrada más alta, para que no cambie
+        // (ni mueva la lista) al pasar de una a otra.
         //
         // Un único slide visible: el auto-advance / swipe cambia el índice y la
         // transición `.move` desliza en la dirección del gesto. No se usa
         // TabView (infla con chrome interno y captura el gesto antes que el
         // DragGesture) ni ScrollView paging (binding Int? frágil).
         ZStack {
+            ForEach(viewModel.items) { item in
+                slideLabel(item: item)
+            }
+            .hidden()
             slideRow
             if viewModel.items.count > 1 {
                 HStack(spacing: 0) {
@@ -88,6 +96,8 @@ struct TodayHighlightsBanner: View {
                 }
             }
         }
+        // Sin esto, `maxHeight: .infinity` ocuparía el alto que ofrezca el padre.
+        .fixedSize(horizontal: false, vertical: true)
         .background(cardSurface)
         .clipShape(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous))
         .ccCardShadow()
@@ -95,6 +105,7 @@ struct TodayHighlightsBanner: View {
         .frame(maxWidth: AdaptiveLayoutPolicy.headerStripMaxWidth)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, cardHorizontalMargin)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 380 } action: { isNarrow = $0 }
         // Swipe horizontal manual para cambiar de slide. `highPriorityGesture`
         // garantiza que SwiftUI atienda primero el swipe antes que cualquier
         // tap interno o scroll vertical del padre.
@@ -131,20 +142,32 @@ struct TodayHighlightsBanner: View {
             // capturaba el touch antes de que el DragGesture pudiera detectar
             // el swipe horizontal. Con tap+drag explícitos coexisten sin
             // conflicto.
-            slideLabel(item: item)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { tapSlide(item) }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(item.title), \(item.detail)")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint(LocaleService.t(
-                    "Abre este destacado",
-                    "Opens this highlight"
-                ))
-                .accessibilityAction { tapSlide(item) }
-                .id(currentIndex)
-                .transition(slideTransition)
+            if item.isTeams {
+                // Las caras son botones propios (nombre completo); el texto
+                // abre la portada de Equipos.
+                slideLabel(item: item)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { tapSlide(item) }
+                    .accessibilityElement(children: .contain)
+                    .id(currentIndex)
+                    .transition(slideTransition)
+            } else {
+                slideLabel(item: item)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { tapSlide(item) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(item.title), \(item.detail)")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(LocaleService.t(
+                        "Abre este destacado",
+                        "Opens this highlight"
+                    ))
+                    .accessibilityAction { tapSlide(item) }
+                    .id(currentIndex)
+                    .transition(slideTransition)
+            }
         }
     }
 
@@ -173,7 +196,32 @@ struct TodayHighlightsBanner: View {
         )
     }
 
+    @ViewBuilder
     private func slideLabel(item: TodayHighlightView) -> some View {
+        if item.isTeams {
+            // Cada cara abre la ficha de su corredor; el resto de la tarjeta,
+            // la portada de Equipos (`tapSlide`).
+            TeamsBannerSlide(
+                stars: item.stars,
+                maxFaces: isNarrow ? 3 : 4,
+                title: item.title,
+                detail: item.detail,
+                onOpen: { tapSlide(item) },
+                onTapRider: { riderId in
+                    Haptics.play(.primaryAction)
+                    stopAdvance()
+                    onOpenTarget?(.rider(riderId: riderId))
+                }
+            )
+                .padding(.horizontal, viewModel.items.count > 1 ? 44 : 14)
+                .padding(.vertical, 14)
+                .contentShape(Rectangle())
+        } else {
+            standardSlideLabel(item: item)
+        }
+    }
+
+    private func standardSlideLabel(item: TodayHighlightView) -> some View {
         HStack(spacing: 12) {
             // Slot de logo de tamaño fijo: reserva el espacio aunque el
             // AsyncImage aún no haya cargado, evitando saltos de layout. Cuando
@@ -211,6 +259,20 @@ struct TodayHighlightsBanner: View {
                     .padding(6)
                     .foregroundStyle(AppTheme.accent)
                     .frame(width: logoSide, height: logoSide)
+            } else if item.isTeam, let team = item.team {
+                if let thumb = team.jerseyThumbUrl {
+                    TeamJerseyImage(urlString: thumb, height: logoSide)
+                } else if let stripes = team.stripesTeam {
+                    TeamColorBands(team: stripes)
+                        .frame(width: logoSide, height: logoSide)
+                }
+            } else if item.isRider, let rider = item.rider {
+                RiderFace(
+                    photo: rider.photoThumbUrl,
+                    initials: "\(rider.firstName?.first.map(String.init) ?? "")\(rider.lastName?.first.map(String.init) ?? "")".uppercased(),
+                    colors: TeamHeaderPalette.colors(background: rider.headerBg, text: rider.headerText),
+                    size: logoSide
+                )
             } else if item.cxRace != nil || item.cxTournament != nil {
                 RaceLogo(item.logoUrl, size: logoSide)
             } else if let logoUrl = item.logoUrl, let url = URL(string: logoUrl) {
@@ -230,14 +292,14 @@ struct TodayHighlightsBanner: View {
                 Text(item.title)
                     .ccFont(.s14, weight: .semibold)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.stacksTeamsRows ? nil : 1)
                 // Subtítulo + chevron en la misma fila — el chevron no compite
                 // por espacio con el título.
                 HStack(spacing: 5) {
                     Text(item.detail)
                         .ccFont(.s13)
                         .foregroundStyle(AppTheme.textMuted)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.stacksTeamsRows ? nil : 1)
                     Image(ccSymbol: "chevron.right")
                         .font(.cc(10, weight: .semibold))
                         .foregroundStyle(AppTheme.textMuted.opacity(0.55))
@@ -266,7 +328,7 @@ struct TodayHighlightsBanner: View {
         stopAdvance()
         guard let target = item.target else { return }
         switch target {
-        case .stage, .race, .startlist, .startOrder:
+        case .stage, .race, .startlist, .startOrder, .teams, .team, .rider:
             onOpenTarget?(target)
         // El push a Campeonatos lo hace el padre por VALOR (ver `onTapChampionships`).
         case .championships:       onTapChampionships?()

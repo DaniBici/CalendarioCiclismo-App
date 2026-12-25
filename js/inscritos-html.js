@@ -8,8 +8,14 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { teamHeaderColors } from './team-appearance.js';
-import { esc, buildRaceHero, stageResultsLink, raceViewHeadHtml, stagesCountText, raceDateRangeText, raceDateRangeShortText, formatDateKeyLong, buildActionButtons, raceDateKeys, stageLabel,
-         raceLayoutHtml, isNoTeamPlaceholderTeam, SEP, sepHtml } from './shared.js';
+import { esc, SEP, sepHtml } from './shared/html.js';
+import { raceDateRangeText, raceDateRangeShortText, formatDateKeyLong, raceDateKeys } from './shared/dates.js';
+import { stageLabel } from './shared/stage-labels.js';
+import { teamLinkUrl, riderLinkUrl } from './shared/urls.js';
+import { stageResultsLink } from './shared/stage-lists.js';
+import { buildActionButtons } from './shared/action-buttons.js';
+import { buildRaceHero, raceViewHeadHtml, stagesCountText, raceLayoutHtml } from './shared/race-header.js';
+import { isNoTeamPlaceholderTeam } from './no-team-placeholder.js';
 import { flagIconUrl } from './flag-url.js';
 import { t, getLang } from './i18n.js';
 import { startlistHeroInfo } from './startlist/data.js';
@@ -50,9 +56,13 @@ function riderHtml(r, riderOutMap, race, jerseys) {
   const out = r.globalRiderId ? riderOutMap.get(r.globalRiderId) : null;
   const entry = r.globalRiderId ? jerseys?.byRider?.get(r.globalRiderId) : null;
   const jersey = entry ? riderJerseyHtml(entry, { designs: jerseys.designs, lang: getLang(), gender: race.gender, idPrefix: 'sl-' }) : '';
+  const riderHref = riderLinkUrl(r.globalRiderId);
+  const nameHtml = riderHref
+    ? `<a class="so-link startlist-rider__name" translate="no" href="${esc(riderHref)}">${esc(r.firstName)} ${esc(r.lastName)}</a>`
+    : `<span class="startlist-rider__name" translate="no">${esc(r.firstName)} ${esc(r.lastName)}</span>`;
   return `<div class="startlist-rider${out ? ' startlist-rider--out' : ''}">`
     + `<span class="startlist-rider__dorsal">${r.dorsal || ''}</span>${flag}`
-    + `<span class="startlist-rider__name" translate="no">${esc(r.firstName)} ${esc(r.lastName)}</span>${riderMarksHtml(r, race, jersey)}`
+    + `${nameHtml}${riderMarksHtml(r, race, jersey)}`
     + `${out ? `<span class="startlist-rider__out">${sepHtml(riderOutText(out))}</span>` : ''}</div>`;
 }
 
@@ -63,12 +73,17 @@ function teamHtml(race, team, data) {
   if (!isNoTeamPlaceholderTeam(team)) {
     const gTeam = team.teamId ? data.globalTeamById[team.teamId] : null;
     const colors = teamHeaderColors(gTeam);
-    // Nombre del equipo como texto plano (las fichas públicas de equipo se retiraron).
+    // Corredores y equipos enlazan siempre que tengan ficha, también en
+    // carreras sin jornadas publicadas (decisión de Dani 2026-12-20).
+    const teamHref = teamLinkUrl(gTeam || team.teamId);
+    const teamNameHtml = teamHref
+      ? `<a class="so-link startlist-team__name" translate="no" href="${esc(teamHref)}">${esc(team.displayName)}</a>`
+      : `<span class="startlist-team__name" translate="no">${esc(team.displayName)}</span>`;
     const confirm = race.startlistProvisional
       ? `<span class="startlist-team__confirm${team.isConfirmed ? ' startlist-team__confirm--yes' : ''}" title="${team.isConfirmed ? 'Confirmado' : 'Pendiente de confirmar'}">${team.isConfirmed ? CONFIRMED_ICON : PENDING_ICON}</span>`
       : '';
     header = `<div class="startlist-team__header${gTeam ? ' startlist-team__header--enriched' : ''}" style="background:${colors.background};color:${colors.text}">`
-      + `<span class="startlist-team__name" translate="no">${esc(team.displayName)}</span>${confirm}</div>`;
+      + `${teamNameHtml}${confirm}</div>`;
   }
   const riders = (data.ridersByTeam[team.id] || []).map(r => riderHtml(r, data.riderOutMap, race, data.jerseys)).join('');
   return `<div class="startlist-team">${header}<div class="startlist-team__riders">${riders}</div></div>`;
@@ -85,6 +100,10 @@ function teamHtml(race, team, data) {
 export function inscritosHtml(race, data, { oneDayRd = null, assets = [], atStage = null } = {}) {
   const isEn = getLang() === 'en';
   const { heroLabel } = startlistHeroInfo(race, data.raceDays);
+  // Sin jornadas publicadas la carrera no tiene página (competición vacía o
+  // jornada que da 404): ni el título ni los botones enlazan a ella. La web
+  // oficial se mantiene. Ver docs/memory/carretera.md.
+  const racePage = (data.raceDays || []).length > 0;
   // Panel de botones (web oficial · "Ir a la carrera" · recorrido en un día),
   // fuente única en shared.buildActionButtons. En vueltas por etapas solo salen
   // web oficial + "Ir a la carrera"; en un día, todo el recorrido de la jornada.
@@ -94,6 +113,7 @@ export function inscritosHtml(race, data, { oneDayRd = null, assets = [], atStag
     view: 'inscritos',
     assets,
     hasStartlist: true,
+    racePage,
     style: 'margin:0 auto 0.85rem', standalone: true,
     // Clasificaciones de la prueba de un día: vienen con su jornada.
     ...(oneDayRd ? stageResultsLink(race, oneDayRd, [], buildInhouseResultsMatcher(oneDayRd.races?.race_uci_stages)) : {}),
@@ -125,7 +145,7 @@ export function inscritosHtml(race, data, { oneDayRd = null, assets = [], atStag
   const stage = atStage != null ? stageLabel(atStage) : stagesCountText(race, data.raceDays);
   const dayKey = atStageDay?.dateKey || (race.raceFormat === 'one_day' ? start : '');
   return raceLayoutHtml({
-    headerHtml: buildRaceHero(oneDayRd || {}, race, { stage, date: dayKey ? formatDateKeyLong(dayKey) : raceDateRangeText(start, end), shortDate: dayKey ? '' : raceDateRangeShortText(start, end), asideHtml: startlistLevelHtml(race), showCategory: false, stageHeader: false, facts: countsHtml }),
+    headerHtml: buildRaceHero(oneDayRd || {}, race, { stage, date: dayKey ? formatDateKeyLong(dayKey) : raceDateRangeText(start, end), shortDate: dayKey ? '' : raceDateRangeShortText(start, end), asideHtml: startlistLevelHtml(race), showCategory: false, stageHeader: false, facts: countsHtml, ...(racePage ? {} : { nameHref: '' }) }),
     cardHtml: actionButtonsHtml,
     mainHtml: raceViewHeadHtml({ label: heroLabel, stats: statsLine, action: pdfAction }) + provisional
       + `<div class="startlist-grid">${data.teams.map(team => teamHtml(race, team, data)).join('')}</div>`,

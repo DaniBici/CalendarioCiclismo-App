@@ -553,7 +553,14 @@ private fun ResultsContent(
                     key(activeStage.id) {
                         Box(Modifier.classificationSwipe(classKinds, activeStage.classKind, swipeState) { activeClassKind = it }) {
                           val stageJerseys = remember(data.jerseys, activeStage.id) { data.jerseys.marks(activeStage.id) }
-                          CompositionLocalProvider(LocalRiderJerseys provides stageJerseys) {
+                          val isWorldTour = remember(data.race.uciCategory) {
+                              val cat = data.race.uciCategory?.trim().orEmpty()
+                              cat == "UWT" || cat == "WWT" || cat.endsWith(".UWT") || cat.endsWith(".WWT")
+                          }
+                          CompositionLocalProvider(
+                              LocalRiderJerseys provides stageJerseys,
+                              LocalUseResultTeamJerseys provides isWorldTour,
+                          ) {
                             ResultsTable(
                                 stage = activeStage,
                                 byDorsal = data.byDorsal,

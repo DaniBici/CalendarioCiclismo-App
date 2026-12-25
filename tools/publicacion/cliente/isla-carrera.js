@@ -6,7 +6,7 @@ import { bindRelegations } from '../../../js/results/relegations.js';
 import { limitScrollToStickyStart } from '../../../js/results/dom.js';
 import { installScrollRail, centerRailItem } from '../../../js/scroll-rail.js';
 import { patchHtml } from '../../../js/dom-patch.js';
-import { cabeceraFija, seguirVersion, visorDocumentos, volver, vistaDePagina } from './comun.js';
+import { avisosCorredor, cabeceraFija, seguirVersion, visorDocumentos, volver, vistaDePagina } from './comun.js';
 import { bindStageVideos } from '../../../js/stage/videos-panel.js';
 
 const main = document.getElementById('resultsContent');
@@ -33,6 +33,8 @@ function montarInterfaz() {
   if (tabla) { bindTttGroups(tabla); bindRelegations(tabla); }
 }
 montarInterfaz();
+// Texto del maillot y de los distintivos junto al nombre, y motivo de abandono.
+avisosCorredor(main, 'tr.so-row');
 
 const aplicarFiltro = () => {
   const tabla = document.getElementById('resTableWrap');

@@ -2,6 +2,10 @@
 // Paso de build «Prerender de vídeos» (docs/plans/videos-5-2.md, SEO de la
 // sección Vídeos).
 //
+// En la web, el VPS vuelve a pintar las dos páginas con videosRenderer y
+// composePage al cambiar los datos (tools/publicacion/familia-videos.mjs); las
+// de aquí son su plantilla y su respaldo.
+//
 // Escribe en _site/videos/index.html y _site/en/videos/index.html la vista
 // inicial que pinta js/videos-feed.js, con el mismo código
 // (js/videos-feed-html.js, js/services/video-feed-entries.js y
@@ -14,6 +18,17 @@
 //   los de los grupos ES y EUROPA; js/videos-feed.js conserva el DOM si su HTML
 //   tiene la misma huella (js/html-fingerprint.js) y, si no, repinta con la
 //   región del visitante y los datos vivos;
+// - con conmutador, la otra vista en <template data-videos-view> y el conmutador
+//   de Carretera con la chincheta puesta en <template data-videos-pin>, cada uno
+//   con la huella de lo que pinta el navegador: el script en línea de
+//   videos/index.html cambia de vista antes del primer pintado (Carretera
+//   fijada) y js/videos-feed.js, al pulsar el conmutador antes de tener datos;
+// - en Carretera, los 15 días con vídeos que pinta el navegador sin filtros
+//   (shownStartKey) y, ocultos, días anteriores hasta RESERVE_BYTES, sin que
+//   la página pase de MAX_PAGE_BYTES: con el nivel y los géneros de cada
+//   tarjeta, el script en línea aplica el filtro guardado sin esperar al JS. El panel lleva la ventana (data-ventana), el
+//   inicio de lo incluido (data-desde) y data-completo si llega al principio
+//   de la temporada;
 // - en el <head>, JSON-LD: CollectionPage con BreadcrumbList e ItemList de las
 //   carreras con vídeos de las dos disciplinas (jornada con #videos o ficha CX
 //   en su sección Vídeos);
@@ -24,9 +39,9 @@
 // - Ámbito: --scope o PRERENDER_VIDEOS (por defecto off); es: la página ES;
 //   all: ES y EN.
 // - Datos: por la API pública con SUPABASE_ANON_KEY: video_feed_days de los
-//   últimos DAYS_BACK días y la temporada CX en curso con las columnas de la
+//   últimos DAYS_BACK días (roadFrom) y la temporada CX en curso con las columnas de la
 //   agenda (CX_AGENDA_SELECT). En local, --data con un volcado
-//   { roadDays, agenda, featured, today, season }.
+//   { roadDays, roadFrom?, agenda, featured, today, season }.
 // - Vuelta atrás por página: sin plantilla reconocible o con un error al
 //   pintar, la página queda como la fuente y se cuenta.
 import { fork } from 'node:child_process';
@@ -44,11 +59,13 @@ const SCRIPT = fileURLToPath(import.meta.url);
 const ORIGIN = 'https://calendariociclismo.app';
 const SUPABASE_URL = 'https://bcecwlkynpgovnzhbpah.supabase.co';
 const MIN_RATIO = 0.99;
-// Ventana de lectura de carretera: la vista inicial son 14 días desde el último
-// con vídeos; 60 cubren un parón sin carreras.
-const DAYS_BACK = 60;
+// Lectura de carretera: la vista son los 15 días más recientes con vídeos; el
+// resto, reserva para los filtros, hasta RESERVE_BYTES de HTML.
+export const DAYS_BACK = 120;
+const RESERVE_BYTES = 80 * 1024;
 const MAX_ITEMS = 40;
 const MAX_PAGE_BYTES = 256 * 1024;
+const PAGE_OVERHEAD_BYTES = 64 * 1024;
 // Región de la página estática: sin restricción y la audiencia principal.
 const STATIC_GROUPS = new Set(['ALL', 'ES', 'EUROPA']);
 
@@ -58,7 +75,7 @@ const SCOPES = {
   all: { langs: ['es', 'en'] },
 };
 
-const LANGS = {
+export const LANGS = {
   es: { dir: 'videos', home: '/', name: 'Calendario Ciclismo', section: 'Vídeos de ciclismo' },
   en: { dir: 'en/videos', home: '/en/', name: 'Calendario Ciclismo', section: 'Cycling videos' },
 };
@@ -98,13 +115,14 @@ async function feedDays(key, fromKey, toKey, fetchImpl) {
 
 async function loadApiData(key, { today, season }, fetchImpl = fetch) {
   if (!key) throw new Error('Falta SUPABASE_ANON_KEY para leer los vídeos');
+  const roadFrom = shiftKey(today, -DAYS_BACK);
   const [roadDays, [agenda, featured]] = await Promise.all([
-    feedDays(key, shiftKey(today, -DAYS_BACK), today, fetchImpl),
+    feedDays(key, roadFrom, today, fetchImpl),
     // Destacadas (corona del panel): encabezan su día, como en el navegador (cxMarkFeatured).
     apiFetch([{ path: `cx_races?select=${CX_AGENDA_SELECT}&seasonKey=eq.${encodeURIComponent(season)}&editorialStatus=eq.published&order=dateKey.asc,id.asc` },
       { path: 'cx_race_featured?select=cxRaceId&order=cxRaceId.asc' }], key, { fetchImpl }),
   ]);
-  return { roadDays, agenda, featured, today, season };
+  return { roadDays, roadFrom, agenda, featured, today, season };
 }
 
 // ── Página ─────────────────────────────────────────────────────────────────
@@ -146,53 +164,96 @@ export function validatePage(page, { navHrefs, cards }) {
   return errors;
 }
 
-// ── Proceso por idioma ─────────────────────────────────────────────────────
-async function runLanguage(lang, site, data) {
-  const started = performance.now();
+// ── Pintado ────────────────────────────────────────────────────────────────
+/**
+ * Pintado de las vistas de un idioma: `(data, header) => { html, fingerprint, headerInner, ld, cards }`,
+ * lo que recibe composePage(). Lo usan este paso y el publicador del VPS
+ * (tools/publicacion/familia-videos.mjs), con el entorno de navegador ya instalado.
+ * `data`: { roadDays, roadFrom?, agenda, featured, today, season, rounds? }; `rounds`:
+ * las mangas de los torneos ya calculadas, como pares de cxTournamentRounds().
+ */
+export async function videosRenderer(lang) {
   const { dir, home, name: siteName, section } = LANGS[lang];
-  installBrowserEnv(lang, dir);
   const load = file => import(pathToFileURL(join(ROOT, file)).href);
   const { initI18n } = await load('js/i18n.js');
   const { jornadaUrl } = await load('js/shared.js');
   const { roadVideoEntries, cxVideoEntries, videoFeedDays, latestVideoDate } = await load('js/services/video-feed-entries.js');
   const H = await load('js/videos-feed-html.js');
   const { cyclocrossAvailable, cyclocrossHome } = await load('js/services/today-season.js');
-  const { RESULTS_SEASON_START, initialResultsFromKey } = await load('js/services/result-feed-pagination.js');
+  const { RESULTS_SEASON_START, initialResultsFromKey, resultsStartKey, shownStartKey } = await load('js/services/result-feed-pagination.js');
   const { cxListedInAgenda, cxTournamentRounds } = await load('js/services/cx-data.js');
   const { cxRacePageUrl } = await load('js/cx/presentation.js');
   await initI18n();
-  const imported = performance.now();
-  const result = { lang, scope: 1, generated: 0, written: 0, fallbacks: [], errors: [], bytes: [] };
-  const file = join(site, dir, 'index.html');
-  const fileName = relative(site, file);
-  if (!existsSync(file)) {
-    result.fallbacks.push(`${fileName}: sin página`);
-    return result;
-  }
-
   const isEn = lang === 'en';
   const locale = isEn ? 'en-GB' : 'es-ES';
-  const { today, season } = data;
-  const filter = rows => (rows || []).filter(row => !row.country || STATIC_GROUPS.has(row.country));
-  const featuredIds = new Set((data.featured || []).map(row => row.cxRaceId));
-  const cxRaces = data.agenda.filter(race => cxListedInAgenda(race, lang)).map(race => ({ ...race, featured: featuredIds.has(race.id) }));
-  const rounds = cxTournamentRounds(data.agenda, season);
-  const road = roadVideoEntries(data.roadDays, filter);
-  const cx = cxVideoEntries(cxRaces, filter);
-  const from = {
-    road: initialResultsFromKey(latestVideoDate(data.roadDays, [], today) || today),
-    cx: initialResultsFromKey(latestVideoDate([], cx, today) || today),
-  };
-  const view = cyclocrossHome(today) ? 'cx' : 'road';
-  const daysOf = key => (key === 'cx'
-    ? videoFeedDays([], cx, { fromKey: from.cx, toKey: today })
-    : videoFeedDays(road, [], { fromKey: from.road, toKey: today }));
-  const days = daysOf(view);
 
-  const render = header => {
-    let body = days.length ? H.videoDaysHtml(days, { isEn, locale, rounds }) : H.videosEmptyHtml(isEn, view === 'cx');
-    if (from[view] > RESULTS_SEASON_START) body += H.videosMoreHtml(isEn);
-    const html = `${H.videosHeroHtml(cyclocrossAvailable(today) ? H.videosSwitchHtml({ view, pinned: false, isEn }) : '', H.videosFilterSlotHtml(view))}<div id="videosFeedPanel" data-view="${view}">${body}</div>`;
+  return (data, header) => {
+    const { today, season } = data;
+    const filter = rows => (rows || []).filter(row => !row.country || STATIC_GROUPS.has(row.country));
+    const featuredIds = new Set((data.featured || []).map(row => row.cxRaceId));
+    const cxRaces = data.agenda.filter(race => cxListedInAgenda(race, lang)).map(race => ({ ...race, featured: featuredIds.has(race.id) }));
+    const rounds = data.rounds ? new Map(data.rounds) : cxTournamentRounds(data.agenda, season);
+    // Carretera: lo leído desde roadFrom, completo hasta hoy. Se ve lo que pinta
+    // roadStart() de js/videos-feed.js sin filtros: la ventana anclada en el
+    // último día con vídeos o, si tiene menos, los 15 días más recientes.
+    const roadFrom = [data.roadFrom || shiftKey(today, -DAYS_BACK), RESULTS_SEASON_START].sort().at(-1);
+    const road = roadVideoEntries(data.roadDays, filter).filter(entry => entry.date >= roadFrom && entry.date <= today);
+    const roadWindow = initialResultsFromKey(latestVideoDate(data.roadDays, [], today) || today);
+    const cx = cxVideoEntries(cxRaces, filter);
+    const from = {
+      road: shownStartKey(road.map(entry => entry.date), roadWindow, roadFrom),
+      // Con los mismos días mínimos que render() de js/videos-feed.js: si faltaran,
+      // la lista crecería al llegar los datos.
+      cx: resultsStartKey(cx.map(entry => entry.date), initialResultsFromKey(latestVideoDate([], cx, today) || today)),
+    };
+    const view = cyclocrossHome(today) ? 'cx' : 'road';
+    const withSwitch = cyclocrossAvailable(today);
+    const daysOf = key => (key === 'cx'
+      ? videoFeedDays([], cx, { fromKey: from.cx, toKey: today })
+      : videoFeedDays(road, [], { fromKey: from.road, toKey: today }));
+    // Reserva de carretera (más abajo): `reserve` y `roadLoaded`, el inicio de lo incluido.
+    const reserve = [];
+    let roadLoaded = from.road;
+    // HTML de la vista `key` como lo pinta js/videos-feed.js sin filtros (`live`) o
+    // como se publica, con la reserva de carretera y sus datos en el panel.
+    const viewHtml = (key, { pinned = false, live = false } = {}) => {
+      const days = daysOf(key);
+      let body = days.length ? H.videoDaysHtml(days, { isEn, locale, rounds }) : H.videosEmptyHtml(isEn, key === 'cx');
+      let panelAttrs = '';
+      if (key === 'road' && !live) {
+        body += reserve.map(item => item.html).join('');
+        panelAttrs = ` data-ventana="${roadWindow}" data-desde="${roadLoaded}"${roadLoaded <= RESULTS_SEASON_START ? ' data-completo' : ''}`;
+      }
+      if (from[key] > RESULTS_SEASON_START) body += H.videosMoreHtml(isEn);
+      const switchHtml = withSwitch ? H.videosSwitchHtml({ view: key, pinned, isEn }) : '';
+      return `${H.videosHeroHtml(switchHtml, H.videosFilterSlotHtml(key))}<div id="videosFeedPanel" data-view="${key}"${panelAttrs}>${body}</div>`;
+    };
+
+    // Reserva: días completos, del más reciente al más antiguo, hasta RESERVE_BYTES y sin que
+    // la página pase de MAX_PAGE_BYTES (las dos vistas, más PAGE_OVERHEAD_BYTES de cabecera,
+    // pie y JSON-LD).
+    const viewsBytes = Buffer.byteLength(viewHtml('road', { live: true })) + (withSwitch ? Buffer.byteLength(viewHtml('cx', { live: true })) : 0);
+    const budget = Math.min(RESERVE_BYTES, MAX_PAGE_BYTES - PAGE_OVERHEAD_BYTES - viewsBytes);
+    let reserveBytes = 0;
+    const older = from.road > roadFrom ? videoFeedDays(road, [], { fromKey: roadFrom, toKey: shiftKey(from.road, -1) }) : [];
+    for (const day of older) {
+      const html = H.videoDaysHtml([day], { isEn, locale, reserve: true });
+      if (reserveBytes + Buffer.byteLength(html) > budget) break;
+      reserveBytes += Buffer.byteLength(html);
+      reserve.push({ day, html });
+    }
+    roadLoaded = reserve.length === older.length ? roadFrom : reserve.at(-1)?.day.date || from.road;
+    const reserveCards = reserve.reduce((sum, { day }) => sum + day.entries.length, 0);
+    const cardsOf = key => daysOf(key).reduce((sum, day) => sum + day.entries.length, 0) + (key === 'road' ? reserveCards : 0);
+
+    let html = viewHtml(view);
+    let cards = cardsOf(view);
+    if (withSwitch) {
+      const other = view === 'cx' ? 'road' : 'cx';
+      html += `<template data-videos-view="${other}" data-prerendered="${attr(htmlFingerprint(viewHtml(other, { live: true })))}">${viewHtml(other)}</template>`;
+      html += `<template data-videos-pin data-prerendered="${attr(htmlFingerprint(viewHtml('road', { pinned: true, live: true })))}">${H.videosSwitchHtml({ view: 'road', pinned: true, isEn })}</template>`;
+      cards += cardsOf(other);
+    }
     // Carreras de las dos disciplinas, de la más reciente a la más antigua; una
     // prueba CX de varios días, una vez. En carretera, con la etapa.
     const stageLabel = rd => (rd.stageNumber == null || rd.stageNumber === '' ? ''
@@ -229,20 +290,36 @@ async function runLanguage(lang, site, data) {
       },
       mainEntity: { '@type': 'ItemList', numberOfItems: items.length, itemListElement: items },
     };
-    return { html, headerInner: headerHtml(header), ld, cards: days.reduce((sum, day) => sum + day.entries.length, 0) };
+    return { html, fingerprint: htmlFingerprint(viewHtml(view, { live: true })), headerInner: headerHtml(header), ld, cards, view, reserve: reserve.length };
   };
+}
+
+// ── Proceso por idioma ─────────────────────────────────────────────────────
+async function runLanguage(lang, site, data) {
+  const started = performance.now();
+  const { dir } = LANGS[lang];
+  installBrowserEnv(lang, dir);
+  const render = await videosRenderer(lang);
+  const imported = performance.now();
+  const result = { lang, scope: 1, generated: 0, written: 0, fallbacks: [], errors: [], bytes: [] };
+  const file = join(site, dir, 'index.html');
+  const fileName = relative(site, file);
+  if (!existsSync(file)) {
+    result.fallbacks.push(`${fileName}: sin página`);
+    return result;
+  }
 
   const navHrefs = PRIMARY_NAV_ITEMS.map(key => STRINGS[lang][key].href);
   const source = readFileSync(file, 'utf8');
   let rendered;
   try {
     const header = headerOptions(source, lang);
-    rendered = render({ ...header, active: header.active || 'videos' });
+    rendered = render(data, { ...header, active: header.active || 'videos' });
   } catch (error) {
     result.fallbacks.push(`${fileName}: error: ${error.message}`);
     return result;
   }
-  const page = composePage(source, { ...rendered, fingerprint: htmlFingerprint(rendered.html) });
+  const page = composePage(source, rendered);
   if (!page) {
     result.fallbacks.push(`${fileName}: plantilla`);
     return result;
@@ -255,7 +332,8 @@ async function runLanguage(lang, site, data) {
     result.written++;
   }
   result.cards = rendered.cards;
-  result.view = view;
+  result.view = rendered.view;
+  result.reserve = rendered.reserve;
   result.importMs = Math.round(imported - started);
   result.renderMs = Math.round(performance.now() - imported);
   return result;
@@ -317,7 +395,7 @@ async function main(argv) {
   for (const result of results) {
     const kb = ((result.bytes[0] || 0) / 1024).toFixed(1);
     console.log(`  ${result.lang}: ${result.generated}/${result.scope} generadas (${result.written} reescritas), vista ${result.view}, `
-      + `${result.cards} tarjetas, importación ${seconds(result.importMs || 0)}, pintado ${seconds(result.renderMs || 0)}, ${kb} KB`);
+      + `${result.cards} tarjetas (${result.reserve || 0} días de reserva), importación ${seconds(result.importMs || 0)}, pintado ${seconds(result.renderMs || 0)}, ${kb} KB`);
   }
   for (const fallback of total.fallbacks) console.log(`  Vuelta atrás: ${fallback}`);
   console.log(`Prerender de vídeos (${scope}): ${total.generated}/${total.scope} (${(total.ratio * 100).toFixed(1)} %), `

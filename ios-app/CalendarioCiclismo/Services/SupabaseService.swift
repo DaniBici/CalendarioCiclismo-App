@@ -423,7 +423,7 @@ final class SupabaseService {
         try await sharedRequest("upcomingRoadDays:\(startKey):\(endKey)", forceNetwork: forceNetwork) {
             let columns =
                 "id,raceId,dateKey,stageNumber,isRestDay,isCancelledDay,tvStatus,estimatedFinishTimeUtc," +
-                "routeGpxUrl,profileNotViewable,finishLocation,finishLocationEn," +
+                "routeGpxUrl,profileNotViewable,finishLocation,finishLocationEn,startOrderImportedAt," +
                 "profilePoint:elevationProfile->points->1"
             var all: [UpcomingRoadDay] = []
             var offset = 0
@@ -817,13 +817,16 @@ final class SupabaseService {
         async let broadcastsResult = broadcasts(byPublishedDate: dateKey)
         async let assetsResult = assets(byPublishedDate: dateKey)
         async let elevResult = raceDaysElevation(byDate: dateKey)
-        async let featuredResult = featuredRaces(for: [dateKey])
+        // Destacados y vídeos son complementos: un fallo puntual suyo no debe
+        // tirar el día entero ni mostrar «Sin conexión».
+        async let featuredResult = (try? featuredRaces(for: [dateKey])) ?? []
         // Vídeos: sin ellos la tarjeta conserva Revive (tabla nueva en la 5.2).
         async let videosResult = (try? raceDayVideos(byPublishedDate: dateKey)) ?? []
 
-        var (raceDays, fetchedRaces, fetchedBroadcasts, fetchedAssets, fetchedElev, featured) = try await (
-            daysResult, racesResult, broadcastsResult, assetsResult, elevResult, featuredResult
+        var (raceDays, fetchedRaces, fetchedBroadcasts, fetchedAssets, fetchedElev) = try await (
+            daysResult, racesResult, broadcastsResult, assetsResult, elevResult
         )
+        let featured = await featuredResult
         let fetchedVideos = await videosResult
 
         // Una jornada publicada entre consultas podría referir una carrera que

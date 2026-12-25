@@ -173,6 +173,38 @@ describe('mangas CX y normalización DataRide', () => {
     expect(rows[1].sourceConflict).toMatch(/inferior/); expect(rows[1].timeText).toBe('00:00:07');
     expect(rows[2]).toMatchObject({ timeText: '1:00:15.52', timeSeconds: '3615', gapText: '+15' });
   });
+  it('interpreta diferencias sin «+» cuando toda la clasificación cumple el patrón (Fontanabuona 2026)', () => {
+    const columns = ['Rank', 'RankNumber', 'Bib', 'DisplayName', 'ResultValue', 'Irm'];
+    const me = [
+      ['1', 1, '5', 'FOLCARELLI Antonio', '57:57', null],
+      ['2', 2, '3', 'TABOTTA Tommaso', '00:15', null],
+      ['3', 3, '1', 'FERRI Tommaso', '00:26', null],
+      ['12', 12, '11', 'DOTTA Andrea', '08:31', null],
+    ].map((values) => Object.fromEntries(columns.map((column, i) => [column, values[i]])));
+    const fields = ['rank', 'timeText', 'gapText', 'timeSeconds', 'sourceConflict'];
+    expect(normalizeCxDataRideRows(me).map((row) => fields.map((field) => row[field]))).toEqual([
+      [1, '57:57', null, '3477', null],
+      [2, null, '+15', '3492', null],
+      [3, null, '+26', '3503', null],
+      [12, null, '+511', '3988', null],
+    ]);
+    const we = [
+      ['1', 1, '43', 'STERN Léa', '47:36', null],
+      ['2', 2, '45', 'COLUCCINI Angelica', '03:53', null],
+      ['3', 3, '46', 'FRANCESCHINI Emma', '06:47', null],
+      ['4', 4, '48', 'CONCARI Amaranta', '-1 LAP', 'LAP'],
+    ].map((values) => Object.fromEntries(columns.map((column, i) => [column, values[i]])));
+    expect(normalizeCxDataRideRows(we).map((row) => [...fields, 'irm'].map((field) => row[field]))).toEqual([
+      [1, '47:36', null, '2856', null, null],
+      [2, null, '+233', '3089', null, null],
+      [3, null, '+407', '3263', null, null],
+      [4, null, '-1 LAP', null, null, 'LAP'],
+    ]);
+    // No reinterpreta cuando el 2º supera la mitad del tiempo ganador (posible error en el ganador).
+    const inflatedWinner = normalizeCxDataRideRows([sourceRow(1, 1, '58:00'), sourceRow(2, 2, '48:10'), sourceRow(3, 3, '48:25')]);
+    expect(inflatedWinner[1].sourceConflict).toMatch(/inferior/);
+    expect(inflatedWinner[1].timeText).toBe('48:10');
+  });
   it('lee los absolutos con milésimas como H:MM:SS aunque superen la hora (Munich 2026)', () => {
     const junior = normalizeCxDataRideRows([sourceRow(1, 1, '00:37:57.563'), sourceRow(2, 2, '00:38:13.051')]);
     expect(junior.map(row => [row.timeSeconds, row.gapText])).toEqual([['2277', null], ['2293', '+16']]);

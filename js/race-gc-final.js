@@ -4,7 +4,7 @@
 // pintan desactivada y marcada con data-gc-final-check (ver
 // raceSideStageList); aquí se consulta una vez y, si existe, el span se
 // sustituye por el enlace (mismas clases y contenido: sin salto de maquetación).
-import { supabase } from './shared.js';
+import { supabase } from './shared/supabase.js';
 
 export async function enableGcFinalRow(root, race) {
   const row = root?.querySelector?.('[data-gc-final-check]');

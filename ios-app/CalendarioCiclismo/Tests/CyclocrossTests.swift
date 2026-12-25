@@ -247,6 +247,47 @@ final class CyclocrossTests: XCTestCase {
         XCTAssertEqual(rounds["a"], CxRound(n: 1, total: 2))
         XCTAssertEqual(rounds["b"], CxRound(n: 2, total: 2))
     }
+
+    func testTournamentRoundsIncludeExternalRoundsWithoutOverridingExternalTournament() {
+        func row(_ id: String, _ tournamentId: String?, _ dateKey: String) -> CxRoundRow {
+            CxRoundRow(id: id, tournamentId: tournamentId, dateKey: dateKey, seasonKey: "2026-27", isCancelled: false, cx_race_categories: [])
+        }
+        let rows = [
+            row("c1", "copa", "2026-10-25"),
+            row("ext", "esp", "2026-11-14"),
+            row("c2", "copa", "2026-11-15"),
+            row("e2", "esp", "2026-11-29"),
+        ]
+        let scheme = CxPointsScheme(categories: ["ME": CxPointsCategory(mode: "points", extras: CxPointsExtras(derived: nil, externalRounds: [CxExternalRound(raceId: "ext")]))])
+        let external = CyclocrossLogic.externalRoundsMap([CxTournamentSchemeRow(id: "copa", pointsScheme: scheme)])
+        let rounds = CyclocrossLogic.tournamentRounds(rows, season: "2026-27", externalByTournament: external)
+        XCTAssertEqual(rounds["c1"], CxRound(n: 1, total: 3))
+        XCTAssertEqual(rounds["c2"], CxRound(n: 3, total: 3))
+        XCTAssertEqual(rounds["ext"], CxRound(n: 1, total: 2))
+        XCTAssertEqual(rounds["e2"], CxRound(n: 2, total: 2))
+    }
+
+    func testCompetesBySelectionCoversWorldCupJuniorsAndMenU23() throws {
+        func makeRace(_ raceClass: String) throws -> CxRace {
+            try JSONDecoder().decode(CxRace.self, from: Data(fixture.replacingOccurrences(of: "\"class\":\"CM\"", with: "\"class\":\"\(raceClass)\"").utf8))
+        }
+        for raceClass in ["CM", "CC"] {
+            let r = try makeRace(raceClass)
+            for cat in ["ME", "WE", "MU", "WU", "MJ", "WJ"] { XCTAssertTrue(CyclocrossPresentation.competesBySelection(r, category: cat)) }
+        }
+        let cdm = try makeRace("CDM")
+        for cat in ["MJ", "WJ", "MU"] { XCTAssertTrue(CyclocrossPresentation.competesBySelection(cdm, category: cat)) }
+        for cat in ["ME", "WE", "WU"] { XCTAssertFalse(CyclocrossPresentation.competesBySelection(cdm, category: cat)) }
+        XCTAssertFalse(CyclocrossPresentation.competesBySelection(cdm))
+        for raceClass in ["C1", "C2", "CN", "NAC"] {
+            XCTAssertFalse(CyclocrossPresentation.competesBySelection(try makeRace(raceClass), category: "MJ"))
+        }
+        let wc = CxTournament(id: "wc", name: "Copa del Mundo UCI", nameEn: "UCI Cyclocross World Cup", slug: "uci-world-cup-2026-27", colorHex: nil, logoUrl: nil, pointsScheme: nil, seasonKey: "2026-27")
+        let sp = CxTournament(id: "sp", name: "Telenet Superprestige", nameEn: "Telenet Superprestige", slug: "telenet-superprestige-2026-27", colorHex: nil, logoUrl: nil, pointsScheme: nil, seasonKey: "2026-27")
+        for cat in ["MJ", "WJ", "MU"] { XCTAssertTrue(CyclocrossPresentation.tournamentCompetesBySelection(wc, category: cat)) }
+        for cat in ["ME", "WE", "WU"] { XCTAssertFalse(CyclocrossPresentation.tournamentCompetesBySelection(wc, category: cat)) }
+        XCTAssertFalse(CyclocrossPresentation.tournamentCompetesBySelection(sp, category: "MJ"))
+    }
 }
 
 @MainActor

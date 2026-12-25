@@ -3,7 +3,7 @@
 import { mountRouteMap } from '../route-map.js';
 import { getLang } from '../i18n.js';
 import { mountStageKeyPoints } from './profile.js';
-import { supabase } from '../shared.js';
+import { supabase } from '../shared/supabase.js';
 import { loadRaceWeatherMap } from './weather.js';
 import { mountWeatherLayer, weatherMapData } from './weather-map.js';
 

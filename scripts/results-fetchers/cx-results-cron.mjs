@@ -13,7 +13,7 @@ import { buildFotofinissCxDocument, fetchFotofinissGroups } from './fotofiniss-c
 import { buildRaceresultCxDocument, fetchRaceresultContests } from './raceresult-cx-fetch.mjs';
 import { buildEqtimingCxDocument, fetchEqtimingClasses } from './eqtiming-cx-fetch.mjs';
 import { buildSportsoftCxDocument, fetchSportsoftCompetitions } from './sportsoft-cx-fetch.mjs';
-import { resolveCxResultIdentity } from '../../js/cx/result-identity.js';
+import { linkCxRowsByStartlistBib, resolveCxResultIdentity } from '../../js/cx/result-identity.js';
 import { normalizeCxDocumentTeams } from './cx-team-names.mjs';
 import { processCxCategoryDocuments } from './cx-category-batches.mjs';
 import { applyCxResults, loadCxResultsContext, prepareCxResults } from './cx-results-upsert.mjs';
@@ -181,6 +181,16 @@ async function recordWiclaxAttempts(client,link,categories) {
     ON CONFLICT ("raceId",category) DO UPDATE SET "lastFetchAt"=excluded."lastFetchAt"`,[link.raceId,categories,link.sourceUrl]);
 }
 
+// Wiclax escribe a veces el nombre en un solo campo, en mayúsculas y con los apellidos delante:
+// la fila se enlaza por dorsal con la ficha inscrita en su categoría si el nombre coincide.
+async function resolveWiclaxStartlistIdentities(client,document,context) {
+  if(!document.categories.length)return;
+  const {rows}=await client.query(`SELECT category,bib,"globalRiderId" FROM public.cx_startlist_riders
+    WHERE category=ANY($1::text[]) AND "raceId"=$2 AND bib IS NOT NULL AND "globalRiderId" IS NOT NULL`,[document.categories.map(c=>c.category),context.race.id]);
+  for(const manga of document.categories)
+    linkCxRowsByStartlistBib(manga.rows,context.riders[manga.category.startsWith('M')?'men':'women']||[],rows.filter(row=>row.category===manga.category));
+}
+
 /**
  * Recogida desde un archivo Wiclax (.clax) del cronometrador. `categoryKeys`
  * asigna recorridos del archivo (`<Pcs nom>`) a categorías propias. Solo se
@@ -218,6 +228,7 @@ export async function collectCxWiclaxRace(client,raceId,{now=new Date(),manual=f
     });
     await normalizeCxDocumentTeams(client,document);
     const fresh=await loadCxResultsContext(client,raceId);
+    await resolveWiclaxStartlistIdentities(client,document,fresh);
     const unchangedLink=sameWiclax(originalLink,fresh.timingLink);
     const stillDue=unchangedLink
       ?decisions({...fresh,link:{...fresh.timingLink,disciplineId:3}},{now,manual,category,categories}).filter(item=>item.due).map(item=>item.category):[];
@@ -231,13 +242,19 @@ export async function collectCxWiclaxRace(client,raceId,{now=new Date(),manual=f
       applyCategory:prepared=>applyCxResults(client,prepared),
     });
     reviews.push(...processed.reviews);
+    // Sin la marca de provisional del cronometrador, las categorías aplicadas pasan a oficial en la misma pasada.
+    if(!document.timekeeperProvisional){
+      const promoted=await promoteCxWiclaxFinal(client,raceId,processed.applied.map(value=>value.category));
+      if(promoted.promoted)processed.promoted=promoted.categories;
+    }
     const rowsFound=document.categories.reduce((sum,c)=>sum+c.rows.length,0);
     const rowsChanged=processed.applied.filter(value=>!value.unchanged).reduce((sum,value)=>sum+value.rows,0);
     const status=reviews.length||processed.skipped.length||processed.warnings.length?'partial':'ok';
     await recordWiclaxLink(client,originalLink,status,status==='partial'?JSON.stringify({reviews,skipped:processed.skipped,warnings:processed.warnings.slice(0,10)}).slice(0,4000):null);
     return {raceId,provider:'wiclax',status,rowsFound,rowsMatched:processed.rowsMatched,rowsChanged,
       imported:processed.applied.map(value=>({category:value.category,rows:value.rows,status:value.status,unchanged:!!value.unchanged})),
-      reviews,pending,skipped:[...processed.skipped,...providerOfficial],warnings:processed.warnings.slice(0,10),warningCount:processed.warnings.length};
+      reviews,pending,skipped:[...processed.skipped,...providerOfficial],warnings:processed.warnings.slice(0,10),warningCount:processed.warnings.length,
+      ...(processed.promoted?{promoted:processed.promoted}:{})};
   }catch(error){
     if(originalLink?.provider==='wiclax'&&attemptedCategories.length&&!attemptsRecorded)await recordWiclaxAttempts(client,originalLink,attemptedCategories).catch(()=>{});
     if(originalLink?.provider==='wiclax')await recordWiclaxLink(client,originalLink,'error',error.message.slice(0,4000)).catch(()=>{});
@@ -1224,6 +1241,16 @@ export async function enqueueCxAutomaticPushes(client) {
 export async function promoteCxProvisionalResults(client,{now=new Date()}={}) {
   const {rows:[{promoted}]}=await client.query('SELECT private.cx_promote_provisional_results($1::timestamptz) AS promoted',[new Date(now).toISOString()]);
   return promoted;
+}
+
+/**
+ * Wiclax: el cronometrador deja de marcar como provisional (`prov` en el .clax) una clasificación con el recorrido terminado.
+ * El worker importa provisional y, sin esa marca, oficializa las categorías recién importadas. La RPC solo cambia el estado.
+ */
+export async function promoteCxWiclaxFinal(client,raceId,categories) {
+  if(!categories.length)return {promoted:0,categories:[]};
+  const {rows:[row]}=await client.query('SELECT private.cx_promote_wiclax_final($1::text,$2::text[]) AS promoted',[raceId,categories]);
+  return row?.promoted??{promoted:0,categories:[]};
 }
 
 export async function runCxPipeline(client,{now=new Date(),dryRun=false,limit=2,standingsLimit=20,

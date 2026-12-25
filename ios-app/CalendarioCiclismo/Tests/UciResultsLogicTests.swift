@@ -138,6 +138,28 @@ final class UciResultsLogicTests: XCTestCase {
         XCTAssertEqual(vms[2].valueText, "+1'38\"")
     }
 
+    // Caso real (Giro de Italia Women 2026 et.3): el grupo de cabeza entero publica
+    // 00:00:00 disfrazado. Todo ese bloque es m.t. (antes la 2ª salía "+0\"").
+    // Un 00:00:00 que aparece DESPUÉS de un gap sigue siendo reasignación (+0").
+    func testGapsDisfrazadosACeroFormanElBloqueDeCabeza() {
+        let rows = [
+            row(rank: 1, timeText: "3:43:43"),
+            row(rank: 2, timeText: "00:00:00"),
+            row(rank: 3, timeText: "00:00:00"),
+            row(rank: 4, timeText: "00:00:00"),
+            row(rank: 5, timeText: "00:00:10"),
+            row(rank: 6, timeText: "00:00:00"),   // reasignada fuera del bloque
+        ]
+        let vms = UciResultsLogic.buildIndividualRows(rows: rows, classKind: "stage", isTeams: false, byDorsal: [:], isEn: false)
+        XCTAssertEqual(vms[0].valueKind, .winnerTime)
+        XCTAssertEqual(vms[1].valueKind, .sameTime)
+        XCTAssertEqual(vms[2].valueKind, .sameTime)
+        XCTAssertEqual(vms[3].valueKind, .sameTime)
+        XCTAssertEqual(vms[4].valueText, "+10\"")
+        XCTAssertEqual(vms[5].valueKind, .gap)
+        XCTAssertEqual(vms[5].valueText, "+0\"")
+    }
+
     func testIrmDejaLaCeldaDeValorVaciaYPoneLaEtiquetaEnElBadge() {
         let rows = [
             row(rank: 1, timeText: "4:00:00"),

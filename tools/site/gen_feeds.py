@@ -515,6 +515,31 @@ def write_year(year, races, days, stamp, totals, now):
                 race, by_race.get(race["id"], []), lang, base, stamp, year)
 
 
+def alias_previous_years(now):
+    """Las URL de feeds de años ya terminados sirven el calendario del año en curso.
+
+    Quien se suscribió a `/feed/2026.ics` (o a `2026-wt.ics`...) sigue recibiendo
+    sin hacer nada el calendario nuevo: el 1-ene esas URL pasan a contener los
+    mismos eventos que las del año 2027. Los años anteriores a FIRST_FEED_YEAR
+    nunca tuvieron feeds. Los feeds de jornada suelta no se tocan."""
+    current = now.year
+    count = 0
+    for base in ("feed", "en/feed"):
+        for key in FEED_KEYS:
+            source = Path(f"{base}/{annual_name(current, key)}")
+            if not source.is_file():
+                continue
+            content = source.read_bytes()
+            for year in range(FIRST_FEED_YEAR, current):
+                path = Path(f"{base}/{annual_name(year, key)}")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+                count += 1
+    if count:
+        print(f"  {count} feeds de años anteriores sirven el calendario de {current}")
+    return count
+
+
 def generate_feeds(now=None):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     # El filtro precede a cualquier consulta de jornadas históricas.
@@ -539,6 +564,7 @@ def generate_feeds(now=None):
     for year in years:
         races, days = fetch_year(year)
         write_year(year, races, days, stamp, totals, now)
+    alias_previous_years(now)
     print(f"Total iCal: {totals['annual']} anuales y {totals['events']} individuales")
     return years, totals
 
@@ -634,7 +660,9 @@ def update_feeds(stage_slugs, now=None):
         active = [race for race in year_races if not race.get("isCancelled")]
         uids = set().union(*(race_uids(race, by_race.get(race["id"], [])) for race in year_races))
         for lang, base in (("es", "feed"), ("en", "en/feed")):
-            for key in FEED_KEYS:
+            # Los feeds anuales de años ya terminados son copia del año en curso
+            # (alias_previous_years): no se reescriben con sus propias carreras.
+            for key in (FEED_KEYS if year >= now.year else ()):
                 events = []
                 for race in filter_races(active, key, lang):
                     events.extend(race_annual_events(race, by_race.get(race["id"], []), lang, stamp))
@@ -653,6 +681,7 @@ def update_feeds(stage_slugs, now=None):
                     continue
                 totals["events"] += write_individual_feeds(
                     race, race_days, lang, base, stamp, year, prune=True)
+    alias_previous_years(now)
     print(f"Total iCal incremental: {len(race_ids)} carreras, {totals['annual']} anuales "
           f"y {totals['events']} individuales reescritos")
     return totals

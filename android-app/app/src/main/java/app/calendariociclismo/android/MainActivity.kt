@@ -35,7 +35,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.compose.rememberNavController
-import app.calendariociclismo.android.ui.components.AppOverlays
 import app.calendariociclismo.android.data.prefs.LocalePreference
 import app.calendariociclismo.android.data.prefs.ThemePreference
 import app.calendariociclismo.android.data.prefs.applyAsApplicationNightMode
@@ -262,10 +261,6 @@ class MainActivity : ComponentActivity() {
                 var welcomeVisible by rememberSaveable { mutableStateOf(false) }
                 var welcomeChecked by rememberSaveable { mutableStateOf(false) }
                 val supportVisible by app.premium.supportVisible.collectAsState()
-                // Burbujas de Hoy: solo sin arranque, bienvenida ni apoyo encima.
-                LaunchedEffect(welcomeChecked, welcomeVisible, showSplash, supportVisible) {
-                    AppOverlays.visible.value = !welcomeChecked || welcomeVisible || showSplash || supportVisible
-                }
 
                 LaunchedEffect(Unit) {
                     // Migración: si el usuario ya tiene push activado, marcar su
@@ -430,6 +425,31 @@ class MainActivity : ComponentActivity() {
                 openTransfers(navController)
             }
             is DeepLink.Results -> navController.navigate(Routes.results(link.raceId, link.stage, suffix = link.suffix))
+            // Equipos y Corredores (6.0): en la pestaña Equipos. El slug web se
+            // resuelve con el directorio guardado (o recién leído); sin
+            // resolución, la portada Equipos.
+            is DeepLink.Teams -> openTeams(navController, null)
+            is DeepLink.TeamPage -> {
+                val app = application as CalendarioCiclismoApp
+                lifecycleScope.launch {
+                    val directory = runCatching { app.teamsRepository.loadDirectory() }.getOrNull()
+                    val resolved = when {
+                        directory == null -> link.id
+                        directory.teams.any { it.teamId == link.id } -> link.id
+                        else -> app.teamsRepository.teamIdForSlug(directory, link.id) ?: link.id
+                    }
+                    openTeams(navController, Routes.team(resolved))
+                }
+            }
+            is DeepLink.Rider -> openTeams(navController, Routes.rider(link.id))
+            is DeepLink.TeamSlug -> {
+                val app = application as CalendarioCiclismoApp
+                lifecycleScope.launch {
+                    val directory = runCatching { app.teamsRepository.loadDirectory() }.getOrNull()
+                    val teamId = directory?.let { app.teamsRepository.teamIdForSlug(it, link.slug) }
+                    openTeams(navController, teamId?.let(Routes::team))
+                }
+            }
             is DeepLink.Upcoming -> {
                 HomeDeepLink.open(
                     road = when (link.discipline) {
@@ -447,6 +467,7 @@ class MainActivity : ComponentActivity() {
                 // Las antiguas pestañas Mes/Temporada viven ahora dentro de
                 // Calendario: el link fija primero la subvista (DataStore) y
                 // navega después, para que CalendarScreen ya la lea actualizada.
+                // Calendario ya no es pestaña (6.0): se abre sobre Hoy, con retorno.
                 val app = application as CalendarioCiclismoApp
                 val route = when (link.name) {
                     "today" -> {
@@ -455,18 +476,23 @@ class MainActivity : ComponentActivity() {
                     }
                     "results" -> Routes.RESULTS_FEED
                     "videos" -> Routes.VIDEOS
-                    "calendar" -> Routes.CALENDAR
+                    "calendar" -> {
+                        openCalendar(navController)
+                        return
+                    }
                     "cyclocross" -> {
                         HomeDeepLink.open(road = false)
                         Routes.CYCLOCROSS
                     }
                     "month" -> {
                         app.preferences.setCalendarSubview("month")
-                        Routes.CALENDAR
+                        openCalendar(navController)
+                        return
                     }
                     "season" -> {
                         app.preferences.setCalendarSubview("season")
-                        Routes.CALENDAR
+                        openCalendar(navController)
+                        return
                     }
                     // Mercado de fichajes (4.0), fuera de la barra desde la 5.6.
                     // "search" ya no existe: pushes/links antiguos caen a Hoy.
@@ -521,6 +547,24 @@ class MainActivity : ComponentActivity() {
             popUpTo(navController.graph.findStartDestination().id)
         }
         navController.navigate(Routes.TRANSFERS_HIGHLIGHT) { launchSingleTop = true }
+    }
+
+    /** Calendario sobre la pestaña Hoy, con retorno: ya no es una pestaña (6.0). */
+    private fun openCalendar(navController: androidx.navigation.NavController) {
+        navController.navigate(Routes.HOME) {
+            launchSingleTop = true
+            popUpTo(navController.graph.findStartDestination().id)
+        }
+        navController.navigate(Routes.calendar()) { launchSingleTop = true }
+    }
+
+    /** Pestaña Equipos (6.0) y, encima, [detail] (ficha de equipo o de corredor). */
+    private fun openTeams(navController: androidx.navigation.NavController, detail: String?) {
+        navController.navigate(Routes.TEAMS) {
+            launchSingleTop = true
+            popUpTo(navController.graph.findStartDestination().id)
+        }
+        if (detail != null) navController.navigate(detail)
     }
 
     companion object {

@@ -3,12 +3,14 @@ package app.calendariociclismo.android.ui.resultsfeed
 import app.calendariociclismo.android.ui.components.CCSectionTopBar
 import app.calendariociclismo.android.ui.search.CCSearchButton
 import app.calendariociclismo.android.ui.components.CxFiltersMenu
+import app.calendariociclismo.android.ui.teams.LocalTeamsLinks
+import app.calendariociclismo.android.ui.teams.TeamsLinks
+import app.calendariociclismo.android.ui.teams.appendRiderLink
+import app.calendariociclismo.android.ui.teams.appendTeamLink
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCLayout
 import app.calendariociclismo.android.ui.components.FiltersMenuStyle
-import app.calendariociclismo.android.ui.components.ResultsFiltersTipAnchor
 import app.calendariociclismo.android.ui.components.RoadFiltersMenu
-import app.calendariociclismo.android.ui.components.rememberResultsFiltersTip
 import app.calendariociclismo.android.util.CxRaceFilter
 import app.calendariociclismo.android.util.RoadRaceFilter
 import app.calendariociclismo.android.ui.cyclocross.cxTitle
@@ -59,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,7 +107,10 @@ import app.calendariociclismo.android.util.UciRankingKeyStyle
 import androidx.navigation.NavController
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.components.CCHeaderMark
+import app.calendariociclismo.android.data.model.SeasonWinRankingRow
 import app.calendariociclismo.android.data.model.UciTeamRankingRow
+import app.calendariociclismo.android.data.model.UciTriennialRankingRow
+import app.calendariociclismo.android.util.SeasonWinRankingLogic
 import app.calendariociclismo.android.ui.components.CCCard
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.RaceLogo
@@ -131,9 +137,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import app.calendariociclismo.android.util.UciTeamRankingLogic
-import app.calendariociclismo.android.util.UciTeamRankingPresentation
 import app.calendariociclismo.android.util.rememberHaptics
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import app.calendariociclismo.android.ui.components.metaSeparatorContent
@@ -151,15 +158,87 @@ private sealed class FeedState {
     data class Error(val message: String) : FeedState()
 }
 
-private enum class RankingGender(val value: String) { Male("male"), Female("female") }
+/** Género de Victorias y del ránking UCI: una sola elección para los dos. */
+internal enum class RankingGender(val value: String) { Male("male"), Female("female") }
+
+/** Periodo del ránking UCI: la temporada o el trienio de las licencias. */
+private enum class RankingPeriod { Annual, Triennial }
 
 private sealed class RankingState {
     object Loading : RankingState()
-    data class Ready(val rows: List<UciTeamRankingRow>) : RankingState()
+    data class Ready(val annual: List<UciTeamRankingRow>, val triennial: List<UciTriennialRankingRow>) : RankingState()
     data class Error(val message: String) : RankingState()
 }
 
 private data class RankingExplanation(val title: String, val message: String)
+
+/** Fila de cualquiera de los dos ránkings, ya con sus textos. [isCut]: último
+ *  puesto con criterio deportivo para licencia, con el filete de corte debajo. */
+private data class UciRankingDisplayRow(
+    val rank: Int,
+    val style: UciRankingKeyStyle?,
+    val countryCode: String?,
+    val name: String,
+    val category: String,
+    val points: String,
+    val explanation: String = "",
+    val isCut: Boolean = false,
+)
+
+/** Lo que cambia entre el ránking anual y el del trienio. */
+private data class UciRankingView(
+    val rows: List<UciRankingDisplayRow>,
+    val keyTitle: String,
+    val keyItems: List<UciRankingKeyItem>,
+    val keyNote: String?,
+    val updated: String?,
+)
+
+private fun rankingView(state: RankingState.Ready, period: RankingPeriod, gender: RankingGender, isEnglish: Boolean): UciRankingView =
+    when (period) {
+        RankingPeriod.Annual -> {
+            val ranking = UciTeamRankingLogic.decorate(state.annual, gender.value)
+            val year = UciTeamRankingLogic.invitationYear(ranking)
+            UciRankingView(
+                rows = ranking.map { item ->
+                    UciRankingDisplayRow(
+                        rank = item.row.rank,
+                        style = item.rankStyle,
+                        countryCode = item.row.countryCode,
+                        name = item.row.displayName,
+                        category = item.row.teamCategory.orEmpty(),
+                        points = UciTeamRankingLogic.formatPoints(item.row.points, isEnglish),
+                        explanation = item.explanation(isEnglish),
+                    )
+                },
+                keyTitle = if (isEnglish) "Invitations $year" else "Invitaciones $year",
+                keyItems = UciTeamRankingLogic.keyItems(ranking, isEnglish),
+                keyNote = null,
+                updated = UciTeamRankingLogic.updatedText(ranking.map { it.row.syncedAt }, ranking.firstOrNull()?.row?.rankingDate, isEnglish),
+            )
+        }
+        RankingPeriod.Triennial -> {
+            val ranking = state.triennial.filter { it.gender == gender.value }.sortedBy { it.rank }
+            val key = ranking.firstOrNull()?.let { UciTeamRankingLogic.licenceKey(it, isEnglish) }
+            UciRankingView(
+                rows = ranking.map { row ->
+                    UciRankingDisplayRow(
+                        rank = row.rank,
+                        style = UciRankingKeyStyle.WORLD_TOUR.takeIf { row.meetsLicence },
+                        countryCode = row.countryCode,
+                        name = row.displayName,
+                        category = row.teamCategory.orEmpty(),
+                        points = UciTeamRankingLogic.formatPoints(row.points, isEnglish),
+                        isCut = row.rank == row.licencePlaces,
+                    )
+                },
+                keyTitle = key?.title.orEmpty(),
+                keyItems = listOfNotNull(key?.item),
+                keyNote = key?.note,
+                updated = UciTeamRankingLogic.updatedText(ranking.map { it.syncedAt }, ranking.firstOrNull()?.rankingDate, isEnglish),
+            )
+        }
+    }
 
 /**
  * Pestaña "Resultados" (apps 3.1) — feed nativo de últimos resultados, espejo
@@ -204,6 +283,7 @@ fun ResultsFeedScreen(navController: NavController) {
     val cxPullRefreshState = rememberPullToRefreshState()
     var cxOpened by remember { mutableStateOf(false) }
     var rankingGender by rememberSaveable { mutableStateOf(RankingGender.Male) }
+    var rankingPeriod by rememberSaveable { mutableStateOf(RankingPeriod.Annual) }
     var rankingState by remember { mutableStateOf<RankingState>(RankingState.Loading) }
     var rankingLoaded by remember { mutableStateOf(false) }
     var rankingRefreshing by remember { mutableStateOf(false) }
@@ -211,6 +291,13 @@ fun ResultsFeedScreen(navController: NavController) {
     val pullRefreshState = rememberPullToRefreshState()
     val scope = rememberCoroutineScope()
     val rankingPullRefreshState = rememberPullToRefreshState()
+    // Victorias por temporada, según se piden; las cargadas siguen a la vista.
+    val winRows = remember { mutableStateMapOf<Int, List<SeasonWinRankingRow>>() }
+    var winsSeason by rememberSaveable { mutableStateOf(SeasonWinRankingLogic.SEASONS.first()) }
+    var winsEntity by rememberSaveable { mutableStateOf("rider") }
+    var winsFailed by remember { mutableStateOf(false) }
+    var winsRefreshing by remember { mutableStateOf(false) }
+    val winsPullRefreshState = rememberPullToRefreshState()
     // Filtros de Hoy y Calendario, compartidos por disciplina. El Ránking no los lleva.
     // Sin leer aún, null: el feed de carretera espera a saber qué filtra.
     val storedRoadFilter by app.preferences.roadRaceFilter.collectAsState(initial = null)
@@ -286,9 +373,15 @@ fun ResultsFeedScreen(navController: NavController) {
 
     suspend fun reloadRanking() {
         if (!rankingLoaded) rankingState = RankingState.Loading
-        runCatching { app.repository.loadUciTeamRankings() }
-            .onSuccess { rows ->
-                rankingState = RankingState.Ready(rows)
+        runCatching {
+            coroutineScope {
+                val annual = async { app.repository.loadUciTeamRankings() }
+                val triennial = async { app.repository.loadUciTriennialRankings() }
+                RankingState.Ready(annual.await(), triennial.await())
+            }
+        }
+            .onSuccess { loaded ->
+                rankingState = loaded
                 rankingLoaded = true
             }
             .onFailure {
@@ -297,6 +390,17 @@ fun ResultsFeedScreen(navController: NavController) {
                 )
             }
         rankingRefreshing = false
+    }
+
+    suspend fun reloadWins(season: Int = winsSeason) {
+        winsFailed = false
+        try {
+            winRows[season] = app.repository.loadSeasonWinRanking(season)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            winsFailed = season !in winRows
+        }
     }
 
     // Carga inicial y recarga al ampliar la ventana ("Cargar más"), con los filtros ya leídos.
@@ -338,6 +442,19 @@ fun ResultsFeedScreen(navController: NavController) {
             }
         }
     }
+    // Victorias: cada vez que aparece o cambia de temporada.
+    LaunchedEffect(activeSection == ResultsSection.WINS, winsSeason) {
+        if (activeSection == ResultsSection.WINS) reloadWins(winsSeason)
+    }
+    LaunchedEffect(activeSection) {
+        if (activeSection == ResultsSection.WINS) app.analytics.logScreenView("season_wins")
+    }
+    LaunchedEffect(winsRefreshing) {
+        if (winsRefreshing) {
+            reloadWins()
+            winsRefreshing = false
+        }
+    }
     // Primer plano: reevalúa las pestañas y recarga la sección visible, también
     // Ciclocross, que además tiene su latido de 60 s. La primera entrada en
     // RESUMED ya la cubren las cargas de apertura.
@@ -353,6 +470,7 @@ fun ResultsFeedScreen(navController: NavController) {
                 when (currentSection) {
                     ResultsSection.ROAD -> if (state is FeedState.Ready) reload()
                     ResultsSection.CYCLOCROSS -> cxState.refreshQuietly()
+                    ResultsSection.WINS -> reloadWins()
                     ResultsSection.RANKING -> Unit
                 }
             }
@@ -378,34 +496,24 @@ fun ResultsFeedScreen(navController: NavController) {
                 ),
             ) {
                     CCSearchButton()
-                    // «Filtros» de la vista, con la burbuja de la primera visita.
-                    val listReady = when (activeSection) {
-                        ResultsSection.ROAD -> state is FeedState.Ready
-                        ResultsSection.CYCLOCROSS -> cxState.loaded
-                        ResultsSection.RANKING -> false
-                    }
-                    val filtersTip = rememberResultsFiltersTip(ready = listReady)
                     when (activeSection) {
-                        ResultsSection.ROAD -> ResultsFiltersTipAnchor(filtersTip) {
-                            RoadFiltersMenu(
-                                filter = roadFilter,
-                                onChange = {
-                                    haptic(Haptics.Event.Selection)
-                                    scope.launch { app.preferences.setRoadRaceFilter(it) }
-                                },
-                                style = FiltersMenuStyle.TopBar,
-                            )
-                        }
-                        ResultsSection.CYCLOCROSS -> ResultsFiltersTipAnchor(filtersTip) {
-                            CxFiltersMenu(
-                                filter = cxFilter,
-                                onChange = {
-                                    haptic(Haptics.Event.Selection)
-                                    scope.launch { app.preferences.setCxRaceFilter(it) }
-                                },
-                                style = FiltersMenuStyle.TopBar,
-                            )
-                        }
+                        ResultsSection.ROAD, ResultsSection.WINS -> RoadFiltersMenu(
+                            filter = roadFilter,
+                            onChange = {
+                                haptic(Haptics.Event.Selection)
+                                scope.launch { app.preferences.setRoadRaceFilter(it) }
+                            },
+                            style = FiltersMenuStyle.TopBar,
+                            levelsOnly = activeSection == ResultsSection.WINS,
+                        )
+                        ResultsSection.CYCLOCROSS -> CxFiltersMenu(
+                            filter = cxFilter,
+                            onChange = {
+                                haptic(Haptics.Event.Selection)
+                                scope.launch { app.preferences.setCxRaceFilter(it) }
+                            },
+                            style = FiltersMenuStyle.TopBar,
+                        )
                         ResultsSection.RANKING -> Unit
                     }
             }
@@ -492,6 +600,36 @@ fun ResultsFeedScreen(navController: NavController) {
                                     }
                                 }
                             }
+                        } else if (activeSection == ResultsSection.WINS) {
+                            PullToRefreshBox(
+                                isRefreshing = winsRefreshing,
+                                onRefresh = { winsRefreshing = true },
+                                state = winsPullRefreshState,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                WinsRankingContent(
+                                    // Sin leer aún los filtros, la lista espera.
+                                    rows = winRows[winsSeason].takeIf { storedRoadFilter != null },
+                                    failed = winsFailed,
+                                    gender = rankingGender,
+                                    entity = winsEntity,
+                                    season = winsSeason,
+                                    levels = roadFilter.levels,
+                                    onGenderSelect = {
+                                        haptic(Haptics.Event.Selection)
+                                        rankingGender = it
+                                    },
+                                    onEntitySelect = {
+                                        haptic(Haptics.Event.Selection)
+                                        winsEntity = it
+                                    },
+                                    onSeasonSelect = {
+                                        haptic(Haptics.Event.Selection)
+                                        winsSeason = it
+                                    },
+                                    onRetry = { winsRefreshing = true },
+                                )
+                            }
                         } else {
                             PullToRefreshBox(
                                 isRefreshing = rankingRefreshing,
@@ -501,19 +639,21 @@ fun ResultsFeedScreen(navController: NavController) {
                             ) {
                                 UciRankingContent(
                                     state = rankingState,
+                                    period = rankingPeriod,
                                     gender = rankingGender,
                                     adaptiveInfo = adaptiveInfo,
+                                    onPeriodSelect = {
+                                        haptic(Haptics.Event.Selection)
+                                        rankingPeriod = it
+                                    },
                                     onGenderSelect = {
                                         haptic(Haptics.Event.Selection)
                                         rankingGender = it
                                     },
                                     onRetry = { rankingRefreshing = true },
-                                    onRowTap = { item ->
-                                        val message = item.explanation(LocaleHolder.shouldShowEnglishContent)
-                                        if (message.isNotEmpty()) {
-                                            haptic(Haptics.Event.Selection)
-                                            rankingExplanation = RankingExplanation(item.row.displayName, message)
-                                        }
+                                    onRowTap = { row ->
+                                        haptic(Haptics.Event.Selection)
+                                        rankingExplanation = RankingExplanation(row.name, row.explanation)
                                     },
                                 )
                             }
@@ -555,8 +695,9 @@ private fun ResultsSectionSelector(
         section to stringResource(
             when (section) {
                 ResultsSection.CYCLOCROSS -> R.string.tab_cyclocross
-                ResultsSection.ROAD -> if (layout.roadLabelShort) R.string.results_tab_road else R.string.results_feed_latest
-                ResultsSection.RANKING -> R.string.uci_ranking_tab
+                ResultsSection.ROAD -> if (layout.roadLabelShort) R.string.results_tab_road else R.string.tab_results
+                ResultsSection.WINS -> R.string.wins_tab
+                ResultsSection.RANKING -> R.string.uci_ranking_title
             }
         )
     }
@@ -570,6 +711,7 @@ private fun ResultsSectionSelector(
                 onClick = { if (active != section) onSelect(section) },
                 shape = CCSegmentedShape,
                 icon = {},
+                contentPadding = PaddingValues(horizontal = 2.dp),
             ) {
                 Text(label, style = CCText.S13, maxLines = 1)
             }
@@ -620,67 +762,76 @@ private fun UciRankingTag(text: String, style: UciRankingKeyStyle?, modifier: Mo
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/** Control segmentado a su ancho; con poco margen, para que quepan dos por fila en el móvil. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun <T> RankingSegments(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    CCSegmentedRow {
+        options.forEach { (value, label) ->
+            SegmentedButton(
+                colors = ccSegmentedColors(),
+                selected = selected == value,
+                onClick = { if (selected != value) onSelect(value) },
+                shape = CCSegmentedShape,
+                icon = {},
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                Text(label, style = CCText.S13, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Masculino o femenino, en Victorias y en el ránking UCI. */
+@Composable
+internal fun RankingGenderSegments(gender: RankingGender, onSelect: (RankingGender) -> Unit) = RankingSegments(
+    options = listOf(
+        RankingGender.Male to stringResource(R.string.uci_ranking_men),
+        RankingGender.Female to stringResource(R.string.uci_ranking_women),
+    ),
+    selected = gender,
+    onSelect = onSelect,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UciRankingContent(
     state: RankingState,
+    period: RankingPeriod,
     gender: RankingGender,
     adaptiveInfo: AdaptiveLayoutInfo,
+    onPeriodSelect: (RankingPeriod) -> Unit,
     onGenderSelect: (RankingGender) -> Unit,
     onRetry: () -> Unit,
-    onRowTap: (UciTeamRankingPresentation) -> Unit,
+    onRowTap: (UciRankingDisplayRow) -> Unit,
 ) {
     when (state) {
         is RankingState.Loading -> RouteLoadingView(
             message = stringResource(R.string.loading),
             title = LocaleHolder.t("Ránking UCI", "UCI ranking"),
         )
-        is RankingState.Error -> Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = state.message,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(24.dp),
-            )
-            TextButton(onClick = onRetry) {
-                Text(stringResource(R.string.action_retry))
-            }
-        }
+        is RankingState.Error -> RankingErrorMessage(state.message, onRetry)
         is RankingState.Ready -> {
             val isEnglish = LocaleHolder.shouldShowEnglishContent
-            val rows = remember(state.rows, gender) {
-                UciTeamRankingLogic.decorate(state.rows, gender.value)
-            }
-            val keyItems = remember(rows, isEnglish) { UciTeamRankingLogic.keyItems(rows, isEnglish) }
+            val view = remember(state, period, gender, isEnglish) { rankingView(state, period, gender, isEnglish) }
             Column(Modifier.fillMaxSize()) {
-                // Género y fecha de actualización: la fecha, siempre en una línea, va al
-                // lado del selector si cabe y, si no, debajo (como la web).
+                // La fecha, siempre en una línea, va al lado de los selectores
+                // si cabe y, si no, debajo (como la web).
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val options = listOf(
-                        RankingGender.Male to stringResource(R.string.uci_ranking_men),
-                        RankingGender.Female to stringResource(R.string.uci_ranking_women),
+                    RankingSegments(
+                        options = listOf(
+                            RankingPeriod.Annual to stringResource(R.string.uci_ranking_annual),
+                            RankingPeriod.Triennial to stringResource(R.string.uci_ranking_triennial),
+                        ),
+                        selected = period,
+                        onSelect = onPeriodSelect,
                     )
-                    CCSegmentedRow {
-                        options.forEachIndexed { index, (value, label) ->
-                            SegmentedButton(
-                                colors = ccSegmentedColors(),
-                                selected = gender == value,
-                                onClick = { onGenderSelect(value) },
-                                shape = CCSegmentedShape,
-                                icon = {},
-                            ) {
-                                Text(label, style = CCText.S13, maxLines = 1)
-                            }
-                        }
-                    }
-                    UciTeamRankingLogic.updatedText(rows, isEnglish)?.let { updated ->
+                    RankingGenderSegments(gender, onGenderSelect)
+                    view.updated?.let { updated ->
                         Text(
                             text = updated,
                             modifier = Modifier.align(Alignment.CenterVertically),
@@ -691,7 +842,7 @@ private fun UciRankingContent(
                         )
                     }
                 }
-                if (rows.isEmpty()) {
+                if (view.rows.isEmpty()) {
                     Text(
                         text = stringResource(R.string.uci_ranking_empty),
                         modifier = Modifier.align(Alignment.CenterHorizontally).padding(24.dp),
@@ -700,7 +851,6 @@ private fun UciRankingContent(
                 } else {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val wide = adaptiveInfo.supportsTwoPanes && maxWidth >= 820.dp
-                        val year = UciTeamRankingLogic.invitationYear(rows)
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -710,16 +860,12 @@ private fun UciRankingContent(
                         ) {
                             if (wide) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                                    if (keyItems.isNotEmpty()) {
-                                        UciRankingKeyPanel(year, keyItems, Modifier.width(288.dp))
-                                    }
-                                    UciRankingTable(rows, isEnglish, onRowTap, Modifier.weight(1f))
+                                    if (view.keyItems.isNotEmpty()) UciRankingKeyPanel(view, Modifier.width(288.dp))
+                                    UciRankingTable(view.rows, onRowTap, Modifier.weight(1f))
                                 }
                             } else {
-                                if (keyItems.isNotEmpty()) {
-                                    UciRankingKeyPanel(year, keyItems, Modifier.fillMaxWidth())
-                                }
-                                UciRankingTable(rows, isEnglish, onRowTap, Modifier.fillMaxWidth())
+                                if (view.keyItems.isNotEmpty()) UciRankingKeyPanel(view, Modifier.fillMaxWidth())
+                                UciRankingTable(view.rows, onRowTap, Modifier.fillMaxWidth())
                             }
                         }
                     }
@@ -729,21 +875,35 @@ private fun UciRankingContent(
     }
 }
 
-/** Panel «Invitaciones <año>»: cada etiqueta de puesto con su explicación. */
+/** Error de carga con reintento, en Victorias y en el ránking UCI. */
 @Composable
-private fun UciRankingKeyPanel(year: Int, items: List<UciRankingKeyItem>, modifier: Modifier) {
+internal fun RankingErrorMessage(message: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text = message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(24.dp))
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+    }
+}
+
+/** Panel «Invitaciones <año>» o «Licencias WorldTour»: cada etiqueta de puesto
+ *  con su explicación. */
+@Composable
+private fun UciRankingKeyPanel(view: UciRankingView, modifier: Modifier) {
     CCCard(modifier = modifier) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = LocaleHolder.t("Invitaciones $year", "Invitations $year"),
+                text = view.keyTitle,
                 style = CCText.S16,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() },
             )
-            items.forEach { item ->
+            view.keyItems.forEach { item ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     UciRankingTag(item.label, item.style)
                     Text(
@@ -752,6 +912,9 @@ private fun UciRankingKeyPanel(year: Int, items: List<UciRankingKeyItem>, modifi
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            view.keyNote?.let { note ->
+                Text(text = note, style = CCText.S13, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -765,9 +928,8 @@ private val PointsColumnWidth = 64.dp
 /** Ránking con la presentación de las clasificaciones (`ResultsTableSurface`). */
 @Composable
 private fun UciRankingTable(
-    rows: List<UciTeamRankingPresentation>,
-    isEnglish: Boolean,
-    onRowTap: (UciTeamRankingPresentation) -> Unit,
+    rows: List<UciRankingDisplayRow>,
+    onRowTap: (UciRankingDisplayRow) -> Unit,
     modifier: Modifier,
 ) {
     ResultsTableSurface(modifier = modifier) {
@@ -786,26 +948,20 @@ private fun UciRankingTable(
             ResultsHeaderCell(stringResource(R.string.uci_ranking_points), Modifier.width(PointsColumnWidth), align = TextAlign.End)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        rows.forEachIndexed { index, item ->
-            UciRankingRow(
-                item = item,
-                points = UciTeamRankingLogic.formatPoints(item.row.points, isEnglish),
-                explanation = item.explanation(isEnglish),
-                onClick = { onRowTap(item) },
-            )
-            if (index < rows.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        rows.forEachIndexed { index, row ->
+            UciRankingRow(row, onClick = { onRowTap(row) })
+            if (row.isCut) {
+                HorizontalDivider(thickness = 2.dp, color = UciRankingKeyStyle.WORLD_TOUR.colors().foreground)
+            } else if (index < rows.lastIndex) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
         }
     }
 }
 
 @Composable
-private fun UciRankingRow(
-    item: UciTeamRankingPresentation,
-    points: String,
-    explanation: String,
-    onClick: () -> Unit,
-) {
-    val clickableModifier = if (explanation.isNotEmpty()) {
+private fun UciRankingRow(row: UciRankingDisplayRow, onClick: () -> Unit) {
+    val clickableModifier = if (row.explanation.isNotEmpty()) {
         Modifier.clickable(role = Role.Button, onClick = onClick)
     } else {
         Modifier
@@ -822,13 +978,13 @@ private fun UciRankingRow(
     ) {
         // Todos los puestos comparten caja: las cifras quedan alineadas.
         Box(Modifier.width(RankColumnWidth), contentAlignment = Alignment.Center) {
-            UciRankingTag(item.row.rank.toString(), item.rankStyle, Modifier.widthIn(min = 30.dp))
+            UciRankingTag(row.rank.toString(), row.style, Modifier.widthIn(min = 30.dp))
         }
         Box(Modifier.width(FlagColumnWidth), contentAlignment = Alignment.Center) {
-            CountryFlag(countryCode = item.row.countryCode, height = 13.5.dp)
+            CountryFlag(countryCode = row.countryCode, height = 13.5.dp)
         }
         Text(
-            text = item.row.displayName,
+            text = row.name,
             modifier = Modifier.weight(1f),
             style = CCText.S14,
             fontWeight = FontWeight.Medium,
@@ -836,7 +992,7 @@ private fun UciRankingRow(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = item.row.teamCategory.orEmpty(),
+            text = row.category,
             modifier = Modifier.width(CategoryColumnWidth),
             style = CCText.S12,
             fontWeight = FontWeight.SemiBold,
@@ -844,7 +1000,7 @@ private fun UciRankingRow(
             textAlign = TextAlign.Center,
         )
         Text(
-            text = points,
+            text = row.points,
             modifier = Modifier.width(PointsColumnWidth),
             style = CCText.S14.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold,
@@ -1048,7 +1204,9 @@ private fun FeedEntryRow(
                 // Equipo entre paréntesis y en peso normal tras el nombre
                 // (`.feed-row__team` web).
                 Text(
-                    text = feedTeamLine(entry.winner, entry.winnerTeam, MaterialTheme.colorScheme.onSurfaceVariant, tie = entry.winnerTie),
+                    text = feedTeamLine(
+                        entry.winner, entry.winnerTeam, MaterialTheme.colorScheme.onSurfaceVariant, tie = entry.winnerTie,
+                    ),
                     style = CCText.S13,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1184,11 +1342,33 @@ internal fun FeedComplementaryLine(label: String, value: AnnotatedString, colorH
  * Ganador o líder con su equipo entre paréntesis, en peso normal y color
  * atenuado: espejo de `.feed-row__winner` y `.feed-row__team` web.
  */
-internal fun feedTeamLine(name: String, team: String?, dim: Color, bold: Boolean = true, tie: String? = null): AnnotatedString =
+internal fun feedTeamLine(
+    name: String,
+    team: String?,
+    dim: Color,
+    bold: Boolean = true,
+    tie: String? = null,
+    /** Enlaces a las fichas (6.0): el nombre al corredor (o al equipo, si
+     *  [riderId] es null y el ganador es un equipo) y el equipo al suyo. */
+    links: TeamsLinks = TeamsLinks.Empty,
+    riderId: String? = null,
+    teamId: String? = null,
+): AnnotatedString =
     buildAnnotatedString {
-        if (bold) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(name) } else append(name)
+        val appendName: AnnotatedString.Builder.() -> Unit = {
+            when {
+                riderId != null -> appendRiderLink(links, riderId, name)
+                team.isNullOrBlank() && teamId != null -> appendTeamLink(links, teamId, name)
+                else -> append(name)
+            }
+        }
+        if (bold) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { appendName() } else appendName()
         if (!team.isNullOrBlank()) {
-            withStyle(SpanStyle(color = dim, fontWeight = FontWeight.Normal)) { append(" ($team)") }
+            withStyle(SpanStyle(color = dim, fontWeight = FontWeight.Normal)) {
+                append(" (")
+                appendTeamLink(links, teamId, team)
+                append(")")
+            }
         }
         // Empate en la primera plaza: rótulo gris tras los nombres.
         if (tie != null) {

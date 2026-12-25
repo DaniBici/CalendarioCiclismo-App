@@ -156,6 +156,7 @@ struct BibSearchSheet: View {
                         .ccFont(.s16, weight: .bold)
                         .strikethrough(riderOut != nil)
                         .lineLimit(2)
+                        .riderLink(entry.rider.globalRiderId, name: entry.rider.fullName)
                 }
                 if showsTeam {
                     HStack(spacing: 6) {
@@ -165,6 +166,7 @@ struct BibSearchSheet: View {
                             .foregroundStyle(AppTheme.textMuted)
                             .lineLimit(1)
                     }
+                    .teamLink(entry.team.teamId ?? entry.team.team?.id, name: entry.team.teamName)
                 }
                 if let riderOut {
                     MetaSeparator.text(outReason(riderOut))
@@ -176,6 +178,7 @@ struct BibSearchSheet: View {
         }
         .padding(.horizontal, 4)
         .accessibilityElement(children: .combine)
+        .riderRowLink(entry.rider.globalRiderId, name: entry.rider.fullName)
 
         let mates = entry.team.riders.filter { $0.id != entry.rider.id && ($0.dorsal ?? 0) > 0 }
         if showsTeam, !mates.isEmpty {

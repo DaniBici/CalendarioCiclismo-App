@@ -6,6 +6,7 @@
 import '../../../js/page-loading.js';
 import { initPhTooltip } from '../../../js/ph-tooltip.js';
 import { bindSearch } from '../../../js/header-search.js';
+import { volverMovil } from './volver.js';
 
 const raiz = document.documentElement;
 const cabecera = document.getElementById('siteHeader');
@@ -15,6 +16,7 @@ new ResizeObserver(() => {
 }).observe(cabecera);
 document.getElementById('navAppsBtn')?.addEventListener('click', event => window.openAppsModal?.(event));
 bindSearch(cabecera);
+volverMovil(/^\/(?:en\/)?(?:calendario|calendar|jornada|stage)\//);
 initPhTooltip();
 
 const lista = document.getElementById('temporadaContent');

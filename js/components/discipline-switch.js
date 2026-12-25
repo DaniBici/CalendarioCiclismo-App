@@ -13,7 +13,10 @@
 // la agenda de Ciclocross la chincheta llena solo indica el estado.
 import { t, getLang } from '../i18n.js';
 import { cyclocrossAvailable, cyclocrossHome, roadPinned, setRoadPinned } from '../services/today-season.js';
-import { PIN_SVG_FILLED, PIN_SVG_OUTLINE } from '../shared.js';
+
+// Chincheta de la disciplina predeterminada.
+const PIN_SVG_FILLED  = '<svg class="tcat-pin__svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>';
+const PIN_SVG_OUTLINE = '<svg class="tcat-pin__svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14 4v5c0 1.12.37 2.16 1 3H9c.65-.86 1-1.9 1-3V4h4m3-2H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3V4h1c.55 0 1-.45 1-1s-.45-1-1-1z"/></svg>';
 
 export function disciplineSwitchHtml(active, todayKey, scope = 'hoy') {
   if (!cyclocrossAvailable(todayKey)) return '';

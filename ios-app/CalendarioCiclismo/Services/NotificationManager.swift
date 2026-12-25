@@ -65,6 +65,11 @@ final class NotificationManager: NSObject {
         /// Resultados nativos de una jornada (copa del widget): etapa nil = final
         /// o última clasificación; sufijo A/B de doble sector.
         case results(raceId: String, stageNumber: Int?, stageSuffix: String?)
+        /// Equipos y corredores (6.0): portada, equipo por slug del mercado
+        /// (`/equipos/<slug>/`) y ficha de corredor por id (`/corredores/<id>/`).
+        case teams
+        case teamSlug(String)
+        case rider(String)
 
         /// Parsea un string de deep link recibido de la notificación.
         static func parse(_ value: String) -> DeepLink? {
@@ -119,6 +124,15 @@ final class NotificationManager: NSObject {
                 let id = String(value.dropFirst(5))
                 return id.isEmpty ? nil : .team(id)
             }
+            if value == "teams" { return .teams }
+            if value.hasPrefix("teams/") {
+                let slug = String(value.dropFirst(6))
+                return validWebSlug(slug) ? .teamSlug(slug) : nil
+            }
+            if value.hasPrefix("rider/") {
+                let id = String(value.dropFirst(6))
+                return validWebSlug(id) ? .rider(id) : nil
+            }
             if value == "upcoming" { return .upcoming(nil) }
             if value == "upcoming/cx" || value == "upcoming/cyclocross" { return .upcoming(.cyclocross) }
             if value == "upcoming/road" { return .upcoming(.road) }
@@ -145,6 +159,8 @@ final class NotificationManager: NSObject {
         ///   - `calendariociclismo://perfil/{id}`     → `.profile(id)`
         ///   - `calendariociclismo://mapa/{id}`       → `.routeMap(id)`
         ///   - `calendariociclismo://team/{id}`       → `.team(id)`
+        ///   - `calendariociclismo://teams[/{slug}]`  → `.teams` / `.teamSlug(slug)`
+        ///   - `calendariociclismo://rider/{id}`      → `.rider(id)`
         ///   - `calendariociclismo://results/{raceId}/{etapa}` → `.results(...)`
         ///   - `calendariociclismo://tab/{name}`      → `.tab(index)`
         ///   - `calendariociclismo://{tabName}`       → `.tab(index)` (forma corta)
@@ -167,10 +183,14 @@ final class NotificationManager: NSObject {
                 return parse("cxRace/" + extraSegments[0] + (url.fragment.map { "#" + $0 } ?? ""))
             }
             if host == "race" || host == "stage" || host == "startlist"
-                || host == "startOrder" || host == "perfil" || host == "mapa" || host == "team" {
+                || host == "startOrder" || host == "perfil" || host == "mapa" || host == "team" || host == "rider" {
                 guard let id = extraSegments.first, !id.isEmpty else { return nil }
                 if host == "stage", url.fragment == "videos" { return parse("stage/\(id)#videos") }
                 return parse("\(host)/\(id)")
+            }
+            if host == "teams" {
+                guard extraSegments.count <= 1 else { return nil }
+                return parse(extraSegments.first.map { "teams/\($0)" } ?? "teams")
             }
             if host == "results" {
                 guard extraSegments.count == 2 else { return nil }
@@ -243,6 +263,16 @@ final class NotificationManager: NSObject {
             if path.count == 1, path[0] == (english ? "calendar" : "calendario")
                 || (!english && (path[0] == "mes.html" || path[0] == "temporada.html")) {
                 return parse("calendar")
+            }
+            // Equipos y corredores: /equipos/, /equipos/<slug>/ y /corredores/<id>/
+            // (/en/teams/ y /en/riders/ en inglés).
+            if path.first == (english ? "teams" : "equipos") {
+                if path.count == 1 { return .teams }
+                if path.count == 2, validWebSlug(path[1]) { return .teamSlug(path[1]) }
+                return nil
+            }
+            if path.count == 2, path[0] == (english ? "riders" : "corredores"), validWebSlug(path[1]) {
+                return .rider(path[1])
             }
             if path.count == 2, validWebSlug(path[1]) {
                 if path[0] == (english ? "race" : "competicion") { return .raceSlug(path[1], english: english) }

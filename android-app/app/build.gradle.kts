@@ -26,8 +26,8 @@ android {
         applicationId = "app.calendariociclismo.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 891
-        versionName = "5.6.5"
+        versionCode = 927
+        versionName = "6.1.1"
 
         vectorDrawables { useSupportLibrary = true }
 
@@ -93,6 +93,13 @@ android {
         unitTests {
             isIncludeAndroidResources = true
         }
+    }
+
+    // Los dos idiomas van siempre en la app: con el reparto por idiomas de
+    // Google Play, un móvil en inglés con la app en español (o al revés)
+    // recibe solo los textos del idioma del sistema y los mezcla.
+    bundle {
+        language { enableSplit = false }
     }
 
     sourceSets.getByName("test").resources.directories += "schemas"

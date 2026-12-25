@@ -1,4 +1,5 @@
-import { esc, formatTimeUser, routeBlockDayHtml, startFinishLabels } from '../shared.js';
+import { esc } from '../shared/html.js';
+import { formatTimeUser, routeBlockDayHtml, startFinishLabels } from '../shared/times.js';
 import { t } from '../i18n.js';
 
 // Tarjeta «Horario» de la jornada, del perfil y del mapa: salida neutralizada

@@ -32,7 +32,11 @@ html.light .prox { --mat-schedule: #006f80; --mat-results: #6e6000; }
 .prox-day__hdr strong { color: var(--text); font-weight: 600; }
 .prox-day--today .prox-day__hdr strong { color: var(--accent-text); }
 .prox-day:first-of-type .prox-day__hdr, .prox-feature .prox-day__hdr { margin-top: 0.25rem; }
-.prox-day__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-block); align-items: start; }
+/* Las dos tarjetas de una fila, con la misma altura y el contenido centrado, aunque los materiales de una ocupen dos
+   líneas. Con un grupo abierto, cada una con su altura: la de al lado no se estira hasta el final de la lista. */
+.prox-day__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-block); align-items: stretch; }
+.prox-day__cards > .race-card--next { align-content: center; }
+.prox-day__cards:has(.prox-group__races:not([hidden])) { align-items: start; }
 /* Una sola prueba: ancho completo */
 .prox-day__cards--single { grid-template-columns: minmax(0, 1fr); }
 .prox-card-gap { margin-bottom: var(--gap-block); }
@@ -61,7 +65,7 @@ html.light .prox { --mat-schedule: #006f80; --mat-results: #6e6000; }
 .badge.prox-mat { gap: 0.4rem; height: 1.25rem; min-height: 1.25rem; padding-block: 0; font-size: var(--fs-1); line-height: 1; color: var(--text); text-decoration: none; }
 .prox-mat svg { flex: none; width: 1em; height: 1em; }
 .prox-mat:hover { color: var(--text); }
-:is(.prox-mat, .prox-rowmat)[data-k="schedule"] svg { color: var(--mat-schedule); }
+:is(.prox-mat, .prox-rowmat):is([data-k="schedule"], [data-k="startOrder"]) svg { color: var(--mat-schedule); }
 :is(.prox-mat, .prox-rowmat)[data-k="list"] svg { color: var(--accent-text); }
 :is(.prox-mat, .prox-rowmat):is([data-k="map"], [data-k="route"]) svg { color: var(--green); }
 :is(.prox-mat, .prox-rowmat):is([data-k="guide"], [data-k="profile"]) svg { color: var(--orange); }
@@ -128,7 +132,7 @@ html.light .prox { --mat-schedule: #006f80; --mat-results: #6e6000; }
 .prox-band .feed-more-wrap { width: auto; padding: 0.75rem 0 0; }
 a.feed-more { display: inline-flex; align-items: center; text-decoration: none; }
 
-/* Barra: conmutador a la izquierda y «Filtros» a la derecha (sin la fecha de Hoy). */
+/* Barra: conmutador y fecha (enlace a Calendario) a la izquierda y «Filtros» a la derecha. */
 #proxContent .agenda-filters__inner .agenda-filter-slot { margin-left: auto; }
 
 @media (max-width: 760px) {

@@ -95,7 +95,7 @@ export function bindRankingRows(root) {
     row.setAttribute('aria-expanded', String(shouldOpen));
   };
   explainedRows.forEach((row) => {
-    row.addEventListener('click', () => toggleRuleTooltip(row));
+    row.addEventListener('click', (event) => { if (event.target.closest('a')) return; toggleRuleTooltip(row); });
     row.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();

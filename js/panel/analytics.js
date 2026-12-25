@@ -30,10 +30,30 @@ let _gaHideNewUsers = false;
 // de la edge function, o null si no hay estimación para el rango. GA4 solo
 // cuenta a quien acepta la analítica: con la tasa, las cifras de usuarios se
 // muestran extrapoladas, y la medida queda al lado, pequeña y con asterisco.
+// En rangos mixtos que cruzan `consentStart` (p. ej. "Desde inicio web"),
+// `_gaWebRate` queda en null para no inflar los totales deduplicados anteriores
+// al consentimiento estricto, mientras `_gaWebBarRate` extrapola las barras
+// diarias y semanales a partir de esa fecha.
 let _gaWebRate = null;
+let _gaWebBarRate = null;
+let _gaWebConsentStart = '2026-10-22';
 
 function webExtra(measuredWeb) {
   return _gaWebRate && measuredWeb > 0 ? Math.round(measuredWeb / _gaWebRate) - measuredWeb : 0;
+}
+
+function webExtraForRange(measuredWeb, startISO, endISO) {
+  if (!_gaWebBarRate || measuredWeb <= 0) return 0;
+  if (endISO < _gaWebConsentStart) return 0;
+  if (startISO >= _gaWebConsentStart) return Math.round(measuredWeb / _gaWebBarRate) - measuredWeb;
+  const start = new Date(`${startISO}T00:00:00Z`);
+  const end   = new Date(`${endISO}T00:00:00Z`);
+  const consent = new Date(`${_gaWebConsentStart}T00:00:00Z`);
+  const totalDays = Math.round((end - start) / 86400000) + 1;
+  const consentDays = Math.round((end - consent) / 86400000) + 1;
+  if (totalDays <= 0 || consentDays <= 0) return 0;
+  const effectiveRate = ((totalDays - consentDays) + consentDays * _gaWebBarRate) / totalDays;
+  return Math.round(measuredWeb / effectiveRate) - measuredWeb;
 }
 
 function withMeasured(measured, extra) {
@@ -273,6 +293,8 @@ async function loadAllAnalytics(force = false) {
     capturePromise,
   ]);
   _gaWebRate = capture?.status === 'ok' && capture.rate > 0 ? capture.rate : null;
+  _gaWebBarRate = (capture?.status === 'ok' || capture?.status === 'partial') && capture.rate > 0 ? capture.rate : null;
+  _gaWebConsentStart = capture?.consentStart || '2026-10-22';
 
   const platformTotals = platformsResult.status === 'fulfilled'
     ? platformUserTotals(platformsResult.value)
@@ -605,7 +627,7 @@ function renderDailyPageviews(data, platformTotals) {
   for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
     const iso = d.toISOString().slice(0, 10);
     const bucket = byDate.get(iso) || { web: 0, ios: 0, android: 0, other: 0, total: 0 };
-    const extra = webExtra(bucket.web);
+    const extra = webExtraForRange(bucket.web, iso, iso);
     days.push({ iso, ...bucket, webExtra: extra, total: bucket.total + extra });
   }
 
@@ -756,7 +778,13 @@ function renderWeeklyPageviews(data, platformTotals) {
     const { isoYear, weekNum, monday } = isoWeekInfo(m);
     const key = `${isoYear}-W${String(weekNum).padStart(2, '0')}`;
     const bucket = byWeek.get(key) || { isoYear, weekNum, monday, web: 0, ios: 0, android: 0, other: 0, total: 0 };
-    const extra = webExtra(bucket.web);
+    const sunday = new Date(monday);
+    sunday.setUTCDate(sunday.getUTCDate() + 6);
+    const weekStartISO = monday.toISOString().slice(0, 10);
+    const weekEndISO   = sunday.toISOString().slice(0, 10);
+    const activeStartISO = weekStartISO < startISO ? startISO : weekStartISO;
+    const activeEndISO   = weekEndISO   > endISO   ? endISO   : weekEndISO;
+    const extra = webExtraForRange(bucket.web, activeStartISO, activeEndISO);
     weeks.push({ key, ...bucket, webExtra: extra, total: bucket.total + extra });
   }
 
@@ -829,10 +857,12 @@ function renderWeeklyPageviews(data, platformTotals) {
 }
 
 // ── Render top pages table ───────────────────────────────────────
+const TOP_PAGES_PATH_RE = /\/(proximas|upcoming|carretera|road|ciclocross|cyclocross|hoy|today|calendario|calendar|videos|jornada|stage|competicion|race|inscritos|startlist|orden-salida|start-order|resultados|results|equipo|teams|corredor|riders|campeonatos|national-championships|modal|perfil|profile|mapa|map|fichajes|transfers)/;
+
 function renderTopPages(data) {
   const container = document.getElementById('gaTopPages');
   const allRows = data?.rows || [];
-  const rows = allRows.filter(r => /\/(jornada|competicion|inscritos|orden-salida|resultados|equipo|corredor|campeonatos|modal|perfil|fichajes|transfers)/.test(gaDimensionValue(r, 0))).slice(0, 15);
+  const rows = allRows.filter(r => TOP_PAGES_PATH_RE.test(gaDimensionValue(r, 0))).slice(0, 15);
   if (!rows.length) { container.innerHTML = '<div class="ga-placeholder">Sin datos de páginas</div>'; return; }
 
   const maxViews = Math.max(...rows.map(r => Number(gaMetricValue(r, 0))));
@@ -856,9 +886,10 @@ function renderTopPages(data) {
 // Un solo ranking. La edge function entrega cada contenido ya agrupado: una
 // prueba de un día con todas sus pantallas; en una vuelta por etapas, cada
 // etapa con sus clasificaciones y pantallas y, aparte, la ficha e inscritos de
-// la carrera; una carrera o un torneo de ciclocross; o una pestaña global
-// (Hoy de carretera, Ciclocross, Próximas de carretera y de ciclocross,
-// Resultados, Vídeos de carretera y de ciclocross, Fichajes, Calendario).
+// la carrera; una carrera o un torneo de ciclocross; la ficha de un equipo
+// o de un corredor; o una pestaña global
+// (Hoy de carretera, Hoy de ciclocross, Próximas de carretera y de ciclocross,
+// Resultados, Vídeos de carretera y de ciclocross, Fichajes, Equipos, Calendario).
 // Ver `buildAppContent` en `ga-analytics`.
 const GA_CONTENT_KINDS = {
   race: 'Carrera',
@@ -866,6 +897,8 @@ const GA_CONTENT_KINDS = {
   race_info: 'Ficha e inscritos',
   cx_race: 'Carrera de ciclocross',
   cx_tournament: 'Torneo de ciclocross',
+  team: 'Equipo',
+  rider: 'Corredor',
   tab: 'Pestaña',
   cx_unnamed: 'Ciclocross',
 };

@@ -76,6 +76,10 @@ object CxBreakdownListSerializer : KSerializer<List<CxBreakdownEntry>> {
     override fun serialize(encoder: Encoder, value: List<CxBreakdownEntry>) = list.serialize(encoder, value)
 }
 
+/** Fila mínima para leer las rondas externas (`extras.externalRounds`) de cada torneo. */
+@Serializable
+data class CxTournamentSchemeRow(val id: String, val pointsScheme: JsonObject? = null)
+
 /** Fila mínima para numerar las rondas de un torneo; espejo del select ligero web. */
 @Serializable
 data class CxRoundEntry(val dateKey: String? = null, val startTimeUtc: String? = null)
@@ -121,13 +125,22 @@ data class CxCategory(
             val rows = winnerResults.orEmpty().filter { !it.teamName.isNullOrBlank() }
             return (rows.firstOrNull { it.riderDisplay == winnerName } ?: rows.firstOrNull())?.teamName?.trim()
         }
+
+    /** País del ganador (ISO-2) desde la fila rank 1 de cx_results. */
+    val winnerCountryCode: String?
+        get() {
+            if (winnerTie != null) return null
+            val rows = winnerResults.orEmpty().filter { !it.isoCode2.isNullOrBlank() }
+            return (rows.firstOrNull { it.riderDisplay == winnerName } ?: rows.firstOrNull())?.isoCode2?.trim()
+        }
 }
 
-/** Fila rank 1 de cx_results embebida en su categoría: ganador y equipo. */
+/** Fila rank 1 de cx_results embebida en su categoría: ganador, equipo y país. */
 @Serializable
 data class CxWinnerResult(
     val riderDisplay: String? = null,
     val teamName: String? = null,
+    val isoCode2: String? = null,
 )
 
 /** Documento de carrera CX (Libro de Ruta / Mapa); espejo de `assets` con cxRaceId. */

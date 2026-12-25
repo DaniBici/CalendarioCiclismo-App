@@ -12,6 +12,7 @@ import app.calendariociclismo.android.data.premium.PremiumService
 import app.calendariociclismo.android.data.remote.SupabaseService
 import app.calendariociclismo.android.data.repository.CalendarRepository
 import app.calendariociclismo.android.data.repository.CyclocrossRepository
+import app.calendariociclismo.android.data.repository.TeamsRepository
 import app.calendariociclismo.android.data.sync.ImageAssetCache
 import app.calendariociclismo.android.data.sync.OfflineManager
 import app.calendariociclismo.android.notifications.NotificationChannels
@@ -59,6 +60,8 @@ class CalendarioCiclismoApp : Application(), Configuration.Provider, SingletonIm
         private set
     lateinit var cxRepository: CyclocrossRepository
         private set
+    lateinit var teamsRepository: TeamsRepository
+        private set
     lateinit var offlineManager: OfflineManager
         private set
     lateinit var imageAssetCache: ImageAssetCache
@@ -78,6 +81,7 @@ class CalendarioCiclismoApp : Application(), Configuration.Provider, SingletonIm
         preferences = AppPreferences(this)
         repository = CalendarRepository(database, supabaseService, this)
         cxRepository = CyclocrossRepository(database.cxCacheDao(), supabaseService)
+        teamsRepository = TeamsRepository(supabaseService, this)
         // Instanciar antes que OfflineManager para que el singleton
         // `ImageAssetCache.instance()` esté disponible nada más arrancar.
         imageAssetCache = ImageAssetCache(this)
@@ -118,6 +122,9 @@ class CalendarioCiclismoApp : Application(), Configuration.Provider, SingletonIm
                 offlineManager.runSyncNow()
             }
         }
+        // Directorio de Equipos y Corredores: decide qué nombres enlazan a su
+        // ficha en toda la app (fichero + red si tiene más de seis horas).
+        appScope.launch { runCatching { teamsRepository.loadDirectory() } }
         // 3. Widget «Carreras de hoy»: asegurar el refresco periódico y
         //    redibujar al cambiar idioma, filtros fijados o seguimientos.
         observeWidgetPreferences()

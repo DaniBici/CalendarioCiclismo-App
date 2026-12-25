@@ -1,6 +1,7 @@
 package app.calendariociclismo.android.util
 
 import app.calendariociclismo.android.data.model.UciTeamRankingRow
+import app.calendariociclismo.android.data.model.UciTriennialRankingRow
 
 enum class UciTeamRankingTier {
     WORLD_TOUR,
@@ -80,10 +81,14 @@ data class UciRankingKeyItem(
     val text: String,
 )
 
+/** Panel del trienio: título, etiqueta del corte y nota de cómputo. */
+data class UciRankingLicenceKey(val title: String, val item: UciRankingKeyItem, val note: String)
+
 object UciTeamRankingLogic {
     fun decorate(rows: List<UciTeamRankingRow>, gender: String): List<UciTeamRankingPresentation> {
         val selected = rows.filter { it.gender == gender }.sortedBy { it.rank }
         val eligibleCategory = if (gender == "female") "PRW" else "PT"
+        val invitations = selected.firstOrNull()?.mandatoryInvitations ?: if (gender == "female") 2 else 3
         var eligibleOrdinal = 0
 
         return selected.map { row ->
@@ -96,9 +101,9 @@ object UciTeamRankingLogic {
             }
             val tier = when {
                 isWorldTour -> UciTeamRankingTier.WORLD_TOUR
-                gender == "female" && ordinal != null && ordinal <= 2 ->
+                gender == "female" && ordinal != null && ordinal <= invitations ->
                     UciTeamRankingTier.WOMENS_WORLD_TOUR
-                gender == "male" && ordinal != null && ordinal <= 3 ->
+                gender == "male" && ordinal != null && ordinal <= invitations ->
                     UciTeamRankingTier.ALL_WORLD_TOUR
                 gender == "male" && ordinal != null && ordinal <= 5 ->
                     UciTeamRankingTier.PRO_SERIES
@@ -116,11 +121,30 @@ object UciTeamRankingLogic {
 
     /** Fecha y hora local de la última reescritura del ránking; sin
      *  `syncedAt`, la fecha larga del ránking. Paridad con la web. */
-    fun updatedText(rows: List<UciTeamRankingPresentation>, isEnglish: Boolean): String? {
-        rows.mapNotNull { it.row.syncedAt }.maxOrNull()
+    fun updatedText(syncedAt: List<String?>, rankingDate: String?, isEnglish: Boolean): String? {
+        syncedAt.filterNotNull().maxOrNull()
             ?.let { DateFormatting.formatUciRankingUpdatedAt(it, isEnglish) }
             ?.let { return it }
-        return rows.firstOrNull()?.let { DateFormatting.formatUciRankingUpdated(it.row.rankingDate, isEnglish) }
+        return rankingDate?.let { DateFormatting.formatUciRankingUpdated(it, isEnglish) }
+    }
+
+    /** Panel «Licencias WorldTour» del trienio: qué da el corte y qué suma. */
+    fun licenceKey(row: UciTriennialRankingRow, isEnglish: Boolean): UciRankingLicenceKey {
+        val female = row.gender == "female"
+        val tour = if (female) "Women's WorldTour" else "WorldTour"
+        val riders = if (female) 10 else 20
+        val year = row.cycleStart
+        return UciRankingLicenceKey(
+            title = if (isEnglish) "$tour licences" else "Licencias $tour",
+            item = UciRankingKeyItem(
+                UciRankingKeyStyle.WORLD_TOUR,
+                if (isEnglish) "Top ${row.licencePlaces}" else "${row.licencePlaces} primeros",
+                if (isEnglish) "Meet the sporting criterion for licences from ${year + 3}, among teams that apply and meet the other UCI requirements."
+                else "Cumplen el criterio deportivo de las licencias desde ${year + 3}, entre los equipos que pidan licencia y reúnan los demás requisitos de la UCI.",
+            ),
+            note = if (isEnglish) "The best $riders riders of each team count in every season: $year, ${year + 1} and ${year + 2}."
+            else "Suman ${if (female) "las" else "los"} $riders mejores de cada equipo en cada temporada: $year, ${year + 1} y ${year + 2}.",
+        )
     }
 
     /** Año de las invitaciones: el de la temporada del ránking + 1. */

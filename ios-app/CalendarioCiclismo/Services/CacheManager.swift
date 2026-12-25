@@ -174,7 +174,8 @@ actor CacheManager {
     static let raceDetailMaxAge: TimeInterval = 30 * 24 * 3600
 
     /// Purga de la caché de navegación, independiente del modo sin conexión:
-    /// - fichas de carrera (`race_detail_*`) no guardadas en `raceDetailMaxAge`;
+    /// - fichas de carrera, equipo y corredor (`race_detail_*`, `team_detail_*`,
+    ///   `rider_detail_*`) no guardadas en `raceDetailMaxAge`;
     /// - ficheros `season_<año>` anteriores a que Temporada compartiera el
     ///   fichero `races_<año>` con Hoy (ya no los lee nadie).
     func purgeNavigationCache(now: Date = Date()) {
@@ -184,7 +185,7 @@ actor CacheManager {
             let url = dir.appendingPathComponent(file)
             if Self.isLegacySeasonFile(file) {
                 try? fileManager.removeItem(at: url)
-            } else if file.hasPrefix("race_detail_") {
+            } else if file.hasPrefix("race_detail_") || file.hasPrefix("team_detail_") || file.hasPrefix("rider_detail_") {
                 let modified = (try? fileManager.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date
                 if let modified, now.timeIntervalSince(modified) > Self.raceDetailMaxAge {
                     try? fileManager.removeItem(at: url)
@@ -251,6 +252,12 @@ actor CacheManager {
     static func yearRacesKey(_ year: Int) -> String { "races_\(year)" }
     /// Clave para la ficha de carrera (carrera + etapas enriquecidas).
     static func raceDetailKey(_ raceId: String) -> String { "race_detail_\(raceId)" }
+
+    /// Equipos y Corredores (6.0): equipos y plantillas de la temporada, y la
+    /// ficha de cada equipo y de cada corredor (misma purga que las carreras).
+    static func teamsDirectoryKey(_ season: Int) -> String { "teams_season_v3_\(season)" }
+    static func teamDetailKey(_ teamId: String) -> String { "team_detail_\(teamId)" }
+    static func riderDetailKey(_ riderId: String) -> String { "rider_detail_\(riderId)" }
     /// Clave para los siblings (todas las etapas) de una carrera.
     static func siblingsKey(_ raceId: String) -> String { "siblings_\(raceId)" }
     /// Clave para las cabeceras de clasificaciones de una carrera. Una lista

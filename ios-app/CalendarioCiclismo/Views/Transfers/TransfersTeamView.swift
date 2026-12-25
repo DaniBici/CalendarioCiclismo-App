@@ -253,6 +253,7 @@ struct TransfersTeamView: View {
                         if index > 0 { Divider() }
                         let riderName = row.rider?.fullName ?? ""
                         personRow(
+                            riderId: row.riderId,
                             nationality: row.rider?.nationality,
                             name: riderName.isEmpty ? row.riderId : riderName,
                             detail: nil,
@@ -273,6 +274,7 @@ struct TransfersTeamView: View {
                         if index > 0 { Divider() }
                         let riderName = row.rider?.fullName ?? ""
                         personRow(
+                            riderId: row.riderId,
                             nationality: row.rider?.nationality,
                             name: riderName.isEmpty ? row.riderId : riderName,
                             detail: nil,
@@ -290,6 +292,7 @@ struct TransfersTeamView: View {
                         if index > 0 { Divider() }
                         let rider = data.ridersById[move.riderId]
                         personRow(
+                            riderId: move.riderId,
                             nationality: rider?.nationality,
                             name: rider.map { $0.fullName.isEmpty ? move.riderId : $0.fullName } ?? move.riderId,
                             detail: nil,
@@ -391,6 +394,7 @@ struct TransfersTeamView: View {
                 let candidate = showOrigin ? move.fromTeamId : move.toTeamId
                 let linkTeamId = candidate.flatMap { marketTeamIds.contains($0) ? $0 : nil }
                 personRow(
+                    riderId: move.riderId,
                     nationality: rider?.nationality,
                     name: rider.map { $0.fullName.isEmpty ? move.riderId : $0.fullName } ?? move.riderId,
                     detail: detailText,
@@ -422,6 +426,7 @@ struct TransfersTeamView: View {
     /// no como subtítulo debajo. Si se pasa `linkTeamId`, la FILA ENTERA es
     /// tocable y navega a la ficha de ese equipo (no solo el nombre).
     private func personRow(
+        riderId: String,
         nationality: String?,
         name: String,
         detail: String?,
@@ -440,10 +445,20 @@ struct TransfersTeamView: View {
             // las cards de Hoy): sin doble altura, y los badges quedan fijos a
             // la derecha. El realce de "clicable" es la FILA entera (Button más
             // abajo), no el nombre → nombre en el color normal, sin accent.
-            personLine(name: name, detail: detail)
-                .ccFont(.s14)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            // Si la fila abre el equipo del movimiento, el nombre lleva su
+            // propio destino: la ficha del corredor.
+            HStack(spacing: 0) {
+                Text(verbatim: name).bold()
+                    .lineLimit(1)
+                    .riderLink(linkTeamId == nil ? nil : riderId, name: nil)
+                    .layoutPriority(1)
+                if let detail, !detail.isEmpty {
+                    (MetaSeparator.text + Text(verbatim: detail).foregroundStyle(AppTheme.textMuted))
+                        .lineLimit(1)
+                }
+            }
+            .ccFont(.s14)
+            .truncationMode(.tail)
             Spacer(minLength: 4)
             if let year = contractUntil { YearBadge(year: year) }
             if isDoubt { DoubtBadge() } else if isRumor { RumorBadge() }
@@ -456,7 +471,10 @@ struct TransfersTeamView: View {
         .accessibilityHint(accessibilityNote ?? "")
 
         return Group {
-            if let linkTeamId {
+            if linkTeamId == nil {
+                // Sin otro destino, la fila entera abre la ficha del corredor.
+                row.riderLink(riderId)
+            } else if let linkTeamId {
                 // Fila entera enlazada al equipo del movimiento (no hay ficha
                 // pública de corredor). `contentShape` hace tocable todo el
                 // ancho, incluidos los huecos entre elementos.
@@ -469,17 +487,8 @@ struct TransfersTeamView: View {
                     row.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-            } else {
-                row
             }
         }
-    }
-
-    /// Nombre en negrita + filete y equipo atenuado inline — espejo de la web.
-    private func personLine(name: String, detail: String?) -> Text {
-        let line = Text(verbatim: name).bold()
-        guard let detail, !detail.isEmpty else { return line }
-        return line + MetaSeparator.text + Text(verbatim: detail).foregroundStyle(AppTheme.textMuted)
     }
 }
 
@@ -504,37 +513,51 @@ private struct TeamHeader: View {
     }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            // El separador «·» queda a 6 pt de cada lado, como un espacio de
-            // texto; el resto de elementos, a 12 pt.
-            HStack(spacing: 6) {
-                name.fixedSize()
-                if countryCode != nil { separator; country.fixedSize() }
-                if confirmedCount != nil { separator; count.fixedSize() }
-                Spacer(minLength: 12)
-                category
-            }
-            // El nombre largo pasa a dos líneas sin que país y recuento
-            // dejen de compartir línea si caben.
-            VStack(alignment: .leading, spacing: 6) {
-                nameAndCategory
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) {
-                        if countryCode != nil { country.fixedSize() }
-                        if countryCode != nil, confirmedCount != nil { separator }
-                        if confirmedCount != nil { count.fixedSize() }
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        if countryCode != nil { country }
-                        if confirmedCount != nil { count }
+        HStack(spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                // El separador «·» queda a 6 pt de cada lado, como un espacio de
+                // texto; el resto de elementos, a 12 pt.
+                HStack(spacing: 6) {
+                    name.fixedSize()
+                    if countryCode != nil { separator; country.fixedSize() }
+                    if confirmedCount != nil { separator; count.fixedSize() }
+                    Spacer(minLength: 12)
+                    category
+                }
+                // El nombre largo pasa a dos líneas sin que país y recuento
+                // dejen de compartir línea si caben.
+                VStack(alignment: .leading, spacing: 6) {
+                    nameAndCategory
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            if countryCode != nil { country.fixedSize() }
+                            if countryCode != nil, confirmedCount != nil { separator }
+                            if confirmedCount != nil { count.fixedSize() }
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            if countryCode != nil { country }
+                            if confirmedCount != nil { count }
+                        }
                     }
                 }
             }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .foregroundStyle(colors?.text ?? .primary)
+            // La zona de texto abre la ficha del equipo sin interferir con el giro del maillot.
+            .teamLink(season.teamId)
+
+            if let jerseyUrl = season.jerseyUrl, !jerseyUrl.isEmpty {
+                FlippableTeamJersey(
+                    frontUrl: jerseyUrl,
+                    backUrl: season.jerseyBackUrl,
+                    teamName: season.name ?? "",
+                    height: 64
+                )
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .foregroundStyle(colors?.text ?? .primary)
+        .fixedSize(horizontal: false, vertical: true)
         .ccCardSurface(fill: colors?.background ?? AppTheme.cardBackground)
     }
 
@@ -725,6 +748,12 @@ struct DoubtBadge: View {
             text: text ?? LocaleService.shared.t("Duda", "Undecided"),
             foreground: Color(light: "7c3aed", dark: "a78bfa"),
             background: Color.transfersDoubt.opacity(0.16)
+        )
+        // La tarjeta de equipo lleva el color del equipo, sobre el que el
+        // violeta translúcido no se lee: el tinte va sobre la superficie.
+        .background(
+            text == nil ? Color.clear : AppTheme.cardBackground,
+            in: RoundedRectangle(cornerRadius: AppTheme.Radius.control)
         )
     }
 }

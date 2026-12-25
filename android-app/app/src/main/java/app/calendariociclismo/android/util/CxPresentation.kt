@@ -117,11 +117,25 @@ object CxPresentation {
      * por la UCI más tarde o no se publican.
      */
     /**
-     * En los Campeonatos del Mundo (CM) y Continentales (CC) se compite por selección
-     * nacional: el equipo que se muestra es la selección del país del corredor, aunque la
-     * ficha y el resultado conserven su equipo. Espejo de `cxCompetesBySelection` (web).
+     * En los Campeonatos del Mundo (CM) y Continentales (CC), y en júnior y sub-23
+     * masculino (MJ, WJ, MU) de la Copa del Mundo (CDM, art. UCI 5.3.010), se compite
+     * por selección nacional: el equipo que se muestra es la selección del país del
+     * corredor, aunque la ficha y el resultado conserven su equipo. Espejo de
+     * `cxCompetesBySelection` (web).
      */
-    fun competesBySelection(race: CxRace): Boolean = race.raceClass == "CM" || race.raceClass == "CC"
+    fun competesBySelection(race: CxRace, category: String? = null): Boolean =
+        race.raceClass == "CM" || race.raceClass == "CC" ||
+            (race.raceClass == "CDM" && category in listOf("MJ", "WJ", "MU"))
+
+    fun isWorldCupTournament(tournament: CxTournament?): Boolean {
+        if (tournament == null) return false
+        val identity = java.text.Normalizer.normalize(tournament.slug + " " + tournament.name, java.text.Normalizer.Form.NFD)
+            .lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+        return "worldcup" in identity || "copadelmundo" in identity
+    }
+
+    fun tournamentCompetesBySelection(tournament: CxTournament?, category: String?): Boolean =
+        isWorldCupTournament(tournament) && category in listOf("MJ", "WJ", "MU")
 
     /** Filas con la selección del país del corredor en lugar del equipo, sin franjas. */
     fun withSelections(rows: List<UciResultsLogic.ResultRowVM>, isEnglish: Boolean): List<UciResultsLogic.ResultRowVM> =

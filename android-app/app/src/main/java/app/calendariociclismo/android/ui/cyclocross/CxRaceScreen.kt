@@ -566,6 +566,7 @@ private fun CxSelectedContent(
                         rounds = rounds,
                         races = roundRaces,
                         onOpenRace = onOpenRace,
+                        bySelection = CxPresentation.tournamentCompetesBySelection(race.tournament, standingCategory),
                     )
                 }
             }
@@ -580,7 +581,7 @@ private fun CxSelectedContent(
                 }
                 Spacer(Modifier.height(4.dp))
                 if (riders.isEmpty()) Text(stringResource(R.string.cx_no_startlist), style = CCText.S14, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else CxStartlistTable(riders, detail.teams, if (CxPresentation.competesBySelection(race)) english else null)
+                else CxStartlistTable(riders, detail.teams, if (CxPresentation.competesBySelection(race, category.category)) english else null)
             }
         }
         section == CxDetailSection.RESULTS -> {
@@ -591,7 +592,7 @@ private fun CxSelectedContent(
                     Text(category.dateKey ?: race.dateKey, style = CCText.S13, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(4.dp))
-                val bySelection = CxPresentation.competesBySelection(race)
+                val bySelection = CxPresentation.competesBySelection(race, category.category)
                 val resultRows = remember(rows, locale, teamMatcher, bySelection) {
                     CxPresentation.resultRows(rows, locale, teamMatcher).let { if (bySelection) CxPresentation.withSelections(it, english) else it }
                 }
@@ -601,6 +602,7 @@ private fun CxSelectedContent(
                     showUciPoints = rows.any { it.points != null },
                     valueHeader = stringResource(R.string.results_col_time),
                     isFemale = CxPresentation.isFemaleCategory(category.category),
+                    linkEntities = false,
                 )
                 // Bonificaciones X2O: tabla propia bajo la clasificación, solo con las concedidas.
                 val bonusRows = remember(rows, locale, teamMatcher, bySelection) {
@@ -621,6 +623,7 @@ private fun CxSelectedContent(
                         showUciPoints = false,
                         valueHeader = stringResource(R.string.results_col_bonus),
                         isFemale = CxPresentation.isFemaleCategory(category.category),
+                        linkEntities = false,
                     )
                 }
             }

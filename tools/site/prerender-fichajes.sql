@@ -22,12 +22,12 @@ select
             'gender', s.gender, 'badgeVisible', s."badgeVisible", 'continuityDoubt', s."continuityDoubt", 'prevColorsHidden', s."prevColorsHidden",
             'headerBg', s."headerBg", 'headerText', s."headerText", 'badgeTorsoCenter', s."badgeTorsoCenter",
             'badgeTorsoSides', s."badgeTorsoSides", 'badgeInnerCircle', s."badgeInnerCircle",
-            'badgeShorts', s."badgeShorts") order by s."teamId", s.id), '[]'::jsonb)
+            'badgeShorts', s."badgeShorts", 'jerseyUrl', s."jerseyUrl") order by s."teamId", s.id), '[]'::jsonb)
      from team_seasons s, params p where s.year = p.season) as seasons,
   (select coalesce(jsonb_agg(jsonb_build_object('teamId', s."teamId", 'name', s.name,
             'headerBg', s."headerBg", 'headerText', s."headerText", 'badgeTorsoCenter', s."badgeTorsoCenter",
             'badgeTorsoSides', s."badgeTorsoSides", 'badgeInnerCircle', s."badgeInnerCircle",
-            'badgeShorts', s."badgeShorts") order by s."teamId", s.id), '[]'::jsonb)
+            'badgeShorts', s."badgeShorts", 'jerseyUrl', s."jerseyUrl") order by s."teamId", s.id), '[]'::jsonb)
      from team_seasons s, params p where s.year = p.prev_season) as "prevSeasons",
   (select coalesce(jsonb_agg(to_jsonb(t) order by t."announcedAt" desc, t."createdAt" desc, t.id), '[]'::jsonb)
      from moves t) as transfers,

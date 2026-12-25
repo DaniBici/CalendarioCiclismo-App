@@ -26,7 +26,7 @@ with escogidas as (
 ), visibles as (
   select t.* from teams t where not t."historicalCatalogOnly"
 ), columnas_temporada as (
-  select s."teamId", s.year, s.name, s.category, s."headerBg", s."headerText", s."badgeTorsoCenter", s."badgeTorsoSides", s."badgeInnerCircle", s."badgeShorts", s.id from team_seasons s
+  select s."teamId", s.year, s.name, s.category, s."headerBg", s."headerText", s."badgeTorsoCenter", s."badgeTorsoSides", s."badgeInnerCircle", s."badgeShorts", s."jerseyUrl", s.id from team_seasons s
 )
 select
   (select coalesce(json_agg(to_json(r) order by r.id), '[]'::json) from escogidas r) as races,
@@ -42,9 +42,9 @@ select
   (select coalesce(json_agg(json_build_object('id', st.id, 'raceId', st."raceId", 'teamId', st."teamId", 'teamName', st."teamName", 'team', (
               select json_build_object('id', t.id, 'name', t.name, 'category', t.category, 'nameAliases', t."nameAliases", 'badgeTorsoCenter', t."badgeTorsoCenter",
                        'badgeTorsoSides', t."badgeTorsoSides", 'badgeShorts', t."badgeShorts", 'badgeInnerCircle', t."badgeInnerCircle", 'teamKind', t."teamKind",
-                       'selectionScope', t."selectionScope", 'countryCode', t."countryCode", 'selectionCode', t."selectionCode",
+                       'selectionScope', t."selectionScope", 'countryCode', t."countryCode", 'selectionCode', t."selectionCode", 'jerseyUrl', t."jerseyUrl",
                        'team_seasons', coalesce((select json_agg(json_build_object('teamId', s."teamId", 'name', s.name, 'category', s.category, 'headerBg', s."headerBg", 'headerText', s."headerText",
-                                  'badgeTorsoCenter', s."badgeTorsoCenter", 'badgeTorsoSides', s."badgeTorsoSides", 'badgeInnerCircle', s."badgeInnerCircle", 'badgeShorts', s."badgeShorts") order by s.id)
+                                  'badgeTorsoCenter', s."badgeTorsoCenter", 'badgeTorsoSides', s."badgeTorsoSides", 'badgeInnerCircle', s."badgeInnerCircle", 'badgeShorts', s."badgeShorts", 'jerseyUrl', s."jerseyUrl") order by s.id)
                            from columnas_temporada s where s."teamId" = t.id and s.year = r.year), '[]'::json))
                 from visibles t where t.id = st."teamId")) order by st.id), '[]'::json)
      from equipos_lista st join escogidas r on r.id = st."raceId") as resultados_teams,
@@ -56,8 +56,8 @@ select
   (select coalesce(json_agg(to_json(w) order by w.id), '[]'::json) from ficha_women w) as resultados_riders_women,
   (select coalesce(json_agg(json_build_object('riderId', h."riderId", 'firstName', h."firstName", 'lastName', h."lastName", 'validTo', h."validTo") order by h."riderId", h."validTo"), '[]'::json) from rider_name_history h) as resultados_rider_name_history,
   (select coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'category', t.category, 'nameAliases', t."nameAliases", 'badgeTorsoCenter', t."badgeTorsoCenter", 'badgeTorsoSides', t."badgeTorsoSides",
-            'badgeShorts', t."badgeShorts", 'badgeInnerCircle', t."badgeInnerCircle", 'teamKind', t."teamKind", 'selectionScope', t."selectionScope", 'countryCode', t."countryCode", 'selectionCode', t."selectionCode") order by t.id), '[]'::json)
+            'badgeShorts', t."badgeShorts", 'badgeInnerCircle', t."badgeInnerCircle", 'teamKind', t."teamKind", 'selectionScope', t."selectionScope", 'countryCode', t."countryCode", 'selectionCode', t."selectionCode", 'jerseyUrl', t."jerseyUrl") order by t.id), '[]'::json)
      from visibles t where t.id in (select id from ids_equipo)) as resultados_team_list,
   (select coalesce(json_agg(json_build_object('teamId', s."teamId", 'year', s.year, 'name', s.name, 'category', s.category, 'headerBg', s."headerBg", 'headerText', s."headerText",
-            'badgeTorsoCenter', s."badgeTorsoCenter", 'badgeTorsoSides', s."badgeTorsoSides", 'badgeInnerCircle', s."badgeInnerCircle", 'badgeShorts', s."badgeShorts") order by s.id), '[]'::json)
+            'badgeTorsoCenter', s."badgeTorsoCenter", 'badgeTorsoSides', s."badgeTorsoSides", 'badgeInnerCircle', s."badgeInnerCircle", 'badgeShorts', s."badgeShorts", 'jerseyUrl', s."jerseyUrl") order by s.id), '[]'::json)
      from columnas_temporada s where s."teamId" in (select id from ids_equipo)) as resultados_team_seasons;

@@ -136,6 +136,10 @@
         '/resultados/ciclocross/': '/en/results/cyclocross/',
         '/ranking-uci/': '/en/uci-ranking/',
         '/ranking-uci/femenino/': '/en/uci-ranking/women/',
+        '/ranking-uci/trienio/': '/en/uci-ranking/three-year/',
+        '/ranking-uci/trienio/femenino/': '/en/uci-ranking/three-year/women/',
+        '/victorias/': '/en/wins/',
+        '/victorias/femenino/': '/en/wins/women/',
         '/fichajes/':    '/en/transfers/',
         '/privacidad.html': '/en/privacy/',
         '/terminos.html': '/en/terms/',
@@ -192,6 +196,10 @@
           '/results/cyclocross/': '/resultados/ciclocross/',
           '/uci-ranking/':  '/ranking-uci/',
           '/uci-ranking/women/': '/ranking-uci/femenino/',
+          '/uci-ranking/three-year/': '/ranking-uci/trienio/',
+          '/uci-ranking/three-year/women/': '/ranking-uci/trienio/femenino/',
+          '/wins/':         '/victorias/',
+          '/wins/women/':   '/victorias/femenino/',
           '/transfers/':    '/fichajes/',
           '/privacy/':      '/privacidad.html',
           '/terms/':        '/terminos.html',
@@ -224,6 +232,10 @@
       if (path === '/en/results/cyclocross/') return '/resultados/ciclocross/' + qs;
       if (path.startsWith('/en/results/')) return '/resultados/' + qs;
       if (path === '/en/uci-ranking/women/') return '/ranking-uci/femenino/' + qs;
+      if (path === '/en/uci-ranking/three-year/') return '/ranking-uci/trienio/' + qs;
+      if (path === '/en/uci-ranking/three-year/women/') return '/ranking-uci/trienio/femenino/' + qs;
+      if (path === '/en/wins/') return '/victorias/' + qs;
+      if (path === '/en/wins/women/') return '/victorias/femenino/' + qs;
       if (path.startsWith('/en/uci-ranking/')) return '/ranking-uci/' + qs;
       if (path.startsWith('/en/transfers/')) return '/fichajes/' + qs;
       if (path.startsWith('/en/privacy/')) return '/privacidad.html' + qs;

@@ -79,7 +79,7 @@ struct SearchSheet: View {
             Image(ccSymbol: "magnifyingglass")
                 .foregroundStyle(AppTheme.textMuted)
             TextField(
-                LocaleService.t("Buscar carrera, etapa, ciclocross o equipo", "Search races, stages, cyclocross or teams"),
+                LocaleService.t("Buscar carrera, etapa, equipo o corredor", "Search races, stages, teams or riders"),
                 text: $query
             )
             .ccFont(.s16)
@@ -140,10 +140,33 @@ struct SearchSheet: View {
 
     private func loadEntries() async {
         do {
+            async let teamsLoad: Void = TeamsStore.shared.load()
             let source = try await SupabaseService.shared.searchSource(todayKey: todayKey)
-            load = .ready(SearchLogic.entries(source) { CyclocrossPresentation.hiddenClasses.contains($0.raceClass) })
+            await teamsLoad
+            let entries = SearchLogic.entries(source) { CyclocrossPresentation.hiddenClasses.contains($0.raceClass) }
+            load = .ready(entries + SearchLogic.riderEntries(Self.riders(TeamsStore.shared.directory)))
         } catch {
             load = .failed
+        }
+    }
+
+    /// Corredores con ficha del directorio de Equipos (una fila por corredor).
+    private static func riders(_ directory: TeamsDirectory?) -> [SearchLogic.Rider] {
+        guard let directory else { return [] }
+        var seen = Set<String>()
+        return directory.roster.compactMap { entry in
+            guard seen.insert(entry.riderId).inserted, !entry.fullName.isEmpty else { return nil }
+            let team = directory.team(ofRider: entry.riderId)
+            return SearchLogic.Rider(
+                riderId: entry.riderId,
+                name: entry.fullName,
+                teamName: team?.nombre,
+                nationality: entry.nationality,
+                photoThumbUrl: entry.photoThumbUrl,
+                initials: TeamsLogic.initials(firstName: entry.firstName ?? "", lastName: entry.lastName ?? ""),
+                backgroundHex: team?.fondo,
+                textHex: team?.texto
+            )
         }
     }
 
@@ -155,12 +178,16 @@ struct SearchSheet: View {
         switch entry.kind {
         case .team:
             link = .team(entry.team?.teamId ?? "")
+        case .rider:
+            link = .rider(entry.rider?.riderId ?? "")
         case .cx:
             link = .cxRace(entry.cx?.id ?? "", anchor: nil)
         case .stage:
             link = .stage(entry.day?.id ?? "")
         case .race:
-            if entry.race?.isOneDay == true, let day = entry.day {
+            if entry.opensStartlist {
+                link = .startlist(entry.race?.id ?? "")
+            } else if entry.race?.isOneDay == true, let day = entry.day {
                 link = .stage(day.id)
             } else {
                 link = .race(entry.race?.id ?? "")
@@ -199,6 +226,7 @@ private func dates(_ start: String, _ end: String) -> String {
 
 private struct SearchRow: View {
     let result: SearchLogic.Result
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let entry = result.entry
@@ -209,12 +237,12 @@ private struct SearchRow: View {
                 Text(verbatim: name(entry))
                     .ccFont(.s16, weight: .medium)
                     .foregroundStyle(AppTheme.textPrimary)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.stacksTeamsRows ? nil : 1)
                 if let sub = sub(entry) {
                     sub
                         .ccFont(.s13)
                         .foregroundStyle(AppTheme.textMuted)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.stacksTeamsRows ? nil : 1)
                 }
             }
             Spacer(minLength: 0)
@@ -229,6 +257,15 @@ private struct SearchRow: View {
         switch entry.kind {
         case .team:
             SearchTeamBands(season: entry.team?.badge)
+        case .rider:
+            if let rider = entry.rider {
+                RiderFace(
+                    photo: rider.photoThumbUrl,
+                    initials: rider.initials,
+                    colors: TeamHeaderPalette.colors(background: rider.backgroundHex, text: rider.textHex),
+                    size: 32
+                )
+            }
         case .cx:
             if let cx = entry.cx {
                 RaceLogo(cx.raceClass == "CN" ? nil : (cx.logoUrl ?? cx.tournament?.logoUrl), size: 32, placeholder: cx.raceClass != "CN")
@@ -263,6 +300,7 @@ private struct SearchRow: View {
     private func name(_ entry: SearchLogic.Entry) -> String {
         switch entry.kind {
         case .team: return entry.team?.name ?? ""
+        case .rider: return entry.rider?.name ?? ""
         case .cx: return entry.cx.map(cxName) ?? ""
         case .stage: return entry.day.flatMap(route) ?? "—"
         case .race:
@@ -278,6 +316,8 @@ private struct SearchRow: View {
         switch entry.kind {
         case .team:
             parts = [division(entry.team?.category)].compactMap { $0 }
+        case .rider:
+            parts = [entry.rider?.teamName].compactMap { $0 }.filter { !$0.isEmpty }
         case .cx:
             guard let cx = entry.cx else { return nil }
             parts = [dates(entry.start, entry.end), cxVenue(cx), cx.raceClass].filter { !$0.isEmpty }
@@ -287,7 +327,11 @@ private struct SearchRow: View {
         case .race:
             guard let race = entry.race else { return nil }
             let place = result.score == 2 ? entry.day.flatMap(route) : nil
-            parts = [dates(entry.start, entry.end), race.category, place].compactMap { $0 }.filter { !$0.isEmpty }
+            // Sin ficha: dice que abre la lista, como la web.
+            let list = !entry.opensStartlist ? nil : race.startlistProvisional == true
+                ? LocaleService.t("Lista provisional de inscritos", "Provisional startlist")
+                : LocaleService.t("Inscritos", "Startlist")
+            parts = [dates(entry.start, entry.end), race.category, place, list].compactMap { $0 }.filter { !$0.isEmpty }
         }
         return MetaSeparator.joined(parts.map { Text(verbatim: $0) })
     }

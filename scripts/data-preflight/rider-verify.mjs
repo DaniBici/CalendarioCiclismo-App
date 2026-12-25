@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Collector, parseRider } from '../uci-catalog/source.mjs';
+import { Collector, parsePerson, uciIdFromProfile } from '../uci-catalog/source.mjs';
 import { countryCode as iso3to2 } from '../uci-catalog/countries.mjs';
 
 const normCountry = value => (/^[a-z]{2}$/.test(String(value || '')) ? String(value) : iso3to2(value));
@@ -13,7 +13,8 @@ export function summarizeRider(entry, parsed, page, { year } = {}) {
   if (expect.birthDate) checks.birthDate = parsed.birthDate === expect.birthDate;
   if (expect.countryCode) checks.countryCode = normCountry(parsed.nationality) === normCountry(expect.countryCode);
   const mismatch = Object.values(checks).some(ok => !ok);
-  const team = year ? parsed.history.find(t => String(t.year) === String(year) && !t.format) || null : null;
+  const road = year ? parsed.history.filter(t => String(t.year) === String(year) && t.disciplineCode === 'ROA') : [];
+  const team = road.find(t => t.status !== 'Trainee') || road[0] || null;
   return {
     dorsal: entry.dorsal ?? null, uciProfileId: entry.uciProfileId,
     status: mismatch ? 'mismatch' : 'verified',
@@ -31,13 +32,13 @@ export async function verifyRiders(riders, { collector, year } = {}) {
   const results = [];
   for (const entry of riders) {
     if (!entry || typeof entry !== 'object') throw new Error('Cada entrada debe ser un objeto con uciProfileId.');
-    if (!/^\d+$/.test(String(entry.uciProfileId ?? ''))) {
+    if (!/^\d{1,7}$/.test(String(entry.uciProfileId ?? '')) || !Number(entry.uciProfileId)) {
       results.push({ dorsal: entry?.dorsal ?? null, uciProfileId: entry?.uciProfileId ?? null, status: 'missing-id' });
       continue;
     }
     try {
-      const page = await col.get(`/rider-details/${entry.uciProfileId}`);
-      results.push(summarizeRider(entry, parseRider(page.text), page, { year }));
+      const page = await col.get(`/api/team-directory/people/${uciIdFromProfile(entry.uciProfileId)}`);
+      results.push(summarizeRider(entry, parsePerson(JSON.parse(page.text)), page, { year }));
     } catch (error) {
       if (error.message === 'uci_http_404') {
         results.push({ dorsal: entry.dorsal ?? null, uciProfileId: entry.uciProfileId, status: 'not-found' });

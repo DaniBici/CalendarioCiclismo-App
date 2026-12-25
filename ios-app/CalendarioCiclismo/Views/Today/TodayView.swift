@@ -1,5 +1,4 @@
 import SwiftUI
-import TipKit
 
 /// Wrapper Identifiable para usar un raceId con `.sheet(item:)`.
 struct IdentifiableID: Identifiable, Hashable {
@@ -51,8 +50,6 @@ struct TodayView: View {
     /// Carrera de la hoja «Busca dorsal».
     @State private var bibSearchRace: Race?
     @State private var startOrderRouteRaceDayId: IdentifiableID?
-    /// Burbujas de la primera visita (Filtros y Ordenar).
-    @State private var tips = TodayTips.group(.road)
     @State private var showSettings = false
     @State private var contentOffset: CGFloat = 0
     @State private var contentWidth: CGFloat = 0
@@ -82,7 +79,6 @@ struct TodayView: View {
                 Task { await viewModel.refreshDay() }
             }
             .allowsHitTesting(!isAnimatingNavigation)
-            .tipScreen()
     }
 
     private var withObservers: some View {
@@ -399,6 +395,12 @@ struct TodayView: View {
             goToChampionships()
         case .transfers, .featuredTeams:
             NotificationManager.shared.pendingDeepLink = .tab(2)
+        case .teams:
+            NotificationManager.shared.pendingDeepLink = .teams
+        case .team(let id):
+            NotificationManager.shared.pendingDeepLink = .teamSlug(id)
+        case .rider(let id):
+            NotificationManager.shared.pendingDeepLink = .rider(id)
         case .season(let year):
             NotificationManager.shared.pendingDeepLink = .season(year)
         case .cxRace(let id):
@@ -494,17 +496,12 @@ struct TodayView: View {
     /// ancho; si no cabe, se acorta la fecha.
     @ViewBuilder private var sortMenuBar: some View {
         HStack(spacing: 10) {
-            Text(DateFormatting.formatDayMonth(viewModel.dateKey))
-                .ccFont(.s14, weight: .medium)
-                .foregroundStyle(AppTheme.textMuted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+            CalendarDateButton(dateKey: viewModel.dateKey, minimumScaleFactor: 0.85)
 
             Spacer(minLength: 0)
 
             filtersMenu
                 .fixedSize()
-                .todayTip(tips, TodayFiltersTip.self, discipline: .road)
 
             Menu {
                 Picker(localeService.t("Ordenar", "Sort"), selection: $viewModel.sortMode) {
@@ -523,7 +520,6 @@ struct TodayView: View {
             .accessibilityIdentifier(AccessibilityID.sortMenu)
             .accessibilityInputLabels([localeService.t("Ordenar", "Sort"), localeService.t("Cambiar orden", "Change order"), localeService.t("Orden", "Order")])
             .fixedSize()
-            .todayTip(tips, TodaySortTip.self, discipline: .road)
         }
         .padding(.horizontal)
         .padding(.vertical, 4)

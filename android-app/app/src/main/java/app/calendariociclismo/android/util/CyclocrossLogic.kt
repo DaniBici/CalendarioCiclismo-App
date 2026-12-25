@@ -4,6 +4,12 @@ import app.calendariociclismo.android.data.model.CxCategory
 import app.calendariociclismo.android.data.model.CxRace
 import app.calendariociclismo.android.data.model.CxRound
 import app.calendariociclismo.android.data.model.CxRoundRow
+import app.calendariociclismo.android.data.model.CxTournamentSchemeRow
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -207,10 +213,37 @@ object CyclocrossLogic {
      * cuenta como una sola ronda. Una carrera cancelada en su totalidad sale de
      * la numeración; una manga cancelada no la altera.
      */
-    fun tournamentRounds(rows: List<CxRoundRow>, season: String): Map<String, CxRound> {
+    fun externalRoundIds(pointsScheme: JsonObject?): List<String> {
+        val categories = (pointsScheme?.get("categories") as? JsonObject) ?: return emptyList()
+        val ids = LinkedHashSet<String>()
+        for (rule in categories.values) {
+            val extras = ((rule as? JsonObject)?.get("extras") as? JsonObject) ?: continue
+            val external = (extras["externalRounds"] as? JsonArray) ?: continue
+            for (item in external) {
+                val id = ((item as? JsonObject)?.get("raceId")?.jsonPrimitive?.contentOrNull)?.takeIf { it.isNotBlank() }
+                if (id != null) ids.add(id)
+            }
+        }
+        return ids.toList()
+    }
+
+    fun externalRoundsMap(tournaments: List<CxTournamentSchemeRow>): Map<String, List<String>> =
+        buildMap {
+            for (tournament in tournaments) {
+                val ids = externalRoundIds(tournament.pointsScheme)
+                if (ids.isNotEmpty()) put(tournament.id, ids)
+            }
+        }
+
+    fun tournamentRounds(
+        rows: List<CxRoundRow>,
+        season: String,
+        externalByTournament: Map<String, List<String>> = emptyMap(),
+    ): Map<String, CxRound> {
         val allowed = runCatching { months(season).map(YearMonth::toString) }.getOrNull() ?: return emptyMap()
-        val groups = rows.filter { !it.tournamentId.isNullOrEmpty() && !it.isCancelled && it.seasonKey == season && dateInSeason(it.dateKey, allowed) }
-            .groupBy { it.tournamentId!! }
+        val valid = rows.filter { !it.isCancelled && it.seasonKey == season && dateInSeason(it.dateKey, allowed) }
+        val byId = valid.associateBy { it.id }
+        val groups = valid.filter { !it.tournamentId.isNullOrEmpty() }.groupBy { it.tournamentId!! }
         fun key(row: CxRoundRow): Pair<String, Instant> {
             val entries = row.categories.map { (it.dateKey ?: row.dateKey) to (parseInstant(it.startTimeUtc) ?: Instant.MAX) }
                 .filter { dateInSeason(it.first, allowed) }
@@ -218,10 +251,18 @@ object CyclocrossLogic {
             return list.minWith(compareBy({ it.first }, { it.second }))
         }
         val rounds = mutableMapOf<String, CxRound>()
-        for (group in groups.values) {
-            val ordered = group.map { it to key(it) }
+        for ((tournamentId, ownRows) in groups) {
+            val seen = ownRows.mapTo(mutableSetOf()) { it.id }
+            val pool = ownRows.toMutableList()
+            for (extId in externalByTournament[tournamentId].orEmpty()) {
+                val extRow = byId[extId]
+                if (extRow != null && seen.add(extId)) pool.add(extRow)
+            }
+            val ordered = pool.map { it to key(it) }
                 .sortedWith(compareBy({ it.second.first }, { it.second.second }, { it.first.id }))
-            ordered.forEachIndexed { index, (row, _) -> rounds[row.id] = CxRound(index + 1, ordered.size) }
+            ordered.forEachIndexed { index, (row, _) ->
+                if (row.tournamentId == tournamentId) rounds[row.id] = CxRound(index + 1, ordered.size)
+            }
         }
         return rounds
     }

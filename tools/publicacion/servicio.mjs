@@ -10,9 +10,11 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { cxSeason } from '../../js/cx/season.js';
 import { cyclocrossAvailable, cyclocrossHome } from '../../js/services/today-season.js';
-import { conectar, leerClasificacionesHoy, leerHoy, leerPorFilas, leerInscritosPorLotes, leerInscritos, leerCarrera, leerPortada, leerResultadosFeed, leerTemporadas, leerTiempo, leerTiempoMapa, leerTodo, Senal, Datos, DatosInscritos, TABLAS_PORTADA } from './datos.mjs';
+import { conectar, FUNCION_MAILLOTS, maillotsOrden, maillotsResultados, puedeLeerMaillots, leerClasificacionesHoy, leerHoy, leerPorFilas, leerInscritosPorLotes, leerInscritos, leerCarrera, leerPortada, leerResultadosFeed, leerTemporadas, leerTiempo, leerTiempoMapa, leerTodo, leerVideos, Senal, Datos, DatosInscritos, TABLAS_PORTADA } from './datos.mjs';
 import { familiaDe, iniciarPuerta } from './puerta.mjs';
-import { compararActivos, copiarHoyRuta, montar, reconstruirActivos, publicarCalendario, publicarCampeonatos, publicarCarreras, publicarCompeticiones, publicarCx, publicarEtapas, publicarHoy, publicarMercado, publicarPortada, publicarResultados, regeneradasPorTandas } from './publicacion.mjs';
+import { ampliarConTorneos, clasificarCambiosCx } from './cx-cambios.mjs';
+import { ANIOS_EQUIPOS, enLectura, leerBaseEquipos, ResultadosCorredores } from './equipos.mjs';
+import { compararActivos, copiarHoyRuta, cxPorTandas, equiposPorTandas, montar, reconstruirActivos, publicarCalendario, publicarCampeonatos, publicarCarreras, publicarCompeticiones, publicarEtapas, publicarHoy, publicarMercado, publicarPortada, publicarResultados, publicarVideos, regeneradasPorTandas } from './publicacion.mjs';
 
 const argumentos = process.argv.slice(2);
 const opcion = (nombre, porDefecto = null) => { const at = argumentos.indexOf(`--${nombre}`); return at === -1 ? porDefecto : argumentos[at + 1]; };
@@ -28,24 +30,43 @@ const LOTE_CARRERAS = 60;
 const LOTE_JORNADAS = 60;
 // Lo que pesa de leer se agrupa: como mucho una vez por intervalo.
 // El sitio base y las familias que salen de él releen jornadas y CX enteras: como mucho cada 15 min.
-// Los resultados de una carrera de Hoy no esperan al intervalo de Hoy (`resultadosHoy`).
-const INTERVALOS = { mercado: 2_000, cx: 60_000, hoy: 30_000, resultadosHoy: 3_000, feed: 30_000, temporada: 30_000, etapas: 30_000, base: 15 * 60_000 };
+// Los resultados de una carrera de Hoy no esperan al intervalo de Hoy (`resultadosHoy`). Un cambio de estructura CX
+// (cancelar o crear una categoría, horarios) repinta su ficha y su torneo en segundos (`cxFichas`); resultados,
+// inscritos y la temporada entera, como mucho cada minuto (`cx`).
+const INTERVALOS = { equipos: 60_000, equiposResultados: 5 * 60_000, mercado: 2_000, cx: 60_000, cxFichas: 5_000, hoy: 30_000, resultadosHoy: 3_000, feed: 30_000, temporada: 30_000, etapas: 30_000, videos: 10_000, base: 15 * 60_000 };
+// Carreras CX por tanda en el servicio: entre una y otra se atienden los demás cambios (unos 3 s por tanda).
+const CX_POR_TANDA = 30;
 // Un movimiento genera el mercado entero al momento, sin pasar por el sitio base.
 const TABLAS_MERCADO = new Set(['rider_transfers', 'rider_team_affiliations', 'team_seasons', 'teams', 'riders_men', 'riders_women']);
-// Fichas CX y torneos: se relee CX entero y se repinta la temporada en curso. Un mapa o una guía
-// (assets con cxRaceId) repinta solo su ficha y sus torneos, de cualquier temporada, y la agenda.
+// Fichas CX y torneos: se relee CX entero. Un cambio de una prueba (con cxRaceId: estructura, resultados, inscritos,
+// emisiones, vídeos, o un mapa o una guía en assets) repinta su ficha y las de su torneo, de cualquier temporada;
+// clasificaciones, equipos y torneos, la temporada en curso (tools/publicacion/cx-cambios.mjs).
 const TABLAS_CX = new Set(['cx_races', 'cx_race_categories', 'cx_broadcasts', 'cx_videos', 'cx_results', 'cx_startlist_riders', 'cx_teams', 'cx_standings_state', 'cx_tournament_standings', 'cx_tournaments']);
 const TABLAS_COMPETICION = new Set(['races', 'race_days', 'broadcasts', 'race_day_videos', 'assets', 'race_uci_stages']);
+// Vídeos (video_feed_days); su parte de ciclocross sale de la portada.
+const TABLAS_VIDEOS = new Set(['race_day_videos', 'broadcasts', 'race_uci_stages', 'race_days', 'races']);
 // Hoy de carretera: lo que sale en las tarjetas de un día y en el cintillo.
 const TABLAS_HOY = new Set(['races', 'race_days', 'broadcasts', 'race_day_videos', 'assets', 'race_uci_stages', 'race_featured_overrides', 'today_highlights']);
 const TABLAS_BASE = new Set(['races', 'race_days', 'broadcasts', 'race_day_videos', 'assets', 'cx_races', 'cx_race_categories', 'cx_broadcasts', 'cx_videos', 'cx_results', 'cx_startlist_riders', 'cx_teams', 'cx_standings_state', 'cx_tournament_standings', 'cx_tournaments']);
-const TABLAS_FEED = new Set(['race_uci_stages', 'race_uci_results', 'race_days', 'races', 'race_classifications', 'uci_team_rankings', 'cx_results', 'cx_race_categories', 'rider_name_history']);
+// De ciclocross, solo el equipo de cada ganador (cx_results); el panel CX sale de la portada.
+const TABLAS_FEED = new Set(['race_uci_stages', 'race_uci_results', 'race_days', 'races', 'race_classifications', 'uci_team_rankings', 'uci_team_triennial_rankings', 'cx_results', 'rider_name_history']);
 const TABLAS_TEMPORADA = new Set(['races', 'race_days', 'challenge_groups']);
 // Modal del calendario (pruebas de un día sin página): emisiones, documentos, clasificaciones y equipos.
 // Solo cuentan las carreras que tienen modal.
 const TABLAS_MODAL = new Set(['broadcasts', 'assets', 'race_uci_stages', 'startlist_teams']);
-const TABLAS_ETAPA = new Set(['race_days', 'races', 'assets', 'start_order_entries', 'startlist_teams']);
-const TABLAS_CARRERA = new Set(['race_uci_stages', 'race_uci_results', 'race_classifications', 'race_result_relegations', 'race_days', 'races', 'assets', 'broadcasts', 'race_day_videos', 'startlist_teams', 'startlist_riders', 'teams', 'team_seasons', 'riders_men', 'riders_women', 'rider_name_history']);
+const TABLAS_ETAPA = new Set(['race_days', 'races', 'assets', 'start_order_entries', 'startlist_teams', 'champion_jersey_designs']);
+// Las que cambian los maillots de un orden de salida (race_jerseys_for_races).
+const TABLAS_MAILLOT_ORDEN = new Set(['race_uci_stages', 'race_uci_results', 'race_classifications', 'startlist_riders']);
+// Equipos y Corredores (equipos.mjs): plantillas, fichas y fotos, colores del mercado, próximas carreras (inscritos)
+// y pruebas disputadas de cada equipo se releen enteras con cada pasada (unos 4 s); los resultados por corredor,
+// solo los de los corredores de las carreras con resultados nuevos, y todos una vez al día y al arrancar.
+// Plantillas, fichas e inscritos salen en un minuto; resultados y fechas o nombres de carreras, en cinco.
+const TABLAS_EQUIPOS = new Set([...TABLAS_MERCADO, 'startlist_teams', 'startlist_riders', 'champion_jersey_designs', 'uci_team_seasons', 'rider_uci_seasons']);
+const TABLAS_EQUIPOS_LENTAS = new Set(['races', 'race_days']);
+const TABLAS_RESULTADOS_CORREDOR = new Set(['race_uci_stages', 'race_uci_results', 'race_classifications', 'race_result_relegations']);
+// Corredores por tanda al leer sus resultados (unos 3 s por tanda y temporada).
+const CORREDORES_POR_TANDA = 20;
+const TABLAS_CARRERA = new Set(['race_uci_stages', 'race_uci_results', 'race_classifications', 'race_result_relegations', 'race_days', 'races', 'assets', 'broadcasts', 'race_day_videos', 'startlist_teams', 'startlist_riders', 'teams', 'team_seasons', 'riders_men', 'riders_women', 'rider_name_history', 'champion_jersey_designs']);
 
 mkdirSync(trabajo, { recursive: true });
 const registro = join(trabajo, 'servicio.jsonl');
@@ -75,15 +96,27 @@ const RECARGA = join(trabajo, 'recarga.json');
 const RECARGANDO = join(trabajo, 'recargando');
 // Pocas páginas, las más vistas, que dependen de la hora y del sitio base: se repintan en primer plano, antes que
 // nada, al arrancar y en cada recarga. Unos 20 s en total.
-const BARATAS = ['hoy', 'portada', 'resultados', 'calendario', 'mercado'];
+const BARATAS = ['hoy', 'portada', 'resultados', 'calendario', 'mercado', 'videos'];
 // El resto se repinta de fondo, por tandas, con los cambios de datos y el código nuevo atendidos entre una y otra.
 // Hasta que le llega el turno, la puerta pinta al pedirla cada página de jornadas, carrera y etapa (puerta.mjs).
 // `activos`: sustitución de los nombres de activos en lo publicado que no se repinta.
-const ORDEN_FONDO = ['regeneradas', 'activos', 'jornadas', 'etapa', 'carrera'];
+// `equipos` va en la primera pasada: al cerrarla se retira lo que no se pintó en ella.
+const ORDEN_FONDO = ['regeneradas', 'activos', 'jornadas', 'etapa', 'carrera', 'equipos'];
 // En una máquina sin árbol, «inscritos sin lista» (regeneradas) mira las páginas de inscritos recién publicadas.
-const ORDEN_FONDO_SIN_ARBOL = ['jornadas', 'regeneradas', 'activos', 'etapa', 'carrera'];
+const ORDEN_FONDO_SIN_ARBOL = ['jornadas', 'regeneradas', 'activos', 'etapa', 'carrera', 'equipos'];
 const GRANDES = ORDEN_FONDO.filter(familia => familia !== 'activos');
 const TODAS = [...GRANDES, ...BARATAS];
+// Lo que piden los cambios de datos a Equipos y Corredores: `todos`, releer los resultados de todos los corredores;
+// `carreras`, los de los corredores de esas carreras; `corredores`, riderId → temporadas por releer. `rapido` y
+// `lento` (solo en `pendiente`): repintar con la lectura común, al minuto o a los cinco.
+const pedidoEquipos = () => ({ todos: false, rapido: false, lento: false, carreras: new Set(), corredores: new Map() });
+const unirPedidosEquipos = (a, b) => {
+  if (!a || !b) return a || b;
+  const unido = { todos: a.todos || b.todos, carreras: new Set([...a.carreras, ...b.carreras]), corredores: new Map(a.corredores) };
+  for (const [id, anios] of b.corredores) unido.corredores.set(id, new Set([...(unido.corredores.get(id) || []), ...anios]));
+  return unido;
+};
+const ARCHIVO_EQUIPOS = join(trabajo, 'equipos-resultados.json');
 const unirRecargas = (a, b) => (a ? {
   codigo: b.codigo || a.codigo, familias: [...new Set([...a.familias, ...b.familias])], base: a.base || b.base,
   baseRapida: (a.base || b.base) && (!a.base || a.baseRapida) && (!b.base || b.baseRapida),
@@ -98,6 +131,7 @@ async function publicarLoteCarreras(publicador, cliente, lote) {
   try {
     await cliente.query("set local timezone = 'UTC'");
     tablas = (await cliente.query(sql('carrera.sql'), [lote])).rows[0];
+    Object.assign(tablas, await maillotsResultados(cliente, tablas));
   } finally {
     await cliente.query('rollback');
   }
@@ -179,7 +213,11 @@ async function publicarMercadoEntero(publicador, cliente) {
 /** Jornadas y números de etapa con clasificaciones, para comparar dos lecturas de una carrera. */
 const conClasificaciones = filas => [...new Set((filas || []).map(fila => `${fila.raceDayId}#${fila.stageNumber}`))].sort().join();
 
-const leerAuxiliares = cliente => leerPorFilas(cliente, '../site/prerender-auxiliares.sql');
+// Con los maillots del orden de salida de las carreras `solo` (todas con null).
+async function leerAuxiliares(cliente, solo = null) {
+  const tablas = await leerPorFilas(cliente, '../site/prerender-auxiliares.sql');
+  return { ...tablas, ...await maillotsOrden(cliente, tablas, solo) };
+}
 
 async function principal() {
   // Máquina recién instalada: las páginas se apoyan en el sitio base, que aún no existe.
@@ -195,6 +233,7 @@ async function principal() {
   let feed = null;
   let hoyDatos = null;
   let campeonatos = null;
+  let videos = null;
   let temporadas = null;
   let carrerasModal = new Set();
   let tiempoPublicado = false;
@@ -204,6 +243,8 @@ async function principal() {
   let recargaTrasBase = false;
   // Trabajo de fondo en curso (`encolar`, `trabajoDeFondo`), o null.
   let fondo = null;
+  // Resultados por corredor de Equipos y Corredores, en memoria y en ARCHIVO_EQUIPOS (se carga al primer uso).
+  let resultadosEquipos = null;
   // Código que pintan los procesos de pintado y desde cuándo (v/codigo.json).
   let servido = { codigo: '', desde: null };
   // Sitio base que pide el código nuevo: 'rapida' (JS y CSS) o 'completa'. El que piden los datos va en pendiente.base.
@@ -222,7 +263,9 @@ async function principal() {
         await conexionPuerta.query('begin read only');
         try {
           await conexionPuerta.query("set local timezone = 'UTC'");
-          return (await conexionPuerta.query(sql(archivo), [[raceId]])).rows[0];
+          const tablas = (await conexionPuerta.query(sql(archivo), [[raceId]])).rows[0];
+          // Los maillots, en la misma foto de los datos.
+          return { ...tablas, ...await (archivo === 'carrera.sql' ? maillotsResultados : maillotsOrden)(conexionPuerta, tablas) };
         } finally {
           await conexionPuerta.query('rollback');
         }
@@ -278,16 +321,23 @@ async function principal() {
   const alrededorDeHoy = () => [-1, 0, 1].map(delta => new Date(Date.now() + delta * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }));
   // Código nuevo: el sitio base se rehace al acabar la primera pasada, sin esperar a un cambio de datos.
   const baseDesfasada = Boolean(fuente) && leerCodigo(join(fuente, '.codigo')) !== leerCodigo(CODIGO_BASE);
-  // Entonces la primera pasada pinta el mercado con la cabecera y el pie del código anterior: se repinta una vez
+  // Entonces la primera pasada pinta el mercado y Vídeos con la plantilla del código anterior: se repinta una vez
   // sobre el sitio base nuevo. Los siguientes, por datos, no cambian esa plantilla.
   let mercadoDesfasado = baseDesfasada;
-  const pendiente = { recarga: null, regeneradas: false, cx: false, fichasCx: new Set(), portada: false, hoy: false, resultadosHoy: false, mercado: false, feed: false, temporada: false, etapas: new Set(), base: baseDesfasada };
+  // Al arrancar, tras la primera pasada, se releen los resultados de todos los corredores: pudieron cambiar con el
+  // servicio parado.
+  const pendiente = { equipos: { ...pedidoEquipos(), todos: true }, recarga: null, regeneradas: false, cx: false, fichasCx: new Set(), cxResultados: false, cxLento: false, portada: false, hoy: false, resultadosHoy: false, mercado: false, videos: false, feed: false, temporada: false, etapas: new Set(), base: baseDesfasada };
   const cxPendiente = () => pendiente.cx || pendiente.fichasCx.size > 0;
   // Primera pasada en curso: hasta que el trabajo de fondo la cierra.
   let enPasada = false;
-  // Con un repintado CX pendiente, portada y Últimos resultados salen detrás de las fichas.
-  const retenerPortada = () => cxPendiente();
-  const ultimo = { cx: 0, hoy: 0, mercado: 0, feed: 0, temporada: 0, etapas: 0, base: baseDesfasada ? 0 : Date.now(), reloj: 0 };
+  // Pasada CX en curso: cede tras cada tanda (`pasoCx`). `plan`: lo que atiende, para devolverlo si se interrumpe.
+  let cxEnCurso = null;
+  // Carreras del volcado CX anterior: una prueba que cambia de torneo o se cancela repinta también el de antes.
+  let carrerasCxPrevias = null;
+  // Con resultados CX pendientes o en pintura, portada y Últimos resultados salen detrás de las fichas, para que
+  // una manga no tenga copa sin resultados en su ficha. Un cambio de estructura sale al momento.
+  const retenerPortada = () => pendiente.cxResultados || Boolean(cxEnCurso?.plan.conResultados);
+  const ultimo = { equipos: 0, cx: 0, hoy: 0, mercado: 0, videos: 0, feed: 0, temporada: 0, etapas: 0, base: baseDesfasada ? 0 : Date.now(), reloj: 0 };
   // Lo que se está sirviendo, para comprobar un despliegue desde fuera (tools/publicacion/esperar-despliegue.mjs):
   // el commit que pintan los procesos de pintado, lo que aún queda por repintar de fondo y el commit del sitio base.
   function publicarEstado() {
@@ -313,6 +363,84 @@ async function principal() {
     await publicarCampeonatos(publicador, campeonatos, portada);
   }
 
+  // Vídeos. `sinLeer`: con las jornadas que ya hay en memoria (código nuevo, o cambia solo el ciclocross, que sale
+  // de la portada).
+  async function refrescarVideos(cliente, { sinLeer = false } = {}) {
+    const inicio = performance.now();
+    const leer = !sinLeer || !videos;
+    if (leer) {
+      ultimo.videos = Date.now();
+      pendiente.videos = false;
+      videos = await leerVideos(cliente);
+    }
+    const lectura = performance.now();
+    const fase = await publicarVideos(publicador, videos, portada);
+    if (leer || fase.cambiadas) anotar({ evento: 'videos', lecturaMs: leer ? ms(lectura - inicio) : undefined, totalMs: ms(performance.now() - inicio), paginas: fase.paginas, cambiadas: fase.cambiadas, errores: fase.errores.slice(0, 5) });
+  }
+
+  // Hoy CX, Últimos resultados y Vídeos: el ciclocross sale de la portada; el resto, de lo que hay en memoria.
+  async function publicarPortadaNueva(cliente, { conFeed = false } = {}) {
+    portada = await leerPortada(cliente);
+    await publicarPortada(publicador, portada);
+    if (conFeed) await publicarFeed(publicador, feed, portada);
+    await refrescarVideos(cliente, { sinLeer: true });
+  }
+
+  // Pasada CX: lee, repinta fichas y torneos por tandas y publica después portada y Últimos resultados retenidos.
+  async function* pasadaCx(cliente, plan) {
+    const inicio = performance.now();
+    // Leídos antes que CX: nunca llevan un resultado que la ficha aún no tenga.
+    const portadaNueva = plan.conPortada ? await leerPortada(cliente) : null;
+    const feedNuevo = plan.conFeed ? await leerResultadosFeed(cliente) : null;
+    yield;
+    const cx = await leerPorFilas(cliente, FUENTES_BASE.cx);
+    const carreras = cx.races.map(({ id, tournamentId, seasonKey }) => ({ id, tournamentId, seasonKey }));
+    const solo = ampliarConTorneos(plan.solo, carreras, carrerasCxPrevias);
+    yield;
+    const fase = yield* cxPorTandas(publicador, cx, { temporada: plan.temporada, solo, generacion: generacionBase, porTanda: CX_POR_TANDA });
+    carrerasCxPrevias = carreras;
+    if (portadaNueva) {
+      portada = portadaNueva;
+      await publicarPortada(publicador, portada);
+      await refrescarVideos(cliente, { sinLeer: true });
+    }
+    if (feedNuevo) {
+      ultimo.feed = Date.now();
+      feed = feedNuevo;
+    }
+    if (portadaNueva || feedNuevo) await publicarFeed(publicador, feed, portada);
+    anotar({ evento: 'cx', enPasada: enPasada || undefined, totalMs: ms(performance.now() - inicio), temporada: plan.temporada, fichas: solo.size || undefined, carreras: fase.carreras, torneos: fase.torneos, paginas: fase.claves.length,
+      portada: plan.conPortada || undefined, feed: plan.conFeed || undefined, resultados: plan.conResultados || undefined });
+  }
+
+  async function pasoCx() {
+    const pasada = cxEnCurso;
+    try {
+      const { done } = await pasada.pasos.next();
+      if (done && cxEnCurso === pasada) cxEnCurso = null;
+    } catch (error) {
+      if (cxEnCurso === pasada) cxEnCurso = null;
+      throw error;
+    }
+  }
+
+  // Antes de reiniciar los procesos de pintado (pierden el índice CX): lo que atendía la pasada vuelve a quedar pendiente.
+  async function interrumpirCx() {
+    const pasada = cxEnCurso;
+    if (!pasada) return;
+    cxEnCurso = null;
+    const { plan } = pasada;
+    if (plan.temporada) pendiente.cx = true;
+    plan.solo.forEach(id => pendiente.fichasCx.add(id));
+    if (plan.conPortada) pendiente.portada = true;
+    if (plan.conFeed) pendiente.feed = true;
+    if (plan.conResultados) pendiente.cxResultados = true;
+    if (plan.lento) pendiente.cxLento = true;
+    ultimo.cx = 0;
+    await pasada.pasos.return().catch(() => {});
+    anotar({ evento: 'cx-interrumpida', temporada: plan.temporada || undefined, fichas: plan.solo.size || undefined });
+  }
+
   async function refrescarMercado(cliente) {
     ultimo.mercado = Date.now();
     pendiente.mercado = false;
@@ -327,7 +455,7 @@ async function principal() {
 
   // Familias baratas, una detrás de otra. La que falla se anota y no frena a las demás: se repinta con su
   // siguiente cambio de datos o con el minuto siguiente.
-  // `sinLeer`: Hoy y el calendario, con los datos en memoria.
+  // `sinLeer`: Hoy, el calendario y Vídeos, con los datos en memoria.
   async function pintarBaratas(cliente, cuales, { sinLeer = false } = {}) {
     const pasos = {};
     const pintar = {
@@ -336,6 +464,7 @@ async function principal() {
       resultados: () => publicarFeed(publicador, feed, portada),
       calendario: () => publicarTemporadas(cliente, { sinLeer }),
       mercado: () => refrescarMercado(cliente),
+      videos: () => refrescarVideos(cliente, { sinLeer }),
     };
     for (const familia of BARATAS) {
       if (!cuales.has(familia)) continue;
@@ -355,7 +484,7 @@ async function principal() {
   // Deja trabajo de fondo, sumado al que quede. Una familia a medias empieza de nuevo. `pares`: nombres de
   // activos que cambian (antiguo → nuevo); `devolver`: claves que la puerta dejó de dar por frescas solo por esos
   // nombres y que vuelven a estarlo al acabar la sustitución; `pasada`: primera pasada que este trabajo cierra.
-  function encolar({ familias = [], pares = null, devolver = [], pasada = null, codigo = null, orden = ORDEN_FONDO }) {
+  function encolar({ familias = [], pares = null, devolver = [], pasada = null, codigo = null, orden = ORDEN_FONDO, equipos = null }) {
     const previo = fondo;
     const unidos = new Map(pares || []);
     // Lo que quedaba por sustituir: si su nombre nuevo vuelve a cambiar, apunta al último.
@@ -370,6 +499,7 @@ async function principal() {
       devolver: new Set([...[...(previo?.devolver || [])].filter(clave => !nuevas.has(familiaDe(clave))), ...devolver]),
       pasada: pasada || previo?.pasada || null,
       codigo: codigo || previo?.codigo || null,
+      equipos: unirPedidosEquipos(previo?.equipos, equipos),
       inicio: previo?.inicio ?? performance.now(),
       pasos: previo?.pasos || {},
       errores: previo?.errores || [],
@@ -432,6 +562,50 @@ async function principal() {
             errores.push(...(await publicarLoteCarreras(publicador, cliente, rows.slice(at, at + LOTE_CARRERAS).map(fila => fila.id))).errores);
             yield;
           }
+        } else if (parte === 'equipos') {
+          // Todo se repinta (unos 3 s): solo los resultados se leen por corredor. Lo leído sale del pedido al
+          // momento, así que una familia que vuelve a empezar sigue por donde iba.
+          const base = await leerBaseEquipos(cliente);
+          yield;
+          resultadosEquipos ||= new ResultadosCorredores(ARCHIVO_EQUIPOS);
+          const pedido = plan.equipos ||= pedidoEquipos();
+          const releer = (id, anios) => pedido.corredores.set(id, new Set([...(pedido.corredores.get(id) || []), ...anios]));
+          if (pedido.todos) base.corredores.forEach(id => releer(id, ANIOS_EQUIPOS));
+          pedido.todos = false;
+          if (pedido.carreras.size) {
+            const { rows } = await enLectura(cliente, () => cliente.query(`select distinct x."globalRiderId" as id, r.year from race_uci_results x
+                join races r on r.id = x."raceId" where x."raceId" = any($1::text[]) and x."globalRiderId" = any($2::text[])`, [[...pedido.carreras], base.corredores]));
+            for (const { id, year } of rows) if (ANIOS_EQUIPOS.includes(year)) releer(id, [year]);
+            pedido.carreras.clear();
+          }
+          for (const id of base.corredores) if (!resultadosEquipos.tiene(id)) releer(id, ANIOS_EQUIPOS);
+          const vigentes = new Set(base.corredores);
+          const leidos = pedido.corredores.size;
+          for (const anio of ANIOS_EQUIPOS) {
+            const ids = [...pedido.corredores].filter(([id, anios]) => anios.has(anio) && vigentes.has(id)).map(([id]) => id);
+            for (let at = 0; at < ids.length; at += CORREDORES_POR_TANDA) {
+              const tanda = ids.slice(at, at + CORREDORES_POR_TANDA);
+              await resultadosEquipos.leer(cliente, tanda, { anios: [anio] });
+              for (const id of tanda) {
+                pedido.corredores.get(id)?.delete(anio);
+                if (!pedido.corredores.get(id)?.size) pedido.corredores.delete(id);
+              }
+              yield;
+            }
+          }
+          pedido.corredores.clear();
+          resultadosEquipos.podar(vigentes);
+          writeFileSync(ARCHIVO_EQUIPOS, resultadosEquipos.serializar());
+          const recorrido = equiposPorTandas(publicador, base, resultadosEquipos);
+          for (;;) {
+            const { done, value } = await recorrido.next();
+            if (done) {
+              anotar({ evento: 'equipos', totalMs: ms(performance.now() - desde), corredoresLeidos: leidos, paginas: value.claves.length, retiradas: value.retiradas.length });
+              break;
+            }
+            errores.push(...value.errores);
+            yield;
+          }
         }
       } catch (error) {
         // Una familia que falla no frena a las siguientes. Con la conexión perdida, la vuelta siguiente lo ve y
@@ -473,6 +647,7 @@ async function principal() {
   // la puerta pinta al pedirla cada página que aún no lleva el código o los activos nuevos. Si fallan los activos
   // o los procesos, el servicio sale y systemd lo arranca con el código nuevo.
   async function recargar(cliente, info) {
+    await interrumpirCx();
     writeFileSync(RECARGANDO, info.codigo || '');
     const inicio = performance.now();
     let comparacion;
@@ -523,6 +698,8 @@ async function principal() {
     const inicio = performance.now();
     enPasada = true;
     fondo = null;
+    // La primera pasada repinta todo CX (regeneradas).
+    cxEnCurso = null;
     const volcado = await leerTodo(cliente);
     const volcadoInscritos = await leerInscritosPorLotes(cliente, {});
     portada = await leerPortada(cliente);
@@ -579,18 +756,18 @@ async function principal() {
       const inicio = performance.now();
       const tablas = new Set(cambios.map(cambio => cambio.tabla));
       const carreras = [...new Set(cambios.map(cambio => cambio.raceId).filter(Boolean))];
-      const fichasCx = [...new Set(cambios.map(cambio => cambio.cxRaceId).filter(Boolean))];
+      const cx = clasificarCambiosCx(cambios, TABLAS_CX);
+      const fichasCx = [...cx.fichas];
       fichasCx.forEach(id => pendiente.fichasCx.add(id));
-      if ([...tablas].some(tabla => TABLAS_CX.has(tabla))) pendiente.cx = true;
-      // La agenda abre una ficha CX según tenga mapa o guía: sus assets también la cambian. Con un
-      // repintado CX pendiente, la portada (Hoy y agenda, con la copa de cada manga) sale detrás de
-      // las fichas, para que una manga no tenga copa sin resultados en su ficha.
-      if (fichasCx.length || cambios.some(cambio => TABLAS_PORTADA.includes(cambio.tabla))) {
+      if (cx.temporada) pendiente.cx = true;
+      if (cx.resultados) pendiente.cxResultados = true;
+      if (cx.lento) pendiente.cxLento = true;
+      // La agenda abre una ficha CX según tenga mapa o guía: sus assets también la cambian. Con resultados CX
+      // pendientes, la portada (Hoy y agenda, con la copa de cada manga) sale detrás de las fichas
+      // (`retenerPortada`). Si no, sale al momento, y con un cambio de estructura, el panel CX de Últimos resultados.
+      if (cambios.some(cambio => TABLAS_PORTADA.includes(cambio.tabla) || (cambio.cxRaceId && !TABLAS_CX.has(cambio.tabla)))) {
         if (retenerPortada()) pendiente.portada = true;
-        else {
-          portada = await leerPortada(cliente);
-          await publicarPortada(publicador, portada);
-        }
+        else await publicarPortadaNueva(cliente, { conFeed: cx.estructura });
       }
       // Resultados de una carrera de la ventana de Hoy: la copa sale al momento, antes que las páginas
       // de la carrera.
@@ -606,6 +783,8 @@ async function principal() {
       // lleva hasta medio minuto.
       if ([...tablas].some(tabla => TABLAS_MERCADO.has(tabla))) pendiente.mercado = true;
       if (pendiente.mercado && Date.now() - ultimo.mercado > INTERVALOS.mercado) await refrescarMercado(cliente);
+      if ([...tablas].some(tabla => TABLAS_VIDEOS.has(tabla))) pendiente.videos = true;
+      if (pendiente.videos && Date.now() - ultimo.videos > INTERVALOS.videos) await refrescarVideos(cliente);
       if (carreras.length) {
         inscritos.absorber(await leerInscritos(cliente, carreras), carreras);
         const conCompeticion = [...tablas].some(tabla => TABLAS_COMPETICION.has(tabla));
@@ -622,11 +801,18 @@ async function principal() {
         }
         if ([...tablas].some(tabla => TABLAS_CARRERA.has(tabla))) await publicarCarrerasPorLotes(publicador, cliente, carreras);
         if ([...tablas].some(tabla => TABLAS_ETAPA.has(tabla))) carreras.forEach(id => pendiente.etapas.add(id));
+        // Los maillots del orden de salida siguen a resultados e inscritos: solo en las carreras con orden.
+        if ([...tablas].some(tabla => TABLAS_MAILLOT_ORDEN.has(tabla))) {
+          carreras.filter(id => datos.jornadas(id).some(dia => dia.startOrderImportedAt)).forEach(id => pendiente.etapas.add(id));
+        }
       }
       if (cambios.some(cambio => TABLAS_MODAL.has(cambio.tabla) && carrerasModal.has(cambio.raceId))) pendiente.temporada = true;
       if ([...tablas].some(tabla => TABLAS_FEED.has(tabla))) pendiente.feed = true;
       if ([...tablas].some(tabla => TABLAS_TEMPORADA.has(tabla))) pendiente.temporada = true;
       if ([...tablas].some(tabla => TABLAS_BASE.has(tabla))) pendiente.base = true;
+      if ([...tablas].some(tabla => TABLAS_EQUIPOS.has(tabla))) pendiente.equipos.rapido = true;
+      if ([...tablas].some(tabla => TABLAS_EQUIPOS_LENTAS.has(tabla))) pendiente.equipos.lento = true;
+      for (const cambio of cambios) if (cambio.raceId && TABLAS_RESULTADOS_CORREDOR.has(cambio.tabla)) pendiente.equipos.carreras.add(cambio.raceId);
       anotar({ evento: 'publicado', enPasada: enPasada || undefined, tablas: [...tablas], carreras: carreras.length, fichasCx: fichasCx.length || undefined, totalMs: ms(performance.now() - inicio) });
     }
     const ahora = Date.now();
@@ -641,13 +827,17 @@ async function principal() {
       const diaAhora = alrededorDeHoy()[1];
       if (diaProceso && diaAhora !== diaProceso) {
         // Día nuevo: los módulos fijan la fecha al cargarse (temporada de Hoy y del calendario) y la ventana se mueve.
+        await interrumpirCx();
         await publicador.reiniciar();
         pendiente.hoy = true;
         ultimo.hoy = 0;
+        // Edades y «próximas carreras» cambian con el día; y una vez al día, los resultados de todos.
+        pendiente.equipos.todos = true;
+        pendiente.videos = true;
+        ultimo.videos = 0;
         // Si cambia la disciplina inicial (octubre / primer lunes de enero) o
         // Ciclocross entra o sale de Hoy, Resultados y Vídeos (primer lunes de
-        // marzo / tercer lunes de agosto), el árbol base se regenera para
-        // actualizar /videos/ prerenderizado.
+        // marzo / tercer lunes de agosto), se regenera también el sitio base.
         if (cyclocrossHome(diaProceso) !== cyclocrossHome(diaAhora)
           || cyclocrossAvailable(diaProceso) !== cyclocrossAvailable(diaAhora)) {
           pendiente.base = true;
@@ -658,41 +848,29 @@ async function principal() {
       }
       diaProceso = diaAhora;
     }
-    if (cxPendiente() && ahora - ultimo.cx > INTERVALOS.cx) {
+    // Una pasada CX cada vez; la de estructura, a los pocos segundos.
+    const intervaloCx = pendiente.cx || pendiente.cxLento ? INTERVALOS.cx : INTERVALOS.cxFichas;
+    if (!cxEnCurso && cxPendiente() && ahora - ultimo.cx > intervaloCx) {
       ultimo.cx = ahora;
-      const temporada = pendiente.cx ? cxSeason() : null;
-      const solo = pendiente.fichasCx;
-      const conPortada = pendiente.portada;
-      const conFeed = pendiente.feed;
+      // Portada y Últimos resultados van en la pasada solo si esperan resultados; si no, salen por su cuenta.
+      const conResultados = pendiente.cxResultados;
+      const plan = { temporada: pendiente.cx ? cxSeason() : null, solo: pendiente.fichasCx, conPortada: conResultados && pendiente.portada,
+        conFeed: conResultados && pendiente.feed, conResultados, lento: pendiente.cxLento };
       pendiente.cx = false;
       pendiente.fichasCx = new Set();
-      if (conPortada) pendiente.portada = false;
-      if (conFeed) pendiente.feed = false;
-      const inicio = performance.now();
-      // Leídos antes que CX: nunca llevan un resultado que la ficha aún no tenga.
-      const portadaNueva = conPortada ? await leerPortada(cliente) : null;
-      const feedNuevo = conFeed ? await leerResultadosFeed(cliente) : null;
-      const cx = await leerPorFilas(cliente, FUENTES_BASE.cx);
-      const fase = await publicarCx(publicador, cx, { temporada, solo, generacion: generacionBase });
-      if (portadaNueva) {
-        portada = portadaNueva;
-        await publicarPortada(publicador, portada);
-      }
-      if (feedNuevo) {
-        ultimo.feed = Date.now();
-        feed = feedNuevo;
-        await publicarFeed(publicador, feed, portada);
-      }
-      anotar({ evento: 'cx', enPasada: enPasada || undefined, totalMs: ms(performance.now() - inicio), temporada, fichas: solo.size || undefined, carreras: fase.carreras, torneos: fase.torneos, paginas: fase.claves.length,
-        portada: conPortada || undefined, feed: conFeed || undefined });
+      pendiente.cxResultados = false;
+      pendiente.cxLento = false;
+      if (plan.conPortada) pendiente.portada = false;
+      if (plan.conFeed) pendiente.feed = false;
+      cxEnCurso = { plan, pasos: pasadaCx(cliente, plan) };
     }
     if (pendiente.portada && !retenerPortada()) {
       pendiente.portada = false;
-      portada = await leerPortada(cliente);
-      await publicarPortada(publicador, portada);
+      await publicarPortadaNueva(cliente, { conFeed: true });
     }
     if (hoyDatos && pendiente.hoy && ahora - ultimo.hoy > (pendiente.resultadosHoy ? INTERVALOS.resultadosHoy : INTERVALOS.hoy)) await refrescarHoy(cliente);
     if (pendiente.mercado && ahora - ultimo.mercado > INTERVALOS.mercado) await refrescarMercado(cliente);
+    if (pendiente.videos && ahora - ultimo.videos > INTERVALOS.videos) await refrescarVideos(cliente);
     if (pendiente.feed && !retenerPortada() && ahora - ultimo.feed > INTERVALOS.feed) {
       ultimo.feed = ahora;
       pendiente.feed = false;
@@ -708,7 +886,7 @@ async function principal() {
       ultimo.etapas = ahora;
       const solo = pendiente.etapas;
       pendiente.etapas = new Set();
-      await publicarEtapas(publicador, await leerAuxiliares(cliente), { solo });
+      await publicarEtapas(publicador, await leerAuxiliares(cliente, solo), { solo });
     }
     // El código nuevo no espera al intervalo. Un código que solo pide el rápido lo tiene aunque haya datos
     // pendientes: el completo tarda minutos y competía con nginx en cada push (12-12-2026). Los datos esperan a
@@ -726,6 +904,7 @@ async function principal() {
         if (bien && mercadoDesfasado) {
           mercadoDesfasado = false;
           pendiente.mercado = true;
+          pendiente.videos = true;
         }
         // Código nuevo del sitio base: carcasas de portada, resultados y calendario y plantillas de carrera y etapa.
         if (bien && recargaTrasBase) {
@@ -736,6 +915,15 @@ async function principal() {
         pendiente.regeneradas = true;
       } });
       publicarEstado();
+    }
+    // Equipos y Corredores, de fondo y fuera de la primera pasada (que ya los pinta): un cambio de resultados espera
+    // más que uno de plantillas o fichas, para juntar los de una carrera en curso.
+    const equipos = pendiente.equipos;
+    const sinPrisa = equipos.todos || equipos.lento || equipos.carreras.size > 0;
+    if (!enPasada && (equipos.rapido || sinPrisa) && ahora - ultimo.equipos > (equipos.rapido ? INTERVALOS.equipos : INTERVALOS.equiposResultados)) {
+      ultimo.equipos = ahora;
+      pendiente.equipos = pedidoEquipos();
+      encolar({ familias: ['equipos'], equipos });
     }
     if (pendiente.regeneradas && !generandoBase) {
       pendiente.regeneradas = false;
@@ -760,6 +948,8 @@ async function principal() {
       const senal = new Senal(cliente);
       await senal.iniciar();
       if (senal.sinPermiso.length) anotar({ evento: 'tablas-sin-permiso', tablas: senal.sinPermiso });
+      // Sin la función, las páginas salen sin maillots.
+      if (!(await puedeLeerMaillots(cliente))) anotar({ evento: 'maillots-sin-permiso', funcion: FUNCION_MAILLOTS });
       clienteActual = cliente;
       // Tras una caída la previsión pudo cambiar sin que la señal lo viera.
       tiempoPublicado = false;
@@ -771,8 +961,10 @@ async function principal() {
       diaProceso = alrededorDeHoy()[1];
       for (;;) {
         await atender(cliente, senal);
-        // Con trabajo de fondo, una tanda por vuelta; sin él, espera al sondeo siguiente.
-        if (fondo) await pasoDeFondo();
+        // Con una pasada CX o trabajo de fondo, una tanda por vuelta (primero CX: comparten el índice de los procesos
+        // de pintado); sin ellos, espera al sondeo siguiente.
+        if (cxEnCurso) await pasoCx();
+        else if (fondo) await pasoDeFondo();
         else await new Promise(hecho => setTimeout(hecho, SONDEO_MS));
       }
     } catch (error) {

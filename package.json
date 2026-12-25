@@ -16,13 +16,17 @@
     "uci:catalog": "node scripts/uci-catalog/run.mjs",
     "uci:road": "node scripts/uci-calendar/road.mjs",
     "uci:catalog:collect": "node scripts/uci-catalog/collect.mjs",
+    "uci:catalog:season": "node scripts/uci-catalog/season-check.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "knip": "knip"
+    "knip": "knip",
+    "tipos": "tsc -p jsconfig.json"
   },
   "devDependencies": {
     "esbuild": "0.25.12",
     "knip": "^5.88.1",
+    "postcss": "^8.5.26",
+    "typescript": "^6.0.3",
     "vite": "^6.4.3",
     "vitest": "^3.2.7"
   },

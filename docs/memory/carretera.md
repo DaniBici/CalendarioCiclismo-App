@@ -120,7 +120,7 @@ Añadir tipo nuevo → tocar constantes en las 3 plataformas y el contrato de `c
 Sobrescribe **solo la bandera visual**. Nunca afecta filtros de país. Migración `011_race_days_country_code.sql`. Room bump 3→4.
 
 - **Override vence a `hideFlag`:** si `race.hideFlag = true` pero `rd.countryCode` tiene valor, esa jornada sí muestra bandera. Regla: `race.hideFlag && !rd.countryCode` (web) / `race.hideFlag != true || rd.countryCode != nil` (iOS/Android).
-- **Helper web:** `effectiveCountryCode(rd, race)` en `js/shared.js` → `rd.countryCode || race.countryCode`.
+- **Helper web:** `effectiveCountryCode(rd, race)` en `js/shared/countries.js` → `rd.countryCode || race.countryCode`.
 - **Dónde aplica:** Hoy (cards), Mes (modo agenda), Jornada (cabecera), modal `race-data-modal.js`.
 - **Dónde NO aplica:** vista de competición, Temporada, Buscar, PlaceholderModal.
 - **iOS/Android:** patrón `rd.countryCode ?? race?.countryCode`.
@@ -156,7 +156,7 @@ Dos tablas separadas (`riders_men`, `riders_women`) con las mismas columnas:
 | `currentTeamId` | TEXT FK→teams | Equipo actual. `ON DELETE SET NULL`. |
 | `source` | TEXT | Origen: `external_import`, `manual`, `startlist_auto`, `secondary_import`. Default `manual`. |
 | `verified` | BOOLEAN | `true` cuando el admin ha revisado/confirmado los datos. Auto-creados de startlist arrancan en `false`. Default `true`. |
-| `uciProfileId` | TEXT | Identificador interno numérico de la ficha pública UCI (`/rider-details/<id>`). No es el código de licencia. Único cuando está informado. |
+| `uciProfileId` | TEXT | Identificador interno numérico de la antigua ficha pública UCI (`/rider-details/<id>`). No es el código de licencia, pero lo determina: UCI ID = `10` + perfil con siete cifras + resto módulo 97 de esas nueve cifras (`uciIdFromProfile` en `scripts/uci-catalog/source.mjs`). Único cuando está informado. |
 
 Las tablas no almacenan actualmente el código UCI de licencia de 11 cifras. La retirada está documentada en [`docs/informes/retirada-uci-id-20260830.md`](../informes/retirada-uci-id-20260830.md). `uciProfileId` se conserva como referencia de la ficha pública cuando existe.
 
@@ -286,7 +286,7 @@ Asignar un equipo global (tabla `teams`) a cada `startlist_teams.teamId` para pi
 
 Ver [Corredores](#corredores) para la BD de corredores y su matching en el editor de startlist.
 
-### Matching — `findMatchingTeam(name, teams)` en `js/shared.js`
+### Matching — `findMatchingTeam(name, teams)` en `js/shared/team-match.js`
 
 1. Normaliza (minúsculas, sin acentos, sin stopwords: `pro`, `team`, `cycling`, `wt`, `continental`, `women`…).
 2. Coincidencia exacta normalizada contra `name` o cualquier alias.
@@ -357,6 +357,21 @@ Marca `TIMESTAMPTZ` (nullable). Quien guarda o borra una lista de inscritos (`ap
 **Importación con IA deshabilitada (2026-05-05):** solo edición manual. El código de `parse-startlist` se eliminó del repositorio el 2026-05-21 (`f3824c0265a`) y nada la invoca. La función v47 sigue en el proyecto de Supabase hasta que se borre con el paso de `docs/informes/seguridad-grants-20261209.md`.
 
 **Consumo:** botón "Inscritos" se deriva de `race.startlistImportedAt != null`. Ubicaciones: `js/jornada.js` (`hasStartlist`), `StageDetailViewModel.swift`, `StageScreen.kt`.
+
+#### Carrera sin página con lista de inscritos (web, 2026-12-20, decisión de Dani)
+
+Una carrera de carretera sin página clicable (sin jornadas publicadas, o clásica de un día sin perfil ni documentos que abriría el modal de datos mínimos) que no está cancelada y tiene `startlistImportedAt` enlaza directamente a su lista (`/inscritos/<slug>/`, `/en/startlist/<slugEn>/`), sin aviso ni modal de por medio, en todas las listas de carreras. Sin lista sigue el modal de datos mínimos (si hay datos) o el aviso «Sin información extra»; cancelada, «Carrera cancelada» y sin enlace. Con ficha clicable, el enlace de siempre.
+- Regla: `placeholderStartlistUrl(race)` (`js/shared/urls.js`); quien llama comprueba que no tiene página clicable.
+- Mes (`js/calendario-mes.js`, `raceRowHtml`): fila `_placeholder` o clásica no clicable (no día de descanso ni cancelada) → `<a class="cal-race" data-nav="1">`.
+- Temporada (`js/temporada-html.js`, `renderRaceRow`): `<a class="t-race">` en vez del botón de modal o del `<div class="t-race--placeholder">`.
+- Hoy (`js/today-agenda-html.js`, `placeholderCardHtml` y `stageCardHtml`): `role="link" tabindex="0" data-href`, como las demás tarjetas.
+- Campeonatos (`js/campeonatos-html.js`, `js/campeonatos.js`): `data-nav="startlist"` en vez de `modal` si no es clicable y tiene inscritos.
+- Próximas (`js/proximas-road.js`, `url` del adaptador): sin jornadas enlaza a la lista en lugar de a la competición vacía. Los grupos (campeonatos) no.
+- Buscador: entran y abren la lista (`docs/memory/buscador.md`).
+- Próximas, tarjeta en marcha sin jornadas: sin trofeo de Resultados (`hasPage` del adaptador; `/resultados/<slug>/` no existe).
+- Datos: `startlistImportedAt` y `startlistProvisional` en `MONTH_RACE_COLUMNS`, `SEASON_RACE_COLUMNS` (`js/services/page-snapshots.js`), `ACTIVE_RACE_COLUMNS` (`js/services/today-nav.js`) y en lo publicado (`tools/publicacion/temporada.sql`, `hoy.sql`). Próximas ya los tenía.
+- Su página de inscritos sin jornadas publicadas no enlaza a la competición ni a ninguna jornada (la de un día daría 404): título sin enlace y sin «Ficha de la carrera» (`inscritosHtml`, `racePage` de `buildActionButtons`); sin miga de la carrera (`js/inscritos.js`, `camposInscritos*` de `tools/publicacion/head.mjs`, `tools/site/gen_og_pages.py`); «Volver» va a la procedencia o a `/` (`data-volver` vacío en `tools/publicacion/trabajador.mjs`). Equipos y corredores sí enlazan a sus fichas cuando están en alcance (web, iOS y Android; decisión revisada por Dani el 2026-12-20). La web oficial se mantiene. Con jornada publicada, la página de inscritos mantiene su enlace a la ficha.
+- Pruebas: `js/__tests__/placeholder-startlist.test.js`.
 
 #### Nacionalidad por corredor (`startlist_riders.countryCode`)
 
@@ -510,11 +525,12 @@ No se crean ni modifican `team_development_links` desde una prueba.
 
 #### Fuente y fechas
 
-La evidencia es la sección **Trainees** de la ficha oficial UCI del equipo.
-El parser compartido `scripts/results-fetchers/uci-team-roster.mjs` separa
-`Riders`/`Neo`, `Trainees` y `Management`. Un panel desconocido o una
-identidad duplicada detiene la extracción. Las cachés antiguas de la ingesta
-ordinaria no se reutilizan porque no conservaban la sección de procedencia.
+La evidencia es la condición **Trainee** del corredor en la ficha oficial UCI.
+Desde el 18/12/2026 la fuente compartida es `scripts/uci-catalog/source.mjs`
+(`Collector.teamRoster`), que lee el directorio `uci-teams.tech.uci.ch` y separa
+`Riders`/`Neo`/`Specialists` de `Trainees` según `riderStatusName`; el personal
+no figura en la plantilla. Una condición desconocida detiene la extracción. Las
+cachés antiguas de la ingesta ordinaria no se reutilizan.
 
 - `regulatory_window`: 1 de agosto–31 de diciembre del año. La UCI confirma la
   condición de prueba; estas fechas son la ventana reglamentaria, no fechas
@@ -756,7 +772,7 @@ Página `/orden-salida/{rdSlug}/` para CRI/CRE.
 
 **Web:** `orden-salida.html` + `js/orden-salida.js`. Pre-renderizado por `og-pages.yml`. Incluido en `sitemap.yml`. Si `rd.timezone` está informado y difiere de la zona del visitante, las horas se renderizan en la zona del usuario con tooltip mostrando la hora local de la carrera, y se anota un prefijo `±Nd` cuando la conversión cruza la medianoche.
 
-**Helpers `shared.js`:** `startOrderUrl(rd)` → URL relativa; `startOrderFullUrl(rd)` → URL canónica completa.
+**Enlace:** `startOrderUrl(rd)` (`js/shared/urls.js`) → URL relativa.
 
 **Importación** (`cc-startlists-corredores`; el editor del panel se retiró el 2026-12-12), solo CRI/CRE: (1) elimina entradas antiguas, (2) inserta nuevas cruzando por dorsal con `startlist_riders`, (3) actualiza `startOrderImportedAt`, grupos TT/GC y `timezone` (IANA), (4) crea o reemplaza el asset `startOrder` (URL por slug ES o, en su defecto, `/orden-salida.html?id=…`). Zona y grupos se pueden actualizar sin tocar las entradas.
 

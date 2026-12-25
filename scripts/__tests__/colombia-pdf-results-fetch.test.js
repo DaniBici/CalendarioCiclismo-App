@@ -509,6 +509,35 @@ Corredores clasificados : 1
     expect(kom.rows.map(({ bib, rank }) => [bib, rank])).toEqual([['132', 1], ['147', 2], ['13', 3], ['12', 4], ['61', 5]]);
   });
 
+  it('sigue el orden impreso de la montaña con puestos repetidos tras reordenar un empate (Costa Rica, E7)', () => {
+    const text = `
+                             CLASIFICACION SEPTIMA ETAPA TELECABLE LA SABANA-PEREZ ZELEDON
+Fecha                : 17/12/26
+Cls     Dor UCI-ID       Apellido,Nombre      Categ Nac Equipo                       Tiempos Diferen Bonif
+  1      11 10064801943 GUAVITA,Cesar David ELITE COL BEST PC ECUADOR                03:22:17          -11
+
+Corredores clasificados : 1
+
+                                        CLASIFICACION GENERAL DE LA MONTAÑA
+--------------------------------------------------------------------------------------------
+   1 121 ROJAS,Juan Carlos        ELITE     46 Pts
+   2 132 AGUILAR,Luis Carlos      ELITE     40 Pts
+   3  84 PANJOJ,Nelson Adonias ELITE        2 Pts
+   5 123 GOMEZ,Daniel             SUB23      2 Pts
+   6   6 RAMIREZ,Joseph          ELITE      2 Pts
+   4  52 SHURMAN,James           ELITE      2 Pts
+   5 122 FERNANDEZ,Vladimir       ELITE      2 Pts
+   6  35 WILLEMSEN,Steven        ELITE      2 Pts
+   7  75 RINCON,Jorge            SUB23      2 Pts
+   8   2 BONILLA,Daniel          ELITE      1 Pts
+`;
+    const kom = parsePdfText('60-vuelta-costa-rica-telecable-2026', 7, text, null, 2026, '2026-12-17')
+      .stage.classifications.find((item) => item.classKind === 'kom');
+    expect(kom.rows.map(({ bib, rank }) => [bib, rank])).toEqual([
+      ['121', 1], ['132', 2], ['84', 3], ['123', 4], ['6', 5], ['52', 6], ['122', 7], ['35', 8], ['75', 9], ['2', 10],
+    ]);
+  });
+
   it('lee los retirados de Costa Rica cuando la cabecera llega sin el sufijo /DNF (E6)', () => {
     const text = `
                              CLASIFICACION SEXTA ETAPA VELODROMO NACIONAL-PACAYAS

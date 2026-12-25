@@ -10,6 +10,7 @@ import { getBroadcastEmbed } from '../../../js/broadcast-embed.js';
 import { isNearToday } from '../../../js/services/refresh-window.js';
 import { writeCalendarParams } from '../../../js/calendario-query.js';
 import { bindStageVideos } from '../../../js/stage/videos-panel.js';
+import { visorDocumentos } from './comun.js';
 
 const doc = document;
 const raiz = doc.documentElement;
@@ -33,6 +34,7 @@ new ResizeObserver(() => {
 }).observe(cabecera);
 doc.getElementById('navAppsBtn')?.addEventListener('click', event => window.openAppsModal?.(event));
 bindSearch(cabecera);
+visorDocumentos();
 
 // Enlace «volver», como render() de js/jornada.js.
 function enlaceVolver() {
@@ -195,9 +197,6 @@ if (perfil && !perfil.hidden) {
     if (entradas.some(entrada => entrada.isIntersecting)) { vigia.disconnect(); montarPerfil(); }
   }, { rootMargin: '1200px' });
   vigia.observe(perfil);
-} else {
-  // Sin perfil, el mismo trozo activa el visor de documentos y las flechas de la barra.
-  (window.requestIdleCallback || setTimeout)(() => import('./perfil.js'));
 }
 
 // ── Diálogo de calendario: al primer uso del botón de la tira ─────────────────

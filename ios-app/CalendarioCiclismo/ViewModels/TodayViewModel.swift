@@ -48,8 +48,9 @@ enum RoadTodayAvailability {
     /// independencia de la posición, coincidente con `DeepLink.tab`.
     /// 5 y 6 corresponden a los enlaces retirados `subscribe` y `notifications`.
     /// `transfersTab` (2) ya no está en la barra (5.6): sus enlaces abren
-    /// Fichajes en la pila de Hoy.
-    static let todayTab = 0, resultsTab = 1, transfersTab = 2, cyclocrossTab = 3, calendarTab = 4, videosTab = 7, upcomingTab = 8
+    /// Fichajes en la pila de Hoy. `calendarTab` (4) tampoco (6.0): sus
+    /// enlaces abren Calendario en la pila de Hoy.
+    static let todayTab = 0, resultsTab = 1, transfersTab = 2, cyclocrossTab = 3, calendarTab = 4, videosTab = 7, upcomingTab = 8, teamsTab = 9
 
     /// True si, en `today` (YYYY-MM-DD), la disciplina inicial es Ciclocross.
     static func isCyclocrossPeriod(today: String = DateFormatting.todayKey()) -> Bool {
@@ -71,10 +72,11 @@ enum RoadTodayAvailability {
         !isCyclocrossPeriod(today: today)
     }
 
-    /// Pestañas en el orden de la barra (5.6): Hoy (agenda de Ciclocross y Hoy
+    /// Pestañas en el orden de la barra (6.0): Hoy (agenda de Ciclocross y Hoy
     /// de carretera con el conmutador «CX | Ruta»), Próximas, Resultados,
-    /// Vídeos y Calendario. Fichajes sale de la barra.
-    static let tabs = [cyclocrossTab, upcomingTab, resultsTab, videosTab, calendarTab]
+    /// Equipos y Vídeos. Calendario sale de la barra: se abre desde la fecha
+    /// de Hoy y de Próximas.
+    static let tabs = [cyclocrossTab, upcomingTab, resultsTab, teamsTab, videosTab]
 
     /// Último día (exclusivo) en que Próximas es la pestaña inicial: el primer
     /// lunes de 2027, el mismo en que Ruta pasa a ser la disciplina inicial.
@@ -138,6 +140,9 @@ final class TodayViewModel {
     /// anteriores no deben poder repintar un día que el usuario ya abandonó ni
     /// apagar el indicador de una recarga más reciente.
     private var loadGeneration = 0
+    /// Tarea en curso de precarga de días vecinos; se cancela al cambiar de día
+    /// para evitar ráfagas acumuladas contra Supabase al avanzar rápido.
+    private var prefetchTask: Task<Void, Never>?
 
     enum SortMode: String, CaseIterable {
         case level = "level"
@@ -265,7 +270,18 @@ final class TodayViewModel {
             ? Self.capture { try await service.racesByYear(year, forceNetwork: forceRaceRefresh) }
             : nil
         do {
-            let data = try await service.loadDayComplete(dateKey: capturedKey, forceNetwork: forceRaceRefresh)
+            let data: DayData
+            do {
+                data = try await service.loadDayComplete(dateKey: capturedKey, forceNetwork: forceRaceRefresh)
+            } catch {
+                guard dateKey == capturedKey, generation == loadGeneration else { return }
+                if Self.isCancellationError(error) { throw error }
+                // Un reintento breve evita falsos avisos «Sin conexión» ante un microcorte o 5xx puntual.
+                try? await Task.sleep(for: .milliseconds(250))
+                guard dateKey == capturedKey, generation == loadGeneration else { return }
+                try Task.checkCancellation()
+                data = try await service.loadDayComplete(dateKey: capturedKey, forceNetwork: true)
+            }
             guard dateKey == capturedKey, generation == loadGeneration else { return }
             // Construir la respuesta fuera del estado visible. Durante un pull
             // refresh hay placeholders en `items`; sustituirlos antes de acabar
@@ -383,7 +399,7 @@ final class TodayViewModel {
             // "Sin conexión". Reseteamos el estado para que el banner no se quede
             // pegado al volver a esta vista.
             guard dateKey == capturedKey, generation == loadGeneration else { return }
-            if Task.isCancelled {
+            if Self.isCancellationError(error) {
                 isResolvingJump = false
                 isFromCache = false
                 isLoading = false
@@ -405,9 +421,12 @@ final class TodayViewModel {
     /// -1, +1, +2 completos; +3…+7 solo si hay carreras UWT o WWT. Hasta
     /// `prefetchConcurrency` días a la vez.
     private func prefetchNearbyDays() {
+        prefetchTask?.cancel()
         let racesSnapshot = allRaces
         let anchor = dateKey
-        Task.detached(priority: .utility) {
+        prefetchTask = Task.detached(priority: .utility) {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
             let targets: [String] = ([-1] + Array(1...7)).compactMap { offset in
                 guard let targetDate = DateFormatting.dayOffset(from: anchor, by: offset) else { return nil }
                 // +3…+7: solo prefetchear si hay alguna carrera UWT/WWT ese día
@@ -439,6 +458,12 @@ final class TodayViewModel {
                 while await group.next() != nil { addNext() }
             }
         }
+    }
+
+    private static func isCancellationError(_ error: Error) -> Bool {
+        if Task.isCancelled || error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        return (error as NSError).domain == NSURLErrorDomain && (error as NSError).code == URLError.cancelled.rawValue
     }
 
     /// Días que el pre-cacheo descarga a la vez.

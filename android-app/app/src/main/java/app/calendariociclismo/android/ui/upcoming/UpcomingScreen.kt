@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -75,6 +76,7 @@ import app.calendariociclismo.android.data.model.CxRace
 import app.calendariociclismo.android.data.model.CxRound
 import app.calendariociclismo.android.ui.adaptive.AdaptiveWidthClass
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
+import app.calendariociclismo.android.ui.components.CalendarDateButton
 import app.calendariociclismo.android.ui.components.CCCard
 import app.calendariociclismo.android.ui.components.CCHeaderBrand
 import app.calendariociclismo.android.ui.components.CategoryBadge
@@ -263,14 +265,27 @@ fun UpcomingScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Día de hoy: Próximas no tiene selector de días (ese vive en Hoy).
-            Text(
-                text = DateFormatting.formatDayMonth(state.todayKey),
-                style = CCText.S14,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Spacer(Modifier.weight(1f))
+            // En carretera abre Calendario en su mes (6.0: ya no es pestaña); el
+            // margen interior del botón se compensa para que el icono quede en el
+            // borde de página. En ciclocross es texto: Calendario es solo de carretera.
+            Box(Modifier.weight(1f).heightIn(min = 32.dp), contentAlignment = Alignment.CenterStart) {
+                if (discipline == HomeDiscipline.CYCLOCROSS) {
+                    Text(
+                        text = DateFormatting.formatDayMonth(state.todayKey),
+                        style = CCText.S14,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    CalendarDateButton(
+                        text = DateFormatting.formatDayMonth(state.todayKey),
+                        onClick = { navController.navigate(Routes.calendar(state.todayKey.take(7))) { launchSingleTop = true } },
+                        modifier = Modifier.offset(x = (-8).dp),
+                    )
+                }
+            }
             if (discipline == HomeDiscipline.CYCLOCROSS) {
                 CxFiltersMenu(
                     filter = cxFilter,
@@ -376,6 +391,7 @@ fun UpcomingScreen(
                                 placeholderItem = PlaceholderItem(event.race, null, event.race.websiteUrl)
                             },
                             resultRaceIds = state.roadResultRaceIds,
+                            resultDayIds = state.roadResultDayIds.orEmpty(),
                             navController = navController,
                         )
                     }
@@ -606,6 +622,7 @@ private fun UpcomingRoadBody(
     onOpenResults: () -> Unit,
     onShowPlaceholder: (UpcomingRoadEvent) -> Unit,
     resultRaceIds: Set<String>,
+    resultDayIds: Set<String>,
     media: UpcomingMediaFacts,
     navController: NavController,
 ) {
@@ -622,6 +639,12 @@ private fun UpcomingRoadBody(
             onShowPlaceholder(event)
             return
         }
+        // Sin jornadas publicadas pero con inscritos: la lista, sin aviso ni
+        // una ficha de Competición vacía.
+        UpcomingLogic.roadDirectStartlistRace(event)?.let { listRace ->
+            navController.navigate(Routes.startlist(listRace.id, fromPlaceholder = true))
+            return
+        }
         val target = UpcomingLogic.roadOpenTarget(event)
         val single = event.singleDay
         if (single != null) navController.navigate(Routes.stage(single.id, raceId = target.id, title = event.localizedName))
@@ -631,6 +654,10 @@ private fun UpcomingRoadBody(
     fun openRoadMaterial(event: UpcomingRoadEvent, kind: UpcomingMaterialKind) {
         if (kind != UpcomingMaterialKind.RESULTS && !UpcomingLogic.roadHasInfo(event)) {
             onShowPlaceholder(event)
+            return
+        }
+        if (kind != UpcomingMaterialKind.RESULTS && UpcomingLogic.roadDirectStartlistRace(event) != null) {
+            openRoadRace(event)
             return
         }
         val target = UpcomingLogic.roadOpenTarget(event)
@@ -679,7 +706,16 @@ private fun UpcomingRoadBody(
                 if (single != null) navController.navigate(Routes.stage(single.id, raceId = target.id, title = event.localizedName, section = "videos"))
                 else navController.navigate(Routes.race(target.id))
             }
-            UpcomingMaterialKind.RESULTS -> navController.navigate(Routes.results(event.race.id))
+            UpcomingMaterialKind.START_ORDER -> {
+                val day = UpcomingLogic.roadStartOrderDay(event, todayKey)
+                if (day != null) navController.navigate(Routes.startOrder(day.id))
+                else navController.navigate(Routes.race(target.id))
+            }
+            // «Así está la carrera»: la General de la última etapa con resultados.
+            UpcomingMaterialKind.RESULTS -> navController.navigate(
+                if (UpcomingLogic.roadStandings(event, resultDayIds, todayKey)) Routes.results(event.race.id, classKind = "gc")
+                else Routes.results(event.race.id),
+            )
             else -> navController.navigate(Routes.race(target.id))
         }
     }
@@ -718,6 +754,7 @@ private fun UpcomingRoadBody(
                             underway = UpcomingLogic.isUnderway(event.startDate, todayKey),
                             dateKey = day.date,
                             resultRaceIds = resultRaceIds,
+                            resultDayIds = resultDayIds,
                             media = media,
                             femaleOnlyFilter = femaleOnlyFilter,
                             onOpenRace = { openRoadRace(event) },
@@ -768,6 +805,7 @@ private fun UpcomingRoadBody(
                                 countdown = null,
                                 showSpan = !roadFeatureSpan.range,
                                 resultRaceIds = resultRaceIds,
+                                resultDayIds = resultDayIds,
                                 media = media,
                                 femaleOnlyFilter = femaleOnlyFilter,
                                 onOpenRace = { openRoadRace(event) },
@@ -1218,6 +1256,7 @@ private fun RoadUpcomingCard(
     dateKey: String? = null,
     showSpan: Boolean = true,
     resultRaceIds: Set<String> = emptySet(),
+    resultDayIds: Set<String> = emptySet(),
     media: UpcomingMediaFacts,
 ) {
     val haptic = rememberHaptics()
@@ -1230,12 +1269,15 @@ private fun RoadUpcomingCard(
     val isGroup = event.isGroup
     var expanded by rememberSaveable(event.id) { mutableStateOf(false) }
     val clickable = isGroup || UpcomingLogic.roadHasInfo(event)
-    val materials = remember(event, LocaleHolder.currentState, underway, resultRaceIds, media, todayKey) {
+    val materials = remember(event, LocaleHolder.currentState, underway, resultRaceIds, resultDayIds, media, todayKey) {
         if (isGroup) emptyList() else UpcomingLogic.withResults(
             UpcomingLogic.roadMaterials(event, media, todayKey),
             underway,
-            UpcomingLogic.roadHasInfo(event),
+            // Sin jornadas no hay ficha de competición: la carrera en marcha
+            // abre sus inscritos y no lleva el trofeo de Resultados.
+            event.liveDays.isNotEmpty(),
             UpcomingLogic.roadHasResults(event, resultRaceIds),
+            standings = UpcomingLogic.roadStandings(event, resultDayIds, todayKey),
         )
     }
     val subText = buildRoadSubLine(event, countdown, dateKey, showSpan)
@@ -1801,6 +1843,7 @@ private fun RowMaterialsStrip(
 @Composable
 private fun materialIcon(kind: UpcomingMaterialKind): ImageVector = when (kind) {
     UpcomingMaterialKind.LIST -> ImageVector.vectorResource(R.drawable.ic_startlist_bib)
+    UpcomingMaterialKind.START_ORDER -> CCIcons.AssetStartOrder
     UpcomingMaterialKind.SCHEDULE -> CCIcons.Clock
     UpcomingMaterialKind.GUIDE -> CCIcons.AssetTechnicalGuide
     UpcomingMaterialKind.MAP -> CCIcons.Map
@@ -1816,7 +1859,7 @@ private fun materialColor(kind: UpcomingMaterialKind): Color {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     return when (kind) {
         UpcomingMaterialKind.LIST -> if (isDark) CCColors.DarkMatList else CCColors.LightMatList
-        UpcomingMaterialKind.SCHEDULE -> if (isDark) CCColors.DarkMatSchedule else CCColors.LightMatSchedule
+        UpcomingMaterialKind.SCHEDULE, UpcomingMaterialKind.START_ORDER -> if (isDark) CCColors.DarkMatSchedule else CCColors.LightMatSchedule
         UpcomingMaterialKind.MAP, UpcomingMaterialKind.ROUTE -> if (isDark) CCColors.DarkGreen else CCColors.LightGreen
         UpcomingMaterialKind.GUIDE, UpcomingMaterialKind.PROFILE -> if (isDark) CCColors.DarkOrange else CCColors.LightOrange
         UpcomingMaterialKind.TV, UpcomingMaterialKind.VIDEOS -> if (isDark) CCColors.DarkMatTv else CCColors.LightMatTv

@@ -72,6 +72,36 @@ def add_bilingual(entries, es_url, en_url, lastmod, changefreq, priority):
     entries.append(sitemap_entry(es_url, lastmod, changefreq, priority, en_url=en_url))
     entries.append(sitemap_entry(en_url, lastmod, changefreq, priority, es_url=es_url))
 
+# Equipos y corredores de la temporada (familia `equipos` del publicador). Las páginas no salen del sitio
+# base: su lista es el índice que publica esa familia (js/equipos-alcance.js). Sin él, solo la portada.
+EQUIPOS_ALCANCE = os.environ.get("EQUIPOS_ALCANCE", f"{BASE_URL}/equipos/alcance.json")
+ID_PAGINA = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+def fetch_teams_scope():
+    try:
+        if EQUIPOS_ALCANCE.startswith("https://"):
+            with urlopen(Request(EQUIPOS_ALCANCE, headers={"User-Agent": "calendario-ciclismo-sitemap"}),
+                         timeout=15) as res:
+                scope = json.loads(res.read())
+        else:
+            scope = json.loads(Path(EQUIPOS_ALCANCE).read_text(encoding="utf-8"))
+    except Exception as error:  # el índice es opcional: sin él, el sitemap sale igual
+        print(f"Equipos: sin índice ({error}); solo la portada")
+        return {"teams": [], "riders": []}
+    return scope
+
+def teams_entries(scope):
+    entries = []
+    add_bilingual(entries, f"{BASE_URL}/equipos/", f"{BASE_URL_EN}/teams/", today, "daily", "0.7")
+    slugs = sorted({team.get("slug") for team in scope.get("teams") or [] if isinstance(team, dict)
+                    and ID_PAGINA.match(str(team.get("slug") or ""))})
+    for slug in slugs:
+        add_bilingual(entries, f"{BASE_URL}/equipos/{slug}/", f"{BASE_URL_EN}/teams/{slug}/", today, "daily", "0.6")
+    riders = sorted({rider for rider in scope.get("riders") or [] if ID_PAGINA.match(str(rider))})
+    for rider in riders:
+        add_bilingual(entries, f"{BASE_URL}/corredores/{rider}/", f"{BASE_URL_EN}/riders/{rider}/", today, "weekly", "0.5")
+    return entries
+
 DEFAULT_OG_IMAGE = "https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg"
 
 today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -656,10 +686,15 @@ def generate_full():
     add_bilingual(entries, f"{BASE_URL}/resultados/ciclocross/", f"{BASE_URL_EN}/results/cyclocross/", today, "hourly", "0.7")
     add_bilingual(entries, f"{BASE_URL}/ranking-uci/", f"{BASE_URL_EN}/uci-ranking/", today, "daily", "0.8")
     add_bilingual(entries, f"{BASE_URL}/ranking-uci/femenino/", f"{BASE_URL_EN}/uci-ranking/women/", today, "daily", "0.7")
+    add_bilingual(entries, f"{BASE_URL}/ranking-uci/trienio/", f"{BASE_URL_EN}/uci-ranking/three-year/", today, "daily", "0.7")
+    add_bilingual(entries, f"{BASE_URL}/ranking-uci/trienio/femenino/", f"{BASE_URL_EN}/uci-ranking/three-year/women/", today, "daily", "0.6")
+    add_bilingual(entries, f"{BASE_URL}/victorias/", f"{BASE_URL_EN}/wins/", today, "daily", "0.8")
+    add_bilingual(entries, f"{BASE_URL}/victorias/femenino/", f"{BASE_URL_EN}/wins/women/", today, "daily", "0.7")
     # Vídeos por día (/videos/ + /en/videos/)
     add_bilingual(entries, f"{BASE_URL}/videos/", f"{BASE_URL_EN}/videos/", today, "daily", "0.7")
     # Mercado de fichajes (/fichajes/ + /en/transfers/)
     add_bilingual(entries, f"{BASE_URL}/fichajes/", f"{BASE_URL_EN}/transfers/", today, "daily", "0.8")
+    entries += teams_entries(fetch_teams_scope())
     for name in ("jornada", "perfil", "mapa", "orden", "resultados"):
         entries += sections[name]
     entries += cx_entries(cx_races)

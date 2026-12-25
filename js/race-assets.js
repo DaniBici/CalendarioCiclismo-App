@@ -2,10 +2,14 @@
 //  RACE ASSETS — botones de assets + badge de TV + modales de asset/perfil
 //  Extraído de competicion.js para compartir entre competición y la
 //  página de Campeonatos. Importar este módulo instala window.openDynPerfilModal
-//  como efecto secundario; window.openAssetModal llega con shared.js.
+//  como efecto secundario; window.openAssetModal llega con js/shared/asset-viewer.js.
 // ─────────────────────────────────────────────────────────────────
 
-import { formatTime, tsSeconds, rdLocation, enBase, assetModal } from './shared.js';
+import { formatTime } from './shared/times.js';
+import { rdLocation } from './shared/stage-labels.js';
+import { enBase } from './shared/urls.js';
+import { assetModal } from './shared/asset-viewer.js';
+import { tsSeconds } from './services/race-order.js';
 import { pickBadgeBroadcast } from './broadcast-priority.js';
 import { getBroadcastEmbed } from './broadcast-embed.js';
 import { t, getLang } from './i18n.js';

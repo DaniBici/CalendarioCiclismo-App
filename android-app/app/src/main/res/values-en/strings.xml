@@ -9,6 +9,7 @@
     <string name="tab_month">Month</string>
     <string name="tab_season">Year</string>
     <string name="tab_videos">Videos</string>
+    <string name="tab_teams">Teams</string>
     <string name="tab_upcoming">Upcoming</string>
     <string name="tab_transfers">Transfers</string>
     <string name="tab_settings">Settings</string>
@@ -32,16 +33,7 @@
     <string name="race_filter_male">Men</string>
     <string name="race_filter_female">Women</string>
     <string name="race_filter_national">National</string>
-    <!-- Burbujas de la primera visita a Hoy (TodayTips.kt) -->
-    <string name="today_tip_filters_title">Filters</string>
-    <string name="today_tip_filters_road">Choose whether you want to see men\'s or women\'s WorldTour races, the rest of professional races (ProSeries, .1), Championships (Worlds, Continental and National) or .2 races. You can mix them and your choice is saved.</string>
-    <string name="today_tip_filters_cx">Choose whether you want to see the big series (Big) or the rest of UCI races. You can mix them and your choice is saved.</string>
-    <string name="results_tip_filters">The filters you apply in the Today or Calendar sections carry over to Results. That way you only see the classifications you care about.</string>
     <string name="results_feed_filter_empty">No results with these filters in this period.</string>
-    <string name="today_tip_sort_title">Sort</string>
-    <string name="today_tip_sort">Arrange the races you have chosen by category, by end time or by TV time (for those that have it). It is saved too.</string>
-    <string name="today_tip_next">Next</string>
-    <string name="today_tip_done">Got it</string>
     <string name="filter_today">Today</string>
     <string name="filter_all">All</string>
     <string name="filter_pro">Pro</string>
@@ -550,8 +542,6 @@
 
     <!-- "Latest results" feed (Results tab, apps 3.1) -->
     <string name="results_feed_heading">Results</string>
-    <string name="results_feed_latest">Latest Results</string>
-    <string name="uci_ranking_tab">UCI Ranking</string>
     <string name="uci_ranking_title">Ranking</string>
     <string name="results_tab_road">Road</string>
     <string name="results_feed_cx_empty">No cyclocross results this season</string>
@@ -562,6 +552,22 @@
     <string name="uci_ranking_women">Women</string>
     <string name="uci_ranking_team">Team</string>
     <string name="uci_ranking_points">Points</string>
+    <string name="wins_tab">Wins</string>
+    <string name="uci_ranking_annual">Annual</string>
+    <string name="uci_ranking_triennial">Three-year</string>
+    <string name="wins_riders">Riders</string>
+    <string name="wins_riders_women">Riders</string>
+    <string name="wins_teams">Teams</string>
+    <string name="wins_rider">Rider</string>
+    <string name="wins_rider_woman">Rider</string>
+    <string name="wins_gc">GC</string>
+    <string name="wins_stages">St.</string>
+    <string name="wins_one_day">1-day</string>
+    <string name="wins_total">Total</string>
+    <string name="wins_empty">No wins in %1$d yet.</string>
+    <string name="wins_filter_empty">No wins with these filters.</string>
+    <string name="wins_error">The wins ranking could not be loaded.</string>
+    <string name="wins_row_cd">%1$d wins: %2$d overall titles, %3$d stages and %4$d one-day races</string>
     <string name="results_feed_load_more">Load more results</string>
     <string name="results_feed_empty">No results</string>
     <string name="results_feed_gc_final">Final GC</string>

@@ -45,6 +45,7 @@ import app.calendariociclismo.android.data.model.RaceResultRelegation
 import app.calendariociclismo.android.data.model.RaceUciStage
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.theme.scaledByFont
+import app.calendariociclismo.android.util.TeamsLogic
 import app.calendariociclismo.android.util.UciResultsLogic
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -168,24 +169,14 @@ private fun resourcesInEnglish(): Boolean = LocalConfiguration.current.locales[0
 @ReadOnlyComposable
 internal fun relegationOrdinal(n: Int): String {
     if (!resourcesInEnglish()) return "$n.º"
-    return "$n${englishOrdinalSuffix(n)}"
+    return "$n${TeamsLogic.englishOrdinalSuffix(n)}"
 }
 
 /** Puesto para la lectura accesible: «144» («el puesto 144») o «144th». */
 @Composable
 @ReadOnlyComposable
 internal fun relegationA11yRank(n: Int): String =
-    if (resourcesInEnglish()) "$n${englishOrdinalSuffix(n)}" else n.toString()
-
-private fun englishOrdinalSuffix(n: Int): String {
-    return when {
-        n % 100 in 11..13 -> "th"
-        n % 10 == 1 -> "st"
-        n % 10 == 2 -> "nd"
-        n % 10 == 3 -> "rd"
-        else -> "th"
-    }
-}
+    if (resourcesInEnglish()) "$n${TeamsLogic.englishOrdinalSuffix(n)}" else n.toString()
 
 /**
  * Fila de aviso entre dos filas: flecha roja en la columna # y «Nombre

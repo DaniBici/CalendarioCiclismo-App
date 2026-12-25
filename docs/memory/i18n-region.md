@@ -105,7 +105,7 @@ no tiene registro DNS y no responde.
 
 La región no se elige a mano: se detecta a partir de la zona horaria del
 dispositivo, igual que la web (`_detectUserGroup` y `filterBroadcastsByRegion`
-en `js/shared.js`). No hay selector en Ajustes ni preferencia persistida
+en `js/shared/broadcast-region.js`). No hay selector en Ajustes ni preferencia persistida
 (se retiraron `region_preference` y `preferred_country_group`).
 
 ### Detección por TZ
@@ -124,7 +124,7 @@ implementaciones.
 Reglas TZ → grupo fino `broadcasts.country` (`detectedCountryGroup`): mapa de
 Europa fina (ES, PT, FR, BE, NL, IT, DE_AT_CH, UK_IE, SCANDI, EE) y prefijos
 para `NORTEAM`, `LATAM`, `MENA`, `AFRICA`, `ASIAPAC`. Paridad con
-`_COUNTRY_TZ_MAP` y `_extracontinentalGroup` de `js/shared.js`.
+`_COUNTRY_TZ_MAP` y `_extracontinentalGroup` de `js/shared/broadcast-region.js`.
 
 ### Visibilidad de canales de TV
 

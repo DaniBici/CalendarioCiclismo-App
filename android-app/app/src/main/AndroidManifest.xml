@@ -24,6 +24,10 @@
          Play Console (obligatoria desde el 27-01-2027 con ACCESS_FINE_LOCATION). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <!-- Firebase Analytics añade permisos de ID de publicidad al fusionar el
+         manifiesto, pero la app no muestra anuncios ni usa ID publicitario. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
 
     <application
         android:name=".CalendarioCiclismoApp"
@@ -80,6 +84,13 @@
                 <data android:pathPattern="/ciclocross/" />
                 <data android:pathPattern="/en/cyclocross/.*" />
                 <data android:pathPattern="/en/cyclocross/" />
+                <!-- Equipos y Corredores (6.0). -->
+                <data android:pathPattern="/equipos/" />
+                <data android:pathPattern="/equipos/..*" />
+                <data android:pathPattern="/corredores/..*" />
+                <data android:pathPattern="/en/teams/" />
+                <data android:pathPattern="/en/teams/..*" />
+                <data android:pathPattern="/en/riders/..*" />
             </intent-filter>
 
             <!-- ── Scheme custom `calendariociclismo://` ─────────

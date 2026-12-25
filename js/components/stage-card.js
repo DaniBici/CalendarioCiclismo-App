@@ -4,7 +4,9 @@
 // Contenido común de la tarjeta de race-card.js para una jornada: cifras,
 // subtítulo, horario, miniperfil y resultados.
 
-import { esc, extractYouTubeId, jornadaUrl } from '../shared.js';
+import { esc } from '../shared/html.js';
+import { jornadaUrl } from '../shared/urls.js';
+import { extractYouTubeId } from '../broadcast-embed.js';
 import { t, getLang } from '../i18n.js';
 import { waitingResultsHtml, resultsTrophyHtml, profileProgress, profileUsesTimeHatch, tvIconHtml } from '../services/race-presentation.js';
 import { cardVideoActions } from '../services/stage-videos.js';

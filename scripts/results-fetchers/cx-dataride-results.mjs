@@ -131,14 +131,36 @@ export function normalizeCxDataRideRows(sourceRows) {
   });
   const winner = rows.find(row => row.rank === 1 && !row.irm);
   if (winner?.timeSeconds != null) {
+    const winnerSeconds = BigInt(winner.timeSeconds);
+    const chasers = rows.filter(row => !row.irm && row.rank !== 1 && !row.gapText?.startsWith('+') && row.timeText != null);
+    const sortedChasers = [...chasers].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || a.sortOrder - b.sortOrder);
+    // Algunos cronometradores publican en DataRide las diferencias respecto al
+    // ganador sin el signo «+» (Fontanabuona 2026: «00:15», «03:53»). Solo se
+    // reinterpreta la clasificación entera cuando hay al menos dos perseguidores,
+    // todos con reloj sin fracción y tiempo estricto bajo el ganador, ordenados
+    // sin retrocesos, y el primero por debajo de la mitad del tiempo ganador.
+    const gapClock = format === 'hms' ? /^(?:\d{1,2}:[0-5]\d|0?[0-2]:[0-5]\d:[0-5]\d)$/ : /^(?:\d{1,2}:[0-5]\d|0?0:[0-5]\d:[0-5]\d)$/;
+    const unsignedGaps = sortedChasers.length >= 2
+      && sortedChasers.every(row => row.rank != null && row.timeSeconds != null
+        && gapClock.test(clean(row.timeText))
+        && BigInt(row.timeSeconds) < winnerSeconds)
+      && BigInt(sortedChasers[0].timeSeconds) * 2n < winnerSeconds
+      && sortedChasers.every((row, index) => index === 0
+        || BigInt(row.timeSeconds) >= BigInt(sortedChasers[index - 1].timeSeconds));
+    const unsignedGapRows = unsignedGaps ? new Set(chasers) : null;
     for (const row of rows) {
       if (row.irm) continue;
-      if (row.gapText?.startsWith('+')) {
+      if (unsignedGapRows?.has(row)) {
+        const gap = BigInt(row.timeSeconds);
+        row.timeText = null;
+        row.gapText = `+${gap}`;
+        row.timeSeconds = winnerSeconds + gap <= 9223372036854775807n ? (winnerSeconds + gap).toString() : null;
+      } else if (row.gapText?.startsWith('+')) {
         const gap = cxDataRideSeconds(row.gapText, { gap: true });
-        if (gap != null && BigInt(winner.timeSeconds) + BigInt(gap) <= 9223372036854775807n) row.timeSeconds = (BigInt(winner.timeSeconds) + BigInt(gap)).toString();
+        if (gap != null && winnerSeconds + BigInt(gap) <= 9223372036854775807n) row.timeSeconds = (winnerSeconds + BigInt(gap)).toString();
       } else if (row.timeSeconds != null && row.rank !== 1) {
-        if (BigInt(row.timeSeconds) < BigInt(winner.timeSeconds)) row.sourceConflict = 'Absoluto inferior al ganador; formato requiere revisión';
-        else row.gapText = `+${BigInt(row.timeSeconds) - BigInt(winner.timeSeconds)}`;
+        if (BigInt(row.timeSeconds) < winnerSeconds) row.sourceConflict = 'Absoluto inferior al ganador; formato requiere revisión';
+        else row.gapText = `+${BigInt(row.timeSeconds) - winnerSeconds}`;
       }
     }
   }

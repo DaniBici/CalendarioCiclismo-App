@@ -30,9 +30,25 @@ struct TeamSeason: Codable {
     /// sin confirmar): no se usan los de la temporada anterior. Solo Fichajes
     /// lo consume.
     let prevColorsHidden: Bool?
+    /// URL del maillot dibujado del equipo para esta temporada (1024 px, frente).
+    let jerseyUrl: String?
 }
 
 extension TeamSeason {
+    /// Miniatura del maillot (256 px) para las losetas de equipos de Fichajes.
+    var jerseyThumbUrl: String? {
+        guard let jerseyUrl, !jerseyUrl.isEmpty else { return nil }
+        return jerseyUrl.hasSuffix("-1024.webp")
+            ? String(jerseyUrl.dropLast("-1024.webp".count)) + "-256.webp"
+            : jerseyUrl
+    }
+
+    /// Vista trasera del maillot (1024 px) para el giro en la cabecera del equipo.
+    var jerseyBackUrl: String? {
+        guard let jerseyUrl, jerseyUrl.hasSuffix("-frente-1024.webp") else { return nil }
+        return String(jerseyUrl.dropLast("-frente-1024.webp".count)) + "-espalda-1024.webp"
+    }
+
     /// Identidad utilizable sin consultar la fila base reservada al catálogo
     /// histórico. Mantiene los colores ocultos cuando faltan verificados.
     func asTeam() -> Team? {
@@ -47,7 +63,8 @@ extension TeamSeason {
             headerBg: headerBg ?? "#1f2937",
             headerText: headerText ?? "#ffffff",
             nameAliases: nil,
-            category: category
+            category: category,
+            jerseyUrl: jerseyUrl
         )
     }
 }

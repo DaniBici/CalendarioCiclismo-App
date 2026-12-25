@@ -19,8 +19,17 @@ struct CxPointsCategory: Codable, Sendable {
     let mode: String?
     let extras: CxPointsExtras?
 }
-struct CxPointsExtras: Codable, Sendable { let derived: CxPointsDerived? }
+struct CxPointsExtras: Codable, Sendable {
+    let derived: CxPointsDerived?
+    var externalRounds: [CxExternalRound]? = nil
+}
 struct CxPointsDerived: Codable, Sendable { let fromCategory: String? }
+struct CxExternalRound: Codable, Sendable { let raceId: String? }
+/// Fila mínima para leer las rondas externas (`extras.externalRounds`) de cada torneo.
+struct CxTournamentSchemeRow: Codable, Sendable {
+    let id: String
+    let pointsScheme: CxPointsScheme?
+}
 struct CxStandingState: Codable, Sendable {
     let category: String
     let status: String
@@ -161,12 +170,21 @@ struct CxCategory: Codable, Sendable, Identifiable {
         let row = rows.first { $0.riderDisplay == winnerName } ?? rows.first
         return row?.teamName?.trimmingCharacters(in: .whitespaces)
     }
+
+    /// País del ganador (ISO-2) desde la fila rank 1 de cx_results.
+    var winnerCountryCode: String? {
+        if winnerTie != nil { return nil }
+        let rows = (cx_results ?? []).filter { !($0.isoCode2 ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+        let row = rows.first { $0.riderDisplay == winnerName } ?? rows.first
+        return row?.isoCode2?.trimmingCharacters(in: .whitespaces)
+    }
 }
 
-/// Fila rank 1 de cx_results embebida en su categoría: ganador y equipo.
+/// Fila rank 1 de cx_results embebida en su categoría: ganador, equipo y país.
 struct CxWinnerResult: Codable, Sendable {
     let riderDisplay: String?
     let teamName: String?
+    let isoCode2: String?
 }
 
 /// Documento de carrera CX (Libro de Ruta / Mapa); espejo de la tabla `assets`
@@ -200,7 +218,7 @@ struct CxRace: Codable, Sendable, Identifiable {
     let isCancelled: Bool
     let assets: [CxAsset]?
     let tournament: CxTournament?
-    let categories: [CxCategory]
+    var categories: [CxCategory]
     /// Emisiones de la prueba en la consulta de la agenda (badge de TV de la
     /// tarjeta). Nil en la ficha, que las lee aparte, y en cachés anteriores.
     var broadcasts: [CxBroadcast]? = nil

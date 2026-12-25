@@ -245,7 +245,9 @@ function camposEn(rd, race, dias) {
   return { titulo, descripcion, canonica, alterna, ld, publicada: fecha || null, modificada: actualizada || fecha || null };
 }
 
-function camposInscritosEs(race, recuentos, ayudas) {
+// `conPagina`: la carrera tiene jornadas publicadas. Sin ellas no hay
+// competición a la que ir y las migas la omiten (gen_og_pages.py, igual).
+function camposInscritosEs(race, recuentos, ayudas, conPagina = true) {
   const nombre = texto(race.name);
   const original = ayudas.originalNameDistinto(nombre, race.originalName);
   const conOriginal = original ? `${nombre} (${original})` : nombre;
@@ -267,19 +269,19 @@ function camposInscritosEs(race, recuentos, ayudas) {
   const ld = [migas([
     ['Inicio', `${BASE}/`],
     [year ? `Temporada ${year}` : 'Temporada', `${BASE}/calendario/${year ? `?year=${year}` : ''}`],
-    [year ? `${nombre} ${year}` : nombre, `${BASE}/competicion/${url(race.slug)}/`],
+    ...(conPagina ? [[year ? `${nombre} ${year}` : nombre, `${BASE}/competicion/${url(race.slug)}/`]] : []),
     [etiqueta, null],
   ])];
   return { titulo, descripcion, canonica, alterna, ld, publicada: null, modificada: null };
 }
 
-function camposInscritosEn(race) {
+function camposInscritosEn(race, conPagina = true) {
   const nombre = race.nameEn || race.name || '';
   const year = race.year || '';
   const crumbs = [
     ['Home', `${BASE_EN}/`],
     [year ? `${year} season` : 'Season', `${BASE_EN}/season/`],
-    [`${nombre} ${year}`.trim(), `${BASE_EN}/race/${url(race.slugEn)}/`],
+    ...(conPagina ? [[`${nombre} ${year}`.trim(), `${BASE_EN}/race/${url(race.slugEn)}/`]] : []),
     ['Startlist', null],
   ];
   return {
@@ -293,6 +295,10 @@ function camposInscritosEn(race) {
 function cabezaHtml(lang, campos, race, ids, activos, extra) {
   const en = lang === 'en';
   const { titulo, descripcion, canonica, alterna, ld, publicada, modificada } = campos;
+  // Fichas de Equipos (cabezaPagina): robots e imagen propios; el resto, los de la carrera.
+  const indexacion = campos.robots ?? robots(race);
+  const imagen = campos.imagen ?? { url: IMAGEN, ancho: 1200, alto: 630, alt: IMAGEN_ALT };
+  const tarjeta = imagen.ancho >= 600 ? 'summary_large_image' : 'summary';
   const alternativas = en
     ? `<link rel="alternate" hreflang="en" href="${esc(canonica)}"/>${alterna ? `\n<link rel="alternate" hreflang="es" href="${esc(alterna)}"/>\n<link rel="alternate" hreflang="x-default" href="${esc(alterna)}"/>` : ''}
 <link rel="alternate" type="application/atom+xml" title="Calendario Ciclismo" href="${BASE}/atom.xml">`
@@ -300,7 +306,7 @@ function cabezaHtml(lang, campos, race, ids, activos, extra) {
 <link rel="alternate" hreflang="x-default" href="${esc(canonica)}">
 <link rel="alternate" type="application/atom+xml" title="Calendario Ciclismo App - Próximas jornadas" href="${BASE}/atom.xml">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="${BASE}/llms.txt">`;
-  const scripts = ld.map(obj => `\n<script type="application/ld+json" id="${obj['@type'] === 'SportsEvent' ? 'jsonld-main' : 'jsonld-breadcrumbs'}">${JSON.stringify(obj).replace(/<\//g, '<\\/')}</script>`).join('');
+  const scripts = ld.map(obj => `\n<script type="application/ld+json" id="${obj['@type'] === 'BreadcrumbList' ? 'jsonld-breadcrumbs' : 'jsonld-main'}">${JSON.stringify(obj).replace(/<\//g, '<\\/')}</script>`).join('');
   const metaIds = Object.entries(ids).map(([nombre, valor]) => `\n<meta name="cc:${nombre}" content="${esc(valor)}">`).join('');
   return `<!DOCTYPE html>
 <html lang="${lang}">
@@ -310,7 +316,7 @@ ${TEMA}
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="robots" content="${esc(robots(race))}">
+<meta name="robots" content="${esc(indexacion)}">
 <meta name="apple-itunes-app" content="app-id=6761902611">${publicada ? `<meta name="date" content="${esc(publicada)}">` : ''}${modificada ? `<meta name="last-modified" content="${esc(modificada)}">` : ''}
 <title>${esc(titulo)}</title>
 <meta name="description" content="${esc(descripcion)}">
@@ -322,16 +328,16 @@ ${alternativas}${activos.conSupabase ? '\n<link rel="preconnect" href="https://b
 <meta property="og:title" content="${esc(titulo)}">
 <meta property="og:description" content="${esc(descripcion)}">
 <meta property="og:url" content="${esc(canonica)}">
-<meta property="og:image" content="${IMAGEN}">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${IMAGEN_ALT}">
+<meta property="og:image" content="${esc(imagen.url)}">
+<meta property="og:image:width" content="${imagen.ancho}">
+<meta property="og:image:height" content="${imagen.alto}">
+<meta property="og:image:alt" content="${esc(imagen.alt)}">
 <meta property="og:site_name" content="${en ? 'Calendario Ciclismo' : 'Calendario Ciclismo App'}">
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="${tarjeta}">
 <meta name="twitter:title" content="${esc(titulo)}">
 <meta name="twitter:description" content="${esc(descripcion)}">
-<meta name="twitter:image" content="${IMAGEN}">
-<meta name="twitter:image:alt" content="${IMAGEN_ALT}">${scripts}
+<meta name="twitter:image" content="${esc(imagen.url)}">
+<meta name="twitter:image:alt" content="${esc(imagen.alt)}">${scripts}
 <script src="${activos.tema}"></script>${activos.fuente ? `\n<link rel="stylesheet" href="${activos.fuente}">` : ''}
 <link rel="stylesheet" href="${activos.css}">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
@@ -344,12 +350,25 @@ ${extra}
 </head>`;
 }
 
+/**
+ * <head> de una página sin carrera (Equipos y Corredores). `campos`: titulo, descripcion, canonica, alterna,
+ * ld (objetos JSON-LD), robots (por defecto, indexable) e imagen ({ url, ancho, alto, alt }; por defecto, la
+ * del sitio). Sin la regla de temporada archivada.
+ */
+export function cabezaPagina(lang, campos, activos, extra = '') {
+  return cabezaHtml(lang, { publicada: null, modificada: null, ld: [], robots: ROBOTS_INDEX, ...campos }, {}, {}, activos, extra);
+}
+
+/** BreadcrumbList de schema.org: [[nombre, url | null], …]. */
+export const migasPagina = migas;
+export { BASE, BASE_EN };
+
 export function cabezaJornada(lang, rd, race, dias, activos, ayudas, extra = '') {
   const campos = lang === 'en' ? camposEn(rd, race, dias) : camposEs(rd, race, dias, ayudas);
   return cabezaHtml(lang, campos, race, { 'race-day-id': rd.id, 'race-id': rd.raceId }, activos, extra);
 }
 
-export function cabezaInscritos(lang, race, recuentos, activos, ayudas, extra = '') {
-  const campos = lang === 'en' ? camposInscritosEn(race) : camposInscritosEs(race, recuentos, ayudas);
+export function cabezaInscritos(lang, race, recuentos, activos, ayudas, extra = '', { conPagina = true } = {}) {
+  const campos = lang === 'en' ? camposInscritosEn(race, conPagina) : camposInscritosEs(race, recuentos, ayudas, conPagina);
   return cabezaHtml(lang, campos, race, { 'race-id': race.id }, activos, extra);
 }

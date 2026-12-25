@@ -104,7 +104,7 @@ export const CAMP = {
 
 export const CAMP_DATES = new Set(CAMP.DATES);
 
-// Clave de fecha de hoy en la zona del usuario (idéntica a toDateKey de shared.js).
+// Clave de fecha de hoy en la zona del usuario (idéntica a toDateKey de js/shared/dates.js).
 export const campTodayKey = () => new Date().toLocaleDateString('sv-SE');
 
 // ¿Debe ofrecerse el filtro "Hoy" en la rejilla? Solo del 24 al 28 de junio

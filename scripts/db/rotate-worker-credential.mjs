@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { loadEnv, mainCheckoutEnvPath, withUrl } from './env.mjs';
 import { roleOfUrl } from './provision-agent-role.mjs';
 
-const VPS = 'root@116.203.47.20';
+const VPS = 'root@159.195.114.62';
 const DIR = '/etc/calendario-ciclismo';
 const checkRole = rol => `const pg=require("pg");const c=new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{ca:require("fs").readFileSync("deploy/uci-catalog-vps/supabase-ca.crt","utf8"),rejectUnauthorized:true}});c.connect().then(()=>c.query("SELECT session_user AS rol")).then(r=>{if(r.rows[0].rol!=="${rol}")throw new Error("rol");console.log("conexión comprobada");return c.end()}).catch(e=>{console.error("conexión fallida",e.code||"");process.exit(1)})`;
 const WORKERS = {

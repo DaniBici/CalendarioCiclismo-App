@@ -3,8 +3,15 @@
 //  Usado desde mes.js y temporada.js
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, formatTimeUser, timeWithDay, routeBlockDayHtml, countryFlag, effectiveCountryCode, TYPE_LABELS, esc, stageLabel, raceName as getRaceName, rdLocation, filterBroadcastsByRegion, enBase, extractYouTubeId, startOrderUrl, startFinishLabels, femaleMark, needsFemaleMark, SEP, stageTypesHtml } from './shared.js';
-import { getBroadcastEmbed } from './broadcast-embed.js';
+import { esc, SEP } from './shared/html.js';
+import { supabase } from './shared/supabase.js';
+import { raceName as getRaceName, femaleMark, needsFemaleMark } from './shared/race-name.js';
+import { formatTimeUser, timeWithDay, routeBlockDayHtml, startFinishLabels } from './shared/times.js';
+import { TYPE_LABELS, stageLabel, rdLocation, stageTypesHtml } from './shared/stage-labels.js';
+import { countryFlag, effectiveCountryCode } from './shared/countries.js';
+import { filterBroadcastsByRegion } from './shared/broadcast-region.js';
+import { enBase, startOrderUrl } from './shared/urls.js';
+import { getBroadcastEmbed, extractYouTubeId } from './broadcast-embed.js';
 import { t, getLang } from './i18n.js';
 import { buildInhouseResultsMatcher } from './services/races.js';
 import { hasReviveBroadcastsForDay, reviveBroadcastsForDay, shouldShowBroadcastNote } from './broadcast-priority.js';
@@ -463,7 +470,7 @@ function _buildBody(rd, race, broadcasts, assets, hasStartlist = false, prevRd =
   // — Assets —
   // Jornada cancelada: no hay carrera que seguir en directo → fuera el Live
   // Texto. La documentación del recorrido SÍ se conserva (describe la etapa que
-  // estaba trazada). Espejo del filtro de `buildActionButtons` en shared.js.
+  // estaba trazada). Espejo del filtro de `buildActionButtons` (js/shared/action-buttons.js).
   const assetOrder = ['startOrder', 'roadbook', 'profile', 'ports', 'map', 'live_text'];
   const sortedAssets = [...assets]
     .filter(a => !(rd.isCancelledDay && a.type === 'live_text'))

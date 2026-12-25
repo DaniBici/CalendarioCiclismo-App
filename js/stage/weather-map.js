@@ -3,7 +3,7 @@
 // leyenda y la línea de MET Norway en el panel (i). Datos de race_weather.segments
 // y points, calculados por el VPS (scripts/weather/route-weather.mjs; contrato en
 // docs/memory/meteorologia.md). Nada se abre al pulsar.
-import { formatTimeUser } from '../shared.js';
+import { formatTimeUser } from '../shared/times.js';
 import { t as defaultT } from '../i18n.js';
 import { symbolInfo, weatherView, weatherIconSvg } from './weather.js';
 

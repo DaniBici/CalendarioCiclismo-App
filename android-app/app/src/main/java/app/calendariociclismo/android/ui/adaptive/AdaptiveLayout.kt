@@ -129,6 +129,15 @@ object AdaptiveLayoutPolicy {
     fun usesWideDetail(containerWidthDp: Float, info: AdaptiveLayoutInfo): Boolean =
         info.supportsTwoPanes && containerWidthDp >= DETAIL_MIN_DP
 
+    /** Estética web de escritorio en tabletas en horizontal: en vertical, las
+     *  fichas de Equipos y Corredores siguen la vista móvil (iOS:
+     *  `usesLandscapeDesktopLayout`). */
+    fun usesLandscapeDesktopLayout(
+        containerWidthDp: Float,
+        containerHeightDp: Float,
+        info: AdaptiveLayoutInfo,
+    ): Boolean = usesWideDetail(containerWidthDp, info) && containerWidthDp > containerHeightDp
+
     fun <T> rows(items: List<T>, columns: Int): List<Row<T>> {
         if (columns <= 1) return items.map { Row(listOf(it), true) }
         return items.chunked(columns).map { Row(it, false) }

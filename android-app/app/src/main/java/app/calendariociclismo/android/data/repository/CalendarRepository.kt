@@ -232,6 +232,15 @@ class CalendarRepository(
      * Devuelve el ID de la única jornada de una carrera de un día.
      * Busca primero en caché local; si no hay nada, hace una llamada a la API.
      */
+    /**
+     * Si la carrera tiene alguna jornada publicada (su ficha). Primero la
+     * caché; si no hay ninguna publicada guardada, la API.
+     */
+    suspend fun hasPublishedDays(raceId: String): Boolean {
+        if (raceDaysDao.getByRace(raceId).any { it.toModel().isPublished }) return true
+        return api.raceDayIdsByRace(raceId).isNotEmpty()
+    }
+
     suspend fun oneDayRaceStageId(raceId: String): String? {
         val cached = raceDaysDao.getByRace(raceId).firstOrNull()
         if (cached != null) return cached.id
@@ -721,6 +730,8 @@ class CalendarRepository(
         }
         val raceId = rd.raceId
         val raceDeferred = async { raceId?.let { runCatching { api.raceById(it) }.getOrNull() } }
+        // Ficha global de cada corredor de la startlist (maillots y enlace a su ficha).
+        val refsDeferred = async { raceId?.let { runCatchingNonCancel { api.startlistRiderIds(it) } }.orEmpty() }
         // Los equipos que pueden aparecer son los de la startlist de la carrera.
         // Sin startlist, o con algún equipo de la startlist sin ficha canónica
         // (teamId null), se recurre al catálogo completo para casar por nombre.
@@ -757,10 +768,10 @@ class CalendarRepository(
             val marks = RaceJerseys(rows, runCatchingNonCancel { api.championJerseyDesigns(rows) } ?: emptyList(), race?.gender)
                 .marks("day:$raceDayId")
             if (marks.isEmpty()) emptyMap() else {
-                val refs = runCatchingNonCancel { api.startlistRiderIds(raceId) } ?: emptyList()
-                refs.mapNotNull { ref -> ref.globalRiderId?.let { marks[it] }?.let { ref.id to it } }.toMap()
+                refsDeferred.await().mapNotNull { ref -> ref.globalRiderId?.let { marks[it] }?.let { ref.id to it } }.toMap()
             }
         }
+        val globalRiderIds = refsDeferred.await().mapNotNull { ref -> ref.globalRiderId?.let { ref.id to it } }.toMap()
         StartOrderData(
             raceDay = rd,
             fullRaceDay = fullRaceDay,
@@ -768,6 +779,7 @@ class CalendarRepository(
             entries = entriesDeferred.await(),
             teams = teams,
             jerseys = jerseys,
+            globalRiderIds = globalRiderIds,
         )
     }
 
@@ -1289,6 +1301,12 @@ class CalendarRepository(
     /** Instantánea actual del ránking UCI de equipos (solo online, sin Room). */
     suspend fun loadUciTeamRankings() = api.uciTeamRankings()
 
+    /** Ránking UCI del trienio (solo online). */
+    suspend fun loadUciTriennialRankings() = api.uciTriennialRankings()
+
+    /** Victorias de la temporada por corredor y por equipo (solo online). */
+    suspend fun loadSeasonWinRanking(season: Int) = api.seasonWinRanking(season)
+
     /**
      * Refina el ganador de cada entrada in-house — espejo del bloque de
      * ganadores de `fetchEntries` en resultados-feed.js:
@@ -1425,7 +1443,7 @@ class CalendarRepository(
                 e.copy(winner = "")
             } else if (leaders.size == 1 && e.rd?.primaryType != "ttt") {
                 leaders.first().second?.let { teamPairs += e.race.id to it }
-                e.copy(winner = leaders.first().first, winnerTie = null)
+                e.copy(winner = leaders.first().first, winnerTie = null, winnerRiderId = leaders.first().second)
             } else if (e.stageRefId in tiedRefs && e.rd?.primaryType != "ttt") {
                 // Dos ganadores en la misma línea, en el orden de la clasificación.
                 val group = rowsByRef[e.stageRefId].orEmpty()
@@ -1435,6 +1453,7 @@ class CalendarRepository(
                         winner = names.joinToString(" / "),
                         winnerTie = if (group.all { it.rankTie == "photo_finish" }) "photo_finish" else "ex_aequo",
                         winnerTeam = null,
+                        winnerRiderId = null,
                     )
                 } else e
             } else {
@@ -1453,7 +1472,7 @@ class CalendarRepository(
                     if (e.isFeatured) classLeaders.forEach { (_, gid) -> gid?.let { teamPairs += e.race.id to it } }
                     item.copy(
                         winner = classLeaders.joinToString(" / ") { it.first }.ifBlank { item.winner },
-                        leaders = classLeaders.map { ResultsFeedLogic.FeedWinnerName(it.first) },
+                        leaders = classLeaders.map { ResultsFeedLogic.FeedWinnerName(it.first, riderId = it.second) },
                     )
                 }
             })
@@ -1474,11 +1493,13 @@ class CalendarRepository(
                         ?.second?.let { teamByRider["$raceId:$it"] }
                 }
                 resolved[i] = e.copy(
-                    winnerTeam = winnerTeam,
+                    winnerTeam = winnerTeam?.name,
+                    winnerTeamId = winnerTeam?.teamId,
                     complementary = e.complementary.map { item ->
                         if (item.classKind == "teams") item
                         else item.copy(leaders = riderLeaders(item.stageRef).map { (name, gid) ->
-                            ResultsFeedLogic.FeedWinnerName(name, gid?.let { teamByRider["$raceId:$it"] })
+                            val team = gid?.let { teamByRider["$raceId:$it"] }
+                            ResultsFeedLogic.FeedWinnerName(name, team?.name, riderId = gid, teamId = team?.teamId)
                         })
                     },
                 )
@@ -1530,6 +1551,8 @@ class CalendarRepository(
                                 canon,
                                 LocaleHolder.shouldShowEnglishContent,
                             ),
+                            winnerRiderId = null,
+                            winnerTeamId = slTeam.teamId,
                         )
                     }
                 }
@@ -1545,14 +1568,16 @@ class CalendarRepository(
 
     /**
      * Equipo de cada corredor en cada carrera: clave `raceId:globalRiderId` →
-     * nombre del equipo. Los rank 1 de race_uci_results no traen teamId, así
+     * nombre del equipo (y su ficha canónica). Los rank 1 de race_uci_results no traen teamId, así
      * que se resuelve por la startlist (startlist_riders_resolved →
      * startlist_teams → teams), con el nombre canónico si el equipo está
      * enlazado. Un corredor con más de un equipo en la carrera (fichaje a mitad
      * de vuelta) queda sin equipo. Cualquier fallo devuelve el mapa vacío.
      * Espejo de `resolveRiderTeams` en `js/services/result-feed-context.js`.
      */
-    private suspend fun feedRiderTeams(pairs: List<Pair<String, String>>): Map<String, String> {
+    private data class FeedRiderTeam(val name: String, val teamId: String?)
+
+    private suspend fun feedRiderTeams(pairs: List<Pair<String, String>>): Map<String, FeedRiderTeam> {
         val wanted = pairs.map { (raceId, gid) -> "$raceId:$gid" }.toSet()
         if (wanted.isEmpty()) return emptyMap()
         return try {
@@ -1576,7 +1601,7 @@ class CalendarRepository(
                 val canon = slTeam.teamId?.let { canonTeams[it] }
                 val name = canon?.name?.takeIf { it.isNotEmpty() } ?: slTeam.teamName
                 if (name.isEmpty()) null
-                else key to TeamNames.localizedName(name, canon, LocaleHolder.shouldShowEnglishContent)
+                else key to FeedRiderTeam(TeamNames.localizedName(name, canon, LocaleHolder.shouldShowEnglishContent), slTeam.teamId)
             }.toMap()
         } catch (cancelled: CancellationException) {
             throw cancelled

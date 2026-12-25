@@ -4,7 +4,7 @@ import { COMPACT_VIEWPORT_QUERY } from './viewport-query.js';
 
 const esc = texto => String(texto ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 // Los « · » del subtítulo se dibujan como filetes: mismo marcado que `SEP` de
-// js/shared.js (que reexporta este módulo y por eso no se importa aquí).
+// js/shared/html.js.
 const SEP = ' <span class="sep" aria-hidden="true">·</span> ';
 
 let _phTooltipWired = false; // guard: en /calendario/ pueden inicializar las dos subvistas

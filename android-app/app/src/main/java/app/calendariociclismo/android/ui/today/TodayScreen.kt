@@ -2,16 +2,13 @@ package app.calendariociclismo.android.ui.today
 
 import app.calendariociclismo.android.ui.search.CCSearchButton
 import androidx.compose.material.icons.filled.Check
+import app.calendariociclismo.android.ui.components.CalendarDateButton
 import app.calendariociclismo.android.ui.components.ThemeToggleButton
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCLayout
 import app.calendariociclismo.android.ui.components.FinishedVideoTargets
 import app.calendariociclismo.android.ui.components.FinishedVideoAction
 import app.calendariociclismo.android.ui.components.RoadFiltersMenu
-import app.calendariociclismo.android.ui.components.TodayFiltersTipAnchor
-import app.calendariociclismo.android.ui.components.TodaySortTipAnchor
-import app.calendariociclismo.android.ui.components.TodayTipDiscipline
-import app.calendariociclismo.android.ui.components.rememberTodayTips
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -139,6 +136,7 @@ import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.adaptive.AdaptiveWidthClass
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.navigation.Routes
+import app.calendariociclismo.android.ui.navigation.directStartlistRoute
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
@@ -191,8 +189,6 @@ fun TodayScreen(
     // publicada, Hoy mantiene «Esperando resultados» y no ofrece enlaces
     // provisionales a proveedores externos.
     var inhouseByDay by remember { mutableStateOf<Map<String, Int?>>(emptyMap()) }
-    // Burbujas de la primera visita (Filtros y Ordenar), con la agenda cargada.
-    val todayTips = rememberTodayTips(TodayTipDiscipline.Road, ready = state.data != null)
     // Cargar el mapa de jornadas con resultados in-house de las carreras visibles
     // (clave para redirigir el trofeo). Se recalcula al cambiar el día/filtro.
     // Agrupa por carrera y pasa sus jornadas para resolver el caso de un día/
@@ -386,39 +382,34 @@ fun TodayScreen(
             // Fila de la fecha, como en iOS: día y mes a la izquierda (la tira ya
             // muestra el día de la semana) y «Categoría» y «Ordenar» a la derecha.
             // Los desplegables conservan su ancho; si no cabe, se acorta la fecha.
+            // La fecha abre Calendario en su mes (6.0: ya no es pestaña).
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = DateFormatting.formatDayMonth(state.dateKey),
-                    style = CCText.S14,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                Box(Modifier.weight(1f)) {
+                    CalendarDateButton(
+                        text = DateFormatting.formatDayMonth(state.dateKey),
+                        onClick = { navController.navigate(Routes.calendar(state.dateKey.take(7))) { launchSingleTop = true } },
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+                RoadFiltersMenu(
+                    filter = state.filter,
+                    onChange = {
+                        haptic(Haptics.Event.Selection)
+                        vm.setFilter(it)
+                    },
                 )
-                TodayFiltersTipAnchor(todayTips) {
-                    RoadFiltersMenu(
-                        filter = state.filter,
-                        onChange = {
-                            haptic(Haptics.Event.Selection)
-                            vm.setFilter(it)
-                        },
-                    )
-                }
-                TodaySortTipAnchor(todayTips) {
-                    SortMenu(
-                        current = state.sortMode,
-                        options = TodayViewModel.SortMode.entries,
-                        labelRes = { it.labelRes },
-                        onPick = {
-                            if (it != state.sortMode) haptic(Haptics.Event.Selection)
-                            vm.setSortMode(it)
-                        },
-                    )
-                }
+                SortMenu(
+                    current = state.sortMode,
+                    options = TodayViewModel.SortMode.entries,
+                    labelRes = { it.labelRes },
+                    onPick = {
+                        if (it != state.sortMode) haptic(Haptics.Event.Selection)
+                        vm.setSortMode(it)
+                    },
+                )
             }
             // Filete bajo la fila de la fecha, como en iOS: separa la cabecera fija
             // de la lista que se desplaza.
@@ -542,8 +533,11 @@ fun TodayScreen(
                                         haptic(Haptics.Event.Navigation)
                                         val race = day.race
                                         when {
-                                            day.isPlaceholder && race != null ->
-                                                placeholderItem = PlaceholderItem(race, day.raceDay)
+                                            // Sin ficha pero con inscritos: la lista, sin aviso.
+                                            day.isPlaceholder && race != null -> scope.launch {
+                                                directStartlistRoute(app, race)?.let { navController.navigate(it) }
+                                                    ?: run { placeholderItem = PlaceholderItem(race, day.raceDay) }
+                                            }
                                             race?.isCancelled == true ->
                                                 placeholderItem = PlaceholderItem(race, day.raceDay)
                                             else -> navController.navigate(Routes.stage(day.id, title = Routes.jornadaTitle(race?.localizedName, day.raceDay)))

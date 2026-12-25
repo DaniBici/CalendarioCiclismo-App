@@ -521,7 +521,9 @@ function buildReportBody(
 //                    carrera y no se reparte entre etapas.
 //   - cx_race:       una carrera de ciclocross con todas sus categorías.
 //   - cx_tournament: la página de un torneo de ciclocross.
-//   - tab:           una pestaña global: Ciclocross; Resultados, con sus
+//   - team:          la ficha de un equipo (apps 6.0).
+//   - rider:         la ficha de un corredor (apps 6.0).
+//   - tab:           una pestaña global: Hoy de ciclocross; Resultados, con sus
 //                    secciones Últimos resultados, Ciclocross y Ránking UCI
 //                    (la misma pestaña); Fichajes, con su detalle de equipo.
 //   - cx_unnamed:    fichas y torneos de ciclocross de apps anteriores a la
@@ -535,7 +537,7 @@ const ROAD_RACE_LEVEL_SCREENS = ['race_detail', 'startlist'];
 const ROAD_RACE_SCREENS = [...ROAD_RACE_LEVEL_SCREENS, ...ROAD_DAY_SCREENS];
 
 interface AppContentItem {
-  kind: 'race' | 'stage' | 'race_info' | 'cx_race' | 'cx_tournament' | 'tab' | 'cx_unnamed';
+  kind: 'race' | 'stage' | 'race_info' | 'cx_race' | 'cx_tournament' | 'team' | 'rider' | 'tab' | 'cx_unnamed';
   name: string;
   views: number;
   users: number;
@@ -574,7 +576,7 @@ async function buildAppContent(
   // Una dimensión personalizada sin registrar en GA4 devuelve 400: la consulta
   // queda vacía y el resto del ranking se conserva.
   // `run` devuelve la consulta sin lanzarla: `runLimited` las ejecuta de cuatro
-  // en cuatro, porque las catorce a la vez superan por sí solas el máximo de
+  // en cuatro, porque todas a la vez superan por sí solas el máximo de
   // peticiones simultáneas de la propiedad.
   const run = (body: Record<string, unknown>, customDimensions: boolean) => async (): Promise<GARow[]> => {
     const res = await gaRunReport(accessToken, propertyId, { dateRanges: [dateRange], metrics, ...body });
@@ -592,7 +594,7 @@ async function buildAppContent(
   const noDay = { filter: { fieldName: 'customEvent:race_day_id', inListFilter: { values: ['(not set)', ''] } } };
 
   const [dayTotals, dayNames, raceTotals, raceInfo, cxRaces, cxTournaments, cyclocross, results, transfers, unnamed,
-    roadToday, calendar, roadVideos, cxVideos, roadUpcoming, cxUpcoming] = await runLimited([
+    roadToday, calendar, roadVideos, cxVideos, roadUpcoming, cxUpcoming, teamsHome, teams, riders] = await runLimited([
     // Usuarios y vistas de cada jornada, deduplicados por race_day_id.
     run({ dimensions: [{ name: 'customEvent:race_day_id' }], dimensionFilter: dayFilter, orderBys, limit: 250 }, true),
     // Nombre de la carrera y de la etapa de cada jornada. El nombre de etapa
@@ -649,6 +651,18 @@ async function buildAppContent(
     // Apps 5.5: Próximas por disciplina (`upcoming` carretera, `upcoming_cx` ciclocross).
     run({ dimensionFilter: gaScreenIn(['upcoming']) }, false),
     run({ dimensionFilter: gaScreenIn(['upcoming_cx']) }, false),
+    // Apps 6.0: portada de Equipos y fichas de equipo y de corredor.
+    run({ dimensionFilter: gaScreenIn(['teams']) }, false),
+    run({
+      dimensions: [{ name: 'customEvent:team_id' }, { name: 'customEvent:team_name' }],
+      dimensionFilter: gaAnd(gaScreenIn(['team_profile']), gaNotEmpty('customEvent:team_id')),
+      orderBys, limit: 100,
+    }, true),
+    run({
+      dimensions: [{ name: 'customEvent:rider_id' }, { name: 'customEvent:rider_name' }],
+      dimensionFilter: gaAnd(gaScreenIn(['rider_profile']), gaNotEmpty('customEvent:rider_id')),
+      orderBys, limit: 100,
+    }, true),
   ], 4);
 
   const num = (row: GARow, index: number) => Number(row.metricValues[index]?.value ?? 0);
@@ -687,7 +701,8 @@ async function buildAppContent(
 
   // Ciclocross: se agrupa por identificador, porque el nombre del torneo llega
   // localizado y un mismo torneo aparecería dos veces (castellano e inglés).
-  const byId = (rows: GARow[], kind: 'cx_race' | 'cx_tournament') => {
+  // Equipos y corredores se agrupan igual, por si cambia su denominación.
+  const byId = (rows: GARow[], kind: 'cx_race' | 'cx_tournament' | 'team' | 'rider') => {
     const groups = new Map<string, { name: string; top: number; views: number; users: number }>();
     for (const row of rows) {
       const id = row.dimensionValues?.[0]?.value ?? '';
@@ -704,11 +719,13 @@ async function buildAppContent(
   };
   byId(cxRaces, 'cx_race');
   byId(cxTournaments, 'cx_tournament');
+  byId(teams, 'team');
+  byId(riders, 'rider');
 
   const tabs: [string, GARow[]][] = [
     ['Próximas de carretera', roadUpcoming], ['Próximas de ciclocross', cxUpcoming],
-    ['Hoy de carretera', roadToday], ['Ciclocross', cyclocross], ['Resultados', results],
-    ['Vídeos de carretera', roadVideos], ['Vídeos de ciclocross', cxVideos], ['Fichajes', transfers], ['Calendario', calendar],
+    ['Hoy de carretera', roadToday], ['Hoy de ciclocross', cyclocross], ['Resultados', results],
+    ['Vídeos de carretera', roadVideos], ['Vídeos de ciclocross', cxVideos], ['Fichajes', transfers], ['Equipos', teamsHome], ['Calendario', calendar],
   ];
   for (const [name, rows] of tabs) {
     if (rows[0]) items.push({ kind: 'tab', name, views: num(rows[0], 0), users: num(rows[0], 1) });
@@ -775,14 +792,18 @@ async function buildWebCapture(
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
   const rangeStart = resolveGaDate(dateRange.startDate, today);
   const rangeEnd = resolveGaDate(dateRange.endDate, today);
-  // Un rango que empieza antes del consentimiento estricto mezcla dos formas
-  // de medir: se devuelven los datos de la ventana, sin tasa.
+  // Tres casos respecto a CONSENT_START:
+  // - Todo el rango es posterior (ok): la tasa vale para totales y barras.
+  // - El rango empieza antes y termina en o después (partial): la tasa se mide
+  //   desde CONSENT_START y el panel la aplica solo a las barras de ese tramo.
+  // - Todo el rango es anterior (not_comparable): se devuelven los datos sin tasa.
   const comparable = rangeStart >= CONSENT_START;
+  const partial = !comparable && rangeEnd >= CONSENT_START;
 
   const lastPublished = addDays(today, -GSC_LAG_DAYS);
   const endDate = rangeEnd < lastPublished ? rangeEnd : lastPublished;
-  let startDate = rangeStart;
-  if (comparable) {
+  let startDate = partial ? CONSENT_START : rangeStart;
+  if (comparable || partial) {
     // Los rangos cortos o recientes se amplían hacia atrás hasta 28 días para
     // que el cociente no dependa de unas decenas de clics.
     const minStart = addDays(endDate, -(CAPTURE_MIN_DAYS - 1));
@@ -812,10 +833,14 @@ async function buildWebCapture(
 
   const googleSessions = Number((JSON.parse(gaRes.text) as GAReport).rows?.[0]?.metricValues[0]?.value ?? 0);
   const clicks = Number(((await gscRes.json()) as { rows?: { clicks?: number }[] }).rows?.[0]?.clicks ?? 0);
-  const base = { startDate, endDate, clicks, googleSessions, baseline: CAPTURE_BASELINE };
-  if (!comparable) return { status: 'not_comparable', ...base };
+  const base = { startDate, endDate, clicks, googleSessions, baseline: CAPTURE_BASELINE, consentStart: CONSENT_START };
+  if (!comparable && !partial) return { status: 'not_comparable', ...base };
   if (clicks < CAPTURE_MIN_CLICKS) return { status: 'insufficient', ...base };
-  return { status: 'ok', ...base, rate: Math.min(1, googleSessions / clicks / CAPTURE_BASELINE) };
+  return {
+    status: comparable ? 'ok' : 'partial',
+    ...base,
+    rate: Math.min(1, googleSessions / clicks / CAPTURE_BASELINE),
+  };
 }
 
 // ── Main handler ─────────────────────────────────────────────────

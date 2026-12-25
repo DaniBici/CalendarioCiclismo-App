@@ -45,6 +45,28 @@ export function resolveCxResultIdentity(row, riders) {
     reason: candidates.length === 1 ? 'verified_name' : candidates.length ? 'ambiguous' : 'unresolved' };
 }
 
+// Cronometraje con dorsal y nombre en un solo campo («GRIJALVO MARTINEZ MARCOS»): una fila que la
+// resolución normal no enlaza toma la ficha inscrita con ese dorsal en la categoría, aunque la
+// importación de inscritos la dejara sin verificar, solo si el nombre coincide (mismo orden o mismos
+// tokens que otherNames) y el país, el ID UCI y el año de nacimiento no la contradicen.
+export function linkCxRowsByStartlistBib(rows,riders,startlist=[]) {
+  for(const row of rows){
+    const bib=String(row.bib||'').trim();
+    if(row.globalRiderId||!bib)continue;
+    const matches=startlist.filter(s=>String(s.bib||'').trim()===bib);
+    const rider=matches.length===1&&matches[0].globalRiderId?riders.find(r=>r.id===matches[0].globalRiderId):null;
+    if(!rider)continue;
+    const license=uciLicenseIdOf(row.uciLicenseId),year=/^\d{4}$/.test(String(row.birthYear||''))?String(row.birthYear):'';
+    if(row.isoCode2&&rider.nationality&&row.isoCode2!==rider.nationality)continue;
+    if(license&&(rider.uciLicenseId&&String(rider.uciLicenseId)!==license||rider.uciProfileId&&String(rider.uciProfileId)!==uciProfileIdOf(license)))continue;
+    if(year&&rider.birthDate&&String(rider.birthDate).slice(0,4)!==year)continue;
+    const names=[row.riderDisplay,row.sourceName,row.firstName&&row.lastName?`${row.firstName} ${row.lastName}`:null].filter(Boolean);
+    if(!names.some(value=>riderNameKeys(rider).includes(nameKey(value))||matchesAlias(rider,value)))continue;
+    if(resolveCxResultIdentity(row,riders).id)continue;
+    row.globalRiderId=rider.id;
+  }
+  return rows;
+}
 
 export function resolveCxPanelResultRows(rows,riders,startlist=[]) {
   return rows.map(row=>{

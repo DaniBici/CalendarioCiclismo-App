@@ -8,7 +8,7 @@
 //  {id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,
 //   countryCode,colorHex,logoUrl,hideFlag,isCancelled,isGrandTour,startlistImportedAt,
 //   startlistProvisional,hasResults,hasVideos,days:[{id,slug,slugEn,dateKey,stageNumber,isRestDay,
-//   isCancelledDay,hasProfile,hasRoute,hasResults,estimatedFinishTimeUtc,tvStatus,finishLocation,finishLocationEn}]}
+//   isCancelledDay,hasProfile,hasRoute,hasResults,hasStartOrder,estimatedFinishTimeUtc,tvStatus,finishLocation,finishLocationEn}]}
 //  `hasResults` (prueba) y `hasResults` (jornada) y `hasVideos` vienen de tools/publicacion/portada.sql; en la
 //  web de reserva, de roadWithResults y de js/proximas.js.
 // ─────────────────────────────────────────────────────────────────
@@ -175,18 +175,42 @@ function roadFinishMs(race) {
   return Number.isFinite(ms)?ms+30*60000:null;
 }
 
+const dateKeyOf=at=>`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
+const dayByDate=(a,b)=>String(a.dateKey||'').localeCompare(String(b.dateKey||''))||String(a.id).localeCompare(String(b.id));
+
+/** Jornada con orden de salida de hoy o la siguiente que lo tenga; null si no queda ninguna. */
+export function startOrderDay(race,at=new Date()) {
+  const today=dateKeyOf(at);
+  return liveDays(race).filter(day=>day.hasStartOrder&&String(day.dateKey||'')>=today).sort(dayByDate)[0]||null;
+}
+
+/**
+ * «Así está la carrera»: prueba por etapas en curso con clasificaciones de una etapa anterior y ninguna de las
+ * jornadas de hoy (aún sin disputar, o día de descanso). El trofeo lleva entonces a la General de la última etapa
+ * con clasificación.
+ */
+export function roadStandings(race,at=new Date()) {
+  if(!isStageRace(race))return false;
+  const today=dateKeyOf(at),{start,end}=roadSpan(race),days=liveDays(race);
+  if(today<start||today>end)return false;
+  return days.some(day=>day.hasResults&&String(day.dateKey||'')<today)&&!days.some(day=>day.dateKey===today&&day.hasResults);
+}
+
 /**
  * Materiales de una prueba, en el orden de la página: inscritos (lista provisional)
- * o dorsales (oficial), recorrido, perfil y TV; con la prueba completa y vídeos, Vídeos
+ * o dorsales (oficial), orden de salida, recorrido, perfil y TV; con la prueba completa y vídeos, Vídeos
  * en el lugar de TV (finishedMaterial). `kind` de la lista: 'entries' o 'bibs'.
+ * En una prueba por etapas, la lista solo se ofrece hasta su segundo día; el orden de salida, el de hoy o el
+ * siguiente (startOrderDay).
  * Con la prueba en marcha (hoy entre la salida y la llegada), el perfil es
  * singular: lleva al de la jornada del día, no a la competición.
  */
 export function roadMaterials(race,at=new Date()) {
   const days=liveDays(race),found=[],{start,end}=roadSpan(race);
-  const today=`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
+  const today=dateKeyOf(at);
   const underway=start<=today&&today<=end;
-  if(race.startlistImportedAt)found.push({key:'list',kind:race.startlistProvisional?'entries':'bibs'});
+  if(race.startlistImportedAt&&(!isStageRace(race)||today<=addDays(start,1)))found.push({key:'list',kind:race.startlistProvisional?'entries':'bibs'});
+  if(startOrderDay(race,at))found.push({key:'startOrder'});
   if(days.some(day=>day.hasRoute))found.push({key:'route'});
   if(days.some(day=>day.hasProfile))found.push({key:'profile',plural:race.isGroup||!underway&&days.filter(day=>day.hasProfile).length>1});
   const estado=finishedMaterial({complete:roadComplete(race),hasVideos:!!race.hasVideos,windowEnd:roadFinishMs(race)},at);

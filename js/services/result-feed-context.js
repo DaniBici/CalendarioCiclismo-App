@@ -1,7 +1,8 @@
 import { classificationInventory, loadFeaturedRaces } from './race-presentation.js';
 import { fetchByIds } from './paged-query.js';
 import { isNonWinnerIrm } from '../results/uci-irm.js';
-import { localizedTeamName } from './national-team-name.js';
+import { localizedTeamName, nationalSelectionName } from './national-team-name.js';
+import { cxCompetesBySelection } from '../cx/presentation.js';
 import { winnerTie } from '../results/rank-tie.js';
 import { loadNameHistory, riderNameAt } from '../rider-name-history.js';
 
@@ -53,16 +54,18 @@ export async function resolveRiderTeams(client, pairs, isEn=false) {
 // está en la fila rank 1 de cx_results. UNA lectura por lotes (solo rank 1,
 // ≤6 filas por prueba). Si hay varias filas rank 1 se prefiere la del ganador
 // publicado. Cualquier fallo devuelve el mapa vacío: el equipo es decoración.
-export async function resolveCxWinnerTeams(client, entries) {
+export async function resolveCxWinnerTeams(client, entries, isEn=false) {
   const teamByKey=new Map();
   try {
-    const raceIds=[...new Set(entries.map(e=>e.race?.id).filter(Boolean))];
+    const raceById=new Map(entries.filter(e=>e.race?.id).map(e=>[e.race.id,e.race]));
+    const raceIds=[...raceById.keys()];
     if(!raceIds.length) return teamByKey;
-    const rows=await fetchByIds(client,'cx_results','id,raceId,category,riderDisplay,teamName','raceId',raceIds,q=>q.eq('rank',1));
+    const rows=await fetchByIds(client,'cx_results','id,raceId,category,riderDisplay,teamName,isoCode2','raceId',raceIds,q=>q.eq('rank',1));
     const winners=new Map(entries.flatMap(e=>(e.categories||[]).map(c=>[`${e.race.id}:${c.category}`,c.winnerName])));
     for(const row of rows) {
       const key=`${row.raceId}:${row.category}`;
-      const team=(row.teamName||'').trim();
+      const bySelection=cxCompetesBySelection(raceById.get(row.raceId),row.category);
+      const team=bySelection?(nationalSelectionName(row.isoCode2,isEn)||''):(row.teamName||'').trim();
       if(!team) continue;
       if(!teamByKey.has(key)||(winners.get(key)&&row.riderDisplay===winners.get(key))) teamByKey.set(key,team);
     }
@@ -163,12 +166,12 @@ export async function enrichResultFeed(client, entries, isEn=false) {
     return [at.firstName,at.lastName].filter(Boolean).join(' ');
   };
   const leaders=(ref,team=false)=>valid.filter(r=>r.stageRef===ref).map(row=>{
-    if(team) return {name:teamNames.get(row.teamId)||row.riderDisplay,country:null};
+    if(team) return {name:teamNames.get(row.teamId)||row.riderDisplay,country:null,teamId:row.teamId||null};
     const known=names.get(row.globalRiderId);
     const base=known
       ? {...known,name:nameAt(row.globalRiderId,row.raceId,known.name)}
       : (row._startlist ? {name:[row._startlist.firstName,row._startlist.lastName].filter(Boolean).join(' '),country:row._startlist.countryCode} : {name:row.riderDisplay,country:null});
-    return {...base,_gid:row.globalRiderId};
+    return {...base,_gid:row.globalRiderId,riderId:row.globalRiderId||null};
   }).filter(r=>r.name);
   // Equipo del corredor en la carrera (solo corredores; ver teamPairs).
   const withTeam=(winner,raceId)=> {
@@ -178,10 +181,11 @@ export async function enrichResultFeed(client, entries, isEn=false) {
   };
   for(const entry of entries) {
     const primary=leaders(entry._stageRef);
-    if(nonWinnerRefs.has(entry._stageRef) && primary.length===0) { entry.winner=''; entry.winnerCountry=null; }
+    if(nonWinnerRefs.has(entry._stageRef) && primary.length===0) { entry.winner=''; entry.winnerCountry=null; delete entry.winnerRiderId; }
     if(primary.length===1 && entry.rd?.primaryType!=='ttt') {
-      const { name, country, team } = withTeam(primary[0],entry.race.id);
+      const { name, country, team, riderId } = withTeam(primary[0],entry.race.id);
       entry.winner=name; entry.winnerCountry=country;
+      if(riderId) entry.winnerRiderId=riderId; else delete entry.winnerRiderId;
       if(team) entry.winnerTeam=team; else delete entry.winnerTeam;
       delete entry.winnerTie;
     } else if(primary.length>=2 && entry.rd?.primaryType!=='ttt') {
@@ -192,7 +196,7 @@ export async function enrichResultFeed(client, entries, isEn=false) {
       const tie=rows.some(r=>r.rankTie)||rows.length===2?winnerTie(rows):null;
       if(tie) {
         entry.winner=primary.map(p=>p.name).join(' / ');
-        entry.winnerTie=tie; entry.winnerCountry=null; delete entry.winnerTeam;
+        entry.winnerTie=tie; entry.winnerCountry=null; delete entry.winnerTeam; delete entry.winnerRiderId;
       }
     }
     entry.leaders=entry.leaderClasses.flatMap(c=>{

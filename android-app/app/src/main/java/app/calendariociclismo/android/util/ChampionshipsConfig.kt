@@ -5,37 +5,72 @@ import app.calendariociclismo.android.data.model.Race
 import app.calendariociclismo.android.data.model.RaceDay
 
 /**
- * Modo Campeonatos — configuración (Campeonatos Nacionales 2026).
+ * Modo Campeonatos — configuración (Campeonatos Nacionales).
  * Port nativo de `js/campeonatos-config.js`: único punto con los literales
- * anuales (fechas, orden de países, slots y clasificación de slot). El año
- * siguiente = editar este archivo. Las etiquetas de slot viven en strings.xml
- * (resueltas con `stringResource` en la pantalla).
+ * anuales (fechas, orden de países, slots y clasificación de slot). Cada año
+ * añade una [Edition] a [EDITIONS]; la activa es la del año actual en Madrid
+ * (o la última configurada si aún no hay una del año). Las etiquetas de slot
+ * viven en strings.xml (resueltas con `stringResource` en la pantalla).
  */
 object ChampionshipsConfig {
-    const val YEAR = 2026
+    /**
+     * Fechas de una edición.
+     *
+     * - [rangeStart]/[rangeEnd]: semana grande de Campeonatos (lunes a domingo).
+     *   Gobierna el cintillo, el selector de días, el filtro "Hoy" forzado y el
+     *   takeover de la vista Hoy. NO ampliar: define la "semana de campeonatos"
+     *   visible.
+     * - [queryStart]/[queryEnd]: ventana de CARGA de la pantalla de Campeonatos:
+     *   qué carreras CN entran en la rejilla. Más ancha que la semana grande para
+     *   recoger campeonatos fuera de ella (Ecuador, EEUU, los sub23 reunidos en
+     *   Luxemburgo). Solo la usa la query de datos; todo lo demás usa
+     *   [rangeStart]/[rangeEnd]. Espejo de `js/campeonatos-config.js`.
+     * - [todayFilterStart]: filtro "Hoy" de la rejilla, desde ese día hasta
+     *   [rangeEnd] (ambos inclusive). Los dos primeros días apenas hay pruebas →
+     *   es superfluo; a mitad de semana se solapan y filtrar por la jornada del
+     *   día facilita la tarea del usuario.
+     */
+    data class Edition(
+        val year: Int,
+        val rangeStart: String,
+        val rangeEnd: String,
+        val queryStart: String,
+        val queryEnd: String,
+        val todayFilterStart: String,
+    ) {
+        /** Los siete días de la semana grande, en `yyyy-MM-dd`. */
+        val dates: Set<String> by lazy {
+            val start = java.time.LocalDate.parse(rangeStart)
+            val end = java.time.LocalDate.parse(rangeEnd)
+            generateSequence(start) { it.plusDays(1) }
+                .takeWhile { !it.isAfter(end) }
+                .map { it.toString() }
+                .toSet()
+        }
+    }
 
-    /** Semana grande de Campeonatos (22-28 jun). Gobierna el cintillo, el selector
-     *  de días, el filtro "Hoy" forzado y el takeover de la vista Hoy. NO ampliar:
-     *  define la "semana de campeonatos" visible. */
-    const val RANGE_START = "2026-06-22"
-    const val RANGE_END = "2026-06-28"
-    val DATES: Set<String> = setOf(
-        "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25",
-        "2026-06-26", "2026-06-27", "2026-06-28",
+    /** Ediciones configuradas, de la más antigua a la más reciente. */
+    val EDITIONS: List<Edition> = listOf(
+        Edition(2026, "2026-06-22", "2026-06-28", "2026-06-01", "2026-07-15", "2026-06-24"),
+        Edition(2027, "2027-06-21", "2027-06-27", "2027-06-01", "2027-07-15", "2027-06-23"),
     )
 
-    /** Ventana de CARGA de la pantalla de Campeonatos: qué carreras CN entran en
-     *  la rejilla. Más ancha que la semana grande para recoger campeonatos fuera
-     *  de ella (Ecuador, EEUU, los sub23 reunidos en Luxemburgo). Solo la usa la
-     *  query de datos; todo lo demás usa [RANGE_START]/[RANGE_END]. Espejo de `js/campeonatos-config.js`. */
-    const val QUERY_START = "2026-06-01"
-    const val QUERY_END = "2026-07-15"
+    private val MADRID = java.time.ZoneId.of("Europe/Madrid")
 
-    /** Filtro "Hoy" de la rejilla: solo del 24 al 28 de junio (ambos inclusive).
-     *  Los dos primeros días apenas hay pruebas → es superfluo; a mitad de semana
-     *  se solapan y filtrar por la jornada del día facilita la tarea del usuario.
-     *  El fin del rango coincide con [RANGE_END]. Espejo de `js/campeonatos-config.js`. */
-    const val TODAY_FILTER_START = "2026-06-24"
+    /** Edición vigente: la del año actual en Madrid; si ese año aún no tiene
+     *  edición configurada, la más reciente anterior. */
+    fun activeEdition(now: java.time.Instant = java.time.Instant.now()): Edition {
+        val year = now.atZone(MADRID).year
+        return EDITIONS.lastOrNull { it.year <= year } ?: EDITIONS.first()
+    }
+
+    val YEAR: Int get() = activeEdition().year
+    val RANGE_START: String get() = activeEdition().rangeStart
+    val RANGE_END: String get() = activeEdition().rangeEnd
+    val DATES: Set<String> get() = activeEdition().dates
+    val QUERY_START: String get() = activeEdition().queryStart
+    val QUERY_END: String get() = activeEdition().queryEnd
+    val TODAY_FILTER_START: String get() = activeEdition().todayFilterStart
 
     /** `true` si hoy (fecha real del dispositivo) cae en el rango del filtro "Hoy". */
     fun isTodayFilterActive(today: String = DateFormatting.todayKey()): Boolean =
@@ -140,13 +175,18 @@ object ChampionshipsConfig {
 
     fun isChampionship(race: Race?): Boolean = race?.uciCategory == "CN"
 
-    /** ¿Entra una CN en la pantalla de Campeonatos? Se compara la ventana de carga
-     *  sin el año: rige también en las temporadas sin pantalla, de modo que las CN
-     *  de fuera de la ventana (Australia en enero, Nueva Zelanda en febrero) se
-     *  listan en Temporada y las de dentro quedan para la fila sintética y la
-     *  pantalla. Espejo de `isOnChampionshipsPage` en `js/campeonatos-config.js`. */
+    /** ¿Entra una CN en la pantalla de Campeonatos? Solo las de la edición
+     *  vigente ([YEAR]), comparando su fecha con la ventana de carga sin el año:
+     *  las CN de fuera de la ventana (Australia en enero, Nueva Zelanda en
+     *  febrero) se listan en Temporada y las de dentro quedan para la fila
+     *  sintética y la pantalla. Las CN de otros años se listan como el resto de
+     *  carreras. Espejo de `isOnChampionshipsPage` en `js/campeonatos-config.js`. */
     fun isOnChampionshipsScreen(race: Race?): Boolean {
         if (!isChampionship(race)) return false
+        // Solo la edición vigente tiene pantalla: las CN de otros años se listan
+        // como cualquier otra carrera.
+        val raceYear = race?.year ?: race?.startDate?.take(4)?.toIntOrNull()
+        if (raceYear != null && raceYear != YEAR) return false
         val monthDay = race?.startDate?.drop(5) ?: return true
         return monthDay >= QUERY_START.drop(5) && monthDay <= QUERY_END.drop(5)
     }

@@ -24,6 +24,25 @@ final class ChampionshipsConfigTests: XCTestCase {
         }
     }
 
+    // MARK: - Ediciones por año
+
+    func test_activeEditionFollowsMadridYear() {
+        let iso = ISO8601DateFormatter()
+        // 31-dic 23:30 UTC ya es 1-ene en Madrid.
+        XCTAssertEqual(ChampionshipsConfig.activeEdition(now: iso.date(from: "2026-12-31T22:59:00Z")!).year, 2026)
+        XCTAssertEqual(ChampionshipsConfig.activeEdition(now: iso.date(from: "2026-12-31T23:30:00Z")!).year, 2027)
+        XCTAssertEqual(ChampionshipsConfig.activeEdition(now: iso.date(from: "2030-06-23T10:00:00Z")!).year, 2027)
+    }
+
+    func test_editionDatesCoverSevenDays() {
+        for edition in ChampionshipsConfig.editions {
+            XCTAssertEqual(edition.dates.count, 7)
+            XCTAssertTrue(edition.dates.contains(edition.rangeStart))
+            XCTAssertTrue(edition.dates.contains(edition.rangeEnd))
+            XCTAssertTrue(edition.dates.contains(edition.todayFilterStart))
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeRace(name: String, gender: String? = nil, country: String = "ES") -> Race {

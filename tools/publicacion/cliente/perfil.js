@@ -1,6 +1,5 @@
 // Trozo del perfil interactivo: el mismo montaje que js/jornada.js, con los datos
-// servidos junto a la página en lugar de leídos de Supabase. Importar shared.js
-// activa también el visor de documentos.
+// servidos junto a la página en lugar de leídos de Supabase.
 import { mountStageProfile } from '../../../js/stage/profile.js';
 import { getLang, initI18n } from '../../../js/i18n.js';
 

@@ -6,8 +6,8 @@ struct MonthView: View {
     /// Acción del toggle Mes↔Temporada (solo cuando se renderiza dentro de
     /// `CalendarTabView`, apps 3.1). nil = sin botón de alternar.
     var switchAction: (() -> Void)? = nil
-    @State private var viewModel = MonthViewModel()
-    @State private var currentMonthIndex: Int = DateFormatting.calendarStart().month - 1
+    @State private var viewModel: MonthViewModel
+    @State private var currentMonthIndex: Int
     @State private var placeholderItem: PlaceholderModalItem?
     @State private var scrolledToTodayForMonth: String? = nil
     /// Incrementa para forzar scroll-to-today desde el botón "Hoy".
@@ -21,8 +21,26 @@ struct MonthView: View {
     @State private var localeService = LocaleService.shared
     @State private var network = NetworkMonitor.shared
 
+    /// `initialMonth`: mes en que abre (la fecha de Hoy o de Próximas); sin
+    /// él, el de `DateFormatting.calendarStart()`.
+    init(switchAction: (() -> Void)? = nil, initialMonth: CalendarMonth? = nil) {
+        self.switchAction = switchAction
+        let model = MonthViewModel()
+        if let initialMonth {
+            model.year = initialMonth.year
+            model.month = initialMonth.month
+        }
+        _viewModel = State(initialValue: model)
+        _currentMonthIndex = State(initialValue: model.month - 1)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
+            CalendarSelectorsRow {
+                if viewModel.availableYears.count > 1 { yearMenu }
+                todayButton
+            }
+
             monthPills
 
             if viewModel.isFromCache {
@@ -81,40 +99,12 @@ struct MonthView: View {
                 "category_filter": viewModel.filter.widgetParameter,
             ])
         }
-        // Sin título, como Temporada: los botones de la barra no le dejan sitio.
         .navigationBarTitleDisplayMode(.inline)
-        .ccBackButton()
+        // Título y flecha de volver: los pone `CalendarTabView`.
         .toolbar {
-            if viewModel.availableYears.count > 1 {
-                CCToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Picker(localeService.t("Año", "Year"), selection: $viewModel.year) {
-                            ForEach(viewModel.availableYears, id: \.self) { year in
-                                Text(String(year)).tag(year)
-                            }
-                        }
-                    } label: {
-                        CalendarSelectorLabel(icon: "calendar", label: String(viewModel.year))
-                    }
-                    .accessibilityLabel("\(LocaleService.t("Año", "Year")) \(viewModel.year)")
-                    .accessibilityHint(LocaleService.t("Cambia de año", "Changes the year"))
-                    .accessibilityIdentifier(AccessibilityID.yearPicker)
-                    .accessibilityInputLabels(LocaleService.t("Año|Cambiar año", "Year|Change year").components(separatedBy: "|"))
-                }
-            }
             CCToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
                     SearchButton()
-                    Button(localeService.t("Hoy", "Today")) {
-                        goToCurrentMonth()
-                    }
-                    .ccFont(.s14)
-                    .accessibilityHint(LocaleService.t("Va al mes actual", "Goes to the current month"))
-                    .accessibilityIdentifier(AccessibilityID.todayButton)
-                    .accessibilityInputLabels(LocaleService.t("Hoy|Mes actual", "Today|Current month").components(separatedBy: "|"))
-
-                    filtersMenu
-
                     // Toggle Mes→Temporada (solo dentro de la pestaña Calendario).
                     if let switchAction {
                         Button {
@@ -164,6 +154,41 @@ struct MonthView: View {
                 scrollToTodayTrigger += 1
             }
         }
+    }
+
+    /// Selector de año (menú nativo).
+    private var yearMenu: some View {
+        Menu {
+            Picker(localeService.t("Año", "Year"), selection: $viewModel.year) {
+                ForEach(viewModel.availableYears, id: \.self) { year in
+                    Text(String(year)).tag(year)
+                }
+            }
+        } label: {
+            CalendarSelectorLabel(icon: "calendar", label: String(viewModel.year))
+        }
+        .accessibilityLabel("\(LocaleService.t("Año", "Year")) \(viewModel.year)")
+        .accessibilityHint(LocaleService.t("Cambia de año", "Changes the year"))
+        .accessibilityIdentifier(AccessibilityID.yearPicker)
+        .accessibilityInputLabels(LocaleService.t("Año|Cambiar año", "Year|Change year").components(separatedBy: "|"))
+    }
+
+    /// «Hoy»: vuelve al mes en curso.
+    private var todayButton: some View {
+        Button {
+            goToCurrentMonth()
+        } label: {
+            Text(localeService.t("Hoy", "Today"))
+                .ccFont(.s14, weight: .medium)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 7)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(AppTheme.accentText)
+        .accessibilityHint(LocaleService.t("Va al mes actual", "Goes to the current month"))
+        .accessibilityIdentifier(AccessibilityID.todayButton)
+        .accessibilityInputLabels(LocaleService.t("Hoy|Mes actual", "Today|Current month").components(separatedBy: "|"))
     }
 
     /// Pills de mes — sincronizan con el TabView.
@@ -218,15 +243,6 @@ struct MonthView: View {
         scrollToTodayTrigger += 1
         currentMonthIndex = todayMonth - 1
         viewModel.month = todayMonth
-    }
-
-    /// «Filtros» con el símbolo de Fichajes, relleno con algún filtro: nivel y
-    /// género, compartidos con Hoy y Temporada (`RaceFilterStore`).
-    private var filtersMenu: some View {
-        RoadFiltersMenu { isActive in
-            Image(ccSymbol: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-        }
-        .accessibilityIdentifier(AccessibilityID.categoryFilters)
     }
 
     // MARK: - Auto-scroll to today
@@ -650,15 +666,15 @@ private struct MonthScheduleRaceRow: View {
         var parts: [String] = []
         if let race {
             parts.append(race.localizedName)
-            if race.isCancelled { parts.append("cancelada") }
+            if race.isCancelled { parts.append(LocaleService.t("cancelada", "cancelled")) }
             if let catDesc = AccessibilityCategoryLabel.description(for: race.uciCategory) {
                 parts.append(catDesc)
             }
         }
         if raceDay.isRestDay {
-            parts.append("jornada de descanso")
+            parts.append(LocaleService.t("jornada de descanso", "rest day"))
         } else if raceDay.isCancelledDay {
-            parts.append("etapa cancelada")
+            parts.append(LocaleService.t("etapa cancelada", "stage cancelled"))
         } else {
             if !raceDay.stageLabelShort.isEmpty {
                 parts.append(raceDay.stageLabelShort)

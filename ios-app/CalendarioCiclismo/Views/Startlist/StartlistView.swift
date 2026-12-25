@@ -53,6 +53,12 @@ struct StartlistView: View {
     @State private var isHeaderLoaded = false
     @State private var contentWidth: CGFloat = 0
     let raceId: String
+    /// Carrera sin jornadas publicadas (sin ficha): la lista no lleva a la
+    /// competición ni a sus jornadas. Corredores y equipos sí enlazan a sus
+    /// fichas cuando están en alcance (decisión de Dani 2026-12-20).
+    private var isWithoutRacePage: Bool {
+        isHeaderLoaded && raceViewModel.race != nil && raceViewModel.days.isEmpty
+    }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var pdfExporter = StartlistPDFExporter()
     @State private var pdfURL: URL?
@@ -203,13 +209,13 @@ struct StartlistView: View {
     @ViewBuilder
     private func header(_ race: Race) -> some View {
         let counts = StartlistCounts(race: race, teamCount: viewModel.teamCount, riderCount: viewModel.riderCount)
-        if race.isOneDay, stageViewModel.raceDay != nil {
+        if race.isOneDay, stageViewModel.raceDay != nil, !isWithoutRacePage {
             StageHeaderCard(viewModel: stageViewModel, context: .startlist,
                             identity: AnyView(oneDayIdentity(race: stageViewModel.race ?? race, counts: counts)),
                             safariURL: $safariURL, quickLookURL: $quickLookURL, offlineAlert: $offlineAlert)
         } else {
             RaceHeaderCard(race: raceViewModel.race ?? race, viewModel: raceViewModel,
-                           context: .startlist(linksRace: race.isStageRace),
+                           context: .startlist(linksRace: race.isStageRace && !isWithoutRacePage),
                            startlistCounts: counts, safariURL: $safariURL)
         }
     }
@@ -607,6 +613,7 @@ struct StartlistTeamHeaderView: View {
                 .ccFont(.s14, weight: .bold)
                 .lineLimit(1)
                 .foregroundStyle(headerColors?.text ?? .primary)
+                .teamLink(team.teamId ?? team.team?.id, name: team.teamName)
 
             Spacer()
 
@@ -656,6 +663,7 @@ struct StartlistRiderRowView: View {
     private func nameAndMarks(isOut: Bool) -> some View {
         HStack(spacing: 6) {
             RiderNameText(name: rider.fullName, weight: .regular, strikethrough: isOut)
+                .riderLink(rider.globalRiderId, name: rider.fullName)
             if let jersey {
                 // Con la carrera terminada, un icono por clasificación ganada.
                 ForEach(Array(jersey.all.enumerated()), id: \.offset) { _, mark in

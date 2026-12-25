@@ -25,6 +25,10 @@ enum FeedEntryKind: String {
 struct FeedWinnerName: Hashable {
     let name: String
     var team: String?
+    /// Ficha del corredor y de su equipo en la carrera (o del equipo ganador en
+    /// la clasificación por equipos). Espejo de `FeedWinnerName` en Android.
+    var riderId: String? = nil
+    var teamId: String? = nil
 }
 
 struct FeedComplementaryClassification: Hashable, Identifiable {
@@ -92,6 +96,44 @@ struct FeedEntry: Identifiable, Hashable {
 }
 
 enum ResultsFeedLogic {
+
+    /// Destino codificado de un enlace inline dentro del texto de líderes.
+    enum InlineTeamsTarget: Equatable {
+        case rider(String)
+        case team(String)
+    }
+
+    static let inlineLinkScheme = "cc-teams-link"
+
+    /// URL interna para enlazar un corredor o un equipo dentro de `Text(AttributedString)`.
+    static func inlineTeamsURL(_ target: InlineTeamsTarget) -> URL? {
+        var components = URLComponents()
+        components.scheme = inlineLinkScheme
+        switch target {
+        case .rider(let id):
+            guard !id.isEmpty else { return nil }
+            components.host = "rider"
+            components.queryItems = [URLQueryItem(name: "id", value: id)]
+        case .team(let id):
+            guard !id.isEmpty else { return nil }
+            components.host = "team"
+            components.queryItems = [URLQueryItem(name: "id", value: id)]
+        }
+        return components.url
+    }
+
+    /// Decodifica una URL creada por `inlineTeamsURL`.
+    static func inlineTeamsTarget(from url: URL) -> InlineTeamsTarget? {
+        guard url.scheme == inlineLinkScheme,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let id = components.queryItems?.first(where: { $0.name == "id" })?.value,
+              !id.isEmpty else { return nil }
+        switch components.host {
+        case "rider": return .rider(id)
+        case "team": return .team(id)
+        default: return nil
+        }
+    }
 
     /// Tamaño de la ventana del feed (días) — espejo de `WINDOW_DAYS`.
     static let windowDays = 14
@@ -372,7 +414,7 @@ enum ResultsFeedLogic {
 
 /// Pestañas de la sección Resultados.
 enum ResultsFeedTab: String, Identifiable {
-    case cyclocross, road, ranking
+    case cyclocross, road, wins, ranking
     var id: String { rawValue }
 }
 
@@ -387,20 +429,20 @@ struct ResultsFeedTabLayout: Equatable {
 /// Regla de pestañas de Resultados por fecha (`RoadTodayAvailability`).
 /// Espejo de la web y de Android.
 ///  · Periodo de Ciclocross (del día siguiente a la Chrono des Nations al
-///    domingo anterior al primer lunes del año): Ciclocross, Carretera y
-///    Ránking UCI, con Ciclocross por defecto.
+///    domingo anterior al primer lunes del año): Ciclocross, Carretera,
+///    Victorias y Ránking UCI, con Ciclocross por defecto.
 ///  · Hasta el primer lunes de marzo y desde el tercer lunes de agosto:
-///    Carretera, Ciclocross y Ránking UCI, con Carretera por defecto.
-///  · Entre esas fechas: Últimos resultados y Ránking UCI.
+///    Carretera, Ciclocross, Victorias y Ránking UCI, con Carretera por defecto.
+///  · Entre esas fechas: Últimos resultados, Victorias y Ránking UCI.
 enum ResultsFeedTabs {
     static func layout(today: String = DateFormatting.todayKey()) -> ResultsFeedTabLayout {
         if !RoadTodayAvailability.isVisible(today: today) {
-            return ResultsFeedTabLayout(tabs: [.cyclocross, .road, .ranking], initial: .cyclocross)
+            return ResultsFeedTabLayout(tabs: [.cyclocross, .road, .wins, .ranking], initial: .cyclocross)
         }
         if RoadTodayAvailability.isCyclocrossAvailable(today: today) {
-            return ResultsFeedTabLayout(tabs: [.road, .cyclocross, .ranking], initial: .road)
+            return ResultsFeedTabLayout(tabs: [.road, .cyclocross, .wins, .ranking], initial: .road)
         }
-        return ResultsFeedTabLayout(tabs: [.road, .ranking], initial: .road)
+        return ResultsFeedTabLayout(tabs: [.road, .wins, .ranking], initial: .road)
     }
 }
 
@@ -451,7 +493,11 @@ enum CxResultsFeedLogic {
                     guard !category.isCancelled,
                           CyclocrossLogic.publishedResultsStatuses.contains(category.resultsStatus) else { return nil }
                     let name = (category.winnerName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    return name.isEmpty ? nil : CxResultsFeedWinner(category: category.category, winner: name, team: category.winnerTeam, tie: category.winnerTie)
+                    let bySelection = CyclocrossPresentation.competesBySelection(race, category: category.category)
+                    let team = bySelection
+                        ? Team.selectionName(category.winnerCountryCode, isEnglish: LocaleService.isEnglish)
+                        : category.winnerTeam
+                    return name.isEmpty ? nil : CxResultsFeedWinner(category: category.category, winner: name, team: team, tie: category.winnerTie)
                 }
                 guard !winners.isEmpty else { continue }
                 racesByDate[date, default: []].append(race)

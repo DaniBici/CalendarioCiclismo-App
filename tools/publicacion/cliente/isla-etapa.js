@@ -2,7 +2,7 @@
 // montan con los datos publicados de la página; sin lecturas de Supabase.
 import { patchHtml } from '../../../js/dom-patch.js';
 import { bindStageBack } from '../../../js/stage/back-link.js';
-import { cabeceraFija, seguirVersion, visorDocumentos, volver, vistaDePagina } from './comun.js';
+import { avisosCorredor, cabeceraFija, seguirVersion, visorDocumentos, volver, vistaDePagina } from './comun.js';
 import { wireStartOrderSearch } from '../../../js/orden-salida-busqueda.js';
 import { isNearToday } from '../../../js/services/refresh-window.js';
 
@@ -84,6 +84,8 @@ main.addEventListener('click', evento => {
 
 // Búsqueda por corredor, equipo o dorsal del orden de salida.
 if (tipo === 'orden') wireStartOrderSearch(main);
+// Texto del maillot junto al nombre, como en Inscritos.
+if (tipo === 'orden') avisosCorredor(main, 'tr.so-row');
 
 // Pestaña abierta: una versión nueva se aplica sobre lo que hay y se vuelve a montar lo interactivo.
 seguirVersion(clave, () => true, nuevo => {

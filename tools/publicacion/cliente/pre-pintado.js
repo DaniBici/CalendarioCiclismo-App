@@ -1,6 +1,6 @@
 // Script en línea tras <main>, antes del primer pintado: resuelve lo que depende
 // del visitante (zona y región) sobre el HTML ya recibido. Se minifica junto con
-// la detección de región de js/shared.js (construir.mjs sustituye el marcador).
+// la detección de región de js/shared/broadcast-region.js (construir.mjs sustituye el marcador).
 (function () {
   /*__GRUPOS__*/
   var doc = document;

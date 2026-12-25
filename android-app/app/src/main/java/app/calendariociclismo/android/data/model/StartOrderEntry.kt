@@ -59,6 +59,8 @@ data class StartOrderData(
     val teams: List<Team> = emptyList(),
     /** Maillots que se llevan en la jornada, por `riderId` de la fila (filas 'day:<raceDayId>'). */
     val jerseys: Map<String, JerseyMark> = emptyMap(),
+    /** Ficha global (riders_*) por `riderId` de la fila, para enlazar al corredor. */
+    val globalRiderIds: Map<String, String> = emptyMap(),
 )
 
 /** Corredor de una fila de inscritos (startlist_riders_resolved). */

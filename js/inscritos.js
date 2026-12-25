@@ -3,10 +3,15 @@
 //  URL: inscritos.html?race=RACE_ID  o  /inscritos/RACE_SLUG/
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, setMeta, setMetaProperty, raceUrl,
-         raceName as getRaceName, enBase,
-         seoLongDate, seoDayMonth, articuloNombre, conArticulo, originalNameDistinto, raceSearchName, loadRaceTechnicalGuide, withRaceTechnicalGuide,
-         setRaceRobots, setHreflangPair, mountMobileTopbar } from './shared.js';
+import { supabase } from './shared/supabase.js';
+import { loadRaceTechnicalGuide, withRaceTechnicalGuide } from './shared/technical-guide.js';
+import { seoLongDate, seoDayMonth } from './shared/dates.js';
+import { raceName as getRaceName } from './shared/race-name.js';
+import { articuloNombre, conArticulo, originalNameDistinto, raceSearchName } from './shared/seo-names.js';
+import { raceUrl, enBase, setLinkAlcance } from './shared/urls.js';
+import { setMeta, setMetaProperty, setRaceRobots, setHreflangPair } from './shared/page-meta.js';
+import { mountMobileTopbar } from './shared/mobile-topbar.js';
+import { cargarAlcance } from './equipos-alcance.js';
 import { t, getLang, initI18n } from './i18n.js';
 import { generateStartlistPDF, preload as preloadPDF } from './inscritos-pdf.js';
 import { resolveStartlistRace, loadStartlistData, startlistHeroInfo, startlistPdfOptions } from './startlist/data.js';
@@ -25,7 +30,7 @@ function buildFechaParentesis(race, lang) {
   if (!sd) return race.year ? `(${race.year})` : '';
 
   // Formato fijo por idioma (sin ICU) — esta fecha se embebe en title/description/og,
-  // que Googlebot indexa; toLocaleDateString caería a inglés en su renderer. Ver shared.js.
+  // que Googlebot indexa; toLocaleDateString caería a inglés en su renderer. Ver js/shared/dates.js.
   const fmtFull = (dateKey) => seoLongDate(dateKey, lang);
   const fmtDayMonth = (dateKey, includeMonth) =>
     includeMonth ? seoDayMonth(dateKey, lang) : String(dateKey.split('-').map(Number)[2]);
@@ -101,6 +106,7 @@ async function init() {
   const [data, { data: oneDayRow }, raceJerseys] = await Promise.all([
     loadStartlistData(race, { atStage }), oneDayRequest,
     loadRaceJerseys(supabase, race.id),
+    cargarAlcance().then(setLinkAlcance),
   ]);
   const jerseyDesigns = await loadJerseyDesigns(supabase, designKeysOf(raceJerseys));
   if (data) data.jerseys = { byRider: raceJerseys.get(data.jerseyStageRef ?? ''), designs: jerseyDesigns };
@@ -210,7 +216,9 @@ async function init() {
     { '@type': 'ListItem', 'position': 1, 'name': 'Inicio', 'item': `${origin}/` },
     { '@type': 'ListItem', 'position': 2, 'name': `Temporada ${year}`, 'item': `${origin}/calendario/?year=${year}` },
   ];
-  if (race.slug) {
+  // Sin jornadas publicadas la carrera no tiene página: sin miga de la competición.
+  const racePage = (data.raceDays || []).length > 0;
+  if (race.slug && racePage) {
     crumbItems.push({ '@type': 'ListItem', 'position': 3, 'name': `${raceName} ${year}`,
                       'item': `${origin}/competicion/${encodeURIComponent(race.slug)}/` });
   }
@@ -240,7 +248,7 @@ async function init() {
     if (sameOrigin && referrer) {
       backBtn.href = referrer;
       backBtn.addEventListener('click', (e) => { e.preventDefault(); history.back(); });
-    } else {
+    } else if (racePage) {
       backBtn.href = raceUrl(race);
     }
   }

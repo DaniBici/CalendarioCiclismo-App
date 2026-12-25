@@ -30,7 +30,7 @@ const LEER = `(() => ({
   texto: document.getElementById('resultsContent')?.innerText || '',
   filas: document.querySelectorAll('#resultsFeedPanel .feed-row').length,
   dias: document.querySelectorAll('#resultsFeedPanel .feed-day').length,
-  enlaces: [...document.querySelectorAll('#resultsFeedPanel a.feed-row')].map(a => a.getAttribute('href')).join(),
+  enlaces: [...document.querySelectorAll('#resultsFeedPanel a.feed-row, #resultsFeedPanel .feed-row > a.feed-row__cover')].map(a => a.getAttribute('href')).join(),
   ranking: document.querySelectorAll('#resultsFeedPanel .uci-ranking-row').length,
   cargador: !!document.querySelector('.loading, .page-loading--active'),
 }))()`;
@@ -95,7 +95,7 @@ async function funcion(nombre, perfil, ruta, zona, cuerpo) {
   await tab.cerrar();
 }
 
-const estado = `(() => ({ vista: document.getElementById('resultsFeedPanel').dataset.view, filas: document.querySelectorAll('#resultsFeedPanel .feed-row').length, dias: [...document.querySelectorAll('#resultsFeedPanel .feed-day__hdr')].map(n => n.innerText).join('|'), ranking: document.querySelectorAll('#resultsFeedPanel .uci-ranking-row').length, activa: document.querySelector('[aria-pressed="true"][data-results-view], .feed-view-tab--active')?.dataset.resultsView, cargador: !!document.querySelector('.loading') }))()`;
+const estado = `(() => ({ vista: document.getElementById('resultsFeedPanel').dataset.view, filas: document.querySelectorAll('#resultsFeedPanel .feed-row').length, dias: [...document.querySelectorAll('#resultsFeedPanel .feed-day__hdr')].map(n => n.innerText).join('|'), ranking: document.querySelectorAll('#resultsFeedPanel .uci-ranking-row').length, activa: document.querySelector('[aria-pressed="true"][data-results-view], .discipline-switch__option--active')?.dataset.resultsView, cargador: !!document.querySelector('.loading') }))()`;
 
 await funcion('Sin lecturas de Supabase ni cargador', MOVIL, 'resultados/', 'Europe/Madrid', async tab => {
   const urls = [...tab.peticiones.values()].map(r => r.url).filter(url => url.includes('supabase.co'));

@@ -11,8 +11,11 @@ object Routes {
     // Feed cronológico de resultados (apps 3.1) — espejo de /resultados/ web.
     const val RESULTS_FEED = "results_feed"
     // Calendario = fusión de las antiguas pestañas Mes y Temporada (la subvista
-    // activa se recuerda en AppPreferences.calendarSubview).
-    const val CALENDAR = "calendar"
+    // activa se recuerda en AppPreferences.calendarSubview). Desde la 6.0 no es
+    // pestaña: se abre desde la fecha de Hoy y Próximas, con retorno, en la pila
+    // de la pestaña en curso. month (AAAA-MM), opcional: mes con que abre.
+    const val CALENDAR = "calendar?month={month}"
+    fun calendar(month: String? = null): String = if (month == null) "calendar" else "calendar?month=$month"
     const val CYCLOCROSS = "cyclocross"
     // Sección Vídeos (apps 5.2), cuarta pestaña.
     const val VIDEOS = "videos"
@@ -47,7 +50,7 @@ object Routes {
     const val CLIMB = "climb/{rdId}/{index}"
     // Mapa del recorrido nativo (MapLibre). Espejo de /mapa/ web; prioridad GPX.
     const val ROUTE_MAP = "route_map/{rdId}"
-    const val STARTLIST = "startlist/{raceId}"
+    const val STARTLIST = "startlist/{raceId}?placeholder={placeholder}"
     const val START_ORDER = "start_order/{raceDayId}"
     // stage es opcional: número de etapa (0=prólogo) o ausente = última/final.
     // class es opcional: clasificación inicial ("gc" para abrir en la General) o
@@ -59,6 +62,11 @@ object Routes {
     const val CHAMPIONSHIPS = "championships"
     // Detalle de equipo del mercado (continúan / llegan / se marchan).
     const val TRANSFERS_TEAM = "transfers_team/{teamId}"
+    // Equipos y Corredores (6.0): Equipos de la temporada, ficha de equipo y
+    // ficha de corredor (ids globales de equipo y de corredor).
+    const val TEAMS = "teams"
+    const val TEAM = "team/{teamId}"
+    const val RIDER = "rider/{riderId}"
 
     fun race(raceId: String) = "race/$raceId"
     fun stage(stageId: String, raceId: String? = null, title: String? = null, section: String? = null): String {
@@ -76,7 +84,12 @@ object Routes {
     fun elevationProfile(rdId: String) = "elevation_profile/$rdId"
     fun climb(rdId: String, index: Int) = "climb/$rdId/$index"
     fun routeMap(rdId: String) = "route_map/$rdId"
-    fun startlist(raceId: String) = "startlist/$raceId"
+    /**
+     * Inscritos. `fromPlaceholder`: abiertos desde el aviso de una prueba sin
+     * ficha; la lista no lleva entonces a la carrera ni a sus jornadas.
+     */
+    fun startlist(raceId: String, fromPlaceholder: Boolean = false) =
+        if (fromPlaceholder) "startlist/$raceId?placeholder=true" else "startlist/$raceId"
     fun startOrder(raceDayId: String) = "start_order/$raceDayId"
     fun results(raceId: String, stage: Int? = null, classKind: String? = null, suffix: String? = null): String {
         val params = buildList {
@@ -90,12 +103,14 @@ object Routes {
     val followedStages = FOLLOWED_STAGES
     val followedCxRaces = FOLLOWED_CX_RACES
     fun transfersTeam(teamId: String) = "transfers_team/$teamId"
+    fun team(teamId: String) = "team/${android.net.Uri.encode(teamId)}"
+    fun rider(riderId: String) = "rider/${android.net.Uri.encode(riderId)}"
 
     /** Destinos principales de la suite adaptativa de navegación, en orden
-     *  (5.6): Hoy (la ruta [CYCLOCROSS], con la agenda de Ciclocross y Hoy de
-     *  carretera tras el conmutador «CX | Ruta»), Próximas, Resultados, Vídeos
-     *  y Calendario. Fichajes sale de la barra. */
-    val MAIN_TABS: List<String> = listOf(CYCLOCROSS, UPCOMING, RESULTS_FEED, VIDEOS, CALENDAR)
+     *  (6.0): Hoy (la ruta [CYCLOCROSS], con la agenda de Ciclocross y Hoy de
+     *  carretera tras el conmutador «CX | Ruta»), Próximas, Resultados, Equipos
+     *  y Vídeos. Fichajes salió de la barra en la 5.6 y Calendario en la 6.0. */
+    val MAIN_TABS: List<String> = listOf(CYCLOCROSS, UPCOMING, RESULTS_FEED, TEAMS, VIDEOS)
 
     /** Pestaña Hoy. */
     const val HOME = CYCLOCROSS

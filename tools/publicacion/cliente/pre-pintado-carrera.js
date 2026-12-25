@@ -1,6 +1,6 @@
 // Antes del primer pintado: horas en la zona del visitante, vídeos de su región y alturas
 // de los bloques fijos. construir.mjs sustituye el marcador por la detección de región de
-// js/shared.js.
+// js/shared/broadcast-region.js.
 (function () {
   /*__GRUPOS__*/
   var en = document.documentElement.lang === 'en';

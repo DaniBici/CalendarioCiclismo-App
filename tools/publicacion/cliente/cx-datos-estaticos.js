@@ -22,7 +22,7 @@ export async function cxMonth(_cliente, seasonKey, year, month) {
 const rondas = new Map();
 export function cxSeasonRounds(_cliente, seasonKey) {
   if (!rondas.has(seasonKey)) {
-    rondas.set(seasonKey, leer(seasonKey).then(({ rondas: filas }) => cxTournamentRounds(filas, seasonKey)).catch(error => { rondas.delete(seasonKey); throw error; }));
+    rondas.set(seasonKey, leer(seasonKey).then(({ rondas: filas, rondasExternas }) => cxTournamentRounds(filas, seasonKey, rondasExternas)).catch(error => { rondas.delete(seasonKey); throw error; }));
   }
   return rondas.get(seasonKey);
 }

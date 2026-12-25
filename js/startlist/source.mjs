@@ -16,7 +16,7 @@ export function normalizePersonName(value) {
 }
 
 
-export function normalizeStartlistSource(source) {
+export function normalizeStartlistSource(source, { provisional = false } = {}) {
   if (!source || !Array.isArray(source.teams) || !source.teams.length) throw new Error('Faltan equipos.');
   if (!clean(source.raceId)) throw new Error('Falta raceId.');
   const seenBibs = new Set();
@@ -62,7 +62,8 @@ export function normalizeStartlistSource(source) {
       isConfirmed: team.isConfirmed === true, riders };
   });
   const expectedRiderCount = Number(source.expectedRiderCount);
-  if (!Number.isInteger(expectedRiderCount) || expectedRiderCount < 1 || expectedRiderCount !== riderCount) {
+  const minRiders = provisional ? 0 : 1;
+  if (!Number.isInteger(expectedRiderCount) || expectedRiderCount < minRiders || expectedRiderCount !== riderCount) {
     throw new Error(`Recuento oficial ${source.expectedRiderCount}; extraídos ${riderCount}.`);
   }
   return { raceId: clean(source.raceId), expectedRiderCount, ...(clean(source.sourceUrl) ? { sourceUrl: clean(source.sourceUrl) } : {}), teams };

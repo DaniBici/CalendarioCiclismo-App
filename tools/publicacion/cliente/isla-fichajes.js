@@ -2,11 +2,12 @@
 // mercado llega al quedar libre la página: atiende filtros y cambios de vista sin recargar y
 // actualiza sobre lo pintado los movimientos que entran con la pestaña abierta.
 import { headerBack } from '../../../js/header-back.js';
-import { alReposar, cabeceraFija } from './comun.js';
+import { alReposar, cabeceraFija, volverMovil } from './comun.js';
 import { versionMercadoLeida } from './datos-publicados.js';
 
 window.ccHeaderBack = headerBack;
 cabeceraFija();
+volverMovil(/^\/(?:en\/)?(?:fichajes|transfers)\//);
 
 let modulo = null;
 let listo = false;

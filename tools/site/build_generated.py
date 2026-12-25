@@ -881,9 +881,10 @@ def verify():
                 for key in ("", "-pro", "-wt", "-wwt", "-masc", "-fem"):
                     if not (ROOT / "_site" / base / f"{current}{key}.ics").is_file():
                         raise ValueError("Falta un feed del año actual")
-                # El año anterior se conserva (gen_feeds.eligible_calendar_year).
+                # Los años ya terminados se conservan como alias del año en curso
+                # (gen_feeds.alias_previous_years); solo se rechaza lo anterior al primer feed.
                 for annual in (ROOT / "_site" / base).glob("*.ics"):
-                    if int(annual.name.split("-")[0].split(".")[0]) < current - 1:
+                    if int(annual.name.split("-")[0].split(".")[0]) < 2026:
                         raise ValueError("iCal histórico no permitido")
             for name in metadata["files"]:
                 content = (ROOT / "_site" / name).read_bytes()

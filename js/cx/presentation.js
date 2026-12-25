@@ -216,10 +216,20 @@ function cxCompareRaces(a,b,dateKey=null,useFeatured=true) {
   return featured||order||cxAgendaTime(a,dateKey)-cxAgendaTime(b,dateKey)||a.name.localeCompare(b.name);
 }
 // Filtros de la agenda de ciclocross, con la presentación de Hoy en Carretera.
-// En los Campeonatos del Mundo (CM) y Continentales (CC) se compite por selección
-// nacional: el equipo que se muestra es la selección del país del corredor, aunque
-// la ficha y el resultado conserven su equipo.
-export const cxCompetesBySelection=race=>race?.class==='CM'||race?.class==='CC';
+// En los Campeonatos del Mundo (CM) y Continentales (CC), y en júnior y sub-23
+// masculino (MJ, WJ, MU) de la Copa del Mundo (CDM, art. UCI 5.3.010), se compite
+// por selección nacional: el equipo que se muestra es la selección del país del
+// corredor, aunque la ficha y el resultado conserven su equipo.
+const CX_CDM_SELECTION_CATEGORIES=new Set(['MJ','WJ','MU']);
+export const cxCompetesBySelection=(race,category=null)=>
+  race?.class==='CM'||race?.class==='CC'||(race?.class==='CDM'&&CX_CDM_SELECTION_CATEGORIES.has(category));
+export function cxIsWorldCupTournament(tournament) {
+  if(!tournament)return false;
+  const identity=`${tournament.slug||''} ${tournament.name||''}`.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  return identity.includes('worldcup')||identity.includes('copadelmundo');
+}
+export const cxTournamentCompetesBySelection=(tournament,category=null)=>
+  cxIsWorldCupTournament(tournament)&&CX_CDM_SELECTION_CATEGORIES.has(category);
 // Fechas en que una prueba figura en la agenda: las de sus categorías dentro
 // de temporada; las pruebas aún sin programa, en su primera fecha oficial.
 export function cxRaceDates(race) {

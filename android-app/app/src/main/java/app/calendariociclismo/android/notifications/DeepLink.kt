@@ -20,6 +20,18 @@ sealed class DeepLink {
     data class StartOrder(val id: String) : DeepLink()
     data class Profile(val id: String) : DeepLink()
     data class Team(val id: String) : DeepLink()
+
+    // Equipos y Corredores (6.0). `team/<id>` sigue abriendo el equipo en
+    // Fichajes; la ficha nueva usa `teams/<teamId>` (push), `/equipos/<slug>/`
+    // (web, slug del mercado) y `rider/<riderId>` o `/corredores/<riderId>/`.
+    /** Portada Equipos (`teams`, `/equipos/`, `/en/teams/`). */
+    data object Teams : DeepLink()
+    /** Ficha de equipo por id global (`teams/<teamId>`). */
+    data class TeamPage(val id: String) : DeepLink()
+    /** Ficha de equipo por slug del mercado (`/equipos/<slug>/`, `/en/teams/<slug>/`). */
+    data class TeamSlug(val slug: String) : DeepLink()
+    /** Ficha de corredor por id global (`rider/<riderId>`, `/corredores/<riderId>/`). */
+    data class Rider(val id: String) : DeepLink()
     data class CxRace(val id: String, val anchor: String? = null) : DeepLink()
     data class CxRaceSlug(val slug: String, val anchor: String? = null) : DeepLink()
 
@@ -134,6 +146,17 @@ sealed class DeepLink {
                 if (id.isEmpty() || !VALID_ID_REGEX.matches(id)) return null
                 return Team(id)
             }
+            if (value == "teams") return Teams
+            if (value.startsWith("teams/")) {
+                val id = value.removePrefix("teams/")
+                if (id.isEmpty() || !VALID_ID_REGEX.matches(id)) return null
+                return TeamPage(id)
+            }
+            if (value.startsWith("rider/")) {
+                val id = value.removePrefix("rider/")
+                if (id.isEmpty() || !VALID_ID_REGEX.matches(id)) return null
+                return Rider(id)
+            }
             if (value == "upcoming") return Upcoming(null)
             if (value == "upcoming/cx" || value == "upcoming/cyclocross") return Upcoming("cx")
             if (value == "upcoming/road") return Upcoming("road")
@@ -149,7 +172,9 @@ sealed class DeepLink {
          *   - `calendariociclismo://startlist/{id}`  → `Startlist(id)`
          *   - `calendariociclismo://startOrder/{id}` → `StartOrder(id)`
          *   - `calendariociclismo://perfil/{id}`     → `Profile(id)`
-         *   - `calendariociclismo://team/{id}`       → `Team(id)`
+         *   - `calendariociclismo://team/{id}`       → `Team(id)` (Fichajes)
+         *   - `calendariociclismo://teams[/{id}]`    → `Teams` / `TeamPage(id)`
+         *   - `calendariociclismo://rider/{id}`      → `Rider(id)`
          *   - `calendariociclismo://results/{raceId}/{etapa}` → `Results(...)`
          *   - `calendariociclismo://tab/{name}`      → `Tab(name)`
          *   - `calendariociclismo://{tabName}`       → `Tab(tabName)` (forma corta)
@@ -180,7 +205,8 @@ sealed class DeepLink {
             }
 
             return when (host) {
-                "race", "stage", "startlist", "startOrder", "perfil", "team" -> {
+                "teams" -> if (firstSegment.isEmpty()) Teams else parse("teams/$firstSegment")
+                "race", "stage", "startlist", "startOrder", "perfil", "team", "rider" -> {
                     if (firstSegment.isEmpty()) null
                     else parse("$host/$firstSegment")
                 }
@@ -208,6 +234,9 @@ sealed class DeepLink {
          *   - `/competicion/<slug>/` y `/jornada/<slug>/` → por `slug`;
          *     `/en/race/<slug>/` y `/en/stage/<slug>/` → por `slugEn`
          *   - `/ciclocross/` y `/en/cyclocross/` → pestaña, pruebas y torneos
+         *   - `/equipos/`, `/equipos/<slug>/` y `/corredores/<riderId>/`
+         *     (`/en/teams/`, `/en/teams/<slug>/`, `/en/riders/<riderId>/`) →
+         *     Equipos, ficha de equipo por slug del mercado y ficha de corredor
          * Una ruta nueva entra a la vez en el manifest y aquí: una ruta declarada
          * que no se traduce abre la app sin destino.
          */
@@ -232,6 +261,14 @@ sealed class DeepLink {
             if (path.size == 2 && path[0] == if (english) "today" else "hoy") {
                 if (path[1] == if (english) "cyclocross" else "ciclocross") return Tab("cyclocross")
                 if (path[1] == if (english) "road" else "carretera") return Tab("today")
+            }
+            if (path.firstOrNull() == if (english) "teams" else "equipos") {
+                if (path.size == 1) return Teams
+                if (path.size == 2 && WEB_SLUG.matches(path[1])) return TeamSlug(path[1])
+                return null
+            }
+            if (path.size == 2 && path[0] == if (english) "riders" else "corredores") {
+                return path[1].takeIf { VALID_ID_REGEX.matches(it) }?.let(::Rider)
             }
             if (path.size == 2 && WEB_SLUG.matches(path[1])) {
                 when (path[0]) {

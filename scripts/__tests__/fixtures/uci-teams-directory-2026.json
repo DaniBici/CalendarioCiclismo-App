@@ -1,0 +1,275 @@
+{
+ "_source": "https://uci-teams.tech.uci.ch/api/team-directory/teams/40000090868 (solo temporada 2026) y /people/<UCI ID>, 18/12/2026",
+ "teamRedirect": {
+  "profile": "21168",
+  "location": "/teams/40000090868/2026"
+ },
+ "team": {
+  "updatedDate": "2026-12-18T07:41:18.693Z",
+  "seasons": [
+   {
+    "team": {
+     "teamId": "25d925d8-1704-4fd9-84ec-a73f0daf4261",
+     "teamUciId": "40000090868",
+     "teamCode": "DRP",
+     "teamName": "TEAM DRALI - REPSOL",
+     "countryCode": "NOR",
+     "disciplineId": 10,
+     "disciplineCode": "ROA",
+     "disciplineName": "Road",
+     "teamType": "CTM",
+     "teamTypeName": "UCI Continental Teams",
+     "season": 2026,
+     "jerseyUrl": null
+    },
+    "contact": {
+     "trainingTeams": [],
+     "payingAgentName": null,
+     "address": null,
+     "email": "post@teamdralirepsol.no",
+     "website": "http://www.teamdralirepsol.no",
+     "instagram": null,
+     "x": null,
+     "facebook": null,
+     "youtube": null,
+     "linkedin": null,
+     "snapchat": null
+    },
+    "riders": [
+     {
+      "uciId": "10064411822",
+      "firstName": "Eirik Vang",
+      "lastName": "AAS",
+      "nationality": "NOR",
+      "dateOfBirth": "2002-01-13",
+      "neo": false
+     },
+     {
+      "uciId": "10079355983",
+      "firstName": "Ulrik",
+      "lastName": "BJUNE",
+      "nationality": "NOR",
+      "dateOfBirth": "2005-11-19",
+      "neo": false
+     },
+     {
+      "uciId": "10019895185",
+      "firstName": "Sander",
+      "lastName": "GRANBERG",
+      "nationality": "NOR",
+      "dateOfBirth": "2004-06-29",
+      "neo": false
+     },
+     {
+      "uciId": "10020248126",
+      "firstName": "Karl Emil",
+      "lastName": "KJELDSAND",
+      "nationality": "NOR",
+      "dateOfBirth": "2005-10-08",
+      "neo": false
+     },
+     {
+      "uciId": "10094125952",
+      "firstName": "Georg Rydningen",
+      "lastName": "MARTINSEN",
+      "nationality": "NOR",
+      "dateOfBirth": "2005-09-17",
+      "neo": false
+     },
+     {
+      "uciId": "10020489414",
+      "firstName": "Toralf Rydningen",
+      "lastName": "MARTINSEN",
+      "nationality": "NOR",
+      "dateOfBirth": "2002-12-26",
+      "neo": false
+     },
+     {
+      "uciId": "10060149882",
+      "firstName": "Tobias Risan",
+      "lastName": "NAKKEN",
+      "nationality": "NOR",
+      "dateOfBirth": "2004-09-03",
+      "neo": false
+     },
+     {
+      "uciId": "10020512551",
+      "firstName": "Håkon Eiksund",
+      "lastName": "ØKSNES",
+      "nationality": "NOR",
+      "dateOfBirth": "2007-01-27",
+      "neo": false
+     },
+     {
+      "uciId": "10020638853",
+      "firstName": "Erik",
+      "lastName": "REGE",
+      "nationality": "NOR",
+      "dateOfBirth": "2007-10-27",
+      "neo": false
+     },
+     {
+      "uciId": "10104401585",
+      "firstName": "Halvor Utengen",
+      "lastName": "SANDSTAD",
+      "nationality": "NOR",
+      "dateOfBirth": "2005-01-23",
+      "neo": false
+     },
+     {
+      "uciId": "10020002996",
+      "firstName": "Jørgen",
+      "lastName": "SEKSE",
+      "nationality": "NOR",
+      "dateOfBirth": "2005-12-31",
+      "neo": false
+     },
+     {
+      "uciId": "10073938737",
+      "firstName": "Sebastian",
+      "lastName": "VESLUM",
+      "nationality": "NOR",
+      "dateOfBirth": "2005-10-22",
+      "neo": false
+     }
+    ],
+    "staff": [
+     {
+      "uciId": "10002787419",
+      "firstName": "Jan Erik",
+      "lastName": "FJOTLAND",
+      "nationality": "NOR",
+      "functionRole": "Administration Management"
+     },
+     {
+      "uciId": "10052043312",
+      "firstName": "Øivind",
+      "lastName": "LUKKEDAL",
+      "nationality": "NOR",
+      "functionRole": "Ass. Sports Director"
+     },
+     {
+      "uciId": "10002927057",
+      "firstName": "Stian",
+      "lastName": "REMME",
+      "nationality": "NOR",
+      "functionRole": "Sports Director"
+     },
+     {
+      "uciId": "10008648441",
+      "firstName": "Steven Leo P.",
+      "lastName": "SERGEANT",
+      "nationality": "BEL",
+      "functionRole": "Ass. Sports Director"
+     }
+    ]
+   }
+  ]
+ },
+ "people": {
+  "10020489414": {
+   "updatedDate": "2026-12-18T07:45:41.721Z",
+   "uciId": "10020489414",
+   "firstName": "Toralf Rydningen",
+   "lastName": "MARTINSEN",
+   "nationality": "NOR",
+   "dateOfBirth": "2002-12-26",
+   "sanction": null,
+   "rider": [
+    {
+     "year": 2026,
+     "teamId": "25d925d8-1704-4fd9-84ec-a73f0daf4261",
+     "teamUciId": "40000090868",
+     "teamName": "TEAM DRALI - REPSOL",
+     "teamCode": "DRP",
+     "teamCountryCode": "NOR",
+     "disciplineCode": "ROA",
+     "disciplineName": "Road",
+     "teamTypeName": "UCI Continental Teams",
+     "functionName": null,
+     "riderStatusName": "None",
+     "eventTypes": [],
+     "startDate": "2026-01-01",
+     "endDate": "2026-12-31"
+    },
+    {
+     "year": 2026,
+     "teamId": "0f5aae9e-b2da-4bb3-a8ae-05b4dcf3eaa1",
+     "teamUciId": "40000213231",
+     "teamName": "UNO-X MOBILITY",
+     "teamCode": "UXM",
+     "teamCountryCode": "NOR",
+     "disciplineCode": "ROA",
+     "disciplineName": "Road",
+     "teamTypeName": "UCI WorldTeams",
+     "functionName": null,
+     "riderStatusName": "Trainee",
+     "eventTypes": [],
+     "startDate": "2026-08-10",
+     "endDate": "2026-12-31"
+    },
+    {
+     "year": 2025,
+     "teamId": "592013ca-b1a9-463a-9bae-fb52710b0c41",
+     "teamUciId": "40000393588",
+     "teamName": "LILLEHAMMER CK CONTINENTAL TEAM",
+     "teamCode": "LCT",
+     "teamCountryCode": "NOR",
+     "disciplineCode": "ROA",
+     "disciplineName": "Road",
+     "teamTypeName": "UCI Continental Teams",
+     "functionName": null,
+     "riderStatusName": "None",
+     "eventTypes": [],
+     "startDate": "2025-01-01",
+     "endDate": "2025-12-31"
+    },
+    {
+     "year": 2024,
+     "teamId": "592013ca-b1a9-463a-9bae-fb52710b0c41",
+     "teamUciId": "40000393588",
+     "teamName": "LILLEHAMMER CK CONTINENTAL TEAM",
+     "teamCode": "LCT",
+     "teamCountryCode": "NOR",
+     "disciplineCode": "ROA",
+     "disciplineName": "Road",
+     "teamTypeName": "UCI Continental Teams",
+     "functionName": null,
+     "riderStatusName": "None",
+     "eventTypes": [],
+     "startDate": "2024-01-01",
+     "endDate": "2024-12-31"
+    }
+   ],
+   "staff": []
+  },
+  "10020638853": {
+   "updatedDate": "2026-12-18T07:45:43.018Z",
+   "uciId": "10020638853",
+   "firstName": "Erik",
+   "lastName": "REGE",
+   "nationality": "NOR",
+   "dateOfBirth": "2007-10-27",
+   "sanction": null,
+   "rider": [
+    {
+     "year": 2026,
+     "teamId": "25d925d8-1704-4fd9-84ec-a73f0daf4261",
+     "teamUciId": "40000090868",
+     "teamName": "TEAM DRALI - REPSOL",
+     "teamCode": "DRP",
+     "teamCountryCode": "NOR",
+     "disciplineCode": "ROA",
+     "disciplineName": "Road",
+     "teamTypeName": "UCI Continental Teams",
+     "functionName": null,
+     "riderStatusName": "Trainee",
+     "eventTypes": [],
+     "startDate": "2026-07-31",
+     "endDate": "2026-12-31"
+    }
+   ],
+   "staff": []
+  }
+ }
+}

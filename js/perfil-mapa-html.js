@@ -8,8 +8,11 @@
 //  build (js/html-fingerprint.js).
 // ─────────────────────────────────────────────────────────────────
 
-import { stageTypesHtml, rdLocation, buildRaceHero, raceSideStageList, buildActionButtons, stageResultsLink,
-         raceLayoutHtml, perfilUrl, enBase } from './shared.js';
+import { stageTypesHtml, rdLocation } from './shared/stage-labels.js';
+import { perfilUrl, enBase } from './shared/urls.js';
+import { raceSideStageList, stageResultsLink } from './shared/stage-lists.js';
+import { buildActionButtons } from './shared/action-buttons.js';
+import { buildRaceHero, raceLayoutHtml } from './shared/race-header.js';
 import { fixedDecimal } from './fixed-number.js';
 import { t, getLang } from './i18n.js';
 import { stageKeyPointsHtml, stageProfileHtml } from './stage/profile.js';

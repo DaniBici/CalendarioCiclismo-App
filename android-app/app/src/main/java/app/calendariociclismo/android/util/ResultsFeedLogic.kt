@@ -54,7 +54,13 @@ object ResultsFeedLogic {
 
     /** Ganador o líder del feed con el equipo con el que corre la carrera
      *  (solo corredores; null si no se conoce o es ambiguo). */
-    data class FeedWinnerName(val name: String, val team: String? = null)
+    data class FeedWinnerName(
+        val name: String,
+        val team: String? = null,
+        /** Ficha del corredor y de su equipo en la carrera (enlaces de la 6.0). */
+        val riderId: String? = null,
+        val teamId: String? = null,
+    )
 
     data class FeedEntry(
         val kind: Kind,
@@ -80,6 +86,10 @@ object ResultsFeedLogic {
         /** Empate en la primera plaza (`ex_aequo` o `photo_finish`): [winner] lleva
          *  los dos nombres unidos por « / ». Espejo de `winnerTie` en la web. */
         val winnerTie: String? = null,
+        /** Ficha del ganador (corredor) y de su equipo, o del equipo ganador en
+         *  CRE ([winnerRiderId] null). Para enlazar a sus fichas. */
+        val winnerRiderId: String? = null,
+        val winnerTeamId: String? = null,
         /** Orden dentro de la MISMA carrera: la general final (0) SIEMPRE por
          *  delante de la etapa (1). Solo lo consulta el comparador. */
         val subOrder: Int = 1,

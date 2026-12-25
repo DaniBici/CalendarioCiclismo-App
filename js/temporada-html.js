@@ -1,6 +1,10 @@
 // HTML y filtros de Temporada, sin DOM: lo usan el navegador y el servidor que publica
 // la página. El estado vive en `S`, compartido con js/temporada.js.
-import { categoryRank, countryFlag, jornadaUrl, raceUrl, raceName, categoryBadge, femaleMark, needsFemaleMark, cleanFeminineName } from './shared.js';
+import { raceName, femaleMark, needsFemaleMark, cleanFeminineName } from './shared/race-name.js';
+import { countryFlag } from './shared/countries.js';
+import { categoryBadge } from './shared/uci-category.js';
+import { jornadaUrl, raceUrl, placeholderStartlistUrl } from './shared/urls.js';
+import { categoryRank } from './services/race-order.js';
 import { roadRaceMatches, roadFiltersActive, femaleMarkCat, showsChampionships } from './race-filters.js';
 import { t, getLang } from './i18n.js';
 import { hasRenderableElevationProfile } from './stage/profile-availability.js';
@@ -454,6 +458,7 @@ function renderRaceRow(race, name = raceName(race)) {
   // Enlace solo si hay jornadas; para clásicas, además debe cumplir condición de clicabilidad
   let href = null;
   let modalRdId = null;
+  let startlistHref = null;
   if (hasDays) {
     const firstDay = [...race._days].sort((a, b) => a.dateKey.localeCompare(b.dateKey))[0];
     if (isOneDay) {
@@ -461,19 +466,28 @@ function renderRaceRow(race, name = raceName(race)) {
       const rdClickable = !race.isNoClickable && (fdViewableProfile || firstDay.hasAssets === true);
       if (rdClickable) {
         href = jornadaUrl(firstDay);
-      } else if (!race.isCancelled && hasModalData(firstDay)) {
-        modalRdId = firstDay.id;
+      } else if (!race.isCancelled && !firstDay.isCancelledDay) {
+        // Sin página de jornada pero con lista de inscritos: la fila enlaza a la
+        // lista en lugar de abrir el modal con datos mínimos (decisión de Dani;
+        // js/shared/urls.js, placeholderStartlistUrl).
+        startlistHref = placeholderStartlistUrl(race);
+        if (!startlistHref && hasModalData(firstDay)) {
+          modalRdId = firstDay.id;
+        }
       }
     } else {
       href = raceUrl(race);
     }
+  } else {
+    // Sin jornadas pero con lista de inscritos: la fila enlaza a la lista, sin
+    // aviso (decisión de Dani; js/shared/urls.js, placeholderStartlistUrl).
+    startlistHref = placeholderStartlistUrl(race);
   }
 
   const flag    = race.hideFlag ? '' : countryFlag(race.countryCode);
   const cat     = race.uciCategory || '';
   const isFemale = needsFemaleMark(race, femaleMarkCat(S.filters));
   const colorStyle = `--rc:${raceColor(race.colorHex)}`;
-  const isPlaceholder = !hasDays;
   // Los Campeonatos Nacionales no llevan logo: sin hueco.
   const noLogo = race.uciCategory === 'CN';
   const rowClass = noLogo ? 't-race t-race--no-logo' : 't-race';
@@ -491,6 +505,9 @@ function renderRaceRow(race, name = raceName(race)) {
 
   if (href) {
     return `<a class="${rowClass}" href="${href}" style="${colorStyle}"${race.isCancelled ? ' data-ph-tooltip="Carrera cancelada"' : ''} >${inner}</a>`;
+  }
+  if (startlistHref) {
+    return `<a class="${rowClass}" href="${startlistHref}" style="${colorStyle}">${inner}</a>`;
   }
   // Abre el modal de datos: <button> real para que entre en el orden de
   // tabulación y responda a Enter/Espacio (WCAG 2.1.1).

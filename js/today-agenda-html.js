@@ -3,9 +3,14 @@
 //  Lo usan js/app.js (pintado en el navegador) y la publicación por página.
 //  Los oyentes van delegados en la lista y en la barra de fechas (js/app.js).
 // ─────────────────────────────────────────────────────────────────
-import { formatTime, formatTimeUser, stageLabel, countryFlag, effectiveCountryCode, stageTypesHtml,
-         categoryBadge, raceUrl, raceName, rdLocation, tsSeconds, needsFemaleMark, cleanFeminineName,
-         startlistUrl, startOrderUrl, jornadaUrl, esc } from './shared.js';
+import { esc } from './shared/html.js';
+import { raceName, needsFemaleMark, cleanFeminineName } from './shared/race-name.js';
+import { formatTime, formatTimeUser } from './shared/times.js';
+import { stageLabel, stageTypesHtml, rdLocation } from './shared/stage-labels.js';
+import { countryFlag, effectiveCountryCode } from './shared/countries.js';
+import { categoryBadge } from './shared/uci-category.js';
+import { raceUrl, startlistUrl, startOrderUrl, jornadaUrl, placeholderStartlistUrl } from './shared/urls.js';
+import { tsSeconds } from './services/race-order.js';
 import { t, getLang, getLocale } from './i18n.js';
 import { roadRaceLevel, roadRaceGenders } from './category-filter.js';
 import { getBroadcastEmbed } from './broadcast-embed.js';
@@ -99,7 +104,7 @@ function cardHtml({ key, race, color, classes = [], attrs = '', style = '', html
 }
 
 // Tarjeta sin página ni modal: tooltip al pasar el ratón y aviso al pulsar en
-// móvil (initPhTooltip de shared.js).
+// móvil (initPhTooltip de js/ph-tooltip.js).
 function infoTooltipAttrs({ message, name, flag, sub }) {
   return ` data-ph-tooltip="${attr(message)}" data-ph-name="${attr(name)}" data-ph-flag="${attr(flag)}"${sub ? ` data-ph-sub="${attr(sub)}"` : ''}`;
 }
@@ -136,12 +141,17 @@ function placeholderCardHtml(race, agendaCat) {
   const name = cleanFeminineName(raceName(race) || t('race.unknown'), agendaCat);
   const uci = race.uciCategory || '';
   const stage = race.raceFormat === 'stage_race' ? stageLabel(theoreticalStageNumber(race, race._dateKey)) : '';
+  // Con lista de inscritos, la tarjeta enlaza a la lista, sin aviso (decisión
+  // de Dani; js/shared/urls.js, placeholderStartlistUrl), como las de jornada.
+  const startlistHref = placeholderStartlistUrl(race);
   return cardHtml({
-    key: `ph-${race.id}`, race, color: race.colorHex, classes: ['race-card--placeholder'], style: NO_POINTER,
-    attrs: infoTooltipAttrs({
-      message: noExtraInfoMessage(race.startDate), name, flag,
-      sub: [stage, shortDate(race._dateKey), uci].filter(Boolean).join(' · '),
-    }),
+    key: `ph-${race.id}`, race, color: race.colorHex, classes: ['race-card--placeholder'], style: startlistHref ? ';cursor:pointer' : NO_POINTER,
+    attrs: startlistHref
+      ? ` role="link" tabindex="0" aria-label="${attr(cardAriaLabel(name, stage, uci))}" data-href="${attr(startlistHref)}"`
+      : infoTooltipAttrs({
+        message: noExtraInfoMessage(race.startDate), name, flag,
+        sub: [stage, shortDate(race._dateKey), uci].filter(Boolean).join(' · '),
+      }),
     html: raceCardHtml({
       logo: cardLogoHtml(race.logoUrl, flag, race.hideFlag, race.uciCategory !== 'CN'),
       name: `<span>${name}</span>${catBadgesHtml(race, uci, agendaCat)}`,
@@ -255,7 +265,12 @@ function stageCardHtml(rd, { agendaCat, agendaSort, variantes, now }) {
     attrs += ` role="link" tabindex="0" aria-label="${attr(label)}" data-href="${attr(jornadaUrl(rd))}"`;
   } else {
     seoLink = `<a href="${attr(jornadaUrl(rd))}" class="race-card__seo-link">${esc(raceName(race) || t('race.unknown'))}</a>`;
-    if (hasModalData(rd)) {
+    // Clásica sin perfil ni documentos pero con lista de inscritos: abre la
+    // lista en lugar del modal de datos mínimos, como las placeholder.
+    const startlistHref = race.raceFormat === 'one_day' && !rd.isCancelledDay ? placeholderStartlistUrl(race) : null;
+    if (startlistHref) {
+      attrs += ` role="link" tabindex="0" aria-label="${attr(label)}" data-href="${attr(startlistHref)}"`;
+    } else if (hasModalData(rd)) {
       attrs += ` role="button" tabindex="0" aria-label="${attr(label)}" data-modal=""`;
     } else {
       style = NO_POINTER;

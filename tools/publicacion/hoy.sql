@@ -21,7 +21,8 @@ select
   (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'nameEn', r."nameEn", 'slug', r.slug, 'slugEn', r."slugEn", 'year', r.year,
             'startDate', r."startDate", 'endDate', r."endDate", 'raceFormat', r."raceFormat", 'uciCategory', r."uciCategory", 'gender', r.gender,
             'countryCode', r."countryCode", 'colorHex', r."colorHex", 'logoUrl', r."logoUrl", 'hideFlag', r."hideFlag", 'isCancelled', r."isCancelled",
-            'isNoClickable', r."isNoClickable") order by r.id), '[]'::jsonb)
+            'isNoClickable', r."isNoClickable",
+            'startlistImportedAt', r."startlistImportedAt", 'startlistProvisional', r."startlistProvisional") order by r.id), '[]'::jsonb)
      from races r, ventana v where r."startDate" <= v.hasta and r."endDate" >= v.desde) as activas,
   (select coalesce(jsonb_agg(jsonb_build_object('name', r.name, 'year', r.year, 'startDate', r."startDate", 'endDate', r."endDate", 'raceFormat', r."raceFormat",
             'uciCategory', r."uciCategory", 'gender', r.gender, 'countryCode', r."countryCode", 'isCancelled', r."isCancelled") order by r.id), '[]'::jsonb)

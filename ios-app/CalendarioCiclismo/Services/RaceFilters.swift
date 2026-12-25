@@ -291,11 +291,15 @@ struct RaceFiltersMenuLabel: View {
 }
 
 /// Menú de filtros de carretera: nivel y género, separados, y «Limpiar
-/// filtros». Marcar no cierra el menú, como en Fichajes.
+/// filtros». Marcar no cierra el menú, como en Fichajes. `levelsOnly`: solo el
+/// nivel de la misma selección (Victorias lleva el género en la vista).
 struct RoadFiltersMenu<MenuLabel: View>: View {
     @Bindable var store = RaceFilterStore.shared
+    var levelsOnly = false
     @ViewBuilder var label: (Bool) -> MenuLabel
     private var localeService: LocaleService { LocaleService.shared }
+    /// La selección que muestra el menú.
+    private var shown: RoadRaceFilter { levelsOnly ? RoadRaceFilter(levels: store.road.levels) : store.road }
 
     var body: some View {
         Menu {
@@ -307,26 +311,28 @@ struct RoadFiltersMenu<MenuLabel: View>: View {
                     ))
                 }
             }
-            Section {
-                ForEach(RaceFilterOptions.genders, id: \.value) { option in
-                    Toggle(option.label, isOn: Binding(
-                        get: { store.road.genders.contains(option.value) },
-                        set: { _ in Haptics.play(.selection); store.road.toggleGender(option.value) }
-                    ))
+            if !levelsOnly {
+                Section {
+                    ForEach(RaceFilterOptions.genders, id: \.value) { option in
+                        Toggle(option.label, isOn: Binding(
+                            get: { store.road.genders.contains(option.value) },
+                            set: { _ in Haptics.play(.selection); store.road.toggleGender(option.value) }
+                        ))
+                    }
                 }
             }
             Section {
                 Button(localeService.t("Limpiar filtros", "Clear filters"), systemImage: "xmark.circle") {
-                    store.road = RoadRaceFilter()
+                    store.road = levelsOnly ? RoadRaceFilter(genders: store.road.genders) : RoadRaceFilter()
                 }
-                .disabled(!store.road.isActive)
+                .disabled(!shown.isActive)
             }
         } label: {
-            label(store.road.isActive)
+            label(shown.isActive)
         }
         .menuActionDismissBehavior(.disabled)
         .accessibilityLabel(localeService.t("Filtros", "Filters"))
-        .accessibilityValue(store.road.isActive ? RaceFilterOptions.summary(store.road) : localeService.t("Sin filtros", "No filters"))
+        .accessibilityValue(shown.isActive ? RaceFilterOptions.summary(shown) : localeService.t("Sin filtros", "No filters"))
     }
 }
 

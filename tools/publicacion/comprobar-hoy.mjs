@@ -9,7 +9,7 @@ import { CHROME, ESCRITORIO, MOVIL, abrirChrome, pestaña } from './medir.mjs';
 const argumentos = process.argv.slice(2);
 const opcion = (nombre, porDefecto = null) => { const at = argumentos.indexOf(`--${nombre}`); return at === -1 ? porDefecto : argumentos[at + 1]; };
 const trabajo = opcion('trabajo');
-const B = opcion('origen', 'https://116.203.47.20:8444');
+const B = opcion('origen', 'https://159.195.114.62:8444');
 const A = opcion('produccion', 'https://calendariociclismo.app');
 const HILOS = Number(opcion('hilos', 3));
 const SOLO = opcion('solo');

@@ -1,7 +1,7 @@
 // Isla de inscritos: la lista ya está completa. Avisos de corredor y PDF al primer uso.
 import { patchHtml } from '../../../js/dom-patch.js';
 import { initPhTooltip, wirePhDescriptions } from '../../../js/ph-tooltip.js';
-import { cabeceraFija, seguirVersion, visorDocumentos, volver, vistaDePagina } from './comun.js';
+import { avisosCorredor, cabeceraFija, seguirVersion, visorDocumentos, volver, vistaDePagina } from './comun.js';
 
 cabeceraFija();
 visorDocumentos();
@@ -11,23 +11,8 @@ volver(main.dataset.volver);
 // móvil, junto a la nota al tocar.
 initPhTooltip();
 
-// Avisos de corredor y de sus distintivos: el código completo al primer paso
-// por una fila o al primer foco en un distintivo. El evento se repite sobre el
-// elemento tocado, para que el primer toque en un distintivo abra su aviso.
-let avisos = null;
-const cargarAvisos = evento => {
-  const objetivo = evento.target;
-  if (!objetivo.closest?.('.startlist-rider')) return;
-  main.removeEventListener('pointerover', cargarAvisos);
-  main.removeEventListener('focusin', cargarAvisos);
-  avisos ||= import('../../../js/rider-tooltip.js').then(({ setupRiderTooltips }) => {
-    setupRiderTooltips(main);
-    const tipo = evento.type === 'focusin' ? 'focusin' : evento.pointerType === 'mouse' ? 'mouseover' : 'click';
-    objetivo.dispatchEvent(tipo === 'focusin' ? new FocusEvent('focusin', { bubbles: true }) : new MouseEvent(tipo, { bubbles: true }));
-  });
-};
-main.addEventListener('pointerover', cargarAvisos);
-main.addEventListener('focusin', cargarAvisos);
+// Avisos de corredor y de sus distintivos, al primer uso.
+avisosCorredor(main);
 
 // PDF: código y datos publicados al primer uso.
 const boton = document.getElementById('btnDescargarPdf');

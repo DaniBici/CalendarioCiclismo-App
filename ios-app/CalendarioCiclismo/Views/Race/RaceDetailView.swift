@@ -35,6 +35,17 @@ struct RaceDetailView: View {
     @State private var listWidth: CGFloat = 0
 
     var body: some View {
+        // Sin jornadas publicadas pero con lista (buscador, enlaces, avisos):
+        // la ficha vacía cede el sitio a la lista.
+        if viewModel.hasLoaded, viewModel.days.isEmpty, let race = viewModel.race,
+           RaceLogic.opensStartlistDirectly(race, hasPublishedDays: false) {
+            StartlistView(raceId: raceId)
+        } else {
+            detail
+        }
+    }
+
+    private var detail: some View {
         LoadingGate(
             isLoading: viewModel.race == nil && viewModel.error == nil,
             title: viewModel.race?.localizedName ?? raceName ?? LocaleService.t("Carrera", "Race")

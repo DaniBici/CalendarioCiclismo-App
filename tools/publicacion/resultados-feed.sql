@@ -1,7 +1,8 @@
 -- Datos de Últimos resultados en la temporada (RESULTS_SEASON_START): las lecturas de
 -- js/services/result-feed-entries.js y result-feed-context.js en una sola consulta,
--- con el mismo JSON que la API, más el ránking UCI y los rank 1 de ciclocross (equipo del
--- ganador de cada categoría: resolveCxWinnerTeams). Solo lectura.
+-- con el mismo JSON que la API, más el ránking UCI (anual y del trienio), el de victorias de
+-- cada temporada y los rank 1 de ciclocross (equipo del ganador de cada categoría:
+-- resolveCxWinnerTeams). Solo lectura.
 set local timezone = 'UTC';
 with carreras as (
   select r.* from races r where r."endDate" is null or r."endDate" >= '2026-01-01'
@@ -58,9 +59,14 @@ select
             'teamId', r."teamId", 'teamCategory', r."teamCategory", 'sourceName', r."sourceName", 'displayName', r."displayName",
             'teamCode', r."teamCode", 'countryCode', r."countryCode", 'points', r.points, 'rankingDate', r."rankingDate", 'sourceUrl', r."sourceUrl",
             'seasonYear', r."seasonYear", 'officialPoints', r."officialPoints", 'provisionalPoints', r."provisionalPoints",
-            'penaltyPoints', r."penaltyPoints", 'officialRankingDate', r."officialRankingDate", 'syncedAt', r."syncedAt")
+            'penaltyPoints', r."penaltyPoints", 'officialRankingDate', r."officialRankingDate", 'mandatoryInvitations', r."mandatoryInvitations", 'syncedAt', r."syncedAt")
           order by r.gender, r.rank), '[]'::json) from uci_team_rankings r) as uci_team_rankings,
+  (select coalesce(json_agg(to_json(t) order by t.gender, t.rank), '[]'::json) from uci_team_triennial_rankings t) as uci_team_triennial_rankings,
+  (select coalesce(json_agg(json_build_object('season', y.season, 'gender', v.gender, 'entity', v.entity, 'id', v.id, 'firstName', v."firstName",
+            'lastName', v."lastName", 'teamName', v."teamName", 'countryCode', v."countryCode", 'wins', v.wins)
+          order by y.season, v.gender, v.entity, v.id), '[]'::json)
+     from (select distinct r.year as season from races r where r.year >= 2026) y cross join lateral season_win_ranking(y.season) v) as victorias,
   (select coalesce(json_agg(json_build_object('id', x.id, 'raceId', x."raceId", 'category', x.category, 'riderDisplay', x."riderDisplay",
-            'teamName', x."teamName", 'rank', x.rank) order by x.id), '[]'::json)
+            'teamName', x."teamName", 'isoCode2', x."isoCode2", 'rank', x.rank) order by x.id), '[]'::json)
      from cx_results x join cx_races r on r.id = x."raceId"
     where x.rank = 1 and r."editorialStatus" = 'published' and r."dateKey" >= '2026-08-01') as cx_results;

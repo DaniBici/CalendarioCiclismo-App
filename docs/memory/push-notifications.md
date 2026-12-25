@@ -163,6 +163,16 @@ sale sin logo. El logo se prueba con un aviso local con adjunto y la categoría
 `race_logo`, programado desde un parche temporal de la app. El aviso se
 despliega arrastrando el banner hacia abajo.
 
+Límites de la imagen de un aviso manual: la extensión de servicio de iOS tiene
+unos 24 MB y decodifica la imagen a tamaño completo antes de reducirla, así que
+lo que cuenta son los píxeles, no el peso. Medido con su mismo código, una foto
+de 1600 × 1067 (450 KB) llega a 22,6 MB de pico y no se adjunta (Van der Poel y
+Van Aert, 19-12-2026); a 1200 px, 15,7 MB; a 1080 px, 13,5 MB. El botón «Subir»
+del panel recodifica siempre a JPEG de 1080 px como máximo en el lado largo,
+0,8 MP y 300 KB (`preparePushImage` de `js/panel/notifications.js`). Una URL
+pegada a mano no se recodifica: el panel avisa al previsualizarla si excede
+esos límites.
+
 `send-push` cancela sin enviar los `race_start` y `tv_start` de
 `auto_dispatch` que se procesan más de 10 minutos después de su `scheduledAt`
 (`errorMessage` «Aviso automático caducado sin enviar»). Cubre las carreras

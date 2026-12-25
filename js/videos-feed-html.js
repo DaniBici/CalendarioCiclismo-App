@@ -13,7 +13,8 @@
 // queda a la izquierda y el cuerpo de la tarjeta abierta, con la cabecera de su
 // carrera (`.video-card__head`, oculta en móvil), en un panel a la derecha
 // (css/resultados.css).
-import { esc, jornadaUrl } from './shared.js';
+import { esc } from './shared/html.js';
+import { jornadaUrl } from './shared/urls.js';
 import { t } from './i18n.js';
 import { cxRacePageUrl } from './cx/presentation.js';
 import { cardReviveBroadcast } from './services/stage-videos.js';
@@ -22,17 +23,18 @@ import { cxVideoKind } from './services/video-feed-entries.js';
 import { roadPinButtonHtml } from './components/discipline-switch.js';
 import { filterMenuHtml, newFilters } from './components/filter-menu.js';
 import { ROAD_FILTER_GROUPS, cxFilterGroups, filterLabels } from './race-filters.js';
+import { roadRaceLevel, roadRaceGenders } from './category-filter.js';
 import { videoRowsHtml } from './stage/videos-html.js';
 
 const CHEVRON_DOWN = '<svg class="video-card__chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
 
-function cardHtml({ color, leftCol, name, sub, rows, href, goLabel, cx = false, full = null }) {
-  const style = color ? ` style="--card-color:${esc(color)}"` : '';
+function cardHtml({ color, leftCol, name, sub, rows, href, goLabel, cx = false, full = null, attrs = '' }) {
+  const cardAttrs = `${attrs}${color ? ` style="--card-color:${esc(color)}"` : ''}`;
   // Sin vídeos: la emisión de Revive, sin desplegar.
   if (!rows) {
     const label = full.channel ? `${t('videos.broadcast')}, ${full.channel}` : t('videos.broadcast');
     return `
-      <div class="video-card video-card--static${cx ? ' video-card--cx' : ''}"${style}>
+      <div class="video-card video-card--static${cx ? ' video-card--cx' : ''}"${cardAttrs}>
         <div class="feed-row feed-row--videos">
           ${leftCol}
           <span class="feed-row__main"><span class="feed-row__race">${name}</span>
@@ -42,7 +44,7 @@ function cardHtml({ color, leftCol, name, sub, rows, href, goLabel, cx = false, 
       </div>`;
   }
   return `
-      <details class="video-card${cx ? ' video-card--cx' : ''}" name="videos-feed"${style}>
+      <details class="video-card${cx ? ' video-card--cx' : ''}" name="videos-feed"${cardAttrs}>
         <summary class="feed-row feed-row--videos">
           ${leftCol}
           <span class="feed-row__main"><span class="feed-row__race">${name}</span>
@@ -77,6 +79,8 @@ function roadCardHtml(entry, isEn, locale, first) {
     full: expandable ? null : cardReviveBroadcast(revive),
     href: `${jornadaUrl(rd)}#videos`,
     goLabel: t(race.raceFormat === 'one_day' ? 'videos.goRace' : 'videos.goStage'),
+    // Nivel y géneros del filtro de carretera: el script en línea de videos/index.html filtra con ellos.
+    attrs: ` data-level="${esc(roadRaceLevel(race) || '')}" data-genders="${esc(roadRaceGenders(race).join(' '))}"`,
   });
 }
 
@@ -100,15 +104,17 @@ function cxCardHtml(entry, isEn, rounds, first) {
   });
 }
 
-/** Días de videoFeedDays(): cabecera y tarjetas en una sola columna centrada, como en las apps. */
-export function videoDaysHtml(days, { isEn, locale, rounds = null }) {
+/** Días de videoFeedDays(): cabecera y tarjetas en una sola columna centrada, como en las apps.
+ *  `reserve`: días de reserva para los filtros del prerender (tools/site/prerender-videos.mjs),
+ *  ocultos y sin vídeo abierto. */
+export function videoDaysHtml(days, { isEn, locale, rounds = null, reserve = false }) {
   // La primera tarjeta desplegable trae su primer vídeo abierto, con la
   // miniatura: la tarjeta sigue plegada en el HTML (en móvil no cambia nada) y,
   // desde 761 px, el script en línea de videos/index.html la abre antes de
   // pintar, así que el panel sale completo a la primera.
-  let pending = true;
+  let pending = !reserve;
   const first = { take: () => { const value = pending; pending = false; return value; } };
-  return days.map(day => `<div class="feed-day feed-day--videos"><div class="feed-day__hdr">${esc(dayHeaderText(day.date, locale))}</div>${day.entries.map(entry =>
+  return days.map(day => `<div class="feed-day feed-day--videos" data-dk="${esc(day.date)}"${reserve ? ' hidden' : ''}><div class="feed-day__hdr">${esc(dayHeaderText(day.date, locale))}</div>${day.entries.map(entry =>
     entry.discipline === 'cx' ? cxCardHtml(entry, isEn, rounds, first) : roadCardHtml(entry, isEn, locale, first)).join('')}</div>`).join('');
 }
 

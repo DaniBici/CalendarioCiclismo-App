@@ -19,6 +19,6 @@ export const ISO3to2 = {
   NCA:'ni', HKO:'hk', HND:'hn', HKD:'hk',
   BEN:'bj', BDI:'bi', SEN:'sn', GAB:'ga', CIV:'ci', MLI:'ml', TOG:'tg', GHA:'gh', NIG:'ne', CGO:'cg',
   GUI:'gn', MAD:'mg', TAN:'tz', ZAM:'zm', ZIM:'zw', BOT:'bw', MOZ:'mz', LBA:'ly', SUD:'sd',
-  TKM:'tm', TJK:'tj', ISL:'is', PLE:'ps',
+  TKM:'tm', TJK:'tj', ISL:'is', PLE:'ps', MAW:'mw',
 };
 export const countryCode = code => ISO3to2[String(code || "").toUpperCase()] || null;

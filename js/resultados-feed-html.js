@@ -1,6 +1,10 @@
 // HTML de Últimos resultados: filas de carretera y de ciclocross, ránking y
 // pestañas. Sin DOM: lo usan el navegador y el servidor que publica la página.
-import { esc, countryFlag, raceName as getRaceName, stageTypesHtml, nameImpliesFemale, effectiveCountryCode, femaleMark, SEP } from './shared.js';
+import { esc, SEP } from './shared/html.js';
+import { raceName as getRaceName, nameImpliesFemale, femaleMark } from './shared/race-name.js';
+import { stageTypesHtml } from './shared/stage-labels.js';
+import { countryFlag, effectiveCountryCode } from './shared/countries.js';
+import { teamLinkUrl } from './shared/urls.js';
 import { t } from './i18n.js';
 import { roadRaceLevel, roadRaceGenders } from './category-filter.js';
 import { cxRaceLevel } from './race-filters.js';
@@ -104,6 +108,7 @@ function entryRowHtml(e, isEn, locale, hidden = false) {
     : roadRowSubHtml(e.rd, e.race, { sn: e.sn, suffix: e.suffix, isEn, locale });
 
   // Equipo entre paréntesis y en peso normal tras el nombre (solo corredores).
+  // La tarjeta completa enlaza a los resultados (sin enlaces internos a fichas).
   const teamHtml = team => team ? ` <span class="feed-row__team" translate="no">(${esc(team)})</span>` : '';
   const winnerHtml = e.winner
     ? `<span class="feed-row__winner">${TROPHY_SVG} <strong>${esc(e.winner)}</strong>${teamHtml(e.winnerTeam)}${tieHtml(e.winnerTie, isEn)}</span>` : '';
@@ -118,13 +123,15 @@ function entryRowHtml(e, isEn, locale, hidden = false) {
     return `<span class="feed-row__leader">${dot}<span class="feed-row__leader-label">${esc(classificationLabel(c, isEn ? 'en' : 'es'))}</span>${winners ? `<span class="feed-row__leader-name" translate="no">${winners}</span>` : ''}</span>`;
   }).join('') : '';
 
-  return `
-      <a class="feed-row${e.isGcFinal ? ' feed-row--gc' : ''}${leaders ? ' feed-row--featured' : ''}" style="--card-color:${esc(color)}" href="${esc(e.href)}"${filterAttrs(e.race)}${hidden ? ' hidden' : ''}>
+  const rowCls = `feed-row${e.isGcFinal ? ' feed-row--gc' : ''}${leaders ? ' feed-row--featured' : ''}`;
+  const rowContent = `
         ${leftCol}
         <span class="feed-row__main"><span class="feed-row__race">${name}</span>
           ${subHtml ? `<span class="feed-row__sub">${subHtml}</span>` : ''}
           ${winnerHtml}${leaders ? `<span class="feed-row__leaders">${leaders}</span>` : ''}</span>
-        <span class="feed-row__chevron" aria-hidden="true">›</span>
+        <span class="feed-row__chevron" aria-hidden="true">›</span>`;
+  return `
+      <a class="${rowCls}" style="--card-color:${esc(color)}" href="${esc(e.href)}"${filterAttrs(e.race)}${hidden ? ' hidden' : ''}>${rowContent}
       </a>`;
 }
 
@@ -225,42 +232,32 @@ export const cxEmptyHtml = (hasEntries, isEn) => `<div class="startlist-empty">$
 export const feedMoreHtml = (id, isEn) => `<div class="feed-more-wrap"><button class="feed-more" id="${id}">${isEn ? 'Load more results' : 'Cargar más resultados'}</button></div>`;
 
 // Vistas de Resultados (services/today-season.js): Ciclocross / Carretera /
-// Ránking mientras la home es Ciclocross (`cxHome`); Carretera / Ciclocross /
-// Ránking mientras Ciclocross está disponible (`cxAvailable`), y Últimos
-// resultados / Ránking del primer lunes de marzo al tercer lunes de agosto.
-// Con Ciclocross, conmutador (components/discipline-switch.js); sin ella,
-// pestañas. Cada vista es un enlace a su página (results/feed-pages.js): la
-// página publicada cambia de vista sin recargar. Carretera lleva la chincheta,
-// como en Hoy, mientras la home es Ciclocross (`pinnable`): en contorno si está
-// activa y llena si está fijada.
-export const feedViews = (cxHome, cxAvailable) => (cxHome ? ['cx', 'latest', 'ranking']
-  : cxAvailable ? ['latest', 'cx', 'ranking'] : ['latest', 'ranking']);
+// Victorias / Ránking mientras la home es Ciclocross (`cxHome`); Carretera /
+// Ciclocross / Victorias / Ránking mientras Ciclocross está disponible
+// (`cxAvailable`), y Últimos resultados / Victorias / Ránking del primer lunes
+// de marzo al tercer lunes de agosto. Cada vista es un enlace a su página
+// (results/feed-pages.js): la página publicada cambia de vista sin recargar.
+// Carretera lleva la chincheta, como en Hoy, mientras la home es Ciclocross
+// (`pinnable`): en contorno si está activa y llena si está fijada.
+export const feedViews = (cxHome, cxAvailable) => [
+  ...(cxHome ? ['cx', 'latest'] : cxAvailable ? ['latest', 'cx'] : ['latest']), 'wins', 'ranking'];
 
 export function feedTabsHtml({ views, activeView, pinnable = false, pinned = false, isEn }) {
   const withCx = views.includes('cx');
   const lang = isEn ? 'en' : 'es';
-  const viewLabels = {
-    cx: isEn ? 'Cyclocross' : 'Ciclocross',
-    latest: withCx ? (isEn ? 'Road' : 'Carretera') : (isEn ? 'Latest Results' : 'Últimos resultados'),
-    ranking: isEn ? 'UCI Ranking' : 'Ránking UCI',
+  const labels = {
+    cx: [isEn ? 'Cyclocross' : 'Ciclocross', 'CX'],
+    latest: withCx ? [isEn ? 'Road' : 'Carretera', isEn ? 'Road' : 'Ruta'] : [isEn ? 'Latest results' : 'Últimos resultados', isEn ? 'Results' : 'Resultados'],
+    wins: [isEn ? 'Wins' : 'Victorias', isEn ? 'Wins' : 'Victorias'],
+    ranking: [isEn ? 'UCI ranking' : 'Ránking UCI', isEn ? 'Ranking' : 'Ránking'],
   };
-  const viewShortLabels = { cx: 'CX', latest: isEn ? 'Road' : 'Ruta', ranking: isEn ? 'Ranking' : 'Ránking' };
-  const label = isEn ? 'Results view' : 'Vista de resultados';
-  const current = view => (activeView === view ? ' aria-current="page"' : '');
-  if (withCx) {
-    return `<nav class="discipline-switch feed-view-switch" aria-label="${label}">${views.map((view) => {
-      const active = activeView === view;
-      const cls = `discipline-switch__option${active ? ' discipline-switch__option--active' : ''}`;
-      const link = className => `<a class="${className}" href="${feedPagePath(view, lang)}"${current(view)} data-results-view="${view}"><span class="btn-label-full">${viewLabels[view]}</span><span class="btn-label-short">${viewShortLabels[view]}</span></a>`;
-      if (view !== 'latest' || !pinnable) return link(cls);
-      return `<span class="${cls}">${link('discipline-switch__select')}${active || pinned ? roadPinButtonHtml(pinned) : ''}</span>`;
-    }).join('')}</nav>`;
-  }
-  return `
-        <nav class="feed-view-tabs" aria-label="${label}">
-          ${views.map(view => `<a class="feed-view-tab${activeView === view ? ' feed-view-tab--active' : ''}"
-                  href="${feedPagePath(view, lang)}"${current(view)} data-results-view="${view}">${viewLabels[view]}</a>`).join('')}
-        </nav>`;
+  return `<nav class="discipline-switch feed-view-switch" aria-label="${isEn ? 'Results view' : 'Vista de resultados'}">${views.map((view) => {
+    const active = activeView === view;
+    const cls = `discipline-switch__option${active ? ' discipline-switch__option--active' : ''}`;
+    const link = className => `<a class="${className}" href="${feedPagePath(view, lang)}"${active ? ' aria-current="page"' : ''} data-results-view="${view}"><span class="btn-label-full">${labels[view][0]}</span><span class="btn-label-short">${labels[view][1]}</span></a>`;
+    if (view !== 'latest' || !pinnable) return link(cls);
+    return `<span class="${cls}">${link('discipline-switch__select')}${active || pinned ? roadPinButtonHtml(pinned) : ''}</span>`;
+  }).join('')}</nav>`;
 }
 
 /** Cabecera de la vista: el h1 (oculto) de la página y las pestañas. */
@@ -280,69 +277,57 @@ function tierClass(row) {
   }
 }
 
-/** Cuerpo del ránking UCI de un género. */
-export function rankingBodyHtml(rows, rankingGender, isEn) {
-  const _isEn = isEn;
-  const locale = isEn ? 'en-GB' : 'es-ES';
-  const selected = decorateUciRanking(rows, rankingGender);
+/** Cuerpo del ránking UCI de un género: el anual o, con `period` 'triennial', el del trienio. */
+export function rankingBodyHtml(rows, gender, isEn, period = 'annual') {
+  return period === 'triennial' ? triennialBodyHtml(rows, gender, isEn) : annualBodyHtml(rows, gender, isEn);
+}
+
+// Selector de periodo y de género, fecha, explicación y tabla: lo común del
+// ránking anual y del trienio.
+function rankingSectionHtml(selected, { gender, period, keyTitle, keyItems, rowAttrs, isEn }) {
+  const lang = isEn ? 'en' : 'es';
   // Con syncedAt, fecha y hora en números (UTC aquí; bindRankingRows la pasa a
   // la hora local); sin él, la fecha larga del ránking.
   const updatedAt = uciRankingUpdatedAt(selected);
   const updatedHtml = updatedAt
-    ? `<time datetime="${esc(new Date(updatedAt).toISOString())}" data-uci-updated="${_isEn ? 'en' : 'es'}">${esc(formatUciRankingUpdatedAt(updatedAt, _isEn, 'UTC'))}</time>`
-    : esc(formatUciRankingUpdated(selected[0]?.rankingDate, _isEn));
+    ? `<time datetime="${esc(new Date(updatedAt).toISOString())}" data-uci-updated="${lang}">${esc(formatUciRankingUpdatedAt(updatedAt, isEn, 'UTC'))}</time>`
+    : esc(formatUciRankingUpdated(selected[0]?.rankingDate, isEn));
   // Puntos enteros con separador de millares siempre: las cifras se alinean.
-  const pointsFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 0, useGrouping: 'always' });
-  // Explicación de cada etiqueta de puesto (columna izquierda en escritorio):
-  // solo los niveles presentes en el ránking seleccionado.
-  const invitationYear = uciRankingInvitationYear(selected[0]);
-  const keyItems = [
-    ['wt', UciRankingTier.WORLD_TOUR, _isEn ? 'WorldTour licence' : 'Licencia WorldTour',
-      _isEn ? 'Entitled and required to ride every UCI WorldTour race.' : 'Derecho y obligación de correr todas las pruebas UCI WorldTour.'],
-    ['orange', UciRankingTier.ALL_WORLD_TOUR, _isEn ? 'All WorldTour' : 'Todo el WorldTour',
-      _isEn ? `Invitation to every ${invitationYear} UCI WorldTour race, Grand Tours included, and every UCI ProSeries race.` : `Invitación a todas las pruebas UCI WorldTour de ${invitationYear}, Grandes Vueltas incluidas, y a todas las UCI ProSeries.`],
-    ['orange', UciRankingTier.WOMENS_WORLD_TOUR, _isEn ? "Women's WorldTour" : "Women's WorldTour",
-      _isEn ? `Invitation to every ${invitationYear} UCI Women's WorldTour race.` : `Invitación a todas las pruebas UCI Women's WorldTour de ${invitationYear}.`],
-    ['green', UciRankingTier.PRO_SERIES, 'ProSeries',
-      _isEn ? `Invitation to every ${invitationYear} UCI ProSeries race.` : `Invitación a todas las pruebas UCI ProSeries de ${invitationYear}.`],
-  ].filter(([, tier]) => selected.some(row => row.invitationTier === tier));
-  if (selected.some(row => row.grandTourExcluded)) {
-    keyItems.push(['excluded', null, _isEn ? 'No Grand Tours' : 'Sin Grandes Vueltas',
-      _isEn ? `Outside the overall top 30: not eligible for a ${invitationYear} Grand Tour wildcard.` : `Fuera del top-30 absoluto: sin opción a invitación para una Gran Vuelta de ${invitationYear}.`]);
-  }
+  const pointsFormat = new Intl.NumberFormat(isEn ? 'en-GB' : 'es-ES', { maximumFractionDigits: 0, useGrouping: 'always' });
+  const link = (active, page, attr, label) => `
+    <a class="discipline-switch__option${active ? ' discipline-switch__option--active' : ''}"
+       href="${feedPagePath(page, lang)}"${active ? ' aria-current="page"' : ''} ${attr}>${label}</a>`;
+  const periods = [['annual', isEn ? 'Annual' : 'Anual'], ['triennial', isEn ? 'Three-year' : 'Trienio']]
+    .map(([value, label]) => link(value === period, viewPage('ranking', gender, value), `data-ranking-period="${value}"`, label)).join('');
+  const genders = [['male', isEn ? 'Men' : 'Masculino'], ['female', isEn ? 'Women' : 'Femenino']]
+    .map(([value, label]) => link(value === gender, viewPage('ranking', value, period), `data-ranking-gender="${value}"`, label)).join('');
   const keyHtml = keyItems.length ? `<aside class="uci-ranking-key">
-      <h3 class="uci-ranking-key__title">${_isEn ? `Invitations ${invitationYear}` : `Invitaciones ${invitationYear}`}</h3>
-      ${keyItems.map(([cls, , label, text]) => `<div class="uci-ranking-key__item"><span class="uci-ranking-legend__item uci-ranking-legend__item--${cls}">${label}</span><p>${text}</p></div>`).join('')}
+      <h3 class="uci-ranking-key__title">${keyTitle}</h3>
+      ${keyItems.map(([cls, label, text]) => `<div class="uci-ranking-key__item">${label ? `<span class="uci-ranking-legend__item uci-ranking-legend__item--${cls}">${label}</span>` : ''}<p>${text}</p></div>`).join('')}
     </aside>` : '';
-  const genderButtons = [
-    ['male', _isEn ? 'Men' : 'Masculino'],
-    ['female', _isEn ? 'Women' : 'Femenino'],
-  ].map(([value, label]) => `
-    <a class="feed-view-tab${value === rankingGender ? ' feed-view-tab--active' : ''}"
-       href="${feedPagePath(viewPage('ranking', value), _isEn ? 'en' : 'es')}"${value === rankingGender ? ' aria-current="page"' : ''} data-ranking-gender="${value}">${label}</a>`).join('');
   const rowsHtml = selected.map((row) => {
-    const rule = uciRankingRuleText(row, _isEn);
-    const classes = [
-      'uci-ranking-row',
-      tierClass(row),
-      row.grandTourExcluded ? 'uci-ranking-row--excluded' : '',
-      rule ? 'uci-ranking-row--explained' : '',
-    ].filter(Boolean).join(' ');
+    const { classes, rule } = rowAttrs(row);
+    const label = esc(row.displayName || row.sourceName);
+    const href = row.teamId ? teamLinkUrl(row.teamId) : null;
     return `
-      <div class="${classes}"${rule ? ` tabindex="0" role="button" aria-expanded="false" data-tooltip="${esc(rule)}"` : ''}>
+      <div class="${['uci-ranking-row', ...classes, rule ? 'uci-ranking-row--explained' : ''].filter(Boolean).join(' ')}"${rule ? ` tabindex="0" role="button" aria-expanded="false" data-tooltip="${esc(rule)}"` : ''}>
         <span class="uci-ranking-row__rank">${esc(String(row.rank))}</span>
         <span class="uci-ranking-row__flag">${countryFlag(row.countryCode)}</span>
-        <span class="uci-ranking-row__team" translate="no">${esc(row.displayName || row.sourceName)}</span>
+        ${href ? `<a class="so-link uci-ranking-row__team" translate="no" href="${esc(href)}">${label}</a>` : `<span class="uci-ranking-row__team" translate="no">${label}</span>`}
         <span class="uci-ranking-row__category">${esc(row.teamCategory || '')}</span>
         <span class="uci-ranking-row__points">${esc(pointsFormat.format(Number(row.points)))}</span>
       </div>`;
   }).join('');
-  const body = `
+  const name = period === 'triennial'
+    ? (isEn ? 'UCI three-year team ranking' : 'Ránking UCI de equipos del trienio')
+    : (isEn ? 'UCI team ranking' : 'Ránking UCI por equipos');
+  return `
     <section class="uci-ranking">
-      <h2 class="sr-only">${_isEn ? 'UCI Team Ranking' : 'Ránking UCI por equipos'}</h2>
+      <h2 class="sr-only">${name}</h2>
       <div class="uci-ranking-bar">
-        <nav class="feed-view-tabs uci-ranking-gender-tabs" aria-label="${_isEn ? 'Ranking gender' : 'Género del ránking'}">
-          ${genderButtons}
+        <nav class="discipline-switch" aria-label="${isEn ? 'Ranking period' : 'Periodo del ránking'}">${periods}
+        </nav>
+        <nav class="discipline-switch" aria-label="${isEn ? 'Ranking gender' : 'Género del ránking'}">${genders}
         </nav>
         <p class="uci-ranking-updated">${updatedHtml}</p>
       </div>
@@ -352,13 +337,59 @@ export function rankingBodyHtml(rows, rankingGender, isEn) {
            además llevan botones e imágenes dentro, así que el rol prometía
            una estructura de tabla que el marcado no cumple y el lector la
            anunciaba rota. Se conserva el nombre accesible como grupo. -->
-      <div class="uci-ranking-table" role="group" aria-label="${_isEn ? 'UCI team ranking' : 'Ránking UCI por equipos'}">
+      <div class="uci-ranking-table" role="group" aria-label="${name}">
         <div class="uci-ranking-table__head">
-          <span>#</span><span></span><span>${_isEn ? 'Team' : 'Equipo'}</span><span>${_isEn ? 'Cat.' : 'Cat.'}</span><span>${_isEn ? 'Points' : 'Puntos'}</span>
+          <span>#</span><span></span><span>${isEn ? 'Team' : 'Equipo'}</span><span>Cat.</span><span>${isEn ? 'Points' : 'Puntos'}</span>
         </div>
-        ${rowsHtml || `<div class="startlist-empty">${_isEn ? 'Ranking not available.' : 'Ránking no disponible.'}</div>`}
+        ${rowsHtml || `<div class="startlist-empty">${isEn ? 'Ranking not available.' : 'Ránking no disponible.'}</div>`}
       </div>
       </div>
     </section>`;
-  return body;
+}
+
+function annualBodyHtml(rows, gender, isEn) {
+  const selected = decorateUciRanking(rows, gender);
+  // Explicación de cada etiqueta de puesto (columna izquierda en escritorio):
+  // solo los niveles presentes en el ránking seleccionado.
+  const year = uciRankingInvitationYear(selected[0]);
+  const keyItems = [
+    ['wt', UciRankingTier.WORLD_TOUR, isEn ? 'WorldTour licence' : 'Licencia WorldTour',
+      isEn ? 'Entitled and required to ride every UCI WorldTour race.' : 'Derecho y obligación de correr todas las pruebas UCI WorldTour.'],
+    ['orange', UciRankingTier.ALL_WORLD_TOUR, isEn ? 'All WorldTour' : 'Todo el WorldTour',
+      isEn ? `Invitation to every ${year} UCI WorldTour race, Grand Tours included, and every UCI ProSeries race.` : `Invitación a todas las pruebas UCI WorldTour de ${year}, Grandes Vueltas incluidas, y a todas las UCI ProSeries.`],
+    ['orange', UciRankingTier.WOMENS_WORLD_TOUR, "Women's WorldTour",
+      isEn ? `Invitation to every ${year} UCI Women's WorldTour race.` : `Invitación a todas las pruebas UCI Women's WorldTour de ${year}.`],
+    ['green', UciRankingTier.PRO_SERIES, 'ProSeries',
+      isEn ? `Invitation to every ${year} UCI ProSeries race.` : `Invitación a todas las pruebas UCI ProSeries de ${year}.`],
+  ].filter(([, tier]) => selected.some(row => row.invitationTier === tier)).map(([cls, , label, text]) => [cls, label, text]);
+  if (selected.some(row => row.grandTourExcluded)) {
+    keyItems.push(['excluded', isEn ? 'No Grand Tours' : 'Sin Grandes Vueltas',
+      isEn ? `Outside the overall top 30: not eligible for a ${year} Grand Tour wildcard.` : `Fuera del top-30 absoluto: sin opción a invitación para una Gran Vuelta de ${year}.`]);
+  }
+  return rankingSectionHtml(selected, {
+    gender, period: 'annual', isEn, keyItems,
+    keyTitle: isEn ? `Invitations ${year}` : `Invitaciones ${year}`,
+    rowAttrs: row => ({ classes: [tierClass(row), row.grandTourExcluded ? 'uci-ranking-row--excluded' : ''], rule: uciRankingRuleText(row, isEn) }),
+  });
+}
+
+// Trienio: el criterio deportivo de las licencias WorldTour
+// (public.uci_team_triennial_rankings). El corte va tras el último puesto que
+// lo cumple; la licencia pide además los otros requisitos de la UCI.
+function triennialBodyHtml(rows, gender, isEn) {
+  const selected = rows.filter(row => row.gender === gender).sort((a, b) => Number(a.rank) - Number(b.rank));
+  const { licencePlaces: places, cycleStart: start } = selected[0] || {};
+  const riders = gender === 'female' ? 10 : 20;
+  const keyItems = selected.length ? [
+    ['wt', isEn ? `Top ${places}` : `${places} primeros`,
+      isEn ? `They meet the sporting criterion for the licences from ${start + 3}, among the teams that apply and fulfil the other UCI requirements.`
+        : `Cumplen el criterio deportivo de las licencias desde ${start + 3}, entre los equipos que pidan licencia y reúnan los demás requisitos de la UCI.`],
+    ['', '', isEn ? `Points of the best ${riders} riders of each team in every season: ${start}, ${start + 1} and ${start + 2}.`
+      : `Suman ${gender === 'female' ? 'las' : 'los'} ${riders} mejores de cada equipo en cada temporada: ${start}, ${start + 1} y ${start + 2}.`],
+  ] : [];
+  return rankingSectionHtml(selected, {
+    gender, period: 'triennial', isEn, keyItems,
+    keyTitle: gender === 'female' ? (isEn ? "Women's WorldTour licences" : "Licencias Women's WorldTour") : (isEn ? 'WorldTour licences' : 'Licencias WorldTour'),
+    rowAttrs: row => ({ classes: [row.rank <= places ? 'uci-ranking-row--wt' : '', row.rank === places ? 'uci-ranking-row--cut' : ''], rule: '' }),
+  });
 }

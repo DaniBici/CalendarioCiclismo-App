@@ -43,6 +43,16 @@ class UciTeamRankingLogicTest {
     }
 
     @Test
+    fun `con 17 WorldTeams la invitacion llega a cuatro ProTeams`() {
+        val rows = listOf(8, 15, 18, 21, 22).map { row(it, "PT").copy(mandatoryInvitations = 4) }
+
+        assertEquals(
+            List(4) { UciTeamRankingTier.ALL_WORLD_TOUR } + UciTeamRankingTier.PRO_SERIES,
+            UciTeamRankingLogic.decorate(rows, "male").map { it.invitationTier },
+        )
+    }
+
+    @Test
     fun `solo un ProTeam fuera del top 30 queda excluido de Grandes Vueltas`() {
         val result = UciTeamRankingLogic.decorate(
             listOf(row(30, "PT"), row(31, "PT"), row(40, "CT")),

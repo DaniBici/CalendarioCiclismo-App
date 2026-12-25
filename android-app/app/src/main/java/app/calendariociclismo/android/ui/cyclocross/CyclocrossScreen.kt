@@ -68,10 +68,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.Settings
 import app.calendariociclismo.android.ui.components.CxFiltersMenu
-import app.calendariociclismo.android.ui.components.TodayFiltersTipAnchor
-import app.calendariociclismo.android.ui.components.TodaySortTipAnchor
-import app.calendariociclismo.android.ui.components.TodayTipDiscipline
-import app.calendariociclismo.android.ui.components.rememberTodayTips
 import app.calendariociclismo.android.util.CxAgendaSort
 import app.calendariociclismo.android.util.CxAgendaTV
 import app.calendariociclismo.android.util.RegionDetector
@@ -242,8 +238,6 @@ fun CyclocrossScreen(
     val locale = LocalConfiguration.current.locales[0]
     val clock = cxClock()
     val filter = state.filter
-    // Burbujas de la primera visita a la agenda (Filtros y Ordenar), con la agenda cargada.
-    val todayTips = rememberTodayTips(TodayTipDiscipline.Cyclocross, ready = tournamentId == null && state.loaded)
     // Página de torneo: todas sus pruebas de la temporada, agrupadas por día.
     val days = if (tournamentId == null) emptyList() else buildList {
         for (month in CyclocrossLogic.months(season)) {
@@ -289,17 +283,28 @@ fun CyclocrossScreen(
             state.prefetchNeighbors()
         }
     }
-    // Latido de Hoy (cada minuto y al volver a primer plano): auto-avance de
-    // medianoche y, si se muestra hoy con mangas sin resultados ni
-    // cancelación, nueva descarga silenciosa de la temporada.
+    // Propaga al instante a Hoy los estados de categoría más recientes leídos
+    // desde Resultados o la ficha de carrera.
+    LaunchedEffect(tournamentId) {
+        app.cxRepository.categoriesRevision.drop(1).collect { state.applyObservedCategories() }
+    }
+    // Latido de Hoy (al volver a primer plano o desde una ficha, y cada 20 s
+    // mientras haya mangas esperando resultados o cada 60 s en el resto).
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, tournamentId) {
         if (tournamentId != null) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var firstTick = true
             while (true) {
+                state.applyObservedCategories()
                 state.advanceIfNewLocalDay()
-                state.refreshSilently()
-                delay(60_000)
+                if (firstTick) {
+                    firstTick = false
+                    state.refreshQuietly()
+                } else {
+                    state.refreshSilently()
+                }
+                delay(if (state.hasAwaitingResults()) 20_000L else 60_000L)
             }
         }
     }
@@ -471,41 +476,40 @@ fun CyclocrossScreen(
             }
             // Fila de la fecha con categoría y orden de la agenda, con la misma
             // presentación y posición que Hoy en Carretera, bajo la barra de fechas.
+            // En ciclocross la fecha es texto plano, sin enlace al calendario.
             if (dayBarsVisible) Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = DateFormatting.formatDayMonth(state.dateKey),
-                    style = CCText.S14,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                Box(Modifier.weight(1f).heightIn(min = 32.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(
+                        text = DateFormatting.formatDayMonth(state.dateKey),
+                        style = CCText.S14,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 12.dp, end = 8.dp),
+                    )
+                }
+                CxFiltersMenu(
+                    filter = filter,
+                    onChange = {
+                        haptic(Haptics.Event.Selection)
+                        state.selectFilter(it)
+                        scope.launch { app.preferences.setCxRaceFilter(it) }
+                    },
                 )
-                TodayFiltersTipAnchor(todayTips) {
-                    CxFiltersMenu(
-                        filter = filter,
-                        onChange = {
-                            haptic(Haptics.Event.Selection)
-                            state.selectFilter(it)
-                            scope.launch { app.preferences.setCxRaceFilter(it) }
-                        },
-                    )
-                }
-                TodaySortTipAnchor(todayTips) {
-                    SortMenu(
-                        current = state.sort,
-                        options = CxAgendaSort.entries,
-                        labelRes = { it.labelRes },
-                        onPick = {
-                            if (it != state.sort) haptic(Haptics.Event.Selection)
-                            state.sort = it
-                            scope.launch { app.preferences.setTodaySort("cx", it.name) }
-                        },
-                    )
-                }
+                SortMenu(
+                    current = state.sort,
+                    options = CxAgendaSort.entries,
+                    labelRes = { it.labelRes },
+                    onPick = {
+                        if (it != state.sort) haptic(Haptics.Event.Selection)
+                        state.sort = it
+                        scope.launch { app.preferences.setTodaySort("cx", it.name) }
+                    },
+                )
             }
             // Filete bajo la fila de la fecha, como en iOS: separa la cabecera fija
             // de la lista que se desplaza.
@@ -754,6 +758,7 @@ private fun CxTournamentGeneralContent(
                     rounds = rounds,
                     races = races,
                     onOpenRace = onOpenRace,
+                    bySelection = CxPresentation.tournamentCompetesBySelection(general.tournament, category),
                 )
             }
         }

@@ -363,11 +363,12 @@ enum MetaSeparator {
 
 /// El filete como vista suelta, entre elementos de una fila.
 struct MetaSeparatorView: View {
+    var color: Color = AppTheme.textDim
     @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 11
 
     var body: some View {
         Rectangle()
-            .fill(AppTheme.textDim)
+            .fill(color)
             .frame(width: 1, height: height)
             .accessibilityHidden(true)
     }

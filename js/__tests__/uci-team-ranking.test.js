@@ -40,6 +40,20 @@ describe('decorateUciRanking', () => {
     expect(uciRankingRuleText(pt[0])).toContain('y a todas las pruebas UCI ProSeries');
   });
 
+  it('con 17 WorldTeams, la cuarta invitación masculina también es obligatoria', () => {
+    const rows = [row(1, 'WT'), ...[8, 15, 18, 21, 22, 24].map((rank) => row(rank, 'PT'))]
+      .map((item) => ({ ...item, mandatoryInvitations: 4 }));
+
+    expect(decorateUciRanking(rows, 'male').slice(1).map((item) => item.invitationTier)).toEqual([
+      UciRankingTier.ALL_WORLD_TOUR,
+      UciRankingTier.ALL_WORLD_TOUR,
+      UciRankingTier.ALL_WORLD_TOUR,
+      UciRankingTier.ALL_WORLD_TOUR,
+      UciRankingTier.PRO_SERIES,
+      UciRankingTier.STANDARD,
+    ]);
+  });
+
   it('marca únicamente a los ProTeam fuera del top-30', () => {
     const decorated = decorateUciRanking([
       row(30, 'PT'),

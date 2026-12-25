@@ -7,9 +7,14 @@
 //  (js/html-fingerprint.js).
 // ─────────────────────────────────────────────────────────────────
 
-import { broadcastRegionBadgeLabel, formatTimeUser, timeWithDay, stageTypesHtml, rdLocation, esc,
-         buildRaceHero, buildActionButtons,
-         raceLayoutHtml, stageResultsLink, raceSideStageList, filterBroadcastsByRegion, enBase } from './shared.js';
+import { esc } from './shared/html.js';
+import { formatTimeUser, timeWithDay } from './shared/times.js';
+import { stageTypesHtml, rdLocation } from './shared/stage-labels.js';
+import { broadcastRegionBadgeLabel, filterBroadcastsByRegion } from './shared/broadcast-region.js';
+import { enBase } from './shared/urls.js';
+import { stageResultsLink, raceSideStageList } from './shared/stage-lists.js';
+import { buildActionButtons } from './shared/action-buttons.js';
+import { buildRaceHero, raceLayoutHtml } from './shared/race-header.js';
 import { stageScheduleHtml } from './stage/schedule-html.js';
 import { fixedDecimal } from './fixed-number.js';
 import { t, getLang } from './i18n.js';

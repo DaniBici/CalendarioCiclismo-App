@@ -65,7 +65,10 @@ data class PlaceholderItem(
 
 /**
  * Modal para carreras/jornadas sin información detallada (placeholders).
- * Equivalente al `PlaceholderModal.swift` de iOS.
+ * Equivalente al `PlaceholderModal.swift` de iOS. Desde 6.0, las pruebas sin
+ * ficha que tienen inscritos abren directamente la lista (ver
+ * [app.calendariociclismo.android.ui.navigation.directStartlistRoute]); este
+ * aviso queda para las que no tienen lista o están canceladas.
  */
 @Composable
 fun PlaceholderModal(item: PlaceholderItem, onDismiss: () -> Unit) {

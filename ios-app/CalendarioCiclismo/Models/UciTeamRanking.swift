@@ -22,6 +22,9 @@ struct UciTeamRankingRow: Codable, Identifiable {
     var provisionalPoints: Double?
     var penaltyPoints: Double?
     var officialRankingDate: String?
+    /// ProTeams con invitación obligatoria al WorldTour: depende de cuántos
+    /// WorldTeams haya (2.1.007 bis) y lo calcula la base.
+    var mandatoryInvitations: Int?
     /// Última reescritura del ránking (varias al día).
     var syncedAt: String?
 
@@ -33,6 +36,27 @@ struct UciTeamRankingRow: Codable, Identifiable {
         let season = seasonYear ?? Int(rankingDate.prefix(4))
         return (season ?? Calendar.current.component(.year, from: Date())) + 1
     }
+}
+
+/// Una fila de `uci_team_triennial_rankings`: puntos de las tres temporadas que
+/// cuentan para las licencias WorldTour.
+struct UciTriennialRankingRow: Codable, Identifiable {
+    let gender: String
+    let rank: Int
+    let teamId: String?
+    let teamCategory: String?
+    let displayName: String
+    let countryCode: String?
+    let points: Double
+    /// Primera temporada del trienio.
+    let cycleStart: Int
+    /// Puestos que cumplen el criterio deportivo de las licencias.
+    let licencePlaces: Int
+    let rankingDate: String
+    var syncedAt: String?
+
+    var id: String { "\(gender)-\(rank)" }
+    var meetsLicence: Bool { rank <= licencePlaces }
 }
 
 enum UciTeamRankingTier: Equatable {
@@ -121,6 +145,7 @@ enum UciTeamRankingLogic {
             .filter { $0.gender == gender }
             .sorted { $0.rank < $1.rank }
         let eligibleCategory = gender == "female" ? "PRW" : "PT"
+        let invitations = selected.first?.mandatoryInvitations ?? (gender == "female" ? 2 : 3)
         var eligibleOrdinal = 0
 
         return selected.map { row in
@@ -132,9 +157,9 @@ enum UciTeamRankingLogic {
             let tier: UciTeamRankingTier
             if isWorldTour {
                 tier = .worldTour
-            } else if gender == "female", ordinal.map({ $0 <= 2 }) == true {
+            } else if gender == "female", ordinal.map({ $0 <= invitations }) == true {
                 tier = .womensWorldTour
-            } else if gender == "male", ordinal.map({ $0 <= 3 }) == true {
+            } else if gender == "male", ordinal.map({ $0 <= invitations }) == true {
                 tier = .allWorldTour
             } else if gender == "male", ordinal.map({ $0 <= 5 }) == true {
                 tier = .proSeries
@@ -159,12 +184,33 @@ enum UciTeamRankingLogic {
 
     /// Fecha y hora local de la última reescritura del ránking; sin
     /// `syncedAt`, la fecha larga del ránking. Paridad con la web.
-    static func updatedText(_ rows: [UciTeamRankingPresentation], isEnglish: Bool) -> String? {
-        if let syncedAt = rows.compactMap(\.row.syncedAt).max(),
-           let text = DateFormatting.formatUciRankingUpdatedAt(syncedAt, isEnglish: isEnglish) {
+    static func updatedText(syncedAt: [String?], rankingDate: String?, isEnglish: Bool) -> String? {
+        if let latest = syncedAt.compactMap({ $0 }).max(),
+           let text = DateFormatting.formatUciRankingUpdatedAt(latest, isEnglish: isEnglish) {
             return text
         }
-        return rows.first.map { DateFormatting.formatUciRankingUpdated($0.row.rankingDate, isEnglish: isEnglish) }
+        return rankingDate.map { DateFormatting.formatUciRankingUpdated($0, isEnglish: isEnglish) }
+    }
+
+    /// Panel «Licencias WorldTour» del trienio: qué da el corte y qué suma.
+    static func licenceKey(_ row: UciTriennialRankingRow, isEnglish: Bool) -> (title: String, item: UciRankingKeyItem, note: String) {
+        let isFemale = row.gender == "female"
+        let tour = isFemale ? "Women's WorldTour" : "WorldTour"
+        let riders = isFemale ? 10 : 20
+        let year = row.cycleStart
+        return (
+            title: isEnglish ? "\(tour) licences" : "Licencias \(tour)",
+            item: UciRankingKeyItem(
+                style: .worldTour,
+                label: isEnglish ? "Top \(row.licencePlaces)" : "\(row.licencePlaces) primeros",
+                text: isEnglish
+                    ? "Meet the sporting criterion for licences from \(year + 3), among teams that apply and meet the other UCI requirements."
+                    : "Cumplen el criterio deportivo de las licencias desde \(year + 3), entre los equipos que pidan licencia y reúnan los demás requisitos de la UCI."
+            ),
+            note: isEnglish
+                ? "The best \(riders) riders of each team count in every season: \(year), \(year + 1) and \(year + 2)."
+                : "Suman \(isFemale ? "las" : "los") \(riders) mejores de cada equipo en cada temporada: \(year), \(year + 1) y \(year + 2)."
+        )
     }
 
     /// Explicación de cada etiqueta de puesto: solo los niveles presentes en

@@ -21,7 +21,7 @@
 //
 // `js/panel/` y `js/vendor/` quedan sin empaquetar: el panel usa el cliente
 // completo de Supabase y carga sus propios módulos. Si un módulo de `js/panel/`
-// entrase en un paquete público, el paso falla: dos instancias de shared.js
+// entrase en un paquete público, el paso falla: dos instancias de js/shared/supabase.js
 // darían dos clientes (uno sin sesión).
 import { build, transform } from 'esbuild';
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';

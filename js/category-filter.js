@@ -12,7 +12,7 @@
 // Género: masculino o femenino por `races.gender`; una carrera sin género
 // (mixta o con pruebas de ambos sexos) y los relevos mixtos cuentan en los dos.
 
-export function isTourDelPorvenir(name) {
+function isTourDelPorvenir(name) {
   return /tour del porvenir/i.test(name || '');
 }
 

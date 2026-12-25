@@ -122,18 +122,48 @@ function cxRaceRoundKey(race,seasonKey) {
   entries.sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start);
   return entries[0];
 }
-export function cxTournamentRounds(rows,seasonKey) {
-  const byTournament=new Map();
+export function cxExternalRoundIds(pointsScheme) {
+  const ids=new Set();
+  for(const rule of Object.values(pointsScheme?.categories||{})) {
+    for(const item of rule?.extras?.externalRounds||[]) {
+      if(typeof item?.raceId==='string'&&item.raceId)ids.add(item.raceId);
+    }
+  }
+  return [...ids];
+}
+export function cxExternalRoundsMap(tournaments=[]) {
+  const map=new Map();
+  for(const tournament of tournaments) {
+    const ids=cxExternalRoundIds(tournament?.pointsScheme);
+    if(tournament?.id&&ids.length)map.set(tournament.id,ids);
+  }
+  return map;
+}
+function normalizeExternalRounds(externalByTournament) {
+  if(!externalByTournament)return new Map();
+  if(externalByTournament instanceof Map)return externalByTournament;
+  return new Map(Object.entries(externalByTournament));
+}
+export function cxTournamentRounds(rows,seasonKey,externalByTournament=null) {
+  const byTournament=new Map(),byId=new Map();
   for(const race of rows) {
-    if(!race.tournamentId||race.isCancelled||race.seasonKey!==seasonKey||!cxDateInSeason(seasonKey,race.dateKey))continue;
+    if(race.isCancelled||race.seasonKey!==seasonKey||!cxDateInSeason(seasonKey,race.dateKey))continue;
+    byId.set(race.id,race);
+    if(!race.tournamentId)continue;
     if(!byTournament.has(race.tournamentId))byTournament.set(race.tournamentId,[]);
     byTournament.get(race.tournamentId).push(race);
   }
+  const externalMap=normalizeExternalRounds(externalByTournament);
   const rounds=new Map();
-  for(const races of byTournament.values()) {
-    races.sort((a,b)=>{const ka=cxRaceRoundKey(a,seasonKey),kb=cxRaceRoundKey(b,seasonKey);
+  for(const [tournamentId,races] of byTournament.entries()) {
+    const seen=new Set(races.map(race=>race.id)),pool=[...races];
+    for(const extId of externalMap.get(tournamentId)||[]) {
+      const extRace=byId.get(extId);
+      if(extRace&&!seen.has(extId)){seen.add(extId);pool.push(extRace);}
+    }
+    pool.sort((a,b)=>{const ka=cxRaceRoundKey(a,seasonKey),kb=cxRaceRoundKey(b,seasonKey);
       return ka.date.localeCompare(kb.date)||ka.start-kb.start||(a.id<b.id?-1:a.id>b.id?1:0);});
-    races.forEach((race,index)=>rounds.set(race.id,{n:index+1,total:races.length}));
+    pool.forEach((race,index)=>{if(race.tournamentId===tournamentId)rounds.set(race.id,{n:index+1,total:pool.length});});
   }
   return rounds;
 }
@@ -144,15 +174,21 @@ export async function cxSeasonRounds(client,seasonKey) {
   if(!roundsCache.has(seasonKey)) {
     const {first,last}=cxSeasonBounds(seasonKey);
     roundsCache.set(seasonKey,(async()=>{
-      const rows=[];
-      // Solo fechas/cancelación de todas las carreras publicadas; sin cards.
-      for(let offset=0;;offset+=1000) {
-        const page=await cxQuery(client.from('cx_races').select('id,tournamentId,dateKey,seasonKey,isCancelled,cx_race_categories(dateKey,startTimeUtc,isCancelled)')
-          .eq('seasonKey',seasonKey).eq('editorialStatus','published')
-          .gte('dateKey',first).lte('dateKey',last).order('id').range(offset,offset+999));
-        rows.push(...page);if(page.length<1000)break;
-      }
-      return cxTournamentRounds(rows,seasonKey);
+      const [rows,tournaments]=await Promise.all([
+        (async()=>{
+          const list=[];
+          // Solo fechas/cancelación de todas las carreras publicadas; sin cards.
+          for(let offset=0;;offset+=1000) {
+            const page=await cxQuery(client.from('cx_races').select('id,tournamentId,dateKey,seasonKey,isCancelled,cx_race_categories(dateKey,startTimeUtc,isCancelled)')
+              .eq('seasonKey',seasonKey).eq('editorialStatus','published')
+              .gte('dateKey',first).lte('dateKey',last).order('id').range(offset,offset+999));
+            list.push(...page);if(page.length<1000)break;
+          }
+          return list;
+        })(),
+        cxQuery(client.from('cx_tournaments').select('id,pointsScheme').eq('seasonKey',seasonKey)),
+      ]);
+      return cxTournamentRounds(rows,seasonKey,cxExternalRoundsMap(tournaments));
     })().catch(error=>{roundsCache.delete(seasonKey);throw error;}));
   }
   return roundsCache.get(seasonKey);

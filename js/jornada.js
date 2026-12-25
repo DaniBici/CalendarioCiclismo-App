@@ -4,12 +4,18 @@ import { mountStageProfile } from './stage/profile.js';
 //  URL: jornada.html?id=RACE_DAY_ID
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, stageLabel, esc,
-         setMeta as setMetaJ, setMetaProperty as setMetaPropJ,
-         loadRaceTechnicalGuide, withRaceTechnicalGuide, raceName, rdLocation,
-         filterBroadcastsByRegion, enBase, seoLongDateWeekday, articuloNombre, conArticulo, deArticulo, originalNameDistinto, raceSearchName, setRaceRobots, setHreflangPair,
-         embeddedId, orEqFilter, pickByPreference }
-         from './shared.js';
+import { esc } from './shared/html.js';
+import { supabase } from './shared/supabase.js';
+import { loadRaceTechnicalGuide, withRaceTechnicalGuide } from './shared/technical-guide.js';
+import { embeddedId, orEqFilter, pickByPreference } from './shared/identifiers.js';
+import { seoLongDateWeekday, visitorTimeZoneLabel } from './shared/dates.js';
+import { raceName } from './shared/race-name.js';
+import { articuloNombre, conArticulo, deArticulo, originalNameDistinto, raceSearchName } from './shared/seo-names.js';
+import { stageLabel, rdLocation } from './shared/stage-labels.js';
+import { filterBroadcastsByRegion } from './shared/broadcast-region.js';
+import { enBase, raceUrl } from './shared/urls.js';
+import { setMeta as setMetaJ, setMetaProperty as setMetaPropJ, setRaceRobots, setHreflangPair } from './shared/page-meta.js';
+import { mountMobileTopbar, stageTopbarParts } from './shared/mobile-topbar.js';
 import { isNearToday } from './services/refresh-window.js';
 import { t, getLang, initI18n } from './i18n.js';
 import { writeCalendarParams } from './calendario-query.js';
@@ -17,7 +23,6 @@ import { getBroadcastEmbed } from './broadcast-embed.js';
 import { STAGE_SIBLING_COLUMNS, buildInhouseResultsMatcher, stageSiblings } from './services/races.js';
 import { bindIcalButton } from './stage/ical-modal.js';
 import { jornadaHtml } from './jornada-html.js';
-import { visitorTimeZoneLabel, mountMobileTopbar, raceUrl, stageTopbarParts } from './shared.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
 import { enableGcFinalRow } from './race-gc-final.js';
 import { RACE_DAY_VIDEO_COLUMNS } from './services/stage-videos.js';
@@ -191,7 +196,7 @@ function updateSeoJornada(rd, race) {
 
   // Fecha larga para embeber en descripción. Formato fijo sin ICU: esta cadena va en
   // title/description/og, que Googlebot indexa, y su renderer degrada toLocaleDateString
-  // a inglés aunque se pase 'es-ES'. Ver shared.js / docs/memory/seo-og-pages.md.
+  // a inglés aunque se pase 'es-ES'. Ver js/shared/dates.js / docs/memory/seo-og-pages.md.
   const fechaLarga = rd.dateKey ? seoLongDateWeekday(rd.dateKey, _seoIsEn ? 'en' : 'es') : '';
 
   // ── TÍTULO ──
@@ -527,7 +532,7 @@ function closeAssetViewer() {
   }, 300);
 }
 
-// openAssetModal / closeAssetModal → shared.js (window.openAssetModal / window.closeAssetModal)
+// openAssetModal / closeAssetModal → js/shared/asset-viewer.js (window.openAssetModal / window.closeAssetModal)
 
 document.addEventListener('click', e => {
   const tvBtn = e.target.closest('[data-tv-filter]');

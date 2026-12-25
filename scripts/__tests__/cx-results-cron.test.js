@@ -357,13 +357,13 @@ describe('recogida CX desde ACN Timing',()=>{
   });
 });
 
-function wiclaxFixture(id='own-wiclax'){
+function wiclaxFixture(id='own-wiclax',prov=' prov="1"'){
   const {context}=fixture(id);context.link=null;
   context.categories[0].startTimeUtc='2026-11-01T13:00:00Z';
   context.categories.push({...context.categories[0],category:'MJ'});
   context.timingLink={raceId:id,provider:'wiclax',sourceUrl:'https://rs-sport.es/live/g-live.html?f=../CLASIF26/X/X.clax',
     categoryKeys:{'ELITE SUB-23':'ME',JUNIOR:'MJ'},syncEnabled:true,syncStartOffsetMinutes:-15,syncStopOffsetMinutes:720,syncIntervalMinutes:5};
-  const xml=`<Epreuve nom="CX" dt1="2026-11-01"><Etape finito="1," /><Parcours><Pcs nom="ELITE SUB-23" /><Pcs nom="JUNIOR" /></Parcours>
+  const xml=`<Epreuve nom="CX" dt1="2026-11-01"${prov}><Etape finito="1," /><Parcours><Pcs nom="ELITE SUB-23" /><Pcs nom="JUNIOR" /></Parcours>
 <Engages><E d="1" n="PRUEBA A" c="CICLOS ZUBERO CLUB DEPORTIVO" na="Española" p="ELITE SUB-23" /><E d="2" n="OTRO Juan" c="DESNIVEL +, C.D." na="Española" p="ELITE SUB-23" />
 <E d="31" n="JOVEN Luis" c="CLUB X" na="Española" p="JUNIOR" /></Engages>
 <Resultats><R d="1" t="01h00'00" b="15h00'00,100" to="7" /><R d="2" t="01h00'05" b="15h00'05,000" to="7" /><R d="31" t="00h20'00" b="14h20'00,000" to="2" /></Resultats></Epreuve>`;
@@ -384,6 +384,18 @@ describe('recogida CX desde Wiclax',()=>{
     expect(prepared.imports[0].rows.map(row=>row.teamName)).toEqual(['Ciclos Zubero Club Deportivo','Desnivel +, C.D.']);
     expect(prepared.imports[0].rows[0]).toMatchObject({globalRiderId:'own-rider',timeSeconds:'3600'});
   });
+  it('con la marca de provisional del cronometrador no oficializa; sin ella oficializa las categorías importadas',async()=>{
+    const marked=wiclaxFixture('marked');const markedClient=collectorClient([marked.context]);
+    const kept=await collectCxWiclaxRace(markedClient,'marked',{now,fetchClax:marked.fetchClax});
+    expect(markedClient.ingests[0].imports[0].evidence).toMatchObject({wiclax:{provisional:true}});
+    expect(markedClient.calls).not.toContainEqual(['marked',['ME']]);expect(kept.promoted).toBeUndefined();
+
+    const final=wiclaxFixture('final','');const client=collectorClient([final.context]);
+    await collectCxWiclaxRace(client,'final',{now,fetchClax:final.fetchClax});
+    expect(client.ingests[0].status).toBe('provisional');
+    expect(client.ingests[0].imports[0].evidence).toMatchObject({wiclax:{provisional:false}});
+    expect(client.calls).toContainEqual(['final',['ME']]);
+  });
   it('no sustituye categorías oficiales y despacha desde collectCxRace',async()=>{
     const official=wiclaxFixture('official');Object.assign(official.context.categories[0],{resultsProvider:'wiclax',resultsStatus:'official'});
     const officialClient=collectorClient([official.context]);
@@ -393,6 +405,21 @@ describe('recogida CX desde Wiclax',()=>{
     const only=wiclaxFixture('only');const client=collectorClient([only.context]);let acn=0;
     const value=await collectCxRace(client,'only',{now,fetchClax:only.fetchClax,fetchTables:async()=>{acn++;}});
     expect(value).toMatchObject({provider:'wiclax',rowsChanged:2});expect(acn).toBe(0);
+  });
+  it('enlaza por dorsal la ficha inscrita sin verificar cuando el nombre en mayúsculas coincide; un dorsal con otro nombre no',async()=>{
+    const {context,fetchClax}=wiclaxFixture('dorsal');
+    context.riders.men.push({id:'grijalvo-martinez-marcos',firstName:'Marcos',lastName:'Grijalvo',otherNames:'Marcos Grijalvo Martínez',nationality:'ES',verified:false},
+      {id:'otro-pedro',firstName:'Pedro',lastName:'Otro',otherNames:'Pedro Otro',nationality:'ES',verified:false});
+    const base=await fetchClax();
+    const xml=base.xml.replace('<E d="31"','<E d="19" n="GRIJALVO MARTINEZ MARCOS" c="BIKES MONCAYO" na="Española" a="2006" l2="10037777541" p="ELITE SUB-23" />\n<E d="31"')
+      .replace('<R d="31"','<R d="19" t="01h01\'00" b="15h01\'00,000" to="7" /><R d="31"');
+    const client=collectorClient([context]);const query=client.query;
+    client.query=async(sql,params)=>/cx_startlist_riders/.test(sql)
+      ?{rows:[{category:'ME',bib:'19',globalRiderId:'grijalvo-martinez-marcos'},{category:'ME',bib:'2',globalRiderId:'otro-pedro'}]}:query(sql,params);
+    await collectCxWiclaxRace(client,'dorsal',{now,fetchClax:async()=>({...base,xml})});
+    const rows=client.ingests[0].imports[0].rows;
+    expect(rows.find(row=>row.bib==='19')).toMatchObject({globalRiderId:'grijalvo-martinez-marcos',firstName:'Marcos',lastName:'Grijalvo',riderDisplay:'Marcos Grijalvo'});
+    expect(rows.find(row=>row.bib==='2')).toMatchObject({globalRiderId:null,riderDisplay:'Juan Otro'});
   });
 });
 

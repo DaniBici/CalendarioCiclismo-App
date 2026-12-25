@@ -329,14 +329,6 @@
     "female": "Women",
     "pinDefault": "Set «{cat}» as default",
     "unpinDefault": "Remove «{cat}» as default",
-    "tipTitle": "Filters",
-    "tipNext": "Next",
-    "tipDone": "Got it",
-    "tipSortTitle": "Sort",
-    "tipSort": "Arrange the races you have chosen by category, by end time or by TV time (for those that have it). It is saved too.",
-    "tipRoad": "Choose whether you want to see men's or women's WorldTour races, the rest of professional races (ProSeries, .1), Championships (Worlds, Continental and National) or .2 races. You can mix them and your choice is saved.",
-    "tipCx": "Choose whether you want to see the big series (Big) or the rest of UCI races. You can mix them and your choice is saved.",
-    "tipResults": "The filters you apply in the Today or Calendar sections carry over to Results. That way you only see the classifications you care about.",
     "resultsEmpty": "No results with these filters in this period."
   },
   "sort": {
@@ -553,6 +545,10 @@
     "squadOrderContract": "Sort by contract year",
     "legendContract": "Contract until",
     "legendOrLater": "{year} or later",
-    "legendArrival": "Stronger shade: signing for the new season"
+    "legendArrival": "Stronger shade: signing for the new season",
+    "jerseyFront": "{name} jersey, front view. Activate to show back",
+    "jerseyBack": "{name} jersey, back view. Activate to show front",
+    "jerseyAnnounceFront": "Front view of {name} jersey",
+    "jerseyAnnounceBack": "Back view of {name} jersey"
   }
 }

@@ -1,7 +1,7 @@
 // Trozo del mapa: el mismo montaje de js/mapa-pub.js, con los datos publicados de la página.
 import { mountStageMap } from '../../../js/stage/map.js';
 import { initI18n } from '../../../js/i18n.js';
-import { visitorTimeZoneLabel } from '../../../js/shared.js';
+import { visitorTimeZoneLabel } from '../../../js/shared/dates.js';
 import { clienteEstatico } from './cliente-estatico.js';
 
 // Capa del «Mapa del tiempo»: la publica el VPS en d/tiempo-mapa.json (las islas no leen Supabase).

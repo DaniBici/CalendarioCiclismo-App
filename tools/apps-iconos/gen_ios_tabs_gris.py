@@ -7,7 +7,7 @@ RAIZ=os.path.dirname(os.path.dirname(S))
 import simbolo
 A=os.path.join(RAIZ,'ios-app/CalendarioCiclismo/Assets.xcassets')
 LADO=float(os.environ.get('LADO','27'))
-for n in ('today','upcoming','results','videos','transfers','calendar'):
+for n in ('today','upcoming','results','videos','transfers','calendar','teams'):
     paths=simbolo.outline_paths(f'{S}/svg/tab-{n}.svg')
     d=f'{A}/cc.tab.{n}.gris.imageset'; os.makedirs(d, exist_ok=True)
     for modo,color in (('claro','#5f6368'),('oscuro','#a9adb5')):

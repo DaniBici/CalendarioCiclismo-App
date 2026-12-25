@@ -8,9 +8,12 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { riderJerseyHtml } from './jerseys.js';
-import { esc, startOrderUrl, findMatchingTeam, buildRaceHero, raceViewHeadHtml,
-         buildActionButtons, stageResultsLink,
-         raceLayoutHtml, raceSideStageList } from './shared.js';
+import { esc } from './shared/html.js';
+import { startOrderUrl, teamLinkUrl, riderLinkUrl } from './shared/urls.js';
+import { findMatchingTeam } from './shared/team-match.js';
+import { stageResultsLink, raceSideStageList } from './shared/stage-lists.js';
+import { buildActionButtons } from './shared/action-buttons.js';
+import { buildRaceHero, raceViewHeadHtml, raceLayoutHtml } from './shared/race-header.js';
 import { PERFIL_SIBLING_COLUMNS, buildInhouseResultsMatcher } from './services/races.js';
 import { getLang } from './i18n.js';
 import { fixedDecimal } from './fixed-number.js';
@@ -167,13 +170,17 @@ export function ordenSalidaHtml({ rd, race, entries, startlistRows = [], assets 
     const jerseyEntry = e.riderId ? jerseys?.byRiderId?.get(e.riderId) : null;
     const jersey = jerseyEntry ? riderJerseyHtml(jerseyEntry, { designs: jerseys.designs, lang: _isEn ? 'en' : 'es', gender: race?.gender, idPrefix: 'so-' }) : '';
     // Con maillot, como en Resultados: el nombre se recorta antes del maillot.
+    const riderHref = riderLinkUrl(e.riderId);
+    const riderInner = !e.riderName ? '' : (riderHref ? `<a class="so-link" href="${esc(riderHref)}">${esc(e.riderName)}</a>` : esc(e.riderName));
     const name = !e.riderName ? `<span style="opacity:0.45">-</span>`
-      : jersey ? `<span class="res-rider-line"><span class="res-rider-name">${esc(e.riderName)}</span>${jersey}</span>`
-        : esc(e.riderName);
+      : jersey ? `<span class="res-rider-line"><span class="res-rider-name">${riderInner}</span>${jersey}</span>`
+        : riderInner;
     // El casado usa el nombre de la vista; solo el texto visible se traduce.
     const teamObj = teamFor(e.teamName);
     const teamLabel = e.teamName ? localizedTeamName(e.teamName, teamObj, _isEn) : '';
-    const team = teamLabel ? `${teamStripes(teamObj)}${esc(teamLabel)}` : '';
+    const teamHref = teamLinkUrl(teamObj);
+    const teamText = teamHref ? `<a class="so-link" href="${esc(teamHref)}">${esc(teamLabel)}</a>` : esc(teamLabel);
+    const team = teamLabel ? `${teamStripes(teamObj)}${teamText}` : '';
     const isTt = ttDorsals.has(e.dorsal);
     const isGc = gcDorsals.has(e.dorsal);
 

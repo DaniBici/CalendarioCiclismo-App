@@ -359,6 +359,8 @@ internal fun RaceDocumentationChips(
     days: List<EnrichedRaceDay>,
     navController: NavController,
     inStartlist: Boolean = false,
+    /** En Inscritos, «Ir a la carrera»; no se ofrece si la prueba no tiene ficha. */
+    showGoToRace: Boolean = true,
 ) {
     val context = LocalContext.current
     val app = rememberApp()
@@ -383,7 +385,7 @@ internal fun RaceDocumentationChips(
     // Las celdas reparten el ancho de la tira si caben; si no, se desplaza con flechas.
     AssetActionStrip {
         // Inscritos: vuelta a la competición, primero, como en el resto de vistas.
-        if (inStartlist) {
+        if (inStartlist && showGoToRace) {
             AssetChip(
                 iconPainter = painterResource(R.drawable.ic_action_cursor),
                 label = LocaleHolder.t("Ir a la carrera", "Go to the race"),

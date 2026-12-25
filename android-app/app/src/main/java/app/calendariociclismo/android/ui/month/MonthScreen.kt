@@ -90,6 +90,7 @@ import app.calendariociclismo.android.ui.components.PlaceholderModalOverlay
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.components.RouteLoadingView
 import app.calendariociclismo.android.ui.navigation.Routes
+import app.calendariociclismo.android.ui.navigation.directStartlistRoute
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.util.ChampionshipsConfig
 import app.calendariociclismo.android.util.DateFormatting
@@ -111,11 +112,16 @@ fun MonthScreen(
     /** Toggle Mes↔Temporada de la pestaña Calendario (apps 3.1). No-null cuando
      *  la pantalla vive dentro de CalendarScreen → añade la action de cambio. */
     onSwitchView: (() -> Unit)? = null,
+    /** Mes con que abre (el de la fecha de Hoy o Próximas); sin él, [CalendarStart]. */
+    initialMonth: YearMonth? = null,
+    /** Flecha de volver en lugar de la marca. */
+    onBack: (() -> Unit)? = null,
 ) {
     val app = rememberApp()
     val haptic = rememberHaptics()
     val scope = rememberCoroutineScope()
-    var year by remember { mutableStateOf(CalendarStart.initial().year) }
+    val openingMonth = remember { initialMonth ?: CalendarStart.initial() }
+    var year by remember { mutableStateOf(openingMonth.year) }
     var placeholderItem by remember { mutableStateOf<PlaceholderItem?>(null) }
     var yearMenuOpen by remember { mutableStateOf(false) }
     var scrollToTodayTrigger by remember { mutableStateOf(0) }
@@ -188,7 +194,7 @@ fun MonthScreen(
 
     // Pager: 12 pages (one per month), starting at the initial month
     val pagerState = rememberPagerState(
-        initialPage = CalendarStart.initial().monthValue - 1,
+        initialPage = openingMonth.monthValue - 1,
         pageCount = { 12 },
     )
 
@@ -203,7 +209,11 @@ fun MonthScreen(
 
     // Al cambiar de año, situar el pager en el mes pertinente.
     LaunchedEffect(year) {
-        val target = if (year == LocalDate.now().year) LocalDate.now().monthValue - 1 else 0
+        val target = when {
+            initialMonth != null && year == initialMonth.year -> initialMonth.monthValue - 1
+            year == LocalDate.now().year -> LocalDate.now().monthValue - 1
+            else -> 0
+        }
         pagerState.scrollToPage(target)
     }
 
@@ -225,7 +235,7 @@ fun MonthScreen(
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                CCSectionTopBar(title = stringResource(R.string.month_title)) {
+                CCSectionTopBar(title = stringResource(R.string.month_title), onBack = onBack) {
                         CCSearchButton()
                         TextButton(onClick = {
                             haptic(Haptics.Event.Navigation)
@@ -269,8 +279,20 @@ fun MonthScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                // Month pills row with year picker as first item
+                // Month pills row with year picker as first item. El chip del mes
+                // activo se mantiene a la vista (diciembre quedaba fuera, a la derecha).
+                val chipsState = rememberLazyListState()
+                LaunchedEffect(pagerState.currentPage) {
+                    val item = pagerState.currentPage + 1 // el selector de año va primero
+                    val layout = chipsState.layoutInfo
+                    val fullyVisible = layout.visibleItemsInfo.any {
+                        it.index == item && it.offset >= layout.viewportStartOffset &&
+                            it.offset + it.size <= layout.viewportEndOffset
+                    }
+                    if (!fullyVisible) chipsState.animateScrollToItem(item - 1)
+                }
                 LazyRow(
+                    state = chipsState,
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -337,7 +359,11 @@ fun MonthScreen(
                             },
                             onPlaceholderClick = { race, rd ->
                                 haptic(Haptics.Event.Navigation)
-                                placeholderItem = PlaceholderItem(race, rd)
+                                // Sin ficha pero con inscritos: la lista, sin aviso.
+                                scope.launch {
+                                    directStartlistRoute(app, race)?.let { navController.navigate(it) }
+                                        ?: run { placeholderItem = PlaceholderItem(race, rd) }
+                                }
                             },
                             onChampionshipsClick = {
                                 haptic(Haptics.Event.Navigation)
@@ -352,7 +378,7 @@ fun MonthScreen(
         PlaceholderModalOverlay(
             item = placeholderItem,
             onDismiss = { placeholderItem = null },
-        )
+            )
     }
 }
 

@@ -9,7 +9,7 @@ import { CHROME, ESCRITORIO, MOVIL, abrirChrome, pestaña } from './medir.mjs';
 const argumentos = process.argv.slice(2);
 const opcion = (nombre, porDefecto = null) => { const at = argumentos.indexOf(`--${nombre}`); return at === -1 ? porDefecto : argumentos[at + 1]; };
 const trabajo = opcion('trabajo');
-const B = opcion('origen', 'https://116.203.47.20:8443');
+const B = opcion('origen', 'https://159.195.114.62:8443');
 const A = opcion('produccion', 'https://calendariociclismo.app');
 const HILOS = Number(opcion('hilos', 5));
 const SOLO = opcion('solo');
@@ -20,7 +20,7 @@ const RAPIDO = { metricas: MOVIL.metricas, agente: MOVIL.agente, red: null, cpu:
 const espera = ms => new Promise(hecho => setTimeout(hecho, ms));
 const normalizar = texto => texto.replace(/\s+/g, ' ').trim();
 const SECCIONES = ['trSecStaying', 'trSecDoubtful', 'trSecContractEnds', 'trSecArrivals', 'trSecDepartures', 'trTeamEmpty'];
-const POSICION = `(() => { const salida = {}; for (const id of ${JSON.stringify(SECCIONES)}) { const e = document.getElementById(id); if (e && !e.hidden && e.getClientRects().length) { const r = e.getBoundingClientRect(); salida[id] = Math.round(r.top + scrollY) + ':' + Math.round(r.left); } } const c = document.querySelector('.tr-team-header__name'); const h = document.getElementById('trHome'); return { secciones: salida, filas: document.querySelectorAll('#trTeamView .tr-row').length, equipo: c?.innerText || null, portada: !!h && !h.hidden && getComputedStyle(h).visibility !== 'hidden' && h.getClientRects().length > 0, flecha: !!document.querySelector('#backBtn:not(.back-btn--placeholder)') }; })()`;
+const POSICION = `(() => { const salida = {}; for (const id of ${JSON.stringify(SECCIONES)}) { const e = document.getElementById(id); if (e && !e.hidden && e.getClientRects().length) { const r = e.getBoundingClientRect(); salida[id] = Math.round(r.top + scrollY) + ':' + Math.round(r.left); } } const c = document.querySelector('.tr-team-header__name'); const h = document.getElementById('trHome'); return { secciones: salida, filas: document.querySelectorAll('#trTeamView .tr-row').length, equipo: c?.innerText || null, portada: !!h && !h.hidden && getComputedStyle(h).visibility !== 'hidden' && h.getClientRects().length > 0, flecha: !!document.querySelector('#backBtn:not(.back-btn--placeholder, .back-btn--movil)') }; })()`;
 const VIGIA = `(() => { window.__vistas = []; let ultimo = ''; const leer = () => { const v = ${POSICION}; const s = JSON.stringify(v); if (s !== ultimo) { ultimo = s; window.__vistas.push({ t: Math.round(performance.now()), ...v }); } requestAnimationFrame(leer); }; requestAnimationFrame(leer); })()`;
 // Sigue los cambios del DOM en lugar de los fotogramas: una pestaña de fondo no pinta.
 const VIGIA_DOM = `(() => { window.__vistas = []; let ultimo = ''; const leer = () => { const v = ${POSICION}; const s = JSON.stringify(v); if (s !== ultimo) { ultimo = s; window.__vistas.push({ t: Math.round(performance.now()), ...v }); } }; new MutationObserver(leer).observe(document.getElementById('transfersContent'), { childList: true, subtree: true, attributes: true }); leer(); })()`;
@@ -194,7 +194,7 @@ async function funcion(nombre, perfil, ruta, zona, cuerpo, pausa = 2000) {
   await tab.cerrar();
 }
 const clic = selector => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`;
-const estado = `(() => ({ ruta: location.pathname + location.search, portada: !document.getElementById('trHome').hidden, equipo: document.querySelector('.tr-team-header__name')?.innerText || null, tarjetas: document.querySelectorAll('.tr-team-card').length, division: document.querySelector('#trDivBtns .tr-div-btn--active')?.dataset.div, flecha: !!document.querySelector('#backBtn:not(.back-btn--placeholder)') }))()`;
+const estado = `(() => ({ ruta: location.pathname + location.search, portada: !document.getElementById('trHome').hidden, equipo: document.querySelector('.tr-team-header__name')?.innerText || null, tarjetas: document.querySelectorAll('.tr-team-card').length, division: document.querySelector('#trDivBtns .tr-div-btn--active')?.dataset.div, flecha: !!document.querySelector('#backBtn:not(.back-btn--placeholder, .back-btn--movil)') }))()`;
 if (!SOLO || SOLO === 'funciones') {
   const [primero] = equipos;
   await funcion('Equipo: flecha de volver a la portada', ESCRITORIO, 'fichajes/', 'Europe/Madrid', async tab => {
@@ -216,13 +216,13 @@ if (!SOLO || SOLO === 'funciones') {
   });
   await funcion('De un equipo a otro por una fila', ESCRITORIO, `fichajes/?team=${primero}`, 'Europe/Madrid', async tab => {
     const antes = await tab.valor(estado);
-    const pulsado = await tab.valor(clic('#trTeamView a.tr-row--link'));
+    const pulsado = await tab.valor(clic('#trTeamView a.tr-row--link, #trTeamView .tr-row--link > a.tr-row__cover'));
     await espera(300);
     const despues = await tab.valor(estado);
     return { ok: !pulsado || (despues.equipo !== antes.equipo && despues.ruta.includes('team=')), detalle: { pulsado, antes: antes.equipo, despues: despues.equipo } };
   });
   await funcion('Del resumen de fichajes a un equipo', ESCRITORIO, 'fichajes/', 'Europe/Madrid', async tab => {
-    await tab.valor(clic('#trFeed a.tr-row--link'));
+    await tab.valor(clic('#trFeed a.tr-row--link, #trFeed .tr-row--link > a.tr-row__cover'));
     await espera(300);
     const dentro = await tab.valor(estado);
     return { ok: !!dentro.equipo && !dentro.portada, detalle: dentro.ruta };

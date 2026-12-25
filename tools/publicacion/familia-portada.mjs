@@ -15,7 +15,7 @@ import { crearCintillo } from './cintillo.mjs';
 export { crearCintillo };
 
 export async function crearFamiliaPortada({ lang, t, headerHtml, pie, huella }) {
-  const { agendaDateHtml, filterBroadcastsByRegion } = await load('js/shared.js');
+  const { agendaDateTextHtml, filterBroadcastsByRegion } = await load('js/shared.js');
   const { getLocale } = await load('js/i18n.js');
   const { cxAgendaCardHtml } = await load('js/cx-agenda-html.js');
   const { cxEsc: esc, cxSortDayRaces, cxSeason } = await load('js/cx/presentation.js');
@@ -57,7 +57,7 @@ export async function crearFamiliaPortada({ lang, t, headerHtml, pie, huella }) 
   function barraFiltros(dia, hoy) {
     const orden = `<div class="agenda-filter-divider"></div><div class="agenda-sort-slot" id="cxAgendaSortSlot">${sortMenuHtml('cxAgendaSort', 'category')}</div>`;
     const filtros = filterMenuHtml(gruposCx, newFilters(gruposCx), { idPrefix: 'cxAgendaFilter', label: t('filter.title'), clearLabel: t('filter.clear'), buttonClass: 'agenda-filter-btn', activeClass: 'agenda-filter-btn--active' });
-    return `<section class="agenda-filters" id="cxAgendaFilters" aria-label="${esc(t('cx.title'))}"><div class="agenda-filters__inner">${disciplineSwitchHtml('cyclocross', hoy)}<span class="agenda-date">${agendaDateHtml(dia)}</span><div class="agenda-filter-slot" id="cxAgendaFilterSlot">${filtros}</div>${orden}</div></section>`;
+    return `<section class="agenda-filters" id="cxAgendaFilters" aria-label="${esc(t('cx.title'))}"><div class="agenda-filters__inner">${disciplineSwitchHtml('cyclocross', hoy)}${agendaDateTextHtml(dia)}<div class="agenda-filter-slot" id="cxAgendaFilterSlot">${filtros}</div>${orden}</div></section>`;
   }
 
   return async function componerPortada(item, activos) {
@@ -71,7 +71,7 @@ export async function crearFamiliaPortada({ lang, t, headerHtml, pie, huella }) 
     const season = cxSeason();
     const destacadas = new Set(input.featured.map(fila => fila.cxRaceId));
     const filas = input.agenda.filter(race => race.seasonKey === season && cxListedInAgenda(race, lang)).map(race => ({ ...race, featured: destacadas.has(race.id) }));
-    const rondas = cxTournamentRounds(input.rondas.filter(race => race.seasonKey === season), season);
+    const rondas = cxTournamentRounds(input.rondas.filter(race => race.seasonKey === season), season, input.rondas_externas?.[season]);
     const dias = cxRaceDays(filas);
     const carrerasDe = dia => cxSortDayRaces(filas, dia, 'category', race => filterBroadcastsByRegion(race.cx_broadcasts || []));
     let dia = cxClampDay(hoy, season);

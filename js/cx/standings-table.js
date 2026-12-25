@@ -1,8 +1,10 @@
-import {findMatchingTeam,seoShortMonth} from '../shared.js';
+import {seoShortMonth} from '../shared/dates.js';
+import {findMatchingTeam} from '../shared/team-match.js';
 import {cxIsHidden} from '../services/cx-data.js';
 import {flagIconUrl} from '../flag-url.js';
 import {teamStripes} from '../team-appearance.js';
 import {t} from '../i18n.js';
+import {nationalSelectionName} from '../services/national-team-name.js';
 import {cxEsc as esc,cxRiderHeader,cxRankSort,cxStandingValueCells,cxStandingsBreakdown,cxRaceName,cxRaceUrl} from './presentation.js';
 
 // Bandera sin estilo en línea (tamaño y recorte en `.so-flag > img`,
@@ -18,10 +20,11 @@ function soFlag(code) {
 // por debajo. Con desglose por ronda (general por puntos calculada) la tabla se
 // desplaza en horizontal si no cabe; `roundHeader(raceId,index)` devuelve
 // {label,title,href} de cada columna.
-export function cxStandingsTableHtml({rows,state,mode,lang='es',locale='es-ES',teamList=[],roundHeader=()=>null}) {
+export function cxStandingsTableHtml({rows,state,mode,lang='es',locale='es-ES',teamList=[],roundHeader=()=>null,bySelection=false}) {
   const sorted=[...rows].sort(cxRankSort),values=cxStandingValueCells(sorted,mode,locale,lang);
   const breakdown=cxStandingsBreakdown(state,mode,locale);
-  const hasTeam=sorted.some(row=>String(row.teamName||'').trim());
+  const teamLabel=row=>bySelection?(nationalSelectionName(row.isoCode2,lang==='en')||''):(row.teamName||'');
+  const hasTeam=sorted.some(row=>String(teamLabel(row)).trim());
   const rounds=breakdown?breakdown.roundIds.map((id,index)=>({label:`#${index+1}`,...roundHeader(id,index)})):[];
   const roundTh=round=>{
     const label=esc(round.label),title=round.title?` title="${esc(round.title)}" aria-label="${esc(round.title)}"`:'';
@@ -30,9 +33,9 @@ export function cxStandingsTableHtml({rows,state,mode,lang='es',locale='es-ES',t
   const dropped=esc(t('cx.droppedResult'));
   const head=`<tr><th class="so-th res-th--rank">#</th><th class="so-th res-th--rider">${esc(cxRiderHeader(sorted))}</th>${hasTeam?`<th class="so-th res-th--team">${t('cx.team')}</th>`:''}<th class="so-th res-th--result">${esc(mode==='time'?t('cx.time'):t('cx.points'))}</th>${rounds.map(roundTh).join('')}</tr>`;
   const body=sorted.map(row=>{
-    const team=findMatchingTeam(row.teamName,teamList),stripes=team?teamStripes(team):'',value=values.get(row);
+    const label=teamLabel(row),team=bySelection?null:findMatchingTeam(label,teamList),stripes=team?teamStripes(team):'',value=values.get(row);
     const cells=breakdown?breakdown.cells(row).map(cell=>`<td class="so-td cx-td--round">${cell.dropped?`<s class="cx-round-dropped" title="${dropped}">${esc(cell.text)}</s>`:esc(cell.text)}</td>`).join(''):'';
-    return `<tr class="so-row"><td class="so-td res-td--rank">${esc(row.rank)}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(row.isoCode2)}</span><span class="res-rider-main"><span class="res-rider-name" translate="no">${esc(row.riderDisplay)}</span>${row.teamName?`<span class="res-rider-team" translate="no">${stripes}${esc(row.teamName)}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${row.teamName?`<span class="res-team-cell" translate="no">${stripes}${esc(row.teamName)}</span>`:''}</td>`:''}<td class="so-td res-td--result"><span class="${value.cls}">${esc(value.text)}</span></td>${cells}</tr>`;
+    return `<tr class="so-row"><td class="so-td res-td--rank">${esc(row.rank)}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(row.isoCode2)}</span><span class="res-rider-main"><span class="res-rider-name" translate="no">${esc(row.riderDisplay)}</span>${label?`<span class="res-rider-team" translate="no">${stripes}${esc(label)}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${label?`<span class="res-team-cell" translate="no">${stripes}${esc(label)}</span>`:''}</td>`:''}<td class="so-td res-td--result"><span class="${value.cls}">${esc(value.text)}</span></td>${cells}</tr>`;
   }).join('');
   const table=`<table class="so-table res-table cx-standings-table${breakdown?' cx-standings-table--rounds':''}"><thead>${head}</thead><tbody>${body}</tbody></table>`;
   if(!breakdown)return `<div class="res-table-wrap">${table}</div>`;
