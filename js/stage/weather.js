@@ -1,4 +1,4 @@
-import { esc, SEP } from '../shared.js';
+import { esc, SEP } from '../shared/html.js';
 import { t } from '../i18n.js';
 
 // Columna «Tiempo» de la tarjeta Horario. Lee public.race_weather (la escribe el

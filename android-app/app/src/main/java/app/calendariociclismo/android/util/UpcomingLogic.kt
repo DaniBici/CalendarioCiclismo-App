@@ -39,6 +39,7 @@ data class UpcomingRoadDayRaw(
     val finishLocation: String? = null,
     val finishLocationEn: String? = null,
     val estimatedFinishTimeUtc: String? = null,
+    val startOrderImportedAt: String? = null,
     val profilePoint: JsonElement? = null,
 ) {
     fun toSummary(): UpcomingRoadDay = UpcomingRoadDay(
@@ -54,6 +55,7 @@ data class UpcomingRoadDayRaw(
         finishLocation = finishLocation,
         finishLocationEn = finishLocationEn,
         estimatedFinishTimeUtc = estimatedFinishTimeUtc,
+        hasStartOrder = !startOrderImportedAt.isNullOrEmpty(),
     )
 }
 
@@ -73,6 +75,8 @@ data class UpcomingRoadDay(
     val finishLocationEn: String? = null,
     /** Meta prevista (UTC); nula si la jornada no la tiene. */
     val estimatedFinishTimeUtc: String? = null,
+    /** Orden de salida importado (`startOrderImportedAt`). */
+    val hasStartOrder: Boolean = false,
 )
 
 /** Prueba o campeonato agrupado de carretera para Próximas. */
@@ -126,7 +130,7 @@ data class UpcomingRoadEvent(
 }
 
 enum class UpcomingMaterialKind {
-    LIST, SCHEDULE, GUIDE, MAP, ROUTE, PROFILE, TV, VIDEOS, RESULTS
+    LIST, START_ORDER, SCHEDULE, GUIDE, MAP, ROUTE, PROFILE, TV, VIDEOS, RESULTS
 }
 
 data class UpcomingMaterial(
@@ -427,6 +431,18 @@ object UpcomingLogic {
     fun roadHasInfo(event: UpcomingRoadEvent, recent: Boolean = false): Boolean =
         recent || event.liveDays.isNotEmpty() || !event.startlistImportedAt.isNullOrEmpty()
 
+    /**
+     * Prueba cuyos inscritos se abren directamente al tocar el evento: sin
+     * jornadas publicadas, no cancelada y con lista importada (en campeonatos
+     * agrupados, la primera prueba miembro con lista). Null si tiene ficha.
+     */
+    fun roadDirectStartlistRace(event: UpcomingRoadEvent): Race? {
+        if (event.liveDays.isNotEmpty()) return null
+        val race = if (event.isGroup) event.members.firstOrNull { it.startlistImportedAt != null } ?: return null
+            else event.race
+        return race.takeIf { RaceLogic.opensStartlistDirectly(it, hasPublishedDays = false) }
+    }
+
     /** Carrera a abrir al tocar un evento de carretera (en campeonatos agrupados,
      *  la primera prueba miembro con jornadas publicadas). */
     fun roadOpenTarget(event: UpcomingRoadEvent): Race {
@@ -700,11 +716,13 @@ object UpcomingLogic {
     }
 
     /** Con la prueba en marcha (hoy entre la salida y la llegada), «Perfil» en
-     *  singular: lleva al perfil de la jornada del día, no a la competición. */
+     *  singular: lleva al perfil de la jornada del día, no a la competición.
+     *  En una prueba por etapas, la lista solo hasta su segundo día; el orden de
+     *  salida, justo detrás, el de hoy o el siguiente (`roadStartOrderDay`). */
     fun roadMaterials(event: UpcomingRoadEvent, media: UpcomingMediaFacts, todayKey: String): List<UpcomingMaterial> {
         val days = event.liveDays
         val result = mutableListOf<UpcomingMaterial>()
-        if (event.startlistImportedAt != null) {
+        if (event.startlistImportedAt != null && (!event.isStageRace || todayKey <= addDays(event.startDate, 1))) {
             val provisional = event.startlistProvisional
             result.add(
                 UpcomingMaterial(
@@ -713,6 +731,9 @@ object UpcomingLogic {
                     isProvisionalList = provisional,
                 ),
             )
+        }
+        if (roadStartOrderDay(event, todayKey) != null) {
+            result.add(UpcomingMaterial(UpcomingMaterialKind.START_ORDER, LocaleHolder.t("Orden de salida", "Start order")))
         }
         if (days.any { it.hasRoute }) {
             result.add(UpcomingMaterial(UpcomingMaterialKind.ROUTE, LocaleHolder.t("Recorrido", "Route")))
@@ -737,6 +758,24 @@ object UpcomingLogic {
             }
         }
         return result
+    }
+
+    /** Jornada con orden de salida de hoy o la siguiente que lo tenga. */
+    fun roadStartOrderDay(event: UpcomingRoadEvent, todayKey: String): UpcomingRoadDay? =
+        event.liveDays
+            .filter { it.hasStartOrder && it.dateKey >= todayKey }
+            .minWithOrNull(compareBy({ it.dateKey }, { it.stageNumber ?: 0 }))
+
+    /**
+     * «Así está la carrera»: prueba por etapas en curso con clasificaciones de
+     * una etapa anterior y ninguna de las jornadas de hoy (aún sin disputar o
+     * descanso). El trofeo abre entonces la General de la última etapa con datos.
+     */
+    fun roadStandings(event: UpcomingRoadEvent, resultDayIds: Set<String>, todayKey: String): Boolean {
+        if (!event.isStageRace || todayKey < event.startDate || todayKey > event.endDate) return false
+        val days = event.liveDays
+        return days.any { it.dateKey < todayKey && it.id in resultDayIds } &&
+            days.none { it.dateKey == todayKey && it.id in resultDayIds }
     }
 
     /**
@@ -956,9 +995,19 @@ object UpcomingLogic {
     fun isUnderway(startDateKey: String, todayKey: String): Boolean = startDateKey < todayKey
 
     /** Resultados aparece con la prueba en marcha con ficha o con resultados publicados (también una prueba de un día ya corrida). Sin contenido: enlaza a Resultados. */
-    fun withResults(materials: List<UpcomingMaterial>, underway: Boolean, hasInfo: Boolean, hasResults: Boolean): List<UpcomingMaterial> =
+    /** Con `standings`, el mismo trofeo se titula «Así está la carrera». */
+    fun withResults(
+        materials: List<UpcomingMaterial>,
+        underway: Boolean,
+        hasInfo: Boolean,
+        hasResults: Boolean,
+        standings: Boolean = false,
+    ): List<UpcomingMaterial> =
         if (!((underway && hasInfo) || hasResults) || materials.any { it.kind == UpcomingMaterialKind.RESULTS }) materials
-        else materials + UpcomingMaterial(UpcomingMaterialKind.RESULTS, LocaleHolder.t("Resultados", "Results"))
+        else materials + UpcomingMaterial(
+            UpcomingMaterialKind.RESULTS,
+            if (standings) LocaleHolder.t("Así está la carrera", "Race standings") else LocaleHolder.t("Resultados", "Results"),
+        )
 
     /** Prueba de carretera (no agrupada) con resultados in-house publicados; los campeonatos agrupados muestran materiales en sus pruebas. */
     fun roadHasResults(event: UpcomingRoadEvent, resultRaceIds: Set<String>): Boolean =

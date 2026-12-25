@@ -3,17 +3,18 @@
  * uci-ingest-riders.mjs — Ingestor del "catálogo oro" de CORREDORES desde la UCI
  * (fuente oficial). Es la fuente de los Continental: la UCI da
  * nombre/apellido YA SEPARADOS (givenName/familyName) + país + fecha de nacimiento + año,
- * sin Cloudflare, vía API JSON + fichas SSR.
+ * vía la API JSON del directorio de equipos (uci-teams.tech.uci.ch), con el mismo recolector
+ * acotado que el catálogo diario (scripts/uci-catalog/source.mjs).
  *
  * FLUJO (roster POR EQUIPO — uciProfileId es la clave inequívoca del perfil UCI)
  *   El teamCode de la UCI NO es único: lo comparten el equipo masculino y el femenino de un
  *   mismo patrocinador (Standard Insurance, Amani, HKSI, 7 Saber, Aisan/Handsling…), y a veces
  *   el teamName tampoco distingue (idéntico para ambos géneros). Por eso NO se agrupa por código:
  *   se usa el uciId de cada equipo (del team-map) para leer SU roster oficial.
- *   1. Por equipo: GET /team-details/<uciId> (SSR), TeamDetailsModule → Riders y Neo.
- *      Usa givenName/familyName estructurados. Excluye Trainees y Management;
+ *   1. Por equipo: /team-redirect/<uciId> → plantilla del directorio (Riders, Neo y Specialists).
+ *      Usa givenName/familyName estructurados, nacimiento y país. Excluye Trainees y personal;
  *      los stagiaires tienen un flujo independiente con afiliación temporal.
- *   2. Por corredor: GET /rider-details/<id> (SSR) → D.O.B (dd.mm.yyyy → YYYY-MM-DD) + país.
+ *   2. Por corredor: ficha /api/team-directory/people/<UCI ID>, solo para clasificar el panel.
  *   3. Matching token-set + desempate por fecha contra el CATÁLOGO GLOBAL del género
  *      (--db-men/--db-women: TODAS las filas riders_* + huérfanos) → update / move / create.
  *   4. Emite plan JSON + SQL idempotente (team_seasons del año + upsert riders_* +
@@ -45,8 +46,7 @@
  */
 'use strict';
 
-import { chromium } from 'playwright';
-import { parseUciTeamRoster } from './uci-team-roster.mjs';
+import { Collector } from '../uci-catalog/source.mjs';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 
@@ -64,9 +64,7 @@ const EMIT_SQL = getArg('emit-sql');
 const LIMIT_TEAMS = parseInt(getArg('limit-teams') || '0', 10);
 const CACHE_DIR = getArg('cache-dir') || 'scripts/results-fetchers/_riders_run/uci-cache';
 
-const UA = 'calendariociclismo-bot/1.0 (+https://calendariociclismo.app)';
 const log = (...a) => process.stderr.write(a.join(' ') + '\n');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── fold canónica (espejo del plan / xmatch) ──────────
 function fold(s) {
@@ -112,49 +110,16 @@ const ISO3to2 = {
 };
 const iso2 = (iso3) => ISO3to2[String(iso3 || '').toUpperCase()] || null;
 
-// dd.mm.yyyy → YYYY-MM-DD (y otros formatos por si acaso)
-function normDate(raw) {
-  if (!raw) return null;
-  let m = raw.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/);
-  if (m) return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
-  m = raw.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  return null;
-}
-const idFromUrl = (u) => { const m = String(u || '').match(/\/rider-details\/(\d+)/); return m ? m[1] : null; };
 const cacheRead = (file) => { try { return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null; } catch { return null; } };
 const cacheWrite = (file, obj) => { try { mkdirSync(CACHE_DIR, { recursive: true }); writeFileSync(file, JSON.stringify(obj)); } catch (e) { log('  cache write fail: ' + e.message); } };
 
-// Plantilla habitual: únicamente Riders y Neo. Trainees se importa por separado.
-async function fetchRoster(page, uciTeamProfileId) {
-  // No reutilizar las cachés antiguas: perdían la sección de procedencia.
-  const file = join(CACHE_DIR, `team-${uciTeamProfileId}-regular-v2.json`);
+// Plantilla habitual (Riders, Neo y Specialists) con nacimiento y país. Trainees se importa por separado.
+async function fetchRoster(collector, uciTeamProfileId) {
+  const file = join(CACHE_DIR, `team-${uciTeamProfileId}-${YEAR}-regular-v3.json`);
   const cached = cacheRead(file);
   if (cached) return cached;
-  const response = await page.goto(`https://www.uci.org/team-details/${uciTeamProfileId}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
-  if (!response?.ok()) throw new Error(`UCI ${uciTeamProfileId}: HTTP ${response?.status()}`);
-  const { regular } = parseUciTeamRoster(await page.content());
-  cacheWrite(file, regular);
-  return regular;
-}
-
-// ── Ficha de corredor (SSR): DOB + país (ISO-3) ──────────────────────
-async function fetchRiderDetail(page, uciProfileId) {
-  const file = join(CACHE_DIR, `rider-${uciProfileId}.json`);
-  const cached = cacheRead(file);
-  if (cached) return cached;
-  let out = { dob: null, nat3: null, http: 0 };
-  try {
-    const resp = await page.goto(`https://www.uci.org/rider-details/${uciProfileId}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForTimeout(120);
-    const data = await page.evaluate(() => {
-      const t = document.body?.innerText || '';
-      const dob = (t.match(/D\.O\.B\s*\n?\s*(\d{1,2}\.\d{1,2}\.\d{4})/i) || [])[1] || null;
-      const nat = (t.match(/Nationality\s*\n?\s*([A-Z]{3})/i) || [])[1] || null;
-      return { dob, nat };
-    });
-    out = { dob: normDate(data.dob), nat3: data.nat || null, http: resp ? resp.status() : 0 };
-  } catch (e) { out = { dob: null, nat3: null, http: 'ERR' }; }
+  const { regular } = await collector.teamRoster(uciTeamProfileId, YEAR);
+  const out = regular.map(({ uciProfileId, givenName, familyName, countryCode, birthDate }) => ({ uciProfileId, givenName, familyName, countryCode, birthDate }));
   cacheWrite(file, out);
   return out;
 }
@@ -296,11 +261,8 @@ async function main() {
   const dbWomen = DB_WOMEN && existsSync(DB_WOMEN) ? JSON.parse(readFileSync(DB_WOMEN, 'utf8')) : [];
   log(`Catálogo global: men=${dbMen.length} women=${dbWomen.length}  ·  equipos objetivo=${targets.length}`);
 
-  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
-  const ctx = await browser.newContext({ userAgent: UA, locale: 'en-US', viewport: { width: 1366, height: 1400 } });
-  const page = await ctx.newPage();
-  await page.goto('https://www.uci.org/', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
-  await page.waitForTimeout(600);
+  // Mismos presupuestos y User-Agent que el catálogo diario: 1 petición/s, sin eludir 401/403/429.
+  const collector = new Collector();
 
   const fullPlan = [];
   const sqlBlocks = [];
@@ -310,24 +272,17 @@ async function main() {
     ti++;
     if (!team.uciId) { log(`  ⚠️ ${team.teamCode} ${team.dbName} sin uciId — saltado`); continue; }
     // 1) roster oficial del equipo (cacheado)
-    const rawRoster = await fetchRoster(page, team.uciId);
+    const rawRoster = await fetchRoster(collector, team.uciId);
     if (!rawRoster.length) { log(`  [${ti}/${targets.length}] ${team.teamCode} ${team.dbName}: 0 corredores — saltado`); summary.push({ code: team.teamCode, dbName: team.dbName, roster: 0 }); continue; }
 
     const dbRiders = team.gender === 'male' ? dbMen : dbWomen;
     log(`\n  [${ti}/${targets.length}] ${team.teamCode} ${team.uciName} → ${team.dbName} (${team.gender}): ${rawRoster.length} corredores`);
 
-    // 2) DOB/país de la ficha y nombre/apellido estructurados del roster.
-    const roster = [];
-    for (const r of rawRoster) {
-      const detail = await fetchRiderDetail(page, r.uciProfileId);
-      const firstName = titleCase(r.givenName), lastName = titleCase(r.familyName);
-      const nat3 = detail.nat3 || r.countryCode;
-      roster.push({
-        uciProfileId: r.uciProfileId, firstName, lastName,
-        dob: detail.dob, countryCode: iso2(nat3), countryCode3: nat3,
-      });
-      await sleep(180);
-    }
+    // 2) Nombre/apellido estructurados, nacimiento y país de la plantilla.
+    const roster = rawRoster.map((r) => ({
+      uciProfileId: r.uciProfileId, firstName: titleCase(r.givenName), lastName: titleCase(r.familyName),
+      dob: r.birthDate, countryCode: iso2(r.countryCode), countryCode3: r.countryCode,
+    }));
 
     const plan = roster.map((r) => matchRider(r, dbRiders, team.dbId));
     const counts = { update: 0, move: 0, create: 0, orphan: 0, noDob: 0, byDate: 0 };
@@ -342,7 +297,6 @@ async function main() {
     sqlBlocks.push(buildTeamSql(team, plan));
     summary.push({ code: team.teamCode, dbName: team.dbName, gender: team.gender, roster: roster.length, ...counts });
   }
-  await browser.close();
 
   // 5) salida
   const totals = summary.reduce((a, s) => ({

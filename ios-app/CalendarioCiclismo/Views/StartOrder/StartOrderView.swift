@@ -424,9 +424,20 @@ struct StartOrderRow: View {
         return (viewModel.displayTime(entry.startTime), nil)
     }
 
+    /// Fila de corredor: en ancho compacto la fila entera abre su ficha
+    /// (`riderRowLink`); en las contrarrelojes por equipos, el equipo.
+    @ViewBuilder
     var body: some View {
+        if viewModel.isTtt {
+            row
+        } else {
+            row.riderRowLink(entry.riderId, name: entry.riderName)
+        }
+    }
+
+    private var row: some View {
         let (timeStr, shift) = timeText
-        HStack(spacing: StartOrderRow.columnSpacing) {
+        return HStack(spacing: StartOrderRow.columnSpacing) {
             StartOrderTimeColumn(layout: timeColumn) {
                 HStack(spacing: 3) {
                     if let shift { StartOrderDayShift(text: shift) }
@@ -464,6 +475,7 @@ struct StartOrderRow: View {
                         .foregroundStyle(teamName.isEmpty ? AppTheme.textMuted : Color.primary)
                         .lineLimit(2)
                 }
+                .teamLink(matchedTeam?.id, name: entry.teamName)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 // Dorsal en recuadro gris (radio de control), como en inscritos.
@@ -484,6 +496,7 @@ struct StartOrderRow: View {
                         }
                         RiderNameText(name: entry.riderName?.isEmpty == false ? entry.riderName! : "-", weight: .medium)
                             .foregroundStyle(entry.riderName?.isEmpty == false ? Color.primary : AppTheme.textMuted)
+                            .riderLink(entry.riderId, name: entry.riderName)
                         if let id = entry.riderId, let mark = viewModel.jerseys[id] {
                             JerseyIcon(mark: mark)
                         }
@@ -499,6 +512,7 @@ struct StartOrderRow: View {
                                 .foregroundStyle(AppTheme.textMuted)
                                 .lineLimit(1)
                         }
+                        .teamLink(resolved?.id, name: team)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

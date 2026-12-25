@@ -23,7 +23,7 @@
 // completo). El mapa no lleva perfil de altimetría superpuesto.
 
 import { t as defaultT, getLang } from './i18n.js';
-import { SEP } from './shared.js';
+import { SEP } from './shared/html.js';
 import { indicatorBadgeSVG } from './stage/elevation-profile.js';
 import { effectiveSummitAlt } from './stage/climb-detection.js';
 

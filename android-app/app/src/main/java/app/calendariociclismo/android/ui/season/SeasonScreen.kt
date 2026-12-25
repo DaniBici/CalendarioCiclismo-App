@@ -117,6 +117,10 @@ fun SeasonScreen(
      *  la pantalla vive dentro de CalendarScreen → añade TopAppBar con la action
      *  (esta pantalla no tenía topBar propio). */
     onSwitchView: (() -> Unit)? = null,
+    /** Mes con que abre (el de la fecha de Hoy o Próximas); sin él, [CalendarStart]. */
+    initialMonth: java.time.YearMonth? = null,
+    /** Flecha de volver en lugar de la marca. */
+    onBack: (() -> Unit)? = null,
 ) {
     val app = rememberApp()
     val haptic = rememberHaptics()
@@ -125,7 +129,7 @@ fun SeasonScreen(
     // El cintillo puede pedir una temporada concreta (CalendarNavigation).
     // Un año posterior al actual abre en su primer mes con carreras
     // (`bestPageIndex`).
-    var year by remember { mutableStateOf(CalendarNavigation.pendingSeasonYear.value ?: CalendarStart.initial().year) }
+    var year by remember { mutableStateOf(CalendarNavigation.pendingSeasonYear.value ?: initialMonth?.year ?: CalendarStart.initial().year) }
     var country by remember { mutableStateOf<String?>(null) }
     var yearMenuOpen by remember { mutableStateOf(false) }
     var countryMenuOpen by remember { mutableStateOf(false) }
@@ -219,12 +223,11 @@ fun SeasonScreen(
     val availableYears = remember(allRaces) {
         val currentYear = LocalDate.now().year
         val fromData = allRaces.mapNotNull { it.year }.toSet()
-        // Calendario solo ofrece la temporada actual y las futuras. Los datos
-        // offline pueden conservar años anteriores, pero no deben reaparecer
-        // en este selector.
-        (currentYear..(currentYear + 1)).toList()
-            .union(fromData)
-            .filter { it >= currentYear }
+        // Mismo rango que Mes e iOS: desde 2026 (primera temporada de la app)
+        // hasta el año siguiente. Antes solo se ofrecían la actual y las futuras
+        // y, desde enero, desaparecía la temporada recién terminada.
+        (2026..maxOf(2026, currentYear + 1)).toList()
+            .union(fromData.filter { it >= 2026 })
             .sortedDescending()
     }
     data class CountryEntry(val code: String, val label: String, val name: String)
@@ -263,6 +266,14 @@ fun SeasonScreen(
         // Solo existe "Todos" (colapsado por país con <5 carreras).
         if (months == listOf(0)) return 0
         val firstRealIdx = months.indexOfFirst { it > 0 }.coerceAtLeast(0)
+        // Abierto desde una fecha: su mes, el siguiente con carreras o, si ya
+        // no quedan en el año, el último.
+        if (initialMonth != null && year == initialMonth.year) {
+            val wanted = initialMonth.monthValue
+            return months.indexOfFirst { it == wanted }.takeIf { it >= 0 }
+                ?: months.indexOfFirst { it > wanted }.takeIf { it >= 0 }
+                ?: months.indexOfLast { it > 0 }.coerceAtLeast(0)
+        }
         if (year != LocalDate.now().year) return firstRealIdx
         val current = LocalDate.now().monthValue
         return months.indexOfFirst { it == current }.takeIf { it >= 0 }
@@ -333,7 +344,7 @@ fun SeasonScreen(
                 // la subvista Mes (la pantalla histórica no tenía TopAppBar y los
                 // selectores Año/País siguen siendo la primera fila de contenido).
                 if (onSwitchView != null) {
-                    CCSectionTopBar(title = stringResource(R.string.month_title)) {
+                    CCSectionTopBar(title = stringResource(R.string.month_title), onBack = onBack) {
                             CCSearchButton()
                             if (onSwitchView != null) {
                                 IconButton(onClick = {
@@ -428,7 +439,20 @@ fun SeasonScreen(
 
                 // Chips de mes — sincronizan bidireccionalmente con HorizontalPager
                 if (months.isNotEmpty()) {
+                    // El chip del mes activo se mantiene a la vista (al abrir en
+                    // diciembre desde la fecha de Hoy quedaba fuera, a la derecha).
+                    val chipsState = rememberLazyListState()
+                    LaunchedEffect(pagerState.currentPage, months) {
+                        val idx = pagerState.currentPage
+                        val layout = chipsState.layoutInfo
+                        val fullyVisible = layout.visibleItemsInfo.any {
+                            it.index == idx && it.offset >= layout.viewportStartOffset &&
+                                it.offset + it.size <= layout.viewportEndOffset
+                        }
+                        if (!fullyVisible) chipsState.animateScrollToItem((idx - 1).coerceAtLeast(0))
+                    }
                     LazyRow(
+                        state = chipsState,
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -492,6 +516,9 @@ fun SeasonScreen(
                                         val stageId = app.repository.oneDayRaceStageId(race.id)
                                         when {
                                             stageId != null -> navController.navigate(Routes.stage(stageId))
+                                            // Sin ficha pero con inscritos: la lista, sin aviso.
+                                            RaceLogic.opensStartlistDirectly(race, hasPublishedDays = false) ->
+                                                navController.navigate(Routes.startlist(race.id, fromPlaceholder = true))
                                             else -> modalItem = PlaceholderItem(race, null, race.websiteUrl)
                                         }
                                     }
@@ -499,7 +526,11 @@ fun SeasonScreen(
                                         val days = runCatching {
                                             app.repository.refreshRaceComplete(race.id).second
                                         }.getOrNull()
-                                        if (days.isNullOrEmpty()) {
+                                        if (days != null && days.isEmpty() &&
+                                            RaceLogic.opensStartlistDirectly(race, hasPublishedDays = false)
+                                        ) {
+                                            navController.navigate(Routes.startlist(race.id, fromPlaceholder = true))
+                                        } else if (days.isNullOrEmpty()) {
                                             modalItem = PlaceholderItem(race, null, race.websiteUrl)
                                         } else {
                                             navController.navigate(Routes.race(race.id))
@@ -516,7 +547,7 @@ fun SeasonScreen(
         PlaceholderModalOverlay(
             item = modalItem,
             onDismiss = { modalItem = null },
-        )
+            )
     }
 }
 

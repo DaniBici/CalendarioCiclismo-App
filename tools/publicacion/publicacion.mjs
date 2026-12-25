@@ -151,7 +151,7 @@ export async function reconstruirActivos(trabajo, salida, previos) {
 const FAMILIAS_DE_ACTIVOS = {
   isla: ['jornadas'], css: ['jornadas', 'regeneradas'], prePintado: ['jornadas', 'etapa'], hibrido: ['jornadas'], inscritos: ['jornadas', 'regeneradas'],
   portada: ['portada', 'hoy'], proximas: ['portada'], resultados: ['resultados'], calendario: ['calendario'], carrera: ['carrera', 'etapa'], etapa: ['etapa'],
-  hoy: ['hoy'], regeneradas: ['regeneradas', 'mercado', 'hoy'],
+  hoy: ['hoy'], regeneradas: ['regeneradas', 'mercado', 'hoy'], equipos: ['equipos'], videos: ['videos'],
 };
 const SIN_EFECTO = new Set(['pesos', 'mantenimiento', 'modoJornada', 'base']);
 const esActivo = valor => typeof valor === 'string' && /^\/a\/[^\s"'<>]+$/.test(valor);
@@ -196,13 +196,13 @@ export function compararActivos(viejos, nuevos) {
 export async function publicarPortada(publicador, portada, opciones = {}) {
   if (!portada) return null;
   for (const [ruta, texto] of Object.entries(archivosPortada(portada))) publicador.publicarRuta(ruta, texto);
-  return publicador.publicar(['home', 'agenda', 'prox-home', 'prox-hub', 'prox-cx', 'prox-road', 'prox-pcx', 'prox-proad'].map(destino => ({ familia: 'portada', destino, ruta: portada.ruta, agenda: portada.agenda, rondas: portada.rondas, featured: portada.featured, today_highlights: portada.today_highlights, races: portada.races, race_days: portada.race_days, cx_tournaments: portada.cx_tournaments })), opciones);
+  return publicador.publicar(['home', 'agenda', 'prox-home', 'prox-hub', 'prox-cx', 'prox-road', 'prox-pcx', 'prox-proad'].map(destino => ({ familia: 'portada', destino, ruta: portada.ruta, agenda: portada.agenda, rondas: portada.rondas, rondas_externas: portada.rondas_externas, featured: portada.featured, today_highlights: portada.today_highlights, cintillo_riders: portada.cintillo_riders || [], cintillo_teams: portada.cintillo_teams || [], races: portada.races, race_days: portada.race_days, cx_tournaments: portada.cx_tournaments })), opciones);
 }
 
 /** Publica la portada de resultados. Solo escribe lo que cambia. */
 export async function publicarResultados(publicador, feed, portada, opciones = {}) {
   if (!feed || !portada) return null;
-  return publicador.publicar([{ familia: 'resultados', feed, portada: { agenda: portada.agenda, rondas: portada.rondas, featured: portada.featured } }], opciones);
+  return publicador.publicar([{ familia: 'resultados', feed, portada: { agenda: portada.agenda, rondas: portada.rondas, rondas_externas: portada.rondas_externas, featured: portada.featured } }], opciones);
 }
 
 /**
@@ -215,6 +215,9 @@ export async function publicarCarreras(publicador, tablas, { solo = null, soloCl
   const indice = buildIndex(tablas);
   const carreras = tablas.races.filter(race => (race.slug || race.slugEn) && (!solo || solo.has(race.id)));
   const datos = raceData(tablas, carreras.map(race => race.id), indice);
+  // Maillots: cada carrera, con solo los diseños de campeón que usa.
+  const disenos = new Map((tablas.resultados_jersey_designs || []).map(fila => [fila.key, fila]));
+  for (const dato of datos.values()) dato.jerseyDesigns = disenosDe(Object.values(dato.jerseys || {}).flat(), disenos);
   const diasDe = new Map();
   for (const dia of tablas.race_days) (diasDe.get(dia.raceId) || diasDe.set(dia.raceId, {}).get(dia.raceId))[dia.id] = dia;
   const entradas = carreras.map(race => {
@@ -233,6 +236,13 @@ export async function publicarCarreras(publicador, tablas, { solo = null, soloCl
   return publicador.publicar(entradas, opciones);
 }
 
+/** Filas de diseño (Map clave → fila) de los maillots de campeón de `filas`, con su variante «:female». */
+function disenosDe(filas, disenos) {
+  const claves = new Set();
+  for (const fila of filas) if (fila.jerseyKind === 'champion' && fila.designKey) claves.add(fila.designKey).add(`${fila.designKey}:female`);
+  return [...claves].map(clave => disenos.get(clave)).filter(Boolean);
+}
+
 /**
  * Publica perfil, mapa y orden de salida. `tablas`: el volcado de tools/site/prerender-auxiliares.sql.
  * `solo`: las carreras a publicar, retirando lo suyo que ya no sale. `soloDia`: una jornada (la puerta), sin
@@ -247,6 +257,8 @@ export async function publicarEtapas(publicador, tablas, { solo = null, soloDia 
     if (soloDia && dia.id !== soloDia) continue;
     for (const tipo of ['perfil', 'mapa', 'orden']) {
       const entrada = pageInputs(tipo, indice, dia.id);
+      // Los maillots de la jornada, con solo los diseños que usa: cada entrada viaja aparte al proceso de pintado.
+      if (entrada.jerseys) entrada.jerseys = { ...entrada.jerseys, designs: new Map(disenosDe([...entrada.jerseys.byRiderId.values()], entrada.jerseys.designs).map(fila => [fila.key, fila])) };
       if (!entrada.reason) entradas.push({ familia: 'etapa', tipo, entrada });
     }
   }
@@ -273,6 +285,26 @@ export async function publicarMercado(publicador, tablas, opciones = {}) {
 }
 
 /**
+ * Publica Vídeos: los archivos que lee su JS y las dos páginas. `dias`: leerVideos; `portada`: volcado de
+ * portada.sql, de donde sale el ciclocross. Solo se escribe lo que cambia.
+ */
+export async function publicarVideos(publicador, dias, portada, opciones = {}) {
+  const { archivosVideos, datosPaginasVideos } = await import('./familia-videos.mjs');
+  const { madridDate } = await import('../site/prerender-videos.mjs');
+  const entrada = { dias, portada, hoy: madridDate() };
+  const archivos = archivosVideos(entrada);
+  const version = createHash('sha1');
+  for (const [ruta, texto] of Object.entries(archivos)) {
+    publicador.publicarRuta(ruta, texto);
+    version.update(texto);
+  }
+  const fase = await publicador.publicar([{ familia: 'videos', datos: datosPaginasVideos(entrada) }], opciones);
+  // Al final: una pestaña abierta solo lo ve con todo lo anterior escrito.
+  publicador.publicarRuta('v/videos.txt', version.digest('hex').slice(0, 12));
+  return fase;
+}
+
+/**
  * Publica Hoy de carretera. `tablas`: volcado de hoy.sql; `portada`, lo que lee el cintillo;
  * `solo`, las fechas a repintar (cambia la hora, no los datos). Solo se escribe lo que cambia.
  */
@@ -289,14 +321,51 @@ export async function publicarHoy(publicador, tablas, portada, { solo = null, ..
       publicador.publicarRuta(`v/hoy/${dia}.txt`, createHash('sha1').update(texto).digest('hex').slice(0, 12));
     }
   }
-  const cintillo = { today_highlights: portada.today_highlights, races: portada.races, race_days: portada.race_days, cx_tournaments: portada.cx_tournaments };
+  const cintillo = { today_highlights: portada.today_highlights, cintillo_riders: portada.cintillo_riders || [], cintillo_teams: portada.cintillo_teams || [], races: portada.races, race_days: portada.race_days, cx_tournaments: portada.cx_tournaments };
   const fase = await publicador.publicar([{ familia: 'hoy', dias, anios, todas, solo, cintillo }], opciones);
   if (!solo && !fase.errores.length) publicador.retirarFamilia('hoy', fase.claves, new Set([DUEÑO_HOY]));
   return fase;
 }
 
+/**
+ * Equipos y Corredores (familia-equipos.mjs) por tandas: cede tras cada una y devuelve las claves. `base`:
+ * leerBaseEquipos; `resultados`: ResultadosCorredores con los corredores ya leídos. Sin `solo`, todo, con el
+ * índice de alcance (/equipos/alcance.json), y retira las fichas que ya no salen; con `solo`
+ * ({ equipos, corredores }), la portada y esas fichas.
+ */
+export async function* equiposPorTandas(publicador, base, resultados, { solo = null, porTanda = POR_TANDA_EQUIPOS, ...opciones } = {}) {
+  const { entradasEquipos, indiceAlcance, RUTA_ALCANCE_PUBLICADA } = await import('./equipos.mjs');
+  const { DUEÑO_EQUIPOS } = await import('./familia-equipos.mjs');
+  const entradas = entradasEquipos(base, resultados, { solo });
+  const claves = [];
+  let errores = 0;
+  for (let at = 0; at < entradas.length; at += porTanda) {
+    const fase = await publicador.publicar(entradas.slice(at, at + porTanda), opciones);
+    claves.push(...fase.claves);
+    errores += fase.errores.length;
+    yield fase;
+  }
+  const indice = indiceAlcance(base);
+  publicador.publicarRuta(RUTA_ALCANCE_PUBLICADA, JSON.stringify(indice));
+  publicador.activos.alcance = indice;
+  const retiradas = !solo && !errores ? publicador.retirarFamilia('equipos', claves, new Set([DUEÑO_EQUIPOS])) : [];
+  return { claves, errores, retiradas };
+}
+const POR_TANDA_EQUIPOS = 100;
+
+/** Equipos y Corredores de una vez (equiposPorTandas sin ceder). */
+export async function publicarEquipos(publicador, base, resultados, opciones = {}) {
+  const tandas = equiposPorTandas(publicador, base, resultados, opciones);
+  const fases = [];
+  for (;;) {
+    const { value, done } = await tandas.next();
+    if (done) return { ...value, fases };
+    fases.push(value);
+  }
+}
+
 const POR_TANDA = 120;
-const tandas = lista => Array.from({ length: Math.ceil(lista.length / POR_TANDA) }, (_, at) => lista.slice(at * POR_TANDA, (at + 1) * POR_TANDA));
+const tandas = (lista, porTanda = POR_TANDA) => Array.from({ length: Math.ceil(lista.length / porTanda) }, (_, at) => lista.slice(at * porTanda, (at + 1) * porTanda));
 
 function jornadasDe(jornadas, ids) {
   const carreras = new Set(ids);
@@ -321,7 +390,7 @@ async function* competicionesPorTandas(publicador, jornadas, ids, generacion = 0
   const claves = [];
   for (const tanda of tandas(ids)) {
     const tablas = jornadasDe(jornadas, tanda);
-    for (const [ruta, texto] of Object.entries(await archivosFamiliasBase({ jornadas: tablas }))) publicador.publicarRuta(ruta, texto);
+    await publicador.publicarRutas(await archivosFamiliasBase({ jornadas: tablas }));
     const fase = await publicador.publicar([{ familia: 'regeneradas', tipo: 'competicion', tablas, generacion }]);
     claves.push(...fase.claves);
     yield;
@@ -341,17 +410,19 @@ export const publicarCompeticiones = (publicador, jornadas, ids, generacion = 0)
 
 /**
  * Publica fichas CX y torneos con el volcado de prerender-cx.sql. Sin `temporada` ni `solo`, todos;
- * si no, los de esa temporada y las carreras del conjunto `solo`, de cualquier temporada. Cede tras cada tanda.
+ * si no, los de esa temporada y las carreras del conjunto `solo`, de cualquier temporada. Cede tras cada tanda
+ * (`porTanda` carreras): el servicio atiende otros cambios entre una y otra.
  */
-async function* cxPorTandas(publicador, cx, { temporada = null, solo = null, generacion = 0 } = {}) {
+export async function* cxPorTandas(publicador, cx, { temporada = null, solo = null, generacion = 0, porTanda = POR_TANDA } = {}) {
   const { archivosFamiliasBase } = await import('./familias-base.mjs');
-  for (const [ruta, texto] of Object.entries(await archivosFamiliasBase({ cx }))) publicador.publicarRuta(ruta, texto);
+  await publicador.publicarRutas(await archivosFamiliasBase({ cx }));
   const carreras = cx.races.filter(race => (!temporada && !solo) || (temporada && race.seasonKey === temporada) || solo?.has(race.id));
   const torneos = [...new Set(carreras.map(race => race.tournamentId).filter(Boolean))];
   const claves = [];
   // La primera tanda lleva el volcado: el proceso de pintado conserva su índice para las demás.
   await publicador.publicar([{ familia: 'regeneradas', tipo: 'cx', tablas: cx, generacion }]);
-  for (const tanda of tandas(carreras.map(race => race.id))) {
+  yield;
+  for (const tanda of tandas(carreras.map(race => race.id), porTanda)) {
     const fase = await publicador.publicar([{ familia: 'regeneradas', tipo: 'cx', carreras: tanda, generacion }]);
     claves.push(...fase.claves);
     yield;
@@ -371,7 +442,7 @@ export async function publicarCampeonatos(publicador, tablas, portada) {
   const { datosCampeonatos } = await import('./familias-base.mjs');
   const filas = await datosCampeonatos(tablas);
   publicador.publicarRuta('d/campeonatos.json', JSON.stringify(filas));
-  const cintillo = { today_highlights: portada.today_highlights, races: portada.races, race_days: portada.race_days, cx_tournaments: portada.cx_tournaments };
+  const cintillo = { today_highlights: portada.today_highlights, cintillo_riders: portada.cintillo_riders || [], cintillo_teams: portada.cintillo_teams || [], races: portada.races, race_days: portada.race_days, cx_tournaments: portada.cx_tournaments };
   return publicador.publicar([{ familia: 'regeneradas', tipo: 'campeonatos', filas, cintillo }]);
 }
 
@@ -387,7 +458,7 @@ export async function* regeneradasPorTandas(publicador, activos, volcados, { gen
   const vigentes = new Set();
   const conservar = ruta => vigentes.add(ruta);
   const escribir = (ruta, texto) => { conservar(ruta); publicador.publicarRuta(ruta, texto); };
-  const inscritosSinLista = publicarInscritosSinLista(activos, publicador.salida, escribir, conservar);
+  const inscritosSinLista = await publicarInscritosSinLista(activos, publicador.salida, escribir, conservar);
   const retiradas = publicador.retirarRutasAusentes('regeneradas', vigentes).length;
   // Fichas CX antes que la competición: la portada enlaza a ellas.
   const fichas = yield* cxPorTandas(publicador, volcados.cx, { generacion });
@@ -403,7 +474,7 @@ export const publicarRegeneradas = (publicador, activos, volcados, opciones = {}
 /** Publica el calendario con sus archivos de datos. Solo escribe lo que cambia. */
 export async function publicarCalendario(publicador, temporada, opciones = {}) {
   if (!temporada) return null;
-  for (const [ruta, texto] of Object.entries(archivosCalendario(temporada))) publicador.publicarRuta(ruta, texto);
+  await publicador.publicarRutas(archivosCalendario(temporada));
   return publicador.publicar([{ familia: 'calendario', temporada: { races: temporada.races, race_days: temporada.race_days, challenge_groups: temporada.challenge_groups } }], opciones);
 }
 
@@ -744,6 +815,41 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       mkdirSync(join(trabajo, 'datos'), { recursive: true });
       writeFileSync(join(trabajo, 'datos/portada.json'), JSON.stringify(volcado));
       console.log(`Portada leída en ${Math.round(performance.now() - inicio)} ms: ${volcado.agenda.length} pruebas, ${volcado.today_highlights.length} entradas de cintillo`);
+    },
+    // Equipos y Corredores en un árbol propio (--arbol), con datos reales; con --puerto, además lo sirve.
+    equipos: async () => {
+      const salida = opciones.arbol || join(trabajo, 'arbol-equipos');
+      mkdirSync(salida, { recursive: true });
+      const inicio = performance.now();
+      const activos = { ...await activosDe(trabajo, salida), modoJornada: 'isla', base: process.env.CC_BASE || join(trabajo, 'base') };
+      const construido = performance.now();
+      const publicador = new Publicador({ salida, activos, estado: join(trabajo, 'publicadas-equipos.json') });
+      await publicador.iniciar();
+      const { leerBaseEquipos, ResultadosCorredores } = await import('./equipos.mjs');
+      // Las lecturas van en transacciones de solo lectura (equipos.mjs, enLectura): sin SET de sesión.
+      const cliente = await conectar();
+      const base = await leerBaseEquipos(cliente);
+      const leidaBase = performance.now();
+      const archivo = join(trabajo, 'equipos-resultados.json');
+      const resultados = new ResultadosCorredores(archivo);
+      const faltan = base.corredores.filter(id => !resultados.tiene(id));
+      await resultados.leer(cliente, faltan);
+      resultados.podar(new Set(base.corredores));
+      writeFileSync(archivo, resultados.serializar());
+      await cliente.end();
+      const leidos = performance.now();
+      const { claves, errores, retiradas, fases } = await publicarEquipos(publicador, base, resultados, { forzar: true });
+      const fin = performance.now();
+      console.log(JSON.stringify({
+        activosMs: ms(construido - inicio), baseMs: ms(leidaBase - construido), resultadosMs: ms(leidos - leidaBase), corredoresLeidos: faltan.length,
+        publicarMs: ms(fin - leidos), pintadoCpuMs: ms(fases.reduce((n, fase) => n + fase.pintadoCpuMs, 0)),
+        equipos: base.equipos.length, corredores: base.corredores.length, paginas: claves.length, errores, muestraErrores: fases.flatMap(fase => fase.errores).slice(0, 10), retiradas: retiradas.length,
+      }, null, 1));
+      publicador.cerrar();
+      if (opciones.puerto) {
+        await crearServidor({ puerto: Number(opciones.puerto), tls: certificado(join(trabajo, 'tls')), raiz: salida, espejo: { origen: 'https://calendariociclismo.app', cache: join(trabajo, 'espejo') } });
+        console.log(`Sirviendo en https://localhost:${opciones.puerto}/equipos/`);
+      }
     },
     familia: () => familia(trabajo), head: () => cotejarHead(trabajo), servir: () => servir(trabajo, opciones), vigilar: () => vigilar(trabajo, opciones) };
   if (!ordenes[opciones.orden]) throw new Error(`Orden desconocida: ${opciones.orden}`);

@@ -1,7 +1,8 @@
-// Isla de Últimos resultados, Ciclocross y el ránking UCI: el HTML ya está completo. Cambia de
-// vista con las plantillas de la página y pone la URL de la vista (js/results/feed-pages.js) sin
-// recargar, trae días anteriores de los archivos por mes y comprueba si hay una versión nueva.
-// Sin lecturas de Supabase.
+// Isla de Últimos resultados, Ciclocross, Victorias y el ránking UCI: el HTML ya está completo.
+// Cambia de vista con las plantillas de la página y pone la URL de la vista
+// (js/results/feed-pages.js) sin recargar, trae días anteriores de los archivos por mes, pinta
+// Victorias con el filtro y la temporada elegidos (js/results/wins.js) y comprueba si hay una
+// versión nueva. Sin lecturas de Supabase.
 // Pantalla de carga de marca si la página tarda: se monta sin marcador y se retira al terminar
 // load y asentar fuentes e imágenes (js/page-loading.js).
 import '../../../js/page-loading.js';
@@ -11,12 +12,12 @@ import { RESULTS_SEASON_START, previousResultsWindow } from '../../../js/service
 import { roadPinned, setRoadPinned } from '../../../js/services/today-season.js';
 import { patchHtml } from '../../../js/dom-patch.js';
 import { initI18n } from '../../../js/i18n.js';
-import { bindFilterMenu } from '../../../js/components/filter-menu.js';
+import { bindFilterMenu, filtersActive, saveFilters } from '../../../js/components/filter-menu.js';
 import { bindMenuButtons } from '../../../js/components/menu-button.js';
-import { scheduleResultsTip } from '../../../js/components/today-tip.js';
 import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, CX_FILTERS_KEY, cxFilterGroups, loadRoadFilters, loadCxFilters, filterLabels } from '../../../js/race-filters.js';
 import { aplicarFiltros } from './filtros-resultados.js';
-import { feedPageFromPath, pageGender, pageView, viewPage } from '../../../js/results/feed-pages.js';
+import { feedPageFromPath, pageGender, pagePeriod, pageView, viewPage } from '../../../js/results/feed-pages.js';
+import { WINS_FILTER_GROUPS, newWinsState, winsBodyHtml, winsStateAfter } from '../../../js/results/wins.js';
 
 const COMPROBACION_MS = 60_000;
 const CX_VENTANA = 14;
@@ -39,6 +40,7 @@ const lang = main.dataset.lang;
 
 let vista = panel.dataset.view;
 let genero = panel.dataset.genero || 'male';
+let periodo = panel.dataset.periodo || 'annual';
 // Página de cada URL: título, descripción, h1 y rutas ES y EN.
 let paginas = JSON.parse(document.getElementById('feedPages').textContent);
 let pagina = main.dataset.pagina;
@@ -48,30 +50,70 @@ let cxDesde = main.dataset.cxDesde;
 const guardadas = new Map();
 const archivos = new Map();
 
-// El ránking se trae aparte: sin esperar a usarlo, para que cambiar de pestaña sea inmediato.
-let ranking = null;
-function cargarRanking() {
-  ranking ||= fetch(`/f/resultados-${lang}/ranking.html`, { cache: 'no-cache' }).then(respuesta => {
-    if (!respuesta.ok) throw new Error(`Ránking: ${respuesta.status}`);
+// Victorias y los ránkings se traen aparte: sin esperar a usarlos, para que cambiar de pestaña
+// sea inmediato. Cada panel lleva el nombre de su página (viewPage).
+let aparte = null;
+function cargarAparte() {
+  aparte ||= fetch(`/f/resultados-${lang}/aparte.html`, { cache: 'no-cache' }).then(respuesta => {
+    if (!respuesta.ok) throw new Error(`Ránkings: ${respuesta.status}`);
     return respuesta.text();
   }).then(html => {
-    document.querySelectorAll('template[data-panel^="ranking-"]').forEach(nodo => nodo.remove());
+    document.querySelectorAll('template[data-aparte]').forEach(nodo => nodo.remove());
     document.querySelector('.site-footer').insertAdjacentHTML('beforebegin', html);
-  }).catch(error => { ranking = null; throw error; });
-  return ranking;
+  }).catch(error => { aparte = null; throw error; });
+  return aparte;
 }
 const alReposar = window.requestIdleCallback || (hecho => setTimeout(hecho, 1500));
-addEventListener('load', () => alReposar(() => cargarRanking().catch(() => {})), { once: true });
+addEventListener('load', () => alReposar(() => cargarAparte().catch(() => {})), { once: true });
 
 const plantilla = selector => document.querySelector(`template[${selector}]`);
 const panelDe = nombre => plantilla(`data-panel="${nombre}"`)?.content.cloneNode(true) ?? null;
+const conGenero = nombre => nombre === 'wins' || nombre === 'ranking';
+const panelActual = () => viewPage(vista, genero, periodo);
 
-// En las páginas del ránking, el género de la página viaja en el panel y el otro en su plantilla.
-if (vista === 'ranking' && !plantilla(`data-panel="ranking-${genero}"`)) {
+// En las páginas con género, el panel de la página viaja a la vista y el del otro, en su plantilla.
+if (conGenero(vista) && !plantilla(`data-panel="${panelActual()}"`)) {
   const propia = document.createElement('template');
-  propia.dataset.panel = `ranking-${genero}`;
+  propia.dataset.panel = panelActual();
+  propia.dataset.aparte = '';
   propia.innerHTML = panel.innerHTML;
   document.querySelector('.site-footer').before(propia);
+}
+
+// Filtros de carretera, los de Hoy y Calendario: una sola selección para Carretera y Victorias,
+// que solo muestra el nivel.
+const filtrosRuta = loadRoadFilters();
+
+// Victorias: temporada, corredores o equipos y filas a la vista. El historial lo guarda para volver
+// de una ficha a la misma lista.
+let victorias = history.state?.victorias ?? newWinsState();
+const filasVictorias = new Map();
+async function leerVictorias(temporada) {
+  if (!filasVictorias.has(temporada)) {
+    const respuesta = await fetch(`/f/resultados-${lang}/victorias-${temporada}.json`, { cache: 'no-cache' });
+    if (!respuesta.ok) throw new Error(`Victorias: ${respuesta.status}`);
+    filasVictorias.set(temporada, await respuesta.json());
+  }
+}
+const victoriasDePartida = () => JSON.stringify(victorias) === JSON.stringify(newWinsState());
+const htmlVictorias = () => winsBodyHtml(filasVictorias.get(victorias.season) ?? null, { gender: genero, state: victorias, levels: filtrosRuta.level, isEn: lang === 'en' });
+
+// Con las filas ya leídas pinta al momento. Mientras llegan, la vista de partida sin filtros es la
+// del servidor; en las demás, los botones ya elegidos.
+async function mostrarVictorias({ esperar = false } = {}) {
+  const { season } = victorias;
+  if (!filasVictorias.has(season)) {
+    const servidor = victoriasDePartida() && !filtersActive(WINS_FILTER_GROUPS, filtrosRuta) && panelDe(panelActual());
+    if (servidor) panel.replaceChildren(servidor);
+    else if (!esperar) patchHtml(panel, htmlVictorias());
+    try { await leerVictorias(season); } catch (error) {
+      console.error('[resultados] victorias', error);
+      if (vista === 'wins' && !servidor && !esperar) panel.querySelector('.startlist-empty')?.replaceChildren(main.dataset.error);
+      return;
+    }
+    if (vista !== 'wins' || victorias.season !== season) return;
+  }
+  patchHtml(panel, htmlVictorias());
 }
 
 // <head> y h1 de la página `nueva`: lo que lee un buscador al llegar a su URL.
@@ -97,26 +139,30 @@ function ponerCabeza(nueva) {
 }
 
 // URL de la vista visible. La portada (/resultados/) puede mostrar Ciclocross o Carretera: el
-// estado del historial guarda la vista para volver a ella con «atrás».
+// estado del historial guarda la vista para volver a ella con «atrás». `victorias`, solo si no es
+// la de partida: el script previo al primer pintado espera entonces a sus datos.
+const estadoActual = () => ({ vista, genero, periodo, ...(vista === 'wins' && !victoriasDePartida() ? { victorias } : {}) });
 function irA(nueva) {
   const cambiaUrl = nueva !== pagina;
   pagina = nueva;
-  const estado = { vista, genero };
   const previo = history.state;
-  if (cambiaUrl || previo?.vista !== vista || previo?.genero !== genero) history.pushState(estado, '', paginas[nueva].path);
+  if (cambiaUrl || previo?.vista !== vista || previo?.genero !== genero || previo?.periodo !== periodo) history.pushState(estadoActual(), '', paginas[nueva].path);
   ponerCabeza(nueva);
   if (cambiaUrl && window.gtag) window.gtag('event', 'page_view', { page_location: window.gaLocation?.() ?? location.href, page_title: document.title });
 }
-history.replaceState({ vista, genero }, '', location.href);
+history.replaceState(estadoActual(), '', location.href);
 
-async function mostrarGenero(nuevo) {
-  genero = nuevo;
-  if (!plantilla(`data-panel="ranking-${nuevo}"`)) {
-    try { await cargarRanking(); } catch { return; }
-    if (genero !== nuevo || vista !== 'ranking') return;
+// Panel de Victorias o del ránking con el género y el periodo en curso.
+async function mostrarConGenero() {
+  const pedido = panelActual();
+  panel.dataset.genero = genero;
+  panel.dataset.periodo = periodo;
+  if (vista === 'wins') { await mostrarVictorias(); return; }
+  if (!plantilla(`data-panel="${pedido}"`)) {
+    try { await cargarAparte(); } catch { return; }
+    if (panelActual() !== pedido) return;
   }
-  panel.dataset.genero = nuevo;
-  panel.replaceChildren(panelDe(`ranking-${nuevo}`));
+  panel.replaceChildren(panelDe(pedido));
   bindRankingRows(panel);
 }
 
@@ -125,11 +171,11 @@ addEventListener('popstate', ({ state }) => {
   if (!nueva) return;
   pagina = nueva;
   const destino = state?.vista || pageView(nueva);
-  const destinoGenero = state?.genero || pageGender(nueva);
-  if (destino === 'ranking') {
-    if (vista !== 'ranking') mostrar('ranking', destinoGenero);
-    else if (destinoGenero !== genero) mostrarGenero(destinoGenero);
-  } else mostrar(destino);
+  genero = state?.genero || pageGender(nueva);
+  periodo = state?.periodo || pagePeriod(nueva);
+  victorias = state?.victorias ?? newWinsState();
+  if (destino !== vista) mostrar(destino);
+  else if (conGenero(vista)) mostrarConGenero();
   ponerCabeza(nueva);
 });
 
@@ -140,12 +186,12 @@ function colocar() {
 }
 
 function pintarPestanas() {
-  const actual = main.querySelector('.feed-hero > .feed-view-switch, .feed-hero > .feed-view-tabs');
+  const actual = main.querySelector('.feed-hero > .feed-view-switch');
   const nueva = plantilla(`data-pestanas="${vista}-${roadPinned() ? 1 : 0}"`);
   if (actual && nueva) actual.replaceWith(nueva.content.cloneNode(true));
 }
 
-function mostrar(nombre, nuevoGenero = genero) {
+function mostrar(nombre) {
   if (nombre === vista) return;
   const fragmento = document.createDocumentFragment();
   fragmento.append(...panel.childNodes);
@@ -154,13 +200,14 @@ function mostrar(nombre, nuevoGenero = genero) {
   panel.dataset.view = nombre;
   pintarPestanas();
   aplicarFiltros(main, panel, nombre);
-  if (nombre === 'ranking') {
-    // Lo anterior sigue a la vista si el ránking aún no ha llegado.
-    if (!plantilla(`data-panel="ranking-${nuevoGenero}"`)) panel.append(fragmento.cloneNode(true));
-    mostrarGenero(nuevoGenero);
+  if (conGenero(nombre)) {
+    // Lo anterior sigue a la vista si el panel nuevo aún no ha llegado.
+    if (nombre === 'ranking' && !plantilla(`data-panel="${panelActual()}"`)) panel.append(fragmento.cloneNode(true));
+    mostrarConGenero();
     return;
   }
   delete panel.dataset.genero;
+  delete panel.dataset.periodo;
   panel.replaceChildren(guardadas.get(nombre) ?? panelDe(nombre) ?? '');
   colocar();
 }
@@ -265,15 +312,25 @@ main.addEventListener('click', evento => {
     if (nuevaVentana) return;
     evento.preventDefault();
     mostrar(pestana.dataset.resultsView);
-    irA(viewPage(vista, genero));
+    irA(panelActual());
     return;
   }
-  const botonGenero = objetivo.closest('[data-ranking-gender]');
-  if (botonGenero) {
+  const { rankingGender, rankingPeriod } = objetivo.closest('[data-ranking-gender],[data-ranking-period]')?.dataset || {};
+  if (rankingGender || rankingPeriod) {
     if (nuevaVentana) return;
     evento.preventDefault();
-    if (botonGenero.dataset.rankingGender !== genero) mostrarGenero(botonGenero.dataset.rankingGender);
-    irA(viewPage('ranking', botonGenero.dataset.rankingGender));
+    const previo = panelActual();
+    genero = rankingGender || genero;
+    periodo = rankingPeriod || periodo;
+    if (panelActual() !== previo) mostrarConGenero();
+    irA(panelActual());
+    return;
+  }
+  const nuevas = vista === 'wins' && winsStateAfter(objetivo, victorias);
+  if (nuevas) {
+    victorias = nuevas;
+    mostrarVictorias();
+    history.replaceState(estadoActual(), '', location.href);
     return;
   }
   const mas = objetivo.closest('#feedMoreBtn');
@@ -294,22 +351,24 @@ async function comprobar() {
     if (version === metaVersion.content) return;
     const pagina = await fetch(location.pathname, { cache: 'no-cache' });
     if (!pagina.ok) return;
-    ranking = null;
-    await cargarRanking();
+    aparte = null;
+    await cargarAparte();
+    filasVictorias.clear();
+    if (vista === 'wins') await leerVictorias(victorias.season);
     const nuevo = new DOMParser().parseFromString(await pagina.text(), 'text/html');
     const nuevoMain = nuevo.getElementById('resultsContent');
     const nuevoPanel = nuevo.getElementById('resultsFeedPanel');
     const mismoDia = nuevoMain.dataset.hoy === main.dataset.hoy;
-    document.querySelectorAll('template[data-panel]:not([data-panel^="ranking-"]),template[data-pestanas]').forEach(nodo => nodo.remove());
+    document.querySelectorAll('template[data-panel]:not([data-aparte]),template[data-pestanas]').forEach(nodo => nodo.remove());
     const pie = document.querySelector('.site-footer');
-    nuevo.querySelectorAll('template[data-panel]:not([data-panel^="ranking-"]),template[data-pestanas]').forEach(nodo => pie.before(document.adoptNode(nodo)));
+    nuevo.querySelectorAll('template[data-panel]:not([data-aparte]),template[data-pestanas]').forEach(nodo => pie.before(document.adoptNode(nodo)));
     const nuevasPaginas = nuevo.getElementById('feedPages');
     if (nuevasPaginas) {
       paginas = JSON.parse(nuevasPaginas.textContent);
       document.getElementById('feedPages').textContent = nuevasPaginas.textContent;
       ponerCabeza(pagina);
     }
-    if (nuevoPanel.dataset.view !== vista) {
+    if (nuevoPanel.dataset.view !== vista && !conGenero(nuevoPanel.dataset.view)) {
       const inicial = document.createElement('template');
       inicial.dataset.panel = nuevoPanel.dataset.view;
       inicial.innerHTML = nuevoPanel.innerHTML;
@@ -317,8 +376,9 @@ async function comprobar() {
     }
     // La vista inicial llega en el panel de la página; las demás, en sus plantillas.
     const contenidoDe = nombre => {
-      if (nombre === nuevoPanel.dataset.view) return nuevoPanel.innerHTML;
-      const fuente = plantilla(`data-panel="${nombre === 'ranking' ? `ranking-${genero}` : nombre}"`);
+      if (nombre === 'wins') return htmlVictorias();
+      if (nombre === nuevoPanel.dataset.view && !conGenero(nombre)) return nuevoPanel.innerHTML;
+      const fuente = plantilla(`data-panel="${nombre === 'ranking' ? panelActual() : nombre}"`);
       if (!fuente) return '';
       const caja = document.createElement('div');
       caja.append(fuente.content.cloneNode(true));
@@ -363,24 +423,32 @@ document.addEventListener('visibilitychange', comprobar);
 // «Filtros»: la selección de Hoy y Calendario, que el menú guarda; las filas se filtran
 // leyéndola de nuevo (cliente/filtros-resultados.js). Las etiquetas en inglés esperan a su
 // diccionario.
-initI18n().then(() => {
+initI18n().then(async () => {
   const cxGrupos = cxFilterGroups(lang);
   const menus = [
-    { idPrefix: 'resultsRoadFilter', groups: ROAD_FILTER_GROUPS, storageKey: ROAD_FILTERS_KEY, filtros: loadRoadFilters() },
-    { idPrefix: 'resultsCxFilter', groups: cxGrupos, storageKey: CX_FILTERS_KEY, filtros: loadCxFilters(cxGrupos) },
+    { idPrefix: 'resultsRoadFilter', groups: ROAD_FILTER_GROUPS, filtros: filtrosRuta, guardar: [ROAD_FILTERS_KEY, ROAD_FILTER_GROUPS] },
+    { idPrefix: 'resultsWinsFilter', groups: WINS_FILTER_GROUPS, filtros: filtrosRuta, guardar: [ROAD_FILTERS_KEY, ROAD_FILTER_GROUPS] },
+    { idPrefix: 'resultsCxFilter', groups: cxGrupos, filtros: loadCxFilters(cxGrupos), guardar: [CX_FILTERS_KEY, cxGrupos] },
   ];
   bindMenuButtons();
   for (const menu of menus) {
-    bindFilterMenu(main, {
-      idPrefix: menu.idPrefix, groups: menu.groups, storageKey: menu.storageKey, activeClass: 'agenda-filter-btn--active',
-      clearLabel: filterLabels().clearLabel, getFilters: () => menu.filtros, setFilters: filtros => { menu.filtros = filtros; }, patch: patchHtml,
-      onChange: colocar,
-    }).render();
+    menu.render = bindFilterMenu(main, {
+      idPrefix: menu.idPrefix, groups: menu.groups, activeClass: 'agenda-filter-btn--active',
+      clearLabel: filterLabels().clearLabel, getFilters: () => menu.filtros, setFilters: filtros => Object.assign(menu.filtros, filtros), patch: patchHtml,
+      onChange: () => {
+        saveFilters(...menu.guardar, menu.filtros);
+        menus.filter(otro => otro !== menu && otro.filtros === menu.filtros).forEach(otro => otro.render());
+        if (vista === 'wins') mostrarVictorias();
+        colocar();
+      },
+    }).render;
+    menu.render();
   }
+  // Victorias con un filtro o una temporada guardados: sus datos, antes de enseñar la lista.
+  if (vista === 'wins') await mostrarVictorias({ esperar: true });
   // La chincheta de la 5.2.3 ya está convertida: la lista se pinta con su selección.
   panel.style.visibility = '';
   colocar();
-  scheduleResultsTip(main.querySelector('.feed-filter-slot:not([hidden]) [data-menu-button]'));
 });
 
 if (window.gtag) window.gtag('event', 'page_view', { page_location: window.gaLocation?.() ?? location.href, page_title: document.title });

@@ -1146,6 +1146,8 @@ struct ResultsClassificationTable: View {
     var relegations: [UciResultsLogic.RelegationPlacement] = []
     /// Lista que contiene la tabla, para ir del aviso a la fila y volver.
     var scrollProxy: ScrollViewProxy? = nil
+    /// Enlaza filas y nombres a fichas de Equipos (desactivado en ciclocross).
+    var linkEntities: Bool = true
 
     /// Destino resaltado tras un desplazamiento y su opacidad (fundido).
     @State private var highlightedId: String?
@@ -1195,6 +1197,7 @@ struct ResultsClassificationTable: View {
                     vm: entry.vm, showTeam: showTeam, columns: columns, mixedTeams: mixedTeams,
                     displayKind: entry.kind,
                     displayValue: entry.value,
+                    linkEntities: linkEntities,
                     relegatedFrom: relegation?.fromRank,
                     onRelegationTap: relegation.map { placement in
                         { jump(to: Self.noticeScrollId(placement)) }
@@ -1232,7 +1235,7 @@ struct ResultsClassificationTable: View {
         let fits = rows.allSatisfy { entry in
             var lead: CGFloat = entry.vm.countryCode.isEmpty ? 0 : 17.33 + 5
             if !showTeam, let t = entry.vm.team, t.hasResultBadge(mixed: mixedTeams) { lead += 14 + 5 }
-            if let id = entry.vm.globalRiderId, jerseys[id] != nil { lead += 16 + 5 }
+            if !entry.vm.isOut, let id = entry.vm.globalRiderId, jerseys[id] != nil { lead += 16 + 5 }
             return lead + Self.width(entry.vm.riderName.isEmpty ? "-" : entry.vm.riderName, nameFont) <= nameWidth
         }
         if fits { return ResultsColumns(rank: rank, uci: uci, value: value, teamColumn: team, stacked: false) }
@@ -1364,6 +1367,37 @@ private struct ResultsTableHeaderRow: View {
     }
 }
 
+/// En clasificaciones WT/WWT se muestra el maillot del equipo en lugar de las
+/// tres franjas (con fallback a franjas si el equipo no tiene maillot).
+private struct UseResultTeamJerseysKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var useResultTeamJerseys: Bool {
+        get { self[UseResultTeamJerseysKey.self] }
+        set { self[UseResultTeamJerseysKey.self] = newValue }
+    }
+}
+
+/// Marca de equipo en clasificaciones: maillot en carreras WT/WWT si existe;
+/// en caso contrario, las tres franjas cuando proceden.
+private struct ResultTeamMark: View {
+    let team: Team
+    let mixed: Bool
+    var height: CGFloat = 18
+    @Environment(\.useResultTeamJerseys) private var useJerseys
+
+    var body: some View {
+        if useJerseys, let thumb = team.jerseyThumbUrl {
+            TeamJerseyImage(urlString: thumb, height: height)
+                .fixedSize()
+        } else if team.hasResultBadge(mixed: mixed) {
+            TeamColorBands(team: team)
+        }
+    }
+}
+
 private struct ResultsRowView: View {
     let vm: UciResultsLogic.ResultRowVM
     let showTeam: Bool
@@ -1371,6 +1405,7 @@ private struct ResultsRowView: View {
     var mixedTeams: Bool = false
     let displayKind: UciResultsLogic.ValueKind
     let displayValue: String
+    var linkEntities: Bool = true
     /// Puesto con el que cruzó la meta un corredor relegado; nil = sin relegación.
     var relegatedFrom: Int? = nil
     /// Vuelve a la fila de aviso de la relegación.
@@ -1381,7 +1416,7 @@ private struct ResultsRowView: View {
     /// Maillot que lleva el corredor en esta tabla (líder o campeón).
     @ViewBuilder
     private var jersey: some View {
-        if let id = vm.globalRiderId, let mark = jerseys[id] {
+        if !vm.isOut, let id = vm.globalRiderId, let mark = jerseys[id] {
             JerseyIcon(mark: mark)
         }
     }
@@ -1391,20 +1426,50 @@ private struct ResultsRowView: View {
     /// El equipo (o, apilada, la línea de valores) va en una segunda línea bajo el corredor.
     private var hasTeamLine: Bool { columns.stacked || (showTeam && teamColumnWidth == nil && !vm.teamName.isEmpty) }
 
-    /// Colores y nombre del equipo: bajo el corredor o en su columna.
+    /// Colores y nombre del equipo: bajo el corredor o en su columna. Abre la
+    /// ficha del equipo si la tiene.
+    @ViewBuilder
     private var teamLabel: some View {
-        HStack(spacing: 5) {
-            if let team = vm.team, team.hasResultBadge(mixed: mixedTeams) {
-                TeamColorBands(team: team)
+        let content = HStack(spacing: 5) {
+            if let team = vm.team {
+                ResultTeamMark(team: team, mixed: mixedTeams, height: 16)
             }
             Text(vm.teamName)
                 .ccFont(.s12)
                 .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
         }
+        if linkEntities {
+            content.teamLink(vm.team?.id, name: vm.teamName)
+        } else {
+            content
+        }
     }
 
+    /// Nombre de la fila con su ficha: el corredor o, en la pestaña Equipos, el equipo.
+    @ViewBuilder
+    private func identityLink(_ name: some View) -> some View {
+        if !linkEntities {
+            name
+        } else if showTeam {
+            name.riderLink(vm.globalRiderId, name: vm.riderName)
+        } else {
+            name.teamLink(vm.team?.id, name: vm.riderName)
+        }
+    }
+
+    /// Fila de corredor: en ancho compacto la fila entera abre su ficha
+    /// (`riderRowLink`). Las filas de equipo abren el equipo desde el nombre.
+    @ViewBuilder
     var body: some View {
+        if showTeam && linkEntities {
+            row.riderRowLink(vm.globalRiderId, name: vm.riderName)
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         HStack(spacing: ResultsTableMetrics.columnSpacing) {
             // # / IRM
             Group {
@@ -1428,7 +1493,9 @@ private struct ResultsRowView: View {
             .foregroundStyle(AppTheme.textMuted)
             .frame(width: columns.rank, alignment: .center)
             .contentShape(Rectangle())
-            .onTapGesture { if vm.tie != nil { showTie = true } }
+            .onTapGesture { showTie = true }
+            // Sin empate, el toque pasa a la fila (abre el corredor en compacto).
+            .allowsHitTesting(vm.tie != nil)
             .popover(isPresented: $showTie) {
                 Text(UciResultsLogic.tieLabel(vm.tie, isEn: LocaleService.isEnglish))
                     .ccFont(.s13)
@@ -1457,16 +1524,16 @@ private struct ResultsRowView: View {
                 if !vm.countryCode.isEmpty {
                     CountryFlag(countryCode: vm.countryCode, width: 17.33)
                 }
-                if !showTeam, let team = vm.team, team.hasResultBadge(mixed: mixedTeams) {
-                    TeamColorBands(team: team)
+                if !showTeam, let team = vm.team {
+                    ResultTeamMark(team: team, mixed: mixedTeams, height: 18)
                 }
                 if showTeam {
-                    RiderNameText(name: vm.riderName.isEmpty ? "-" : vm.riderName)
-                        .foregroundStyle(vm.riderName.isEmpty ? AppTheme.textMuted : Color.primary)
+                    identityLink(RiderNameText(name: vm.riderName.isEmpty ? "-" : vm.riderName)
+                        .foregroundStyle(vm.riderName.isEmpty ? AppTheme.textMuted : Color.primary))
                 } else {
-                    Text(vm.riderName.isEmpty ? "-" : vm.riderName)
+                    identityLink(Text(vm.riderName.isEmpty ? "-" : vm.riderName)
                         .ccFont(.s14, weight: .semibold)
-                        .lineLimit(1)
+                        .lineLimit(1))
                 }
                 jersey
             }
@@ -1505,14 +1572,14 @@ private struct ResultsRowView: View {
                 if !vm.countryCode.isEmpty {
                     CountryFlag(countryCode: vm.countryCode, width: 17.33)
                 }
-                if !showTeam, let team = vm.team, team.hasResultBadge(mixed: mixedTeams) {
-                    TeamColorBands(team: team)
+                if !showTeam, let team = vm.team {
+                    ResultTeamMark(team: team, mixed: mixedTeams, height: 18)
                 }
-                Text(vm.riderName.isEmpty ? "-" : vm.riderName)
+                identityLink(Text(vm.riderName.isEmpty ? "-" : vm.riderName)
                     .ccFont(.s14, weight: .semibold)
                     .foregroundStyle(vm.riderName.isEmpty ? AppTheme.textMuted : Color.primary)
                     .lineLimit(showTeam ? 1 : 3)
-                    .fixedSize(horizontal: false, vertical: !showTeam)
+                    .fixedSize(horizontal: false, vertical: !showTeam))
                 jersey
             }
             // Equipo como subtítulo (en filas de corredor; oculto en pestaña Equipos).
@@ -1665,8 +1732,8 @@ private struct ResultsTttTable: View {
                             .resultsColumn(ResultsTableMetrics.rankWidth, alignment: .center)
 
                         HStack(spacing: 5) {
-                            if let t = team.team, t.hasResultBadge(mixed: mixedTeams) {
-                                TeamColorBands(team: t)
+                            if let t = team.team {
+                                ResultTeamMark(team: t, mixed: mixedTeams, height: 18)
                             }
                             // Hasta dos líneas: con letra grande el nombre del equipo no cabe en una.
                             Text(team.teamName.isEmpty ? "-" : team.teamName)
@@ -1726,7 +1793,8 @@ private struct ResultsTttTable: View {
             HStack(spacing: 0) {
                 RiderNameText(name: rider.name.isEmpty ? "-" : rider.name, weight: .regular)
                     .foregroundStyle(.primary)
-                if let id = rider.globalRiderId, let mark = jerseys[id] {
+                    .riderLink(rider.globalRiderId, name: rider.name)
+                if !UciResultsLogic.isAbandonIrm(rider.irm), let id = rider.globalRiderId, let mark = jerseys[id] {
                     JerseyIcon(mark: mark).padding(.leading, 5)
                 }
             }

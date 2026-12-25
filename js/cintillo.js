@@ -5,10 +5,31 @@ import { arrowHtml } from './scroll-rail.js';
 //  Monta en #giroCountdown. El CSS vive en css/app.css (.giro-countdown).
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, toDateKey, jornadaUrl, raceUrl, startlistUrl, startOrderUrl }
-        from './shared.js';
+import { supabase } from './shared/supabase.js';
+import { toDateKey } from './shared/dates.js';
+import { jornadaUrl, raceUrl, startlistUrl, startOrderUrl } from './shared/urls.js';
 import { t, getLang, initI18n } from './i18n.js';
 import { writeCalendarParams } from './calendario-query.js';
+import { SEASON as MARKET_SEASON } from './services/fichajes-season.js';
+import { teamSlugMaps } from './equipos-alcance.js';
+import { teamStripes } from './team-appearance.js';
+
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Cintillo «teams» (Equipos): las caras de los cuatro corredores de
+// featuredRiderIds, un poco solapadas, en el orden de la lista. Sin foto, las
+// iniciales sobre los colores de cabecera de su equipo. Cada cara abre la
+// ficha de su corredor; el resto de la tarjeta, la portada de Equipos (el
+// enlace de Equipos se estira sobre toda la tarjeta y las caras van encima:
+// un enlace no puede ir dentro de otro).
+// TODO(6.0): usar riderPageUrl del módulo de enlaces de Equipos cuando exista.
+const featuredRiderUrl = (id, isEn) => `${isEn ? '/en/riders/' : '/corredores/'}${encodeURIComponent(id)}/`;
+const featuredRiderName = r => `${(r.firstName || '').trim()} ${(r.lastName || '').trim()}`.trim();
+const riderFaceHtml = r => r.photoThumbUrl
+  ? `<img class="giro-countdown__face" src="${escHtml(r.photoThumbUrl)}" alt="" loading="lazy">`
+  : `<span class="giro-countdown__face giro-countdown__face--initials" style="background:${escHtml(r.headerBg || '')};color:${escHtml(r.headerText || '')}" aria-hidden="true">${escHtml(`${(r.firstName || '').trim()[0] || ''}${(r.lastName || '').trim()[0] || ''}`.toLocaleUpperCase())}</span>`;
+const featuredRidersFacesHtml = (riders, isEn) => `<span class="giro-countdown__faces">${riders.map(r => `<a class="giro-countdown__face-link" href="${featuredRiderUrl(r.riderId, isEn)}" aria-label="${escHtml(featuredRiderName(r))}" title="${escHtml(featuredRiderName(r))}">${riderFaceHtml(r)}</a>`).join('')}</span>`;
+const teamJerseyThumbUrl = url => (typeof url === 'string' && url) ? url.replace(/-1024\.webp$/, '-256.webp') : null;
 
 // Logos de los cuatro equipos del cintillo «featuredTeams»: UAE, Lease a Bike,
 // Movistar y Lidl-Trek (flags/equipos-destacados/). UAE y Lease a Bike llevan
@@ -38,6 +59,22 @@ function _buildGcSlide({ href, logoUrl, iconSvg, name, detail }) {
         <span class="giro-countdown__days">${detail}</span>
       </span>
     </a>`
+  };
+}
+
+// Tarjeta con caras enlazadas (cintillo «teams»): un contenedor, no un enlace.
+function _buildGcFacesSlide({ href, facesHtml, name, detail }) {
+  return {
+    link: `<div class="giro-countdown__link giro-countdown__link--caras">
+      ${facesHtml}
+      <a class="giro-countdown__body giro-countdown__stretch" href="${href}">
+        <span class="giro-countdown__title-row">
+          <span class="giro-countdown__name">${name}</span>
+          <svg aria-hidden="true" class="giro-countdown__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </span>
+        <span class="giro-countdown__days">${detail}</span>
+      </a>
+    </div>`
   };
 }
 
@@ -126,7 +163,12 @@ export async function initCintillo(scope = 'road') {
   // La jornada lleva su carrera embebida (nombre/logo si solo viene raceDayId):
   // todas las lecturas salen en un único round-trip.
   const RACE_COLUMNS = 'id, name, nameEn, logoUrl, slug, slugEn, hideFlag, countryCode, startlistImportedAt';
-  const [racesRes, rdsRes, cxData] = await Promise.all([
+  const featuredRiderIds = [...new Set([
+    ...webHighlights.filter(h => h.targetType === 'teams').flatMap(h => h.featuredRiderIds || []),
+    ...webHighlights.filter(h => h.targetType === 'rider' && h.riderId).map(h => h.riderId),
+  ])];
+  const hasTeamTarget = webHighlights.some(h => h.targetType === 'team' && h.teamId);
+  const [racesRes, rdsRes, cxData, ridersRes, seasonTeamsRes] = await Promise.all([
     raceIds.size
       ? supabase.from('races').select(RACE_COLUMNS).in('id', [...raceIds])
       : Promise.resolve({ data: [] }),
@@ -134,8 +176,18 @@ export async function initCintillo(scope = 'road') {
       ? supabase.from('race_days').select(`id, raceId, slug, slugEn, date, stageNumber, startLocation, finishLocation, race:races(${RACE_COLUMNS})`).in('id', [...raceDayIds])
       : Promise.resolve({ data: [] }),
     cxLoad,
+    featuredRiderIds.length
+      ? Promise.resolve(supabase.rpc('cintillo_featured_riders', { p_ids: featuredRiderIds })).catch(() => ({ data: [] }))
+      : Promise.resolve({ data: [] }),
+    hasTeamTarget
+      ? Promise.resolve(supabase.rpc('season_teams', { p_season: MARKET_SEASON })).catch(() => ({ data: [] }))
+      : Promise.resolve({ data: [] }),
   ]);
   const {module:cxModule,cxById,cxTournamentsById}=cxData;
+  const featuredRidersById = new Map((ridersRes?.data || []).map(r => [r.riderId, r]));
+  const seasonTeams = seasonTeamsRes?.data || [];
+  const seasonTeamsById = new Map(seasonTeams.map(team => [team.teamId, team]));
+  const { teamIdToSlug } = hasTeamTarget ? teamSlugMaps(seasonTeams) : { teamIdToSlug: new Map() };
   const racesById = Object.fromEntries((racesRes.data || []).map(r => [r.id, r]));
   const rdsById = {};
   (rdsRes.data || []).forEach(({ race, ...rd }) => {
@@ -191,6 +243,59 @@ export async function initCintillo(scope = 'road') {
         name,
         detail,
       }));
+      return;
+    }
+
+    // Equipos y corredores (6.0): cuatro corredores elegidos (featuredRiderIds)
+    // delante del título; abre la portada de Equipos (/equipos/, EN /en/teams/).
+    // Las apps anteriores a la 6.0 lo descartan (targetType desconocido).
+    if (h.targetType === 'teams') {
+      const riders = (h.featuredRiderIds || []).map(id => featuredRidersById.get(id)).filter(Boolean);
+      const name = _isEn
+        ? (h.customTitleEn || h.customTitle || `${MARKET_SEASON} teams and riders`)
+        : (h.customTitle || `Equipos y corredores ${MARKET_SEASON}`);
+      const detail = _isEn
+        ? (h.customDetailEn || h.customDetail || 'Squads, schedules and results')
+        : (h.customDetail || 'Plantillas, calendarios y resultados');
+      const href = _isEn ? '/en/teams/' : '/equipos/';
+      slides.push(riders.length
+        ? _buildGcFacesSlide({ href, facesHtml: featuredRidersFacesHtml(riders, _isEn), name, detail })
+        : _buildGcSlide({ href, logoUrl: h.customLogo || null, name, detail }));
+      return;
+    }
+
+    // Ficha de un equipo concreto (6.0.2): abre /equipos/<slug>/ (EN /en/teams/<slug>/).
+    // Las apps anteriores a la 6.0.2 descartan el tipo desconocido.
+    if (h.targetType === 'team') {
+      const team = h.teamId ? seasonTeamsById.get(h.teamId) : null;
+      const slug = h.teamId ? teamIdToSlug.get(h.teamId) : null;
+      if (!team || !slug) return;
+      const href = `${_isEn ? '/en/teams/' : '/equipos/'}${encodeURIComponent(slug)}/`;
+      const name = _isEn ? (h.customTitleEn || h.customTitle || team.name) : (h.customTitle || team.name);
+      const detail = _isEn ? (h.customDetailEn || h.customDetail || '') : (h.customDetail || '');
+      const jerseyThumb = teamJerseyThumbUrl(team.jerseyUrl);
+      const stripes = !jerseyThumb ? teamStripes(team) : '';
+      const iconSvg = h.customLogo
+        ? null
+        : (jerseyThumb
+          ? `<img class="giro-countdown__jersey" src="${escHtml(jerseyThumb)}" alt="" loading="lazy">`
+          : (stripes ? `<span class="giro-countdown__stripes" aria-hidden="true">${stripes}</span>` : null));
+      slides.push(_buildGcSlide({ href, iconSvg, logoUrl: h.customLogo || null, name, detail }));
+      return;
+    }
+
+    // Ficha de un corredor concreto (6.0.2): abre /corredores/<riderId>/ (EN /en/riders/<riderId>/).
+    // Las apps anteriores a la 6.0.2 descartan el tipo desconocido.
+    if (h.targetType === 'rider') {
+      if (!h.riderId) return;
+      const rider = featuredRidersById.get(h.riderId) || null;
+      const fallbackName = rider ? featuredRiderName(rider) : '';
+      const name = _isEn ? (h.customTitleEn || h.customTitle || fallbackName) : (h.customTitle || fallbackName);
+      if (!name) return;
+      const detail = _isEn ? (h.customDetailEn || h.customDetail || '') : (h.customDetail || '');
+      const href = featuredRiderUrl(h.riderId, _isEn);
+      const iconSvg = h.customLogo ? null : (rider ? riderFaceHtml(rider) : null);
+      slides.push(_buildGcSlide({ href, iconSvg, logoUrl: h.customLogo || null, name, detail }));
       return;
     }
 
@@ -275,10 +380,16 @@ export async function initCintillo(scope = 'road') {
   const prev = el.querySelector('[data-direction="prev"]'), next = el.querySelector('[data-direction="next"]');
   let current = 0, manual = false, hovered = false, timer;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // Todas las entradas ocupan la misma celda y las que no tocan van `inert`
+  // (ocultas en CSS): la tarjeta mide siempre lo que la más alta y la página
+  // no se mueve al rotar.
+  area.innerHTML = slides.map((slide, i) => `<div class="giro-slide"${i ? ' inert' : ''}>${slide.link}</div>`).join('');
+  if (multi) prev.disabled = true;
   const go = index => {
     current = Math.max(0, Math.min(slides.length - 1, index));
-    area.innerHTML = slides[current].link;
-    if (multi) { prev.disabled = current === 0; next.disabled = current === slides.length - 1; }
+    [...area.children].forEach((slide, i) => { slide.inert = i !== current; });
+    prev.disabled = current === 0;
+    next.disabled = current === slides.length - 1;
   };
   const stop = () => { clearInterval(timer); timer = null; };
   const resume = () => {
@@ -286,7 +397,7 @@ export async function initCintillo(scope = 'road') {
     if (multi && !manual && !hovered && !document.hidden && !el.contains(document.activeElement) && !reduced.matches)
       timer = setInterval(() => go((current + 1) % slides.length), 5000);
   };
-  const select = delta => { manual = true; stop(); go(current + delta); };
+  const select = delta => { if (!multi) return; manual = true; stop(); go(current + delta); };
   prev?.addEventListener('click', () => select(-1));
   next?.addEventListener('click', () => select(1));
   el.addEventListener('mouseenter', () => { hovered = true; stop(); });
@@ -309,5 +420,5 @@ export async function initCintillo(scope = 'road') {
     if (suppressClick) { event.preventDefault(); event.stopPropagation(); }
     else { manual = true; stop(); }
   }, true);
-  go(0); resume();
+  resume();
 }

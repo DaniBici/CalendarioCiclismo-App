@@ -42,6 +42,8 @@ export const PRIMARY_ICONS = {
   // Icons.Outlined.SmartDisplay (Android).
   videos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>',
   transfers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3"/></svg>',
+  // Dos personas (Lucide users): Equipos y sus fichas de corredor.
+  teams: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
   // Monograma CX exclusivo del submenú; misma geometría que ic_cyclocross.xml
   // (Android) y CyclocrossEmblem (iOS).
   cyclocross: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M 9.5 8 C 6.5 5.8 2 7.4 2 12 C 2 16.6 6.5 18.2 9.5 16"/><path d="M 13.5 7.5 L 21.5 16.5 M 21.5 7.5 L 13.5 16.5"/></svg>',
@@ -61,7 +63,7 @@ export const PRIMARY_ICONS = {
 export const STRINGS = {
   es: {
     home: '/',
-    backLabel: 'Volver al calendario',
+    backLabel: 'Volver al calendario', backShortLabel: 'Volver',
     logoAria: 'Calendario Ciclismo - Inicio',
     aboutHref: '/about/', aboutText: 'Acerca de mí',
     openHref: '/abierto/', openText: 'Datos abiertos',
@@ -83,12 +85,13 @@ export const STRINGS = {
     results:{ href: '/resultados/',   text: 'Resultados' },
     videos: { href: '/videos/',      text: 'Vídeos' },
     transfers:{ href: '/fichajes/',   text: 'Fichajes' },
+    teams:  { href: '/equipos/',     text: 'Equipos' },
     cyclocross:{ href: '/ciclocross/', text: 'Ciclocross' },
     calendar:{ href: '/calendario/', text: 'Calendario' },
   },
   en: {
     home: '/en/',
-    backLabel: 'Back to calendar',
+    backLabel: 'Back to calendar', backShortLabel: 'Back',
     logoAria: 'Calendario Ciclismo - Home',
     aboutHref: '/en/about/', aboutText: 'About me',
     openHref: '/en/open/', openText: 'Open Data',
@@ -109,19 +112,27 @@ export const STRINGS = {
     results:{ href: '/en/results/',   text: 'Results' },
     videos: { href: '/en/videos/',   text: 'Videos' },
     transfers:{ href: '/en/transfers/', text: 'Transfers' },
+    teams:  { href: '/en/teams/',    text: 'Teams' },
     cyclocross:{ href: '/en/cyclocross/', text: 'Cyclocross' },
     calendar:{ href: '/en/calendar/', text: 'Calendar' },
   },
 };
 
-// Cinco destinos fijos todo el año, como la barra de las apps (5.6): Hoy · Próximas · Resultados · Vídeos · Calendario.
+// Destinos del menú (6.0): Hoy · Próximas · Resultados · Equipos · Vídeos · Calendario en escritorio; en la
+// barra inferior de móvil, los cinco primeros, como la barra de las apps. Calendario (NAV_DESKTOP_ONLY) se
+// abre en móvil desde la fecha de Hoy y Próximas de carretera (agendaDateLinkHtml de js/shared/agenda-date.js), en todos los anchos.
 // Fichajes sale de la barra y se abre desde el cintillo y los enlaces de Hoy y Próximas; el pie lo conserva.
 // Ciclocross vive dentro de Hoy, con el conmutador CX / Ruta, y Hoy está activo en sus páginas. En
 // escritorio comparten fila con la marca y las acciones; en móvil forman la barra inferior, sin
 // desplazamiento. «Acerca de mí» y «Datos abiertos» viven en el pie.
-export const PRIMARY_NAV_ITEMS = ['today', 'upcoming', 'results', 'videos', 'calendar'];
+export const PRIMARY_NAV_ITEMS = ['today', 'upcoming', 'results', 'teams', 'videos', 'calendar'];
+// Destinos que css/app.css oculta hasta 760 px (.primary-nav__main--desktop).
+export const NAV_DESKTOP_ONLY = new Set(['calendar']);
+// Secciones con flecha de volver solo en móvil: Calendario y Fichajes no están en la barra inferior y en
+// Equipos la barra superior lleva el título en vez de la marca, que es el camino a la portada.
+const BACK_MOVIL = new Set(['calendar', 'transfers', 'teams']);
 // Secciones del pie: los destinos de la barra más Fichajes.
-export const FOOTER_SECTION_ITEMS = ['today', 'upcoming', 'results', 'videos', 'transfers', 'calendar'];
+export const FOOTER_SECTION_ITEMS = ['today', 'upcoming', 'results', 'videos', 'transfers', 'teams', 'calendar'];
 
 // Selector ES/EN escrito con la cabecera (también en el HTML generado en el
 // build): montarlo al cargar desplazaba la cabecera. js/lang-switch.js solo le
@@ -139,15 +150,19 @@ const THEME_ICONS = '<svg class="theme-toggle__light" viewBox="0 0 24 24" width=
   '<svg class="theme-toggle__dark" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" fill="currentColor"/></svg>';
 
 /** Interior de <header id="siteHeader">: enlace de salto, marca, vistas y acciones. */
+// En las secciones de BACK_MOVIL la flecha de volver aparece solo hasta 760 px (`back-btn--movil`); desde
+// 761 px ocupa el hueco invisible de siempre. js/header.js y, en lo publicado, volverMovil
+// (tools/publicacion/cliente/volver.js) la llevan a la página de la que se vino; si no, a la portada.
 export function headerHtml({ lang = 'es', hasBack = false, active = null, topbar = '' } = {}) {
   const s = STRINGS[lang] || STRINGS.es;
+  if (!hasBack && BACK_MOVIL.has(active)) hasBack = 'movil';
   const backBtn = hasBack
-    ? `<a class="back-btn" id="backBtn" href="${s.home}" aria-label="${s.backLabel}">${BACK_ICON}</a>`
+    ? `<a class="back-btn${hasBack === 'movil' ? ' back-btn--movil' : ''}" id="backBtn" href="${s.home}" aria-label="${hasBack === 'movil' ? s.backShortLabel : s.backLabel}">${BACK_ICON}</a>`
     : BACK_PLACEHOLDER;
   const primaryNav = `<nav class="primary-nav" aria-label="${s.viewsAria}"><div class="primary-nav__inner">` +
     PRIMARY_NAV_ITEMS.map(key => {
       const item = s[key];
-      return `<a class="primary-nav__main${active === key ? ' active' : ''}" href="${item.href}"${active === key ? ' aria-current="page"' : ''}><span class="primary-nav__icon">${PRIMARY_ICONS[key]}</span><span>${item.text}</span></a>`;
+      return `<a class="primary-nav__main${NAV_DESKTOP_ONLY.has(key) ? ' primary-nav__main--desktop' : ''}${active === key ? ' active' : ''}" href="${item.href}"${active === key ? ' aria-current="page"' : ''}><span class="primary-nav__icon">${PRIMARY_ICONS[key]}</span><span>${item.text}</span></a>`;
     }).join('') +
     '</div></nav>';
   // Primer elemento enfocable del documento: evita repetir cabecera,

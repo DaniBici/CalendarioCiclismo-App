@@ -55,6 +55,8 @@ export async function crearFamiliaEtapa({ lang, t, headerHtml, pie, huella }) {
       + `<script>${prePintado}</script>\n${pie()}\n<script defer src="${activos.clasicos}"></script>\n<script type="module" src="${activos.etapa.isla}"></script>\n</body>\n</html>\n`;
     // Datos de la página para el gráfico y el mapa; el orden de salida añade sus filas y equipos para el PDF.
     const extra = tipo === 'orden' ? { entries: entrada.entries, startlistRows: entrada.startlistRows } : {};
+    // Y sus maillots, en pares y filas: el JSON no lleva Map.
+    if (tipo === 'orden' && entrada.jerseys) extra.jerseys = { byRiderId: [...entrada.jerseys.byRiderId], designs: [...entrada.jerseys.designs.values()] };
     const datos = entrada.notice ? null : JSON.stringify({ rd, race, assets, ...extra });
     return [{ slug: `${tipo}-${slug}`, clave, version, pagina, raceId: rd.raceId, dayId: rd.id, fragmento: null, ruta, datos }];
   };

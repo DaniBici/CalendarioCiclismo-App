@@ -1,28 +1,60 @@
 import SwiftUI
 
-/// Alerta nativa centrada para carreras sin información extra.
+/// Alerta nativa centrada para carreras sin información extra. Una carrera
+/// sin jornadas publicadas, sin cancelar y con lista importada no la muestra:
+/// abre su lista directamente, apilada sobre la vista de origen y sin caminos
+/// a la competición ni a sus jornadas.
 struct PlaceholderModalOverlay: ViewModifier {
     @Binding var item: PlaceholderModalItem?
     @Environment(\.openURL) private var openURL
+    @State private var alertItem: PlaceholderModalItem?
+    @State private var startlistRaceId: IdentifiableID?
 
     func body(content: Content) -> some View {
         content
             .alert(dialogTitle, isPresented: Binding(
-                get: { item != nil },
-                set: { if !$0 { item = nil } }
+                get: { alertItem != nil },
+                set: { if !$0 { alertItem = nil } }
             )) {
-                if let item {
-                    if let urlString = item.websiteUrl, let url = URL(string: urlString) {
+                if let alertItem {
+                    if let urlString = alertItem.websiteUrl, let url = URL(string: urlString) {
                         Button(LocaleService.t("Web oficial", "Official website")) { openURL(url) }
                     }
                     Button(LocaleService.t("Cerrar", "Close"), role: .cancel) {}
                 }
             } message: {
-                if let item { Text(dialogMessage(for: item)) }
+                if let alertItem { Text(dialogMessage(for: alertItem)) }
+            }
+            .navigationDestination(item: $startlistRaceId) { wrapper in
+                StartlistView(raceId: wrapper.id)
+            }
+            .onChange(of: item?.id) {
+                guard let current = item else { return }
+                item = nil
+                Task { await open(current) }
             }
     }
 
-    private var dialogTitle: String { item?.race.localizedName ?? "" }
+    /// Lista directa si la carrera no tiene ficha; si no, el aviso. Sin saber
+    /// si hay jornadas (Hoy, Mes), se consultan; ante un fallo, el aviso.
+    private func open(_ current: PlaceholderModalItem) async {
+        let race = current.race
+        if RaceLogic.opensStartlistDirectly(race, hasPublishedDays: false) {
+            let hasDays: Bool
+            if let known = current.hasPublishedDays {
+                hasDays = known
+            } else {
+                hasDays = (try? await SupabaseService.shared.raceDayIds(byRaceId: race.id).isEmpty == false) ?? true
+            }
+            if !hasDays {
+                startlistRaceId = IdentifiableID(id: race.id)
+                return
+            }
+        }
+        alertItem = current
+    }
+
+    private var dialogTitle: String { alertItem?.race.localizedName ?? "" }
 
     private func dialogMessage(for item: PlaceholderModalItem) -> String {
         let race = item.race
@@ -56,11 +88,14 @@ struct PlaceholderModalItem: Identifiable {
     let race: Race
     let raceDay: RaceDay?
     let websiteUrl: String?
+    /// Si la carrera tiene jornadas publicadas; `nil` si quien abre no lo sabe.
+    let hasPublishedDays: Bool?
 
-    init(race: Race, raceDay: RaceDay?, websiteUrl: String? = nil) {
+    init(race: Race, raceDay: RaceDay?, websiteUrl: String? = nil, hasPublishedDays: Bool? = nil) {
         self.race = race
         self.raceDay = raceDay
         self.websiteUrl = websiteUrl
+        self.hasPublishedDays = hasPublishedDays
     }
 }
 

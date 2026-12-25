@@ -74,16 +74,57 @@ skill `cc-videos`. Vídeos de ciclocross: `cx_videos` y skill `cc-cx-carreras`.
 
 ## SEO de la sección Vídeos
 
-- `tools/site/prerender-videos.mjs` (sitio base del VPS, `PRERENDER_VIDEOS=all`
-  en `tools/publicacion/vps/base.sh`, cada reconstrucción del sitio base, unos
-  15 minutos) pinta en `/videos/` y `/en/videos/` la vista inicial con el código
-  del navegador y la región de la audiencia principal (sin restricción, ES y
+- El VPS publica `/videos/` y `/en/videos/` como familia propia
+  (`tools/publicacion/familia-videos.mjs`): al cambiar vídeos, emisiones o
+  jornadas, como mucho cada 10 s, y al cambiar el ciclocross. Usa el pintado de
+  `tools/site/prerender-videos.mjs`, que también deja las dos páginas en el sitio
+  base (`PRERENDER_VIDEOS=all` en `tools/publicacion/vps/base.sh`): son la
+  plantilla y el respaldo.
+- `prerender-videos.mjs` pinta la vista inicial con el código del navegador y la región de la audiencia principal (sin restricción, ES y
   EUROPA), y añade en el `<head>` JSON-LD `CollectionPage` con
   `BreadcrumbList` e `ItemList` (hasta 40 carreras de las dos disciplinas, con
   enlace a la jornada `#videos` o a la ficha CX `?view=videos`).
+- Con conmutador (de agosto a marzo), la otra vista va en
+  `<template data-videos-view>` y el conmutador de Carretera con la chincheta
+  puesta en `<template data-videos-pin>`, cada uno con la huella de lo que pinta
+  el navegador sin filtros. Las dos vistas traen los mismos días que el
+  navegador (15 con vídeos como mínimo; `shownStartKey` en Carretera,
+  `resultsStartKey` en Ciclocross): si trajeran menos, la lista crecería al
+  llegar los datos. Carretera lleva además, ocultos, días anteriores de reserva
+  hasta 80 KB (menos si la página pasaría de 256 KB). Cada tarjeta de
+  carretera lleva `data-level` y `data-genders`; el panel, `data-ventana`,
+  `data-desde` y `data-completo` (la reserva llega al principio de la
+  temporada).
+- El script en línea de `videos/index.html` (igual en `en/`) elige la vista
+  antes del primer pintado (Carretera fijada con `cc_default_discipline`
+  cambia a su plantilla), aplica el filtro de carretera guardado sobre las
+  tarjetas (`window.ccVideosPreparar`) y atiende el conmutador hasta que
+  `js/videos-feed.js` lo toma (`ccVideosListo`; la vista elegida pasa en
+  `ccVideosVista`). Solo espera, con «Cargando vídeos», si el filtro deja menos
+  de 15 días en lo que trae la página (fuera de temporada, WorldTour o
+  Femenina, por ejemplo), con filtros de ciclocross o con una página de otra
+  temporada.
+- Un script en el `<head>` de las mismas páginas calcula la vista de partida
+  (`ccVideosInicial`) y la pone en `html[data-videos-vista]`: mientras el
+  parser no llega al script del cambio de vista, css/app.css oculta
+  `#videosContent` si trae la otra vista, así que no se ve un fotograma de
+  Ciclocross con Carretera fijada. También recoge en `ccVideosVista` un toque
+  en el conmutador antes de ese script, que entonces abre esa vista.
 - `js/videos-feed.js` conserva ese HTML sin capa de carga (`data-prerendered`
   con `htmlFingerprint`) y solo repinta si los datos vivos o la región del
-  visitante dan otro HTML. El conmutador espera a los datos.
+  visitante dan otro HTML. El conmutador cambia a la vista del build mientras
+  esa vista no tiene datos, y la vista que deja se guarda para volver a ella.
+- **Datos sin Supabase:** la página publicada carga
+  `tools/publicacion/cliente/isla-videos.js`, que espera a que el navegador esté
+  libre para traer `js/videos-feed.js` (al momento con un filtro que pide más
+  días, desde 761 px o al tocar la sección) y repite lo pulsado antes de que
+  llegue. En el paquete, `js/services/video-feed-data.js` (lecturas de Supabase)
+  se sustituye por `cliente/videos-datos-estaticos.js`, que lee `d/videos/ruta.json`,
+  `d/videos/ruta-AAAA-MM.json` (los meses que pida un filtro o «Cargar más»),
+  `d/videos/cx-<temporada>.json` y la versión `v/videos.txt`. Los dos módulos
+  exponen las mismas funciones: un cambio en uno va también al otro.
+- `video_feed_days` la usan también las apps; la web publicada ya no la llama
+  desde el navegador, solo el publicador.
 - Título visible para buscadores: `h1` «Vídeos de ciclismo» / «Cycling
   videos» (`videos.pageTitle`); título, descripción, canonical, hreflang, OG,
   sitemap y `llms.txt` en las páginas fuente.

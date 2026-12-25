@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,13 @@ import app.calendariociclismo.android.data.model.StartlistRider
 import app.calendariociclismo.android.data.model.StartlistTeam
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.rememberApp
+import app.calendariociclismo.android.ui.teams.LocalTeamsLinks
+import app.calendariociclismo.android.ui.teams.riderLink
+import app.calendariociclismo.android.ui.teams.rowTeamLink
+import app.calendariociclismo.android.ui.teams.riderNameLink
+import app.calendariociclismo.android.ui.teams.riderRowLink
+import app.calendariociclismo.android.ui.teams.splitRowLinks
+import app.calendariociclismo.android.ui.teams.teamLink
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.TeamNames
@@ -85,6 +93,9 @@ fun BibSearchSheet(
             .onFailure { failed = true }
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Abrir una ficha desde la hoja la cierra antes.
+    val parentLinks = LocalTeamsLinks.current
+    val links = remember(parentLinks, onDismiss) { parentLinks.before(onDismiss) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -92,6 +103,7 @@ fun BibSearchSheet(
         contentWindowInsets = { WindowInsets.safeDrawing },
         containerColor = MaterialTheme.colorScheme.background,
     ) {
+      CompositionLocalProvider(LocalTeamsLinks provides links) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -134,6 +146,7 @@ fun BibSearchSheet(
                 else -> Result(race, loaded, query)
             }
         }
+      }
     }
 }
 
@@ -169,8 +182,10 @@ private fun Hit(race: Race, data: StartlistData, rider: StartlistRider) {
     val globalTeam = team?.teamId?.let { id -> data.globalTeams.firstOrNull { it.id == id } }
     val showsTeam = team != null && !team.isNoTeamPlaceholder
     val out: RiderOut? = rider.globalRiderId?.let { data.ridersOut[it] }
+    // En móvil la fila entera abre al corredor; en tableta, cada nombre es su enlace.
+    val split = splitRowLinks()
     Row(
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        modifier = Modifier.fillMaxWidth().riderRowLink(rider.globalRiderId, split).semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -184,6 +199,7 @@ private fun Hit(race: Race, data: StartlistData, rider: StartlistRider) {
                 if (!rider.countryCode.isNullOrBlank()) CountryFlag(countryCode = rider.countryCode, modifier = Modifier.width(22.dp))
                 Text(
                     rider.fullName,
+                    modifier = Modifier.riderNameLink(rider.globalRiderId, split),
                     style = CCText.S16,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
@@ -195,6 +211,7 @@ private fun Hit(race: Race, data: StartlistData, rider: StartlistRider) {
                     if (globalTeam != null) TeamColorBands(globalTeam)
                     Text(
                         TeamNames.localizedName(globalTeam?.name ?: team.displayName, globalTeam, LocaleHolder.shouldShowEnglishContent),
+                        modifier = Modifier.rowTeamLink(team.teamId, split),
                         style = CCText.S13,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

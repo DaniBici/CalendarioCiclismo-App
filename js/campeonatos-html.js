@@ -2,7 +2,12 @@
 //  MODO CAMPEONATOS — rejilla de países × pruebas, sin DOM
 //  Lo usan js/campeonatos.js (navegador) y la publicación por página.
 // ─────────────────────────────────────────────────────────────────
-import { countryFlag, rdLocation, filterBroadcastsByRegion, formatTimeUser, timeWithDay, esc } from './shared.js';
+import { esc } from './shared/html.js';
+import { formatTimeUser, timeWithDay } from './shared/times.js';
+import { rdLocation } from './shared/stage-labels.js';
+import { countryFlag } from './shared/countries.js';
+import { filterBroadcastsByRegion } from './shared/broadcast-region.js';
+import { placeholderStartlistUrl } from './shared/urls.js';
 import { t, getLang, getLocale } from './i18n.js';
 import { hasModalData, isRaceConcluded } from './race-data-modal.js';
 import { buildInhouseResultsMatcher } from './services/races.js';
@@ -218,7 +223,8 @@ function eventCell(race, rd, label) {
     ? rd._assets.some(a => (a.url || a.filePath) && ['startOrder','roadbook','profile','map','ports'].includes(a.type))
     : (rd.hasAssets === true));
   const rdClickable = !race.isNoClickable && rdHasAssets;
-  const navMode = rdClickable ? 'jornada' : (hasModalData(rd) ? 'modal' : '');
+  const startlistHref = !rdClickable && !rd.isCancelledDay ? placeholderStartlistUrl(race) : null;
+  const navMode = rdClickable ? 'jornada' : (startlistHref ? 'startlist' : (hasModalData(rd) ? 'modal' : ''));
   // Los bloques de assets y de hora/TV solo se emiten si tienen contenido: así
   // una celda sin assets ni horario (p.ej. Asti) no reserva su altura y la
   // tarjeta se encoge. En filas mixtas, el grid sigue igualando alturas.

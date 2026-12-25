@@ -187,6 +187,10 @@ const LOCALES = {
       legendContract: 'Fin de contrato',
       legendOrLater: '{year} o más',
       legendArrival: 'Tono más intenso: fichaje para la nueva temporada',
+      jerseyFront: 'Maillot de {name}, vista delantera. Pulsar para ver la espalda',
+      jerseyBack: 'Maillot de {name}, vista trasera. Pulsar para ver el frente',
+      jerseyAnnounceFront: 'Vista delantera del maillot de {name}',
+      jerseyAnnounceBack: 'Vista trasera del maillot de {name}',
     },
     stage: {
       prologue: 'Prólogo', prologueShort: 'Pról', stage: 'Etapa', stageShort: 'E',
@@ -199,7 +203,7 @@ const LOCALES = {
       previous: 'Etapa anterior', next: 'Etapa siguiente',
       viewAll: 'Ver todas las etapas', summary: 'Resumen',
       gcRow: 'Clasificación general final',
-      // Migas de pan, pestaña «Información» y enlaces laterales (js/shared.js).
+      // Migas de pan, pestaña «Información» y enlaces laterales (js/shared/race-header.js y action-buttons.js).
       info: 'Información', raceSheet: 'Ficha de la carrera', classificationsTab: 'Clasificaciones',
       pickStage: 'Elegir etapa',
       oneDay: 'Clásica', stageTour: 'Vuelta por etapas',
@@ -285,11 +289,6 @@ const LOCALES = {
     terrain: { cobblestone: 'Pavé', sterrato: 'Sterrato', ribinou: 'Ribinou' },
     filter: {
       title: 'Filtros', clear: 'Limpiar filtros',
-      tipTitle: 'Filtros', tipNext: 'Siguiente', tipDone: 'Entendido', tipSortTitle: 'Ordenar',
-      tipSort: 'Organiza las carreras que has elegido por categoría, por hora de final o por hora de TV (las que la tengan). También se queda guardado.',
-      tipRoad: 'Elige si quieres ver las pruebas masculinas o femeninas del WorldTour, el resto de pruebas profesionales (ProSeries, .1), los Campeonatos (Mundiales, Continentales y Nacionales) o las carreras .2. Puedes mezclarlas y lo que elijas se guarda.',
-      tipCx: 'Elige si quieres ver los grandes torneos (Big), el resto de pruebas UCI o las pruebas Nacionales españolas. Puedes mezclarlas y lo que elijas se guarda.',
-      tipResults: 'Los filtros que apliques en las secciones Hoy o Calendario se trasladan a Resultados. Así solo ves las clasificaciones que te interesan.',
       resultsEmpty: 'No hay resultados con estos filtros en este periodo.',
       worldtour: 'WorldTour', professional: 'Profesional', championships: 'Campeonatos', male: 'Masculino', female: 'Femenino',
       pinDefault: 'Fijar «{cat}» como predeterminada', unpinDefault: 'Quitar «{cat}» como predeterminada',

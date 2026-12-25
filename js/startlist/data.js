@@ -5,7 +5,11 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { teamHeaderColors } from '../team-appearance.js';
-import { supabase, isNoTeamPlaceholderTeam, embeddedId, orEqFilter, pickByPreference, seoShortMonth, SEP } from '../shared.js';
+import { SEP } from '../shared/html.js';
+import { supabase } from '../shared/supabase.js';
+import { embeddedId, orEqFilter, pickByPreference } from '../shared/identifiers.js';
+import { seoShortMonth } from '../shared/dates.js';
+import { isNoTeamPlaceholderTeam } from '../no-team-placeholder.js';
 import { t, getLang } from '../i18n.js';
 import { localizedTeamName } from '../services/national-team-name.js';
 import { isAbandonIrm } from '../results/uci-irm.js';

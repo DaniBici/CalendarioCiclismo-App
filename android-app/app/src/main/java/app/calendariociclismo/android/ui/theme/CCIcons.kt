@@ -83,6 +83,7 @@ object CCIcons {
     val CalendarX: ImageVector by lazy { icon("CalendarX", 0, "M8 2v3", "M16 2v3", "M5,3 H19 A2 2 0 0 1 21,5 V19 A2 2 0 0 1 19,21 H5 A2 2 0 0 1 3,19 V5 A2 2 0 0 1 5,3 Z", "M3 9h18", "m14 13-4 4", "m10 13 4 4") }
     val Message: ImageVector by lazy { icon("Message", 0, "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z", "M7 11h10", "M7 15h6", "M7 7h8") }
     val ArrowUpDown: ImageVector by lazy { icon("ArrowUpDown", 0, "m21 16-4 4-4-4", "M17 20V4", "m3 8 4-4 4 4", "M7 4v16") }
+    val RotateCw: ImageVector by lazy { icon("RotateCw", 0, "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5") }
     val Medal: ImageVector by lazy { icon("Medal", 0, "M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15", "M11 12 5.12 2.2", "m13 12 5.88-9.8", "M8 7h8", "M17,17 A5 5 0 1 1 7,17 A5 5 0 1 1 17,17 Z", "M12 18v-2h-.5") }
     val Sun: ImageVector by lazy { icon("Sun", 0, "M16,12 A4 4 0 1 1 8,12 A4 4 0 1 1 16,12 Z", "M12 2v2", "M12 20v2", "m4.93 4.93 1.41 1.41", "m17.66 17.66 1.41 1.41", "M2 12h2", "M20 12h2", "m6.34 17.66-1.41 1.41", "m19.07 4.93-1.41 1.41") }
     val Rewind: ImageVector by lazy { icon("Rewind", 0, "M12 6a2 2 0 0 0-3.414-1.414l-6 6a2 2 0 0 0 0 2.828l6 6A2 2 0 0 0 12 18z", "M22 6a2 2 0 0 0-3.414-1.414l-6 6a2 2 0 0 0 0 2.828l6 6A2 2 0 0 0 22 18z") }
@@ -96,6 +97,8 @@ object CCIcons {
     val Grid3x3: ImageVector by lazy { icon("Grid3x3", 0, "M5,3 H19 A2 2 0 0 1 21,5 V19 A2 2 0 0 1 19,21 H5 A2 2 0 0 1 3,19 V5 A2 2 0 0 1 5,3 Z", "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18") }
     // Próximas (5.6): Lucide `calendar-clock`.
     val TabUpcoming: ImageVector by lazy { icon("TabUpcoming", 0, "M16 14v2.2l1.6 1", "M16 2v4", "M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5", "M3 10h5", "M8 2v4", "M22,16 A6 6 0 1 1 10,16 A6 6 0 1 1 22,16 Z") }
+    // Equipos (6.0): Lucide `users`, el icono de Equipos en la navegación de la web.
+    val TabTeams: ImageVector by lazy { icon("TabTeams", 0, "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M13,7 A4 4 0 1 1 5,7 A4 4 0 1 1 13,7 Z", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75") }
     val TabCalendar: ImageVector by lazy { icon("TabCalendar", 0, "M5,4 H19 A2 2 0 0 1 21,6 V20 A2 2 0 0 1 19,22 H5 A2 2 0 0 1 3,20 V6 A2 2 0 0 1 5,4 Z", "M16 2v4M8 2v4M3 10h18") }
     // Tira de documentos: los iconos de la web (`_ACT_SVGS` de js/shared.js).
     val AssetStartOrder: ImageVector by lazy { icon("AssetStartOrder", 0, "M20,13 A8 8 0 1 1 4,13 A8 8 0 1 1 20,13 Z", "M12 9v4l2 2", "M5 3 2 6", "m22 6-3-3", "M12 5V3", "M10 2h4") }

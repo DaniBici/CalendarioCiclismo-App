@@ -1,5 +1,5 @@
 // Script en línea tras la agenda, antes del primer pintado: día, región y zona del visitante sobre
-// el HTML ya recibido. Se empaqueta con la detección de región de js/shared.js (construir.mjs).
+// el HTML ya recibido. Se empaqueta con la detección de región de js/shared/broadcast-region.js (construir.mjs).
 import { ROAD_FILTERS_KEY, upgradeRoadFilters } from '../../../js/road-filters-key.js';
 import { aplicarFiltrosGuardados } from './filtros-guardados.js';
 

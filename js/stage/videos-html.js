@@ -2,7 +2,7 @@
 // jornada (acordeón, docs/plans/videos-5-2.md D10) y lista de la columna de
 // clasificaciones. Lo usan el navegador y el publicador; el marcado no depende
 // del dispositivo (la huella del HTML generado debe coincidir).
-import { esc } from '../shared.js';
+import { esc } from '../shared/html.js';
 import { t, getLang } from '../i18n.js';
 import { extractYouTubeId, getBroadcastEmbed } from '../broadcast-embed.js';
 import { videoFacadeHtml } from '../video-facade.js';

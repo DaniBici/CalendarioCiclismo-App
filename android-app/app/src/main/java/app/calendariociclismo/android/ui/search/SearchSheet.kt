@@ -39,12 +39,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import app.calendariociclismo.android.CalendarioCiclismoApp
 import app.calendariociclismo.android.data.model.CxRace
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.RaceLogo
@@ -53,10 +56,15 @@ import app.calendariociclismo.android.ui.components.metaSeparatorContent
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.startlist.TeamColorBands
+import app.calendariociclismo.android.ui.startlist.teamHeaderColors
+import app.calendariociclismo.android.ui.teams.LocalTeamsLinks
+import app.calendariociclismo.android.ui.teams.RiderAvatar
+import app.calendariociclismo.android.ui.teams.TeamsLinks
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.util.CxPresentation
+import app.calendariociclismo.android.util.CyclocrossLogic
 import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.LocaleHolder
@@ -93,7 +101,11 @@ fun SearchSheet(navController: NavController, onDismiss: () -> Unit) {
 
     LaunchedEffect(english) {
         load = try {
-            SearchLoad.Ready(SearchLogic.entries(app.repository.searchSource(todayKey)) { CxPresentation.isHidden(it) })
+            // Corredores del directorio de Equipos y Corredores (sin él, el buscador sigue sin ellos).
+            val directory = try { app.teamsRepository.loadDirectory() } catch (error: kotlinx.coroutines.CancellationException) { throw error } catch (_: Exception) { null }
+            val source = app.repository.searchSource(todayKey)
+                .copy(riders = directory?.let(app.teamsRepository::searchRiders).orEmpty())
+            SearchLoad.Ready(SearchLogic.entries(source) { CxPresentation.isHidden(it) })
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -102,14 +114,18 @@ fun SearchSheet(navController: NavController, onDismiss: () -> Unit) {
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
+    val links = LocalTeamsLinks.current
     val results = remember(load, query) {
         (load as? SearchLoad.Ready)?.let { SearchLogic.search(it.entries, query, todayKey) }.orEmpty()
     }
 
-    fun close(then: () -> Unit) {
+    // `before` corre con la hoja oculta pero aún compuesta: tras `onDismiss`
+    // el `scope` se cancela y cualquier suspensión se perdería.
+    fun close(before: suspend () -> Unit = {}, then: () -> Unit) {
         keyboard?.hide()
         scope.launch {
             sheetState.hide()
+            before()
             onDismiss()
             then()
         }
@@ -135,7 +151,7 @@ fun SearchSheet(navController: NavController, onDismiss: () -> Unit) {
                     textStyle = CCText.S16,
                     placeholder = {
                         Text(
-                            LocaleHolder.t("Buscar carrera, etapa, ciclocross o equipo", "Search races, stages, cyclocross or teams"),
+                            LocaleHolder.t("Buscar carrera, etapa, equipo o corredor", "Search races, stages, teams or riders"),
                             style = CCText.S16,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -145,7 +161,7 @@ fun SearchSheet(navController: NavController, onDismiss: () -> Unit) {
                         Icon(CCIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp))
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { results.firstOrNull()?.let { open(it, navController, ::close, haptic) } ?: keyboard?.hide() }),
+                    keyboardActions = KeyboardActions(onSearch = { results.firstOrNull()?.let { open(it, navController, app, links, ::close, haptic) } ?: keyboard?.hide() }),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -167,8 +183,8 @@ fun SearchSheet(navController: NavController, onDismiss: () -> Unit) {
                 }
                 results.isEmpty() -> Message(LocaleHolder.t("Sin resultados", "No results"))
                 else -> LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    items(results, key = { "${it.entry.kind}:${it.entry.race?.id ?: it.entry.cx?.id ?: it.entry.team?.teamId}:${it.entry.day?.id}" }) { result ->
-                        SearchRow(result) { open(result, navController, ::close, haptic) }
+                    items(results, key = { it.key }) { result ->
+                        SearchRow(result) { open(result, navController, app, links, ::close, haptic) }
                     }
                 }
             }
@@ -190,25 +206,72 @@ private fun Message(text: String) {
 private fun open(
     result: SearchLogic.Result,
     navController: NavController,
-    close: (() -> Unit) -> Unit,
+    app: CalendarioCiclismoApp,
+    links: TeamsLinks,
+    close: (suspend () -> Unit, () -> Unit) -> Unit,
     haptic: (Haptics.Event) -> Unit,
 ) {
     haptic(Haptics.Event.Navigation)
     val entry = result.entry
     val route = when (entry.kind) {
-        SearchLogic.Kind.TEAM -> Routes.transfersTeam(entry.team!!.teamId)
+        // Equipo con ficha → su ficha; si no, su vista de Fichajes.
+        SearchLogic.Kind.TEAM -> links.teamRoute(entry.team!!.teamId) ?: Routes.transfersTeam(entry.team.teamId)
+        SearchLogic.Kind.RIDER -> Routes.rider(entry.rider!!.riderId)
         SearchLogic.Kind.CX -> Routes.cxRace(entry.cx!!.id, title = cxName(entry.cx))
         SearchLogic.Kind.STAGE, SearchLogic.Kind.RACE -> {
             val race = entry.race!!
             val day = entry.day
-            if (day != null && (entry.kind == SearchLogic.Kind.STAGE || race.isOneDay)) {
+            if (entry.startlistOnly) {
+                // Sin ficha propia: sus inscritos, sin enlaces a la carrera.
+                Routes.startlist(race.id, fromPlaceholder = true)
+            } else if (day != null && (entry.kind == SearchLogic.Kind.STAGE || race.isOneDay)) {
                 Routes.stage(day.id, race.id, Routes.jornadaTitle(race.localizedName, day))
             } else {
                 Routes.race(race.id)
             }
         }
     }
-    close { navController.navigate(route) }
+    // Desde Resultados, solo se queda en esa pila lo que tiene resultados; el
+    // resto se abre en Hoy, como en iOS (`openSearchResult`).
+    val fromResults = navController.currentDestination?.route == Routes.RESULTS_FEED
+    var toHome = false
+    close({ toHome = fromResults && !hasResults(entry, app) }) {
+        if (toHome) {
+            navController.navigate(Routes.HOME) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        navController.navigate(route)
+    }
+}
+
+/**
+ * Resultados publicados del destino, con los gates de sus fichas: carrera con
+ * una clasificación in-house con filas, jornada con la suya o prueba CX con
+ * alguna categoría oficial o provisional. Equipos y sin red, falso.
+ */
+private suspend fun hasResults(entry: SearchLogic.Entry, app: CalendarioCiclismoApp): Boolean = try {
+    when (entry.kind) {
+        SearchLogic.Kind.TEAM, SearchLogic.Kind.RIDER -> false
+        SearchLogic.Kind.CX -> app.cxRepository.detail(entry.cx!!.id)?.let { CyclocrossLogic.hasClassifications(it.data.race) } == true
+        SearchLogic.Kind.STAGE, SearchLogic.Kind.RACE -> {
+            val race = entry.race!!
+            val day = entry.day
+            // Solo inscritos: sin clasificaciones.
+            if (entry.startlistOnly) false
+            else if (day != null && (entry.kind == SearchLogic.Kind.STAGE || race.isOneDay)) {
+                app.repository.resultsStageNumberForDay(race.id, day.id, day.stageNumber).first
+            } else {
+                app.repository.inhouseStages(race.id).orEmpty().any { it.rowCount > 0 }
+            }
+        }
+    }
+} catch (error: kotlinx.coroutines.CancellationException) {
+    throw error
+} catch (_: Exception) {
+    false
 }
 
 private fun cxName(race: CxRace): String =
@@ -243,6 +306,10 @@ private fun SearchRow(result: SearchLogic.Result, onClick: () -> Unit) {
             name = entry.team!!.name
             sub = listOfNotNull(divisionName(entry.team.category))
         }
+        SearchLogic.Kind.RIDER -> {
+            name = entry.rider!!.name
+            sub = listOfNotNull(entry.rider.teamName)
+        }
         SearchLogic.Kind.CX -> {
             val cx = entry.cx!!
             name = cxName(cx)
@@ -261,7 +328,12 @@ private fun SearchRow(result: SearchLogic.Result, onClick: () -> Unit) {
             val to = if (day != null && result.score == 2) day.localizedFinishLocation else null
             val place = if (!from.isNullOrBlank() && !to.isNullOrBlank() && from != to) "$from › $to" else from ?: to
             name = race!!.localizedName + if (RaceLogic.shouldShowFemaleIndicator(race)) " ♀" else ""
-            sub = listOfNotNull(dates(entry.start, entry.end), race.uciCategory, place)
+            val startlistLabel = when {
+                !entry.startlistOnly -> null
+                race.startlistProvisional -> LocaleHolder.t("Lista provisional de inscritos", "Provisional startlist")
+                else -> LocaleHolder.t("Inscritos", "Startlist")
+            }
+            sub = listOfNotNull(dates(entry.start, entry.end), race.uciCategory, place, startlistLabel)
         }
     }
     Row(
@@ -281,6 +353,15 @@ private fun SearchRow(result: SearchLogic.Result, onClick: () -> Unit) {
                     val shorts = badge?.badgeShorts
                     if (sides != null && center != null && shorts != null) TeamColorBands(true, sides, center, shorts)
                 }
+                SearchLogic.Kind.RIDER -> {
+                    val rider = entry.rider!!
+                    RiderAvatar(
+                        photoUrl = rider.thumbnailUrl,
+                        initials = rider.initials,
+                        colors = teamHeaderColors(rider.backgroundHex, rider.textHex),
+                        size = 32.dp,
+                    )
+                }
                 SearchLogic.Kind.CX -> {
                     val cx = entry.cx!!
                     RaceLogo(CxPresentation.logo(cx), size = 32.dp, placeholder = cx.raceClass != "CN")
@@ -292,13 +373,14 @@ private fun SearchRow(result: SearchLogic.Result, onClick: () -> Unit) {
                 }
             }
         }
+        val largeFont = LocalDensity.current.fontScale >= 1.3f
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = name,
                 style = CCText.S16,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = if (largeFont) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -306,7 +388,7 @@ private fun SearchRow(result: SearchLogic.Result, onClick: () -> Unit) {
                 inlineContent = metaSeparatorContent(),
                 style = CCText.S13,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = if (largeFont) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }

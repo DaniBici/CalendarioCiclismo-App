@@ -17,7 +17,7 @@ const hoyLocal = (ahora = new Date()) => `${ahora.getFullYear()}-${pad(ahora.get
 export const DUEÑO_HOY = 'hoy';
 
 export async function crearFamiliaHoy({ lang, t, headerHtml, pie, huella, grupos, visiblePara }) {
-  const { agendaDateHtml } = await load('js/shared.js');
+  const { agendaDateLinkHtml } = await load('js/shared.js');
   const { agendaCardHtml, dateBarHtml, emptyDayHtml } = await load('js/today-agenda-html.js');
   const { agendaPlaceholders, findNextDayWithRaces, prepareAgendaDays } = await load('js/services/today-nav.js');
   const { sortAgenda } = await load('js/services/today-agenda-order.js');
@@ -83,7 +83,7 @@ export async function crearFamiliaHoy({ lang, t, headerHtml, pie, huella, grupos
       const entre = partes.entre
         .replace(/<div id="giroCountdown"[^>]*><\/div>/, () => `<div id="giroCountdown" class="giro-countdown"${franja ? '' : ' hidden'}>${franja}</div>`)
         .replace(/(<div class="date-bar" id="dateBar">)[\s\S]*?(<\/div>)/, (_, abre, cierra) => `${abre}${dateBarHtml(contenido.dia, hoy)}${cierra}`)
-        .replace('<span class="agenda-date" id="agendaDate"></span>', () => `<span class="agenda-date" id="agendaDate">${agendaDateHtml(contenido.dia)}</span>`)
+        .replace(/<(span|a) class="agenda-date" id="agendaDate"[^>]*><\/\1>/, () => agendaDateLinkHtml(contenido.dia, { id: 'agendaDate' }))
         .replace('<div class="agenda-filters__inner">', () => `<div class="agenda-filters__inner">${conmutador}`);
       const sirve = /^\d{4}-/.test(slug) ? slug : '';
       const atributos = ` class="race-list" id="raceList" tabindex="-1" data-dia="${attr(contenido.dia)}" data-sirve="${attr(sirve)}" data-hoy="${attr(hoy)}" data-dias="${attr(t('days.abbr').join())}"`;

@@ -27,19 +27,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.data.model.Race
@@ -54,10 +59,19 @@ import app.calendariociclismo.android.ui.calendar.CalendarNavigation
 import app.calendariociclismo.android.ui.components.ccCardShadow
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.navigation.Routes
+import app.calendariociclismo.android.ui.navigation.directStartlistRoute
+import app.calendariociclismo.android.ui.navigation.selectTab
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.util.ChampionshipsConfig
 import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.LocaleHolder
+import app.calendariociclismo.android.util.TeamsLogic
+import app.calendariociclismo.android.data.model.TeamsFeaturedRider
+import app.calendariociclismo.android.data.model.TeamsTeam
+import app.calendariociclismo.android.ui.teams.RiderAvatar
+import app.calendariociclismo.android.ui.teams.TeamJerseyImage
+import app.calendariociclismo.android.ui.startlist.TeamColorBands
+import app.calendariociclismo.android.ui.startlist.teamHeaderColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -129,27 +143,42 @@ fun TodayHighlightsBanner(navController: NavController, scopes: List<String> = l
                         // raceId pasado para que StageScreen pueda hidratar Room
                         // si la jornada no está cacheada localmente.
                         navController.navigate(Routes.stage(item.raceDay.id, race.id, Routes.jornadaTitle(race.localizedName, item.raceDay)))
-                    item.highlight.targetType == "race" && race != null ->
-                        navController.navigate(Routes.race(race.id))
+                    item.highlight.targetType == "race" && race != null -> tapScope.launch {
+                        // Sin ficha pero con inscritos: la lista.
+                        navController.navigate(directStartlistRoute(app, race) ?: Routes.race(race.id))
+                    }
                     item.highlight.targetType == "startlist" && race != null ->
                         navController.navigate(Routes.startlist(race.id))
                     item.highlight.targetType == "startOrder" && item.raceDay != null ->
                         navController.navigate(Routes.startOrder(item.raceDay.id))
                     item.highlight.targetType == "championships" ->
                         navController.navigate(Routes.CHAMPIONSHIPS)
+                    // Equipos es pestaña desde la 6.0: se selecciona.
+                    item.isTeams -> navController.selectTab(Routes.TEAMS)
+                    item.isTeam && !item.highlight.teamId.isNullOrBlank() -> {
+                        navController.selectTab(Routes.TEAMS)
+                        navController.navigate(Routes.team(item.highlight.teamId))
+                    }
+                    item.isRider && !item.highlight.riderId.isNullOrBlank() -> {
+                        navController.selectTab(Routes.TEAMS)
+                        navController.navigate(Routes.rider(item.highlight.riderId))
+                    }
                     item.highlight.targetType == "transfers" || item.isFeaturedTeams ->
                         navController.navigate(Routes.TRANSFERS_HIGHLIGHT)
-                    // Calendario es pestaña: se fijan antes la subvista Temporada
-                    // y el año para que CalendarScreen abra ya en ellos.
+                    // Se fijan antes la subvista Temporada y el año para que
+                    // CalendarScreen abra ya en ellos; desde la 6.0 Calendario
+                    // se abre con retorno sobre la pestaña en curso.
                     item.isSeason && item.highlight.seasonYear != null -> tapScope.launch {
                         app.preferences.setCalendarSubview("season")
                         CalendarNavigation.pendingSeasonYear.value = item.highlight.seasonYear
-                        navController.navigate(Routes.CALENDAR) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                        }
+                        navController.navigate(Routes.calendar()) { launchSingleTop = true }
                     }
                 }
+            },
+            // Cada cara abre la ficha del corredor dentro de la pestaña Equipos.
+            onOpenRider = { riderId ->
+                navController.selectTab(Routes.TEAMS)
+                navController.navigate(Routes.rider(riderId))
             },
         )
     }
@@ -161,6 +190,12 @@ internal data class HighlightItem(
     val raceDay: RaceDay?,
     val cxRace: CxRace? = null,
     val cxTournament: CxTournament? = null,
+    /** Caras de la entrada de Equipos y corredores. */
+    val featuredRiders: List<TeamsFeaturedRider> = emptyList(),
+    /** Solo "team": equipo resuelto para nombre y maillot/franjas. */
+    val team: TeamsTeam? = null,
+    /** Solo "rider": corredor resuelto para nombre y foto/iniciales. */
+    val rider: TeamsFeaturedRider? = null,
 ) {
     companion object {
         fun forCx(highlight: TodayHighlight, race: CxRace?): HighlightItem? =
@@ -176,6 +211,9 @@ internal data class HighlightItem(
     val isTransfers: Boolean get() = highlight.targetType == "transfers"
     val isFeaturedTeams: Boolean get() = highlight.targetType == "featuredTeams"
     val isSeason: Boolean get() = highlight.targetType == "season"
+    val isTeams: Boolean get() = highlight.targetType == "teams"
+    val isTeam: Boolean get() = highlight.targetType == "team"
+    val isRider: Boolean get() = highlight.targetType == "rider"
 
     fun title(isEn: Boolean): String {
         val custom = if (isEn) highlight.customTitleEn ?: highlight.customTitle else highlight.customTitle
@@ -183,15 +221,20 @@ internal data class HighlightItem(
         race?.let { return it.localizedName }
         cxRace?.let { return if (isEn) it.nameEn?.takeIf(String::isNotBlank) ?: it.name else it.name }
         cxTournament?.let { return if (isEn) it.nameEn?.takeIf(String::isNotBlank) ?: it.name else it.name }
+        team?.let { return it.name }
+        rider?.let { if (it.name.isNotBlank()) return it.name }
         if (isChampionships) return LocaleHolder.t("Campeonatos Nacionales", "National Championships")
         if (isTransfers) return LocaleHolder.t("Mercado de Fichajes", "Transfer Market")
         if (isFeaturedTeams) return LocaleHolder.t("Todas las plantillas de 2027", "All 2027 squads")
         if (isSeason) highlight.seasonYear?.let { return LocaleHolder.t("Calendario $it", "$it calendar") }
+        if (isTeams) (highlight.seasonYear ?: TeamsLogic.SEASON).let { return LocaleHolder.t("Equipos y corredores $it", "$it teams and riders") }
         return ""
     }
     fun detailFallback(isEn: Boolean, today: String, tomorrow: String): String {
         val custom = if (isEn) highlight.customDetailEn ?: highlight.customDetail else highlight.customDetail
         if (!custom.isNullOrEmpty()) return custom
+        if (isTeams) return LocaleHolder.t("Plantillas, calendarios y resultados", "Squads, schedules and results")
+        if (isTeam || isRider) return ""
         if (isChampionships) {
             return DateFormatting.formatDateRange(ChampionshipsConfig.RANGE_START, ChampionshipsConfig.RANGE_END)
         }
@@ -250,6 +293,20 @@ private suspend fun loadHighlights(
     val cxTournamentRows = (try { app.supabaseService.cxTournamentsByIds(cxTournamentIds) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() })
         .filter { app.cxRepository.tournamentIsVisible(it.id) }
     val cxTournamentById = cxTournamentRows.associateBy { it.id }
+    val hasTeamTarget = highlights.any { it.targetType == "team" && !it.teamId.isNullOrBlank() }
+    val teamsById = if (hasTeamTarget) {
+        (try { app.teamsRepository.loadDirectory() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null })
+            ?.let { app.teamsRepository.teams(it) }?.associateBy { it.id }.orEmpty()
+    } else {
+        emptyMap()
+    }
+    val singleRiderIds = highlights.filter { it.targetType == "rider" }.mapNotNull { it.riderId?.takeIf(String::isNotBlank) }.distinct()
+    val singleRidersById = if (singleRiderIds.isNotEmpty()) {
+        (try { app.teamsRepository.featuredRiders(singleRiderIds) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() })
+            .associateBy { it.id }
+    } else {
+        emptyMap()
+    }
     return highlights.mapNotNull { h ->
         if (h.targetType == "cxRace") return@mapNotNull HighlightItem.forCx(h, h.cxRaceId?.let { cxById[it] })
         if (h.targetType == "cxTournament") return@mapNotNull HighlightItem.forCxTournament(h, h.cxTournamentId?.let { cxTournamentById[it] })
@@ -260,6 +317,27 @@ private suspend fun loadHighlights(
         }
         if (h.targetType == "season") {
             return@mapNotNull h.seasonYear?.let { HighlightItem(highlight = h, race = null, raceDay = null) }
+        }
+        // Equipos y corredores: las caras elegidas, leídas al momento (sin
+        // ellas, la entrada sale igual con su icono de texto).
+        if (h.targetType == "teams") {
+            val ids = h.featuredRiderIds.orEmpty().filter(String::isNotBlank)
+            val faces = if (ids.isEmpty()) emptyList() else {
+                try { app.teamsRepository.featuredRiders(ids) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+            }
+            return@mapNotNull HighlightItem(highlight = h, race = null, raceDay = null, featuredRiders = faces.take(MAX_FACES))
+        }
+        if (h.targetType == "team") {
+            val teamId = h.teamId?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            val team = teamsById[teamId]
+            if (team == null && h.customTitle.isNullOrBlank() && h.customTitleEn.isNullOrBlank()) return@mapNotNull null
+            return@mapNotNull HighlightItem(highlight = h, race = null, raceDay = null, team = team)
+        }
+        if (h.targetType == "rider") {
+            val riderId = h.riderId?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            val rider = singleRidersById[riderId]
+            if (rider == null && h.customTitle.isNullOrBlank() && h.customTitleEn.isNullOrBlank()) return@mapNotNull null
+            return@mapNotNull HighlightItem(highlight = h, race = null, raceDay = null, rider = rider)
         }
         val race = when {
             h.raceId != null     -> racesById[h.raceId]
@@ -276,6 +354,7 @@ private fun BannerCarousel(
     initialPage: Int,
     onPageChange: (Int) -> Unit,
     onTap: (HighlightItem) -> Unit,
+    onOpenRider: (String) -> Unit,
 ) {
     // Sin estado guardado: la página la conserva [HighlightsBannerState], común
     // a Ciclocross y Ruta, que guardan su estado por separado.
@@ -347,16 +426,28 @@ private fun BannerCarousel(
             .ccCardShadow(RoundedCornerShape(CCRadius.Surface)),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxWidth(),
-            ) { page ->
-                val item = items[page]
+            // La tarjeta toma la altura de la entrada más alta, para que no
+            // cambie (ni mueva la lista) al pasar de una a otra.
+            items.forEach { item ->
                 SlideContent(
                     item = item,
                     isEn = isEn,
                     hasControls = items.size > 1,
+                    modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                )
+            }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.matchParentSize(),
+            ) { page ->
+                val item = items[page]
+                SlideContent(
+                    modifier = Modifier.fillMaxHeight(),
+                    item = item,
+                    isEn = isEn,
+                    hasControls = items.size > 1,
                     onTap = { autoAdvanceEnabled = false; onTap(item) },
+                    onOpenRider = { riderId -> autoAdvanceEnabled = false; onOpenRider(riderId) },
                 )
             }
 
@@ -420,7 +511,15 @@ private fun BannerArrow(
 }
 
 @Composable
-private fun SlideContent(item: HighlightItem, isEn: Boolean, hasControls: Boolean, onTap: () -> Unit) {
+private fun SlideContent(
+    item: HighlightItem,
+    isEn: Boolean,
+    hasControls: Boolean,
+    modifier: Modifier = Modifier,
+    /** Sin acción (solo para medir), no se puede tocar ni recibe el foco. */
+    onTap: (() -> Unit)? = null,
+    onOpenRider: ((String) -> Unit)? = null,
+) {
     val today = DateFormatting.todayKey()
     val tomorrow = remember(today) {
         val parts = today.split("-").map { it.toInt() }
@@ -430,19 +529,85 @@ private fun SlideContent(item: HighlightItem, isEn: Boolean, hasControls: Boolea
     }
     val title = item.title(isEn)
     val detail = item.detailFallback(isEn, today, tomorrow)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = "$title, $detail"
-            }
-            .clickable(role = Role.Button, onClick = onTap)
-            .padding(
-                start = if (hasControls) 40.dp else 14.dp,
-                end = if (hasControls) 40.dp else 14.dp,
-                top = 14.dp,
-                bottom = 14.dp,
+    val extraLargeFont = LocalDensity.current.fontScale >= 1.5f
+    val slideModifier = modifier
+        .fillMaxWidth()
+        .then(
+            if (item.isTeams) {
+                Modifier
+            } else {
+                Modifier
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "$title, $detail"
+                    }
+                    .then(if (onTap != null) Modifier.clickable(role = Role.Button, onClick = onTap) else Modifier)
+            },
+        )
+        .padding(
+            start = if (hasControls) 40.dp else 14.dp,
+            end = if (hasControls) 40.dp else 14.dp,
+            top = 14.dp,
+            bottom = 14.dp,
+        )
+    val textColumn: @Composable (Modifier) -> Unit = { colModifier ->
+        Column(
+            modifier = colModifier.then(
+                if (item.isTeams) {
+                    Modifier
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "$title, $detail"
+                        }
+                        .then(if (onTap != null) Modifier.clickable(role = Role.Button, onClick = onTap) else Modifier)
+                } else {
+                    Modifier
+                },
             ),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                title,
+                style = CCText.S14.copy(lineBreak = LineBreak.Heading),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = when {
+                    extraLargeFont -> 3
+                    item.isTeams -> 2
+                    else -> 1
+                },
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    detail,
+                    style = CCText.S13,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (extraLargeFont) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(
+                    CCIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+        }
+    }
+    if (item.isTeams && extraLargeFont) {
+        Column(
+            modifier = slideModifier,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FeaturedRiderFaces(item.featuredRiders, onOpenRider)
+            textColumn(Modifier.fillMaxWidth())
+        }
+        return
+    }
+    Row(
+        modifier = slideModifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -481,6 +646,24 @@ private fun SlideContent(item: HighlightItem, isEn: Boolean, hasControls: Boolea
             }
         } else if (item.isFeaturedTeams) {
             FeaturedTeamsIcon(modifier = Modifier.size(40.dp))
+        } else if (item.isTeams) {
+            FeaturedRiderFaces(item.featuredRiders, onOpenRider)
+        } else if (item.isTeam && item.team != null) {
+            val thumb = item.team.jerseyThumbUrl
+            if (thumb != null) {
+                TeamJerseyImage(url = thumb, height = 34.dp)
+            } else if (item.team.hasStripes) {
+                Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                    TeamColorBands(true, item.team.badgeTorsoSides!!, item.team.badgeTorsoCenter!!, item.team.badgeShorts!!)
+                }
+            }
+        } else if (item.isRider && item.rider != null) {
+            RiderAvatar(
+                photoUrl = item.rider.thumbnailUrl,
+                initials = item.rider.initials,
+                colors = teamHeaderColors(item.rider.backgroundHex, item.rider.textHex),
+                size = 36.dp,
+            )
         } else if (item.isSeason) {
             // Mismo icono que la pestaña Calendario.
             Box(
@@ -502,47 +685,49 @@ private fun SlideContent(item: HighlightItem, isEn: Boolean, hasControls: Boolea
                 RaceLogo(url = item.logoUrl, size = 34.dp)
             }
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            // El título utiliza todo el ancho central disponible entre el
-            // identificador y la flecha lateral del carrusel. El recorte del
-            // line-height + includeFontPadding=false ya viene
-            // por defecto del tema (CCDefaultTextStyle vía LocalTextStyle).
-            Text(
-                title,
-                style = CCText.S14,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // Subtítulo + chevron en la misma fila — el chevron no compite por
-            // espacio con el título.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+        textColumn(Modifier.weight(1f))
+    }
+}
+
+// ─── Helpers ────────────────────────────────────────────────────────
+
+/** Caras como mucho en la entrada de Equipos y corredores. */
+private const val MAX_FACES = 4
+
+/** En ventanas de menos de 380, tres: con cuatro, el título se corta (igual en web e iOS). */
+private const val MAX_FACES_NARROW = 3
+private const val NARROW_WIDTH_DP = 380
+
+/**
+ * Hasta cuatro caras de 36 en fila, solapadas 8, con un filete de 2 del color
+ * de la tarjeta para separarlas. Sin foto, sus iniciales en los colores de su
+ * equipo. Cada cara abre la ficha de su corredor; el resto de la tarjeta, Equipos.
+ */
+@Composable
+private fun FeaturedRiderFaces(riders: List<TeamsFeaturedRider>, onOpenRider: ((String) -> Unit)?) {
+    val ring = MaterialTheme.colorScheme.surface
+    val shape = RoundedCornerShape(CCRadius.Control + 2.dp)
+    val maxFaces = if (LocalConfiguration.current.screenWidthDp < NARROW_WIDTH_DP) MAX_FACES_NARROW else MAX_FACES
+    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+        riders.take(maxFaces).forEach { rider ->
+            Box(
+                modifier = Modifier
+                    .clip(shape)
+                    .then(if (onOpenRider != null) Modifier.clickable(role = Role.Button) { onOpenRider(rider.id) } else Modifier)
+                    .semantics { contentDescription = rider.name.ifBlank { rider.initials } }
+                    .background(ring, shape)
+                    .padding(2.dp),
             ) {
-                Text(
-                    detail,
-                    style = CCText.S13,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Icon(
-                    CCIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.size(12.dp),
+                RiderAvatar(
+                    photoUrl = rider.thumbnailUrl,
+                    initials = rider.initials,
+                    colors = teamHeaderColors(rider.backgroundHex, rider.textHex),
+                    size = 36.dp,
                 )
             }
         }
     }
 }
-
-// ─── Helpers ────────────────────────────────────────────────────────
 
 private fun parseHex(hex: String): Color? {
     val h = hex.removePrefix("#")

@@ -1,5 +1,4 @@
 import SwiftUI
-import TipKit
 
 struct CxDestination: Hashable {
     let raceId: String
@@ -48,8 +47,6 @@ struct CyclocrossView: View {
         _model = State(initialValue: CyclocrossAgendaModel(tournamentId: tournament?.id))
     }
     @State private var now = Date()
-    /// Burbujas de la primera visita a la agenda (Filtros y Ordenar).
-    @State private var tips = TodayTips.group(.cyclocross)
     @State private var locale = LocaleService.shared
     @State private var championshipsRoute: ChampionshipsRoute?
     @State private var highlightedStageDayId: IdentifiableID?
@@ -67,8 +64,16 @@ struct CyclocrossView: View {
     /// touch-up no navegue a la vez que cambia el día.
     @GestureState private var isHorizontalSwipe = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isTabSelected) private var isTabSelected
+    @Environment(\.isTabStackCovered) private var isStackCovered
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    /// Hoy de Ciclocross a la vista: pestaña seleccionada, sin nada empujado
+    /// encima y app en primer plano.
+    private var isHoyVisible: Bool {
+        tournament == nil && isTabSelected && !isStackCovered && scenePhase == .active
+    }
 
     /// Torneo formado solo por carreras ocultas en el idioma activo.
     @State private var tournamentHidden = false
@@ -94,7 +99,6 @@ struct CyclocrossView: View {
             tournamentHidden = !(await CyclocrossRepository.shared.tournamentIsVisible(id))
         }
         .task(id: tournament?.id) { await loadStandings() }
-        .tipScreen()
     }
 
     private var standingsSeason: String { tournament?.seasonKey ?? selectedSeason ?? model.season }
@@ -138,11 +142,26 @@ struct CyclocrossView: View {
             guard let newDate, model.hasLoaded, newDate != model.dateKey else { return }
             model.navigate(to: newDate)
         }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
+        .onChange(of: CyclocrossRepository.shared.categoriesRevision) { _, _ in
+            model.applyObservedCategories()
+        }
+        .task(id: isHoyVisible) {
+            guard isHoyVisible else { return }
+            model.applyObservedCategories()
             await model.advanceIfNewLocalDay()
-            // La pestaña Ciclocross refresca solo el día mostrado, como Hoy de
-            // carretera; la página de torneo, toda la temporada.
+            // Al volver a Hoy (otra pestaña, regreso de una ficha o primer
+            // plano) refresca al momento el día mostrado; con alguna manga
+            // esperando resultados el latido pasa a 20 s.
+            await model.refresh(forceArtwork: false, visibleDayOnly: true)
+            while !Task.isCancelled {
+                let interval: Duration = model.hasAwaitingResults() ? .seconds(20) : .seconds(60)
+                do { try await Task.sleep(for: interval) } catch { return }
+                await model.refresh(forceArtwork: false, visibleDayOnly: true)
+            }
+        }
+        .task(id: scenePhase) {
+            guard tournament != nil, scenePhase == .active else { return }
+            model.applyObservedCategories()
             await model.refresh(forceArtwork: false, visibleDayOnly: true)
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(60)) } catch { return }
@@ -167,6 +186,9 @@ struct CyclocrossView: View {
         case .startOrder(let id): highlightedStartOrderDayId = IdentifiableID(id: id)
         case .championships: championshipsRoute = ChampionshipsRoute()
         case .transfers, .featuredTeams: NotificationManager.shared.pendingDeepLink = .tab(2)
+        case .teams: NotificationManager.shared.pendingDeepLink = .teams
+        case .team(let id): NotificationManager.shared.pendingDeepLink = .teamSlug(id)
+        case .rider(let id): NotificationManager.shared.pendingDeepLink = .rider(id)
         case .season(let year): NotificationManager.shared.pendingDeepLink = .season(year)
         case .cxRace(let id): NotificationManager.shared.pendingDeepLink = .cxRace(id, anchor: nil)
         case .cxTournament: break
@@ -307,12 +329,12 @@ struct CyclocrossView: View {
                 .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
+                .frame(minHeight: 32)
 
             Spacer(minLength: 0)
 
             filtersMenu
                 .fixedSize()
-                .todayTip(tips, TodayFiltersTip.self, discipline: .cyclocross)
 
             Menu {
                 Picker(CyclocrossPresentation.t("Ordenar", "Sort"), selection: Binding(
@@ -334,7 +356,6 @@ struct CyclocrossView: View {
             .accessibilityHint(CyclocrossPresentation.t("Cambia el orden", "Changes sort order"))
             .accessibilityIdentifier("cx_sort_menu")
             .fixedSize()
-            .todayTip(tips, TodaySortTip.self, discipline: .cyclocross)
         }
         .padding(.horizontal)
         .padding(.vertical, 4)
@@ -648,7 +669,8 @@ struct CyclocrossView: View {
         // columna (web: `res-layout--context`); en estrecho no se muestran.
         let roundList = CyclocrossPresentation.roundList(races: data.races, rounds: model.rounds)
         let wide = !roundList.isEmpty && AdaptiveLayoutPolicy.usesWideDetail(width: generalWidth, isRegular: horizontalSizeClass == .regular)
-        let table = CxStandingsTable(rows: rows, state: state, mode: mode, matcher: standingsMatcher, rounds: model.rounds, races: data.races)
+        let table = CxStandingsTable(rows: rows, state: state, mode: mode, matcher: standingsMatcher, rounds: model.rounds, races: data.races,
+                                     bySelection: CyclocrossPresentation.tournamentCompetesBySelection(tournament, category: generalCategory))
             .contentShape(Rectangle())
             // Con columnas de ronda, el gesto horizontal desplaza la tabla y no
             // cambia de categoría.

@@ -4,6 +4,8 @@
 import '../../../js/page-loading.js';
 import { bindSearch } from '../../../js/header-search.js';
 
+export { volver, volverMovil } from './volver.js';
+
 export function cabeceraFija() {
   const raiz = document.documentElement;
   const cabecera = document.getElementById('siteHeader');
@@ -15,32 +17,18 @@ export function cabeceraFija() {
   bindSearch(cabecera);
 }
 
-/** Flecha de volver: a la página de procedencia en este sitio o a `destino`. */
-export function volver(destino, etiqueta = null) {
-  const boton = document.getElementById('backBtn');
-  if (!boton) return;
-  let procedencia = '';
-  try {
-    const url = new URL(document.referrer, location.href);
-    if (document.referrer && url.origin === location.origin && url.pathname !== location.pathname) procedencia = document.referrer;
-  } catch { /* Sin referente válido. */ }
-  if (procedencia) {
-    boton.href = procedencia;
-    boton.addEventListener('click', evento => { evento.preventDefault(); history.back(); });
-  } else if (destino) {
-    boton.href = destino;
-    if (etiqueta) boton.setAttribute('aria-label', etiqueta);
-  }
-}
-
-/** Documentos propios (data-asset-viewer): en escritorio, el visor de js/shared.js al primer uso. */
+/**
+ * Tira de documentos (.asset-links-wrap): sus flechas cuando no cabe entera y, en escritorio, el
+ * visor de los propios (data-asset-viewer) al primer uso.
+ */
 export function visorDocumentos() {
+  if (document.querySelector('.asset-links-wrap')) alReposar(() => import('../../../js/shared/action-rail.js'));
   let cargado = false;
   document.addEventListener('click', evento => {
     const enlace = evento.target.closest?.('a[data-asset-viewer]');
     if (cargado || !enlace || innerWidth < 768 || evento.defaultPrevented || evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
     evento.preventDefault();
-    import('../../../js/shared.js').then(() => { cargado = true; enlace.click(); });
+    import('../../../js/shared/asset-viewer.js').then(() => { cargado = true; enlace.click(); });
   });
 }
 
@@ -83,6 +71,29 @@ export function alReposar(accion) {
   const lanzar = () => (window.requestIdleCallback || (hecho => setTimeout(hecho, 300)))(accion, { timeout: 2000 });
   if (document.readyState === 'complete') lanzar();
   else addEventListener('load', lanzar, { once: true });
+}
+
+/**
+ * Avisos de corredor y de sus distintivos (J/W/P, maillots): el código completo al
+ * primer paso por una fila o al primer foco en un distintivo. El evento se repite
+ * sobre el elemento tocado, para que el primer toque en un distintivo abra su aviso.
+ */
+export function avisosCorredor(contenedor, fila = '.startlist-rider') {
+  if (!contenedor) return;
+  let avisos = null;
+  const cargar = evento => {
+    const objetivo = evento.target;
+    if (!objetivo.closest?.(fila)) return;
+    contenedor.removeEventListener('pointerover', cargar);
+    contenedor.removeEventListener('focusin', cargar);
+    avisos ||= import('../../../js/rider-tooltip.js').then(({ setupRiderTooltips }) => {
+      setupRiderTooltips(contenedor, fila);
+      const tipo = evento.type === 'focusin' ? 'focusin' : evento.pointerType === 'mouse' ? 'mouseover' : 'click';
+      objetivo.dispatchEvent(tipo === 'focusin' ? new FocusEvent('focusin', { bubbles: true }) : new MouseEvent(tipo, { bubbles: true }));
+    });
+  };
+  contenedor.addEventListener('pointerover', cargar);
+  contenedor.addEventListener('focusin', cargar);
 }
 
 export function vistaDePagina() {

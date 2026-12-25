@@ -14,7 +14,7 @@
 //  ya NO muestra bandera, edad, equipo ni enlaces.)
 // ─────────────────────────────────────────────────────────────────
 
-import { esc, sepHtml } from './shared.js';
+import { esc, sepHtml } from './shared/html.js';
 import { t, getLang } from './i18n.js';
 import { irmLabel } from './results/uci-irm.js';
 

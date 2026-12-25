@@ -117,6 +117,10 @@ object UciResultsLogic {
     fun isNonWinnerIrm(code: String?): Boolean =
         !code.isNullOrEmpty() && (code in ABANDON_CODES || code == "DF" || code == "NR")
 
+    /** Fila que muestra etiqueta IRM (abandono real, o sin puesto y con código IRM). */
+    fun showsIrm(position: Int?, irm: String?): Boolean =
+        isAbandonIrm(irm) || (position == null && !irm.isNullOrBlank())
+
     // ── Tiempos / gaps (port de resultados.js L44–72) ──────────────────────
 
     /**
@@ -550,7 +554,7 @@ object UciResultsLogic {
                         timeText = r.timeText,
                         uciPoints = r.uciPoints,
                         irm = r.irm,
-                        globalRiderId = r.globalRiderId,
+                        globalRiderId = r.globalRiderId ?: rider?.globalRiderId,
                     )
                 },
             )
@@ -651,6 +655,13 @@ object UciResultsLogic {
         /** Empate de puesto de la fila: `ex_aequo` (muestra «=» y el puesto) o
          *  `photo_finish` (FF/PF en lugar del puesto). Null: sin empate. */
         val tie: String? = null,
+        /** Corredor de la fila para enlazar su ficha (la fila o, si no la trae, el
+         *  casado por dorsal). Null en la pestaña Equipos. */
+        val linkRiderId: String? = null,
+        /** La fila es un equipo (pestaña Equipos): el nombre enlaza a su ficha. */
+        val isTeamRow: Boolean = false,
+        /** La fila lleva una etiqueta IRM (no lleva maillot). */
+        val hasIrm: Boolean = false,
     )
 
     /**
@@ -753,11 +764,17 @@ object UciResultsLogic {
         val deriveGaps = allTimed && !gapsDisguised
 
         // ¿Esta fila marca "mismo tiempo que la ganadora"? Mira el gap publicado y,
-        // si no lo hay, el tiempo absoluto (cuando los gaps se derivan).
+        // si no lo hay, el tiempo absoluto (cuando los gaps se derivan) o el gap
+        // disfrazado en timeText (caso B: "00:00:00" = mismo tiempo; Giro de Italia
+        // Women 2026 et.3, el grupo de cabeza entero publica 00:00:00).
         fun isZeroGapRow(r: RaceUciResultRow): Boolean {
             val raw = r.gapText?.trim().orEmpty()
             if (raw.isNotEmpty()) {
                 return tttToSeconds(raw.removePrefix("+")) == 0.0
+            }
+            if (gapsDisguised) {
+                val sec = tttToSeconds(r.timeText) ?: return false
+                return floor(sec) == 0.0
             }
             if (!deriveGaps || winnerSec == null) return false
             val sec = tttToSeconds(r.timeText) ?: return false
@@ -923,6 +940,9 @@ object UciResultsLogic {
                 globalRiderId = r.globalRiderId,
                 bib = r.bib,
                 tie = if (isRealAbandon || isTeams) null else tieKinds[rowIndex],
+                linkRiderId = if (isTeams) null else (r.globalRiderId ?: resolved?.globalRiderId),
+                isTeamRow = isTeams,
+                hasIrm = showsIrm(rankNum, r.irm),
             )
         }
     }

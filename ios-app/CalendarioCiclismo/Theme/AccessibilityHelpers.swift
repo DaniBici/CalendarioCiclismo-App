@@ -295,14 +295,16 @@ extension AppTheme {
 // MARK: - Accessibility identifiers
 
 enum AccessibilityID {
-    // Tabs (apps 5.6: Hoy · Próximas · Resultados · Vídeos · Calendario)
+    // Tabs (apps 6.0: Hoy · Próximas · Resultados · Equipos · Vídeos)
     static let tabToday = "tab_today"
     static let tabUpcoming = "tab_upcoming"
     static let tabResults = "tab_results"
     static let tabCyclocross = "tab_cyclocross"
+    static let tabTeams = "tab_teams"
     static let tabVideos = "tab_videos"
     static let videosDisciplinePicker = "videos_discipline_picker"
-    static let tabCalendar = "tab_calendar"
+    /// Fecha de Hoy y de Próximas que abre Calendario (6.0: fuera de la barra).
+    static let openCalendarButton = "open_calendar_button"
 
     // Settings
     static let settingsButton = "settings_button"

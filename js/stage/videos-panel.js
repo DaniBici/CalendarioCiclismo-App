@@ -103,16 +103,18 @@ export function bindVideoCards(root) {
   if (!root || boundCards.has(root)) return;
   boundCards.add(root);
   bindStageVideos(root);
+  const openFirstFold = card => {
+    const first = card.querySelector('details.video-fold:not([hidden])');
+    if (!first || card.querySelector('details.video-fold[open]')) return;
+    first.querySelector('.video-fold__body')?.replaceChildren(videoFrame(first.dataset.src, first.dataset.title || ''));
+    first.open = true;
+  };
   root.addEventListener('toggle', event => {
     const card = event.target;
     if (card?.classList?.contains('video-card')) {
       if (card.open) {
         root.querySelectorAll('details.video-card[open]').forEach(other => { if (other !== card) other.open = false; });
-        const first = card.querySelector('details.video-fold:not([hidden])');
-        if (first && !card.querySelector('details.video-fold[open]')) {
-          first.querySelector('.video-fold__body')?.replaceChildren(videoFrame(first.dataset.src, first.dataset.title || ''));
-          first.open = true;
-        }
+        openFirstFold(card);
       } else {
         card.querySelectorAll('details.video-fold').forEach(fold => {
           fold.querySelector('.video-fold__body')?.replaceChildren();
@@ -121,6 +123,8 @@ export function bindVideoCards(root) {
       }
     }
   }, true);
+  // La abierta antes de llegar este oyente: su «toggle» ya pasó.
+  root.querySelectorAll('details.video-card[open]').forEach(openFirstFold);
 }
 
 /** Con #videos en la dirección, lleva el panel a la vista cuando lo pinta el navegador. */

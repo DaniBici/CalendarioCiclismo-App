@@ -4,7 +4,7 @@
 # Sin efecto en la web ni en los workers.
 #   tools/publicacion/vps/arrancar-servicio.sh
 set -e
-VPS=root@116.203.47.20
+VPS=root@159.195.114.62
 DIR=/var/tmp/cc-prototipo
 git ls-files -z --cached --others --exclude-standard | COPYFILE_DISABLE=1 tar --null -T - --exclude='android-app/*' --exclude='ios-app/*' --exclude='docs/informes/*' --exclude='archive/*' -czf - 2>/dev/null | ssh -o BatchMode=yes "$VPS" "mkdir -p $DIR/fuente && tar -xzf - -C $DIR/fuente 2>/dev/null"
 scp -q tools/publicacion/vps/nginx.conf deploy/publicador-vps/nginx-mapas.inc deploy/publicador-vps/nginx-sitio.inc "$VPS:$DIR/"

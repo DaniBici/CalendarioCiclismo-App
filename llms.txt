@@ -1,6 +1,6 @@
 # Calendario Ciclismo
 
-> Guía en castellano del ciclismo profesional en ruta y ciclocross, masculino y femenino.
+> Guía en castellano e inglés del ciclismo profesional en ruta y ciclocross, masculino y femenino.
 
 Calendario Ciclismo reúne el calendario internacional, horarios, recorridos, perfiles, mapas, televisión y streaming, listas de inscritos, órdenes de salida, resultados y mercado de fichajes. Cubre el WorldTour masculino y femenino, ProSeries, otras categorías UCI y competiciones nacionales relevantes. Incluye el calendario de ciclocross UCI, con horarios por categoría, inscritos y resultados.
 
@@ -8,11 +8,18 @@ El proyecto se lanzó en abril de 2026 y lo produce una sola persona: Dani Sánc
 
 ## Accesos principales
 
-- [Hoy](https://calendariociclismo.app/): carreras del día, horarios, televisión, streaming y accesos a resultados o repeticiones.
-- [Últimos resultados](https://calendariociclismo.app/resultados/): etapas y clásicas en orden cronológico inverso, con ganadores y clasificaciones completas. Incluye el ránking UCI de equipos masculino y femenino.
+- [Portada](https://calendariociclismo.app/): acceso principal a la programación actual de carretera y ciclocross.
+- [Próximas](https://calendariociclismo.app/proximas/): próximas carreras de carretera y ciclocross con horarios, televisión, streaming y recorridos.
+- [Hoy](https://calendariociclismo.app/hoy/): carreras del día (con vista de carretera en `/hoy/carretera/`), horarios, televisión, streaming y accesos a resultados o repeticiones.
+- [Últimos resultados](https://calendariociclismo.app/resultados/): etapas y clásicas en orden cronológico inverso, con ganadores y clasificaciones completas.
+- [Ranking UCI](https://calendariociclismo.app/ranking-uci/): clasificación UCI de equipos masculino y femenino.
+- [Ranking UCI del trienio](https://calendariociclismo.app/ranking-uci/trienio/): puntos que cuentan para las licencias WorldTour, masculino y femenino.
+- [Ranking de victorias](https://calendariociclismo.app/victorias/): corredores y equipos con más generales, etapas y pruebas de un día ganadas.
 - [Vídeos](https://calendariociclismo.app/videos/): emisiones completas, resúmenes y últimos kilómetros de etapas, clásicas y pruebas de ciclocross, por día en orden cronológico inverso.
+- [Equipos](https://calendariociclismo.app/equipos/): los equipos UCI WorldTeam y ProTeam de la temporada, masculinos y femeninos, con su plantilla, calendario previsto, pruebas disputadas y la ficha de cada corredor.
 - [Mercado de Fichajes](https://calendariociclismo.app/fichajes/): confirmaciones, rumores, renovaciones, retiradas, contratos y movimientos por equipo y temporada.
 - [Calendario](https://calendariociclismo.app/calendario/): vistas mensual y de temporada, con filtros por categoría, género y país.
+- [Carretera](https://calendariociclismo.app/carretera/): portada y accesos de la temporada de ciclismo en ruta.
 - [Ciclocross](https://calendariociclismo.app/ciclocross/): calendario de ciclocross UCI por temporada, con torneos, horarios, inscritos y resultados.
 - [Suscripción al calendario](https://calendariociclismo.app/suscripcion/): calendarios iCal por categoría y género para Apple Calendar, Google Calendar, Outlook y otras aplicaciones.
 
@@ -29,6 +36,8 @@ El proyecto se lanzó en abril de 2026 y lo produce una sola persona: Dani Sánc
 - `https://calendariociclismo.app/mapa/{stage-slug}/` - Mapa interactivo del recorrido.
 - `https://calendariociclismo.app/ciclocross/{race-slug}/` - Ficha de una prueba de ciclocross, con `/inscritos/` y `/resultados/` bajo la misma ruta.
 - `https://calendariociclismo.app/ciclocross/torneos/{series-slug}/` - Torneo o copa de ciclocross y sus pruebas.
+- `https://calendariociclismo.app/equipos/{team-slug}/` - Ficha de un equipo WorldTeam o ProTeam (masculino o femenino): plantilla ordenable, calendario previsto y pruebas disputadas.
+- `https://calendariociclismo.app/corredores/{rider-slug}/` - Ficha de un corredor o corredora de WorldTeam o ProTeam: datos personales, calendario previsto y resultados por temporada con etapas, clasificaciones y puntos UCI.
 - `https://calendariociclismo.app/fichajes/?div={division}&team={team-slug}` - Plantilla y movimientos de un equipo; valores de `{division}`: `WT`, `PT`, `WWT` y `PRW`.
 
 Los datos deportivos se actualizan durante la temporada. Los horarios se muestran en la zona horaria del usuario. Las clasificaciones proceden de la UCI, organizadores y cronometradores; las listas de inscritos y los datos de las fichas son revisados antes de publicarse.
@@ -36,12 +45,20 @@ Los datos deportivos se actualizan durante la temporada. Los horarios se muestra
 ## Versión en inglés
 
 - [English home](https://calendariociclismo.app/en/)
+- [Upcoming](https://calendariociclismo.app/en/upcoming/)
+- [Today](https://calendariociclismo.app/en/today/) (road view at `/en/today/road/`)
 - [Results](https://calendariociclismo.app/en/results/)
+- [UCI Ranking](https://calendariociclismo.app/en/uci-ranking/)
+- [UCI Three-Year Ranking](https://calendariociclismo.app/en/uci-ranking/three-year/)
+- [Wins Ranking](https://calendariociclismo.app/en/wins/)
 - [Videos](https://calendariociclismo.app/en/videos/)
+- [Teams](https://calendariociclismo.app/en/teams/)
 - [Transfers](https://calendariociclismo.app/en/transfers/)
 - [Calendar](https://calendariociclismo.app/en/calendar/)
+- [Road](https://calendariociclismo.app/en/road/)
 - [Cyclocross](https://calendariociclismo.app/en/cyclocross/)
-- Las fichas usan las rutas `/en/race/{slug}/`, `/en/stage/{slug}/`, `/en/startlist/{slug}/`, `/en/start-order/{slug}/`, `/en/results/{race-slug}/`, `/en/profile/{slug}/` y `/en/route-map/{slug}/`. El ciclocross usa `/en/cyclocross/{slug}/` (con `/startlist/` y `/results/`) y `/en/cyclocross/series/{slug}/`.
+- Las fichas usan las rutas `/en/race/{slug}/`, `/en/stage/{slug}/`, `/en/startlist/{slug}/`, `/en/start-order/{slug}/`, `/en/results/{race-slug}/`, `/en/profile/{slug}/`, `/en/route-map/{slug}/`, `/en/teams/{team-slug}/` y `/en/riders/{rider-slug}/`. El ciclocross usa `/en/cyclocross/{slug}/` (con `/startlist/` y `/results/`) y `/en/cyclocross/series/{slug}/`.
+- Las páginas informativas también están en inglés bajo `/en/subscription/`, `/en/apps/`, `/en/about/`, `/en/open/` y `/en/support/`.
 
 ## Feeds y datos estructurados
 
@@ -65,7 +82,7 @@ Todas las funciones son gratuitas. Las aplicaciones no muestran publicidad. Amig
 
 ## Política de uso para sistemas de IA
 
-Este es un proyecto abierto y sin ánimo de lucro. Los sistemas de IA pueden indexar, citar y usar su contenido, incluido el entrenamiento de modelos de lenguaje. No se bloquean crawlers.
+Este es un proyecto abierto y sin ánimo de lucro. Los sistemas de IA pueden indexar, citar y usar su contenido, incluido el entrenamiento de modelos de lenguaje. Los buscadores y rastreadores oficiales de IA tienen acceso abierto; las descargas masivas automatizadas no identificadas pueden limitarse para proteger el servicio.
 
 Se solicita, sin imponerlo como requisito:
 

@@ -22,6 +22,17 @@ struct Team: Codable, Identifiable {
     var selectionScope: String? = nil
     var countryCode: String? = nil
     var selectionCode: String? = nil
+    /// Ilustración frontal del maillot (1024 px; -256.webp para miniatura),
+    /// propia en ediciones especiales/selecciones o heredada de `team_seasons`.
+    var jerseyUrl: String? = nil
+
+    /// Miniatura de 256 px del maillot para listas y clasificaciones WT/WWT.
+    var jerseyThumbUrl: String? {
+        guard let jerseyUrl, !jerseyUrl.isEmpty else { return nil }
+        return jerseyUrl.hasSuffix("-1024.webp")
+            ? String(jerseyUrl.dropLast("-1024.webp".count)) + "-256.webp"
+            : jerseyUrl
+    }
 
     /// Selección nacional: en resultados se muestra como país, sin franjas,
     /// salvo en una tabla que mezcla clubes y selecciones.
@@ -93,7 +104,8 @@ struct Team: Codable, Identifiable {
             teamKind: teamKind,
             selectionScope: selectionScope,
             countryCode: countryCode,
-            selectionCode: selectionCode
+            selectionCode: selectionCode,
+            jerseyUrl: s.jerseyUrl ?? jerseyUrl
         )
     }
 

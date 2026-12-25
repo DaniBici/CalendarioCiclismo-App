@@ -8,6 +8,7 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { turnos } from './turnos.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIRS = { es: 'jornada', en: 'en/stage', 'inscritos-es': 'inscritos', 'inscritos-en': 'en/startlist' };
@@ -15,7 +16,7 @@ const IDIOMAS = ['es', 'en'];
 const ZONAS = { es: 'Europe/Madrid', en: 'Etc/GMT' };
 const CALIDAD_BROTLI = 5;
 const LOTE_PINTADO = 25;
-// El nginx del VPS trae gzip_static, no Brotli.
+// nginx sirve el Brotli (brotli_static) y, a quien no lo acepta, el gzip: en el VPS se escriben los dos.
 const CON_GZIP = process.env.CC_GZ === '1';
 
 // Jornadas e inscritos: la clave da su directorio y lo que dejan en disco se reconcilia.
@@ -46,16 +47,11 @@ function comprimir(texto) {
   return brotliCompressSync(Buffer.from(texto), { params: { [constants.BROTLI_PARAM_QUALITY]: CALIDAD_BROTLI } });
 }
 
-/** Brotli primero y el original después: nadie lee un .br de una versión anterior que el original ya no respalde. */
+/** Los comprimidos primero y el original después: nadie lee uno de una versión anterior que el original ya no respalde. */
 function publicarArchivo(file, texto) {
-  if (CON_GZIP) {
-    const gz = gzipSync(Buffer.from(texto), { level: 6 });
-    escribirAtomico(`${file}.gz`, gz);
-    escribirAtomico(file, texto);
-    return gz.length;
-  }
   const br = comprimir(texto);
   escribirAtomico(`${file}.br`, br);
+  if (CON_GZIP) escribirAtomico(`${file}.gz`, gzipSync(Buffer.from(texto), { level: 6 }));
   escribirAtomico(file, texto);
   return br.length;
 }
@@ -99,6 +95,10 @@ export class Publicador {
 
   async iniciar() {
     this.leerEstado();
+    const rutaAlcance = join(this.salida, 'equipos/alcance.json');
+    if (existsSync(rutaAlcance)) {
+      try { this.activos.alcance = JSON.parse(readFileSync(rutaAlcance, 'utf8')); } catch {}
+    }
     for (const lang of IDIOMAS) {
       const hijo = fork(join(HERE, 'trabajador.mjs'), [lang], { env: { ...process.env, TZ: ZONAS[lang] }, serialization: 'advanced' });
       hijo.on('message', mensaje => {
@@ -204,8 +204,16 @@ export class Publicador {
         for (const lang of IDIOMAS) salida[lang].push({ familia: 'mercado', slug: 'mercado', input: preparado });
         continue;
       }
+      if (preparado.familia === 'videos') {
+        for (const lang of IDIOMAS) salida[lang].push({ familia: 'videos', slug: 'videos', input: preparado });
+        continue;
+      }
       if (preparado.familia === 'resultados') {
         for (const lang of IDIOMAS) salida[lang].push({ familia: 'resultados', slug: 'feed', input: preparado });
+        continue;
+      }
+      if (preparado.familia === 'equipos') {
+        for (const lang of IDIOMAS) salida[lang].push({ familia: 'equipos', slug: preparado.slug, input: preparado });
         continue;
       }
       if (preparado.familia === 'inscritos') {
@@ -245,11 +253,14 @@ export class Publicador {
     }));
     const pintado = performance.now();
     const paginas = resultados.flatMap(result => result.salida);
-    for (const pagina of paginas) pagina.pagina = conFundido(pagina.pagina);
     const clavesCambiadas = [];
     let bytes = 0;
     let bytesBr = 0;
+    const ceder = turnos();
     for (const pagina of paginas) {
+      // Comprimir y escribir ocupa el hilo que contesta a la puerta (puerta.mjs): una tanda grande lo retenía más de
+      // 4 s. Solo se cede entre página y página: cada una, con sus archivos y su versión, se escribe de una vez.
+      await ceder();
       // Ya escrita con datos más recientes (otra pintura que terminó antes): esta no la pisa.
       if ((this.sellos.get(pagina.clave) ?? -Infinity) > sello) continue;
       this.sellos.set(pagina.clave, sello);
@@ -266,6 +277,7 @@ export class Publicador {
         this.firmas.set(ruta, firmaArchivo);
         publicarArchivo(join(this.salida, ruta), texto);
       }
+      pagina.pagina = conFundido(pagina.pagina);
       const firma = createHash('sha1').update(pagina.pagina).update(pagina.datos ?? '').digest('hex');
       if (!forzar && this.firmas.get(pagina.clave) === firma) continue;
       this.firmas.set(pagina.clave, firma);
@@ -318,7 +330,11 @@ export class Publicador {
   retirarAusentes(claves, afecta) {
     const vigentes = new Set(claves);
     const destinoPorDia = new Map();
-    for (const clave of claves) destinoPorDia.set(`${clave.split('/')[0]}|${this.publicadas.get(clave).dayId}`, clave);
+    for (const clave of claves) {
+      // Otra publicación pudo retirarla mientras se escribía la tanda.
+      const dueño = this.publicadas.get(clave);
+      if (dueño) destinoPorDia.set(`${clave.split('/')[0]}|${dueño.dayId}`, clave);
+    }
     const retiradas = [];
     const redirigidas = [];
     for (const [clave, dueño] of [...this.publicadas]) {
@@ -372,6 +388,15 @@ export class Publicador {
     this.grupos[grupo] = [...vigentes];
     this.guardarEstado();
     return retiradas;
+  }
+
+  /** Publica archivos sueltos (ruta → texto): entre uno y otro cede el turno. */
+  async publicarRutas(archivos) {
+    const ceder = turnos();
+    for (const [ruta, texto] of Object.entries(archivos)) {
+      await ceder();
+      this.publicarRuta(ruta, texto);
+    }
   }
 
   /** Publica un archivo suelto: datos de la agenda o del cintillo. */

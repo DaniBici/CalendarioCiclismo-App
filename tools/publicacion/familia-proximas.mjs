@@ -64,6 +64,7 @@ export async function crearFamiliaProximas({ lang, t, headerHtml, pie, huella, r
   const { proximasCxHtml } = await load('js/proximas-cx.js');
   const { proximasRoadHtml } = await load('js/proximas-road.js');
   const { disciplineSwitchHtml } = await load('js/components/discipline-switch.js');
+  const { agendaDateLinkHtml, agendaDateTextHtml } = await load('js/shared.js');
   const { cyclocrossHome, homeIsToday } = await load('js/services/today-season.js');
   const { filterMenuHtml, newFilters } = await load('js/components/filter-menu.js');
   const { filterLabels } = await load('js/race-filters.js');
@@ -89,7 +90,7 @@ export async function crearFamiliaProximas({ lang, t, headerHtml, pie, huella, r
       const season = cxSeason();
       const filas = input.agenda.filter(race => race.seasonKey === season);
       franja = await cintillo({ ...input, cx_races: filas }, ['cx', 'road']);
-      options.rounds = cxTournamentRounds(input.rondas.filter(race => race.seasonKey === season), season);
+      options.rounds = cxTournamentRounds(input.rondas.filter(race => race.seasonKey === season), season, input.rondas_externas?.[season]);
       cuerpo = proximasCxHtml(proximasCx(filas, hoy, lang), options);
     } else {
       cuerpo = proximasRoadHtml(proximasRoad(input.ruta || [], hoy), options);
@@ -101,7 +102,7 @@ export async function crearFamiliaProximas({ lang, t, headerHtml, pie, huella, r
     // Menú «Filtros» con todo marcado: la selección guardada la aplica la isla (descarga los datos solo entonces).
     const menu = filterMenuHtml(filtros.groups, newFilters(filtros.groups), { ...vista.PROXIMAS_FILTER_MENU, ...filterLabels(), buttonClass: 'agenda-filter-btn' });
     const barra = `<section class="agenda-filters" aria-label="${esc(titulo)}"><div class="agenda-filters__inner">${disciplineSwitchHtml(disciplina, hoy, 'proximas')}`
-      + `<div class="agenda-filter-slot" id="proxFilterSlot">${menu}</div></div></section>`;
+      + `${(cx ? agendaDateTextHtml : agendaDateLinkHtml)(hoy)}<div class="agenda-filter-slot" id="proxFilterSlot">${menu}</div></div></section>`;
     // Con filtros guardados la lista publicada, sin filtrar, se oculta hasta que la isla pinta la filtrada (nunca más de 4 s).
     const esperaFiltros = `<script>try{if(localStorage.getItem(${JSON.stringify(filtros.storageKey)})){var b=document.getElementById('proxBody');b.style.visibility='hidden';var f=document.getElementById('proxFilterBtn');f&&f.classList.add('agenda-filter-btn--active');setTimeout(function(){b.style.visibility=''},4000)}}catch(e){}</script>`;
     const contenido = `<h2 class="sr-only">${esc(titulo)}</h2>${barra}<div id="proxBody">${cuerpo}</div>${esperaFiltros}`;

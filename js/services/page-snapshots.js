@@ -1,41 +1,16 @@
 // ─────────────────────────────────────────────────────────────────
-//  Instantáneas de las páginas de la web en GitHub Pages (sin DOM)
-//  El build (tools/site/snapshot-paginas.mjs) deja en /d/ las mismas
-//  lecturas que hacen Próximas, Vídeos, Resultados, Calendario y Fichajes al
-//  abrirse; la página pinta con ellas mientras llegan los datos vivos, que las
-//  sustituyen si cambian. Las lecturas compartidas por la página y el build viven aquí.
+//  Lecturas compartidas de las páginas principales (sin DOM)
+//  Consultas de Próximas de carretera, Calendario (Temporada) y Fichajes
+//  compartidas por las páginas y el prerender.
 // ─────────────────────────────────────────────────────────────────
 import {fetchAllRows,fetchAllRowsParallel,fetchByIds} from './paged-query.js';
 import {roadWithResults} from './proximas-road.js';
 import {PROFILE_PROBE_COLUMN} from '../stage/profile-availability.js';
 import {SEASON,PREV_SEASON,SEASON_COLUMNS,PREV_SEASON_COLUMNS,RIDER_COLUMNS,RIDER_TABLES,TEAM_COUNTRY_COLUMNS,marketRiderIds,marketExtraTeamIds,marketSeasonTeamIds,attachRiders} from '../fichajes-html.js';
 
-const readSnapshot=(url,options)=>fetch(url,options).then(response=>(response.ok?response.json():null))
-  .then(snapshot=>(snapshot&&snapshot.v===1?snapshot:null)).catch(()=>null);
-
-// Las que el VPS regenera (scripts/instantaneas/instantaneas.mjs): con las lecturas por el proxy de datos
-// (SUPABASE_URL de js/config.js), se piden antes a él; las del build envejecen hasta 6 horas.
-const LIVE_SNAPSHOTS=new Set(['resultados-carretera-es.json','resultados-carretera-en.json','temporada-cx.json','proximas-carretera.json','videos-carretera.json']);
-const LIVE_SEASON=/^temporada-\d{4}\.json$/;
-const LIVE_FICHAJES=/^fichajes-\d{4}\.json$/;
-const LIVE_ORIGIN='https://datos.calendariociclismo.app';
-const LIVE_TIMEOUT_MS=3000;
-
-/**
- * Instantánea `<name>` con `v` 1, o null (sin archivo, sin red o de otro formato). Primero la del VPS, si la hay
- * para `name`; si falla, `/d/<name>` del build.
- */
-export function fetchSnapshot(name) {
-  const fromBuild=()=>readSnapshot(`/d/${name}`);
-  const live=(LIVE_SNAPSHOTS.has(name)||LIVE_SEASON.test(name)||LIVE_FICHAJES.test(name))&&typeof SUPABASE_URL==='string'&&SUPABASE_URL.replace(/\/$/,'')===LIVE_ORIGIN;
-  if (!live) return fromBuild();
-  const signal=typeof AbortSignal.timeout==='function'?AbortSignal.timeout(LIVE_TIMEOUT_MS):undefined;
-  return readSnapshot(`${LIVE_ORIGIN}/d/${name}`,{cache:'no-cache',signal}).then(snapshot=>snapshot||fromBuild());
-}
-
 // ── Próximas de carretera ────────────────────────────────────────
 const ROAD_COLUMNS='id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isGrandTour,startlistImportedAt,startlistProvisional';
-const DAY_COLUMNS='id,slug,slugEn,dateKey,stageNumber,isRestDay,isCancelledDay,hasAssets,profileNotViewable,routeGpxUrl,tvStatus,finishLocation,finishLocationEn,estimatedFinishTimeUtc';
+const DAY_COLUMNS='id,slug,slugEn,dateKey,stageNumber,isRestDay,isCancelledDay,hasAssets,profileNotViewable,routeGpxUrl,tvStatus,startOrderImportedAt,finishLocation,finishLocationEn,estimatedFinishTimeUtc';
 
 /** Clasificaciones propias de esas carreras (keepForWeb y rowCount > 0): la consulta de jornada.js y app.js, por lotes. */
 async function loadRoadStages(client,raceIds) {
@@ -69,7 +44,7 @@ export async function loadProximasRoadRows(client,todayKey) {
   // `hasVideos`: alguna jornada publicada tiene vídeos (race_day_videos, cualquier tipo).
   const recent=data.map(race=>{
     const published=(race.race_days||[]).filter(day=>day.editorialStatus==='published');
-    return {...race,days:published.map(day=>({...day,hasProfile:!!day.hasAssets&&!day.profileNotViewable,hasRoute:!!day.routeGpxUrl})),
+    return {...race,days:published.map(day=>({...day,hasProfile:!!day.hasAssets&&!day.profileNotViewable,hasRoute:!!day.routeGpxUrl,hasStartOrder:!!day.startOrderImportedAt})),
       hasVideos:published.some(day=>(day.race_day_videos||[]).length>0)};
   });
   const earlier=(olderError?[]:older).map(race=>({...race,days:race.raceFormat==='one_day'?(race.race_days||[]).filter(day=>day.editorialStatus==='published'):[]}));
@@ -79,9 +54,9 @@ export async function loadProximasRoadRows(client,todayKey) {
 }
 
 // ── Calendario (Temporada) ───────────────────────────────────────
-const SEASON_RACE_COLUMNS='id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable,websiteUrl';
+const SEASON_RACE_COLUMNS='id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable,websiteUrl,startlistImportedAt,startlistProvisional';
 // Lo que leen renderRaceRow y hasModalData; el modal pide la jornada completa.
-const SEASON_DAY_COLUMNS=`id,raceId,dateKey,slug,slugEn,hasAssets,profileNotViewable,${PROFILE_PROBE_COLUMN},startLocation,distanceKm,primaryType,neutralStartTimeUtc,estimatedFinishTimeUtc,tvStatus,description,notes`;
+const SEASON_DAY_COLUMNS=`id,raceId,dateKey,slug,slugEn,isCancelledDay,hasAssets,profileNotViewable,${PROFILE_PROBE_COLUMN},startLocation,distanceKm,primaryType,neutralStartTimeUtc,estimatedFinishTimeUtc,tvStatus,description,notes`;
 
 // De los textos solo importa si existen (hasModalData): la copia local no los guarda.
 const withoutTexts=day=>({...day,description:day.description?'1':null,notes:day.notes?'1':null});
@@ -104,8 +79,8 @@ export async function fetchSeasonBundle(client,year) {
 /**
  * Mercado de Fichajes de la temporada en curso: team_seasons de la temporada de
  * mercado y la anterior, movimientos de rider_transfers con su ficha, equipos
- * fuera de ambas temporadas y país de los equipos. Mismas lecturas que hacía
- * js/fichajes.js y que usa el generador de instantáneas.
+ * fuera de ambas temporadas y país de los equipos. Compartida por
+ * js/fichajes.js y el prerender.
  */
 export async function fetchMarket(client) {
   const [seasons, prevSeasons, transfers] = await Promise.all([

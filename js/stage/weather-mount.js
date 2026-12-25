@@ -1,4 +1,5 @@
-import { supabase, enBase } from '../shared.js';
+import { supabase } from '../shared/supabase.js';
+import { enBase } from '../shared/urls.js';
 import { getLang } from '../i18n.js';
 import { loadRaceWeather, weatherView, weatherBlockHtml } from './weather.js';
 

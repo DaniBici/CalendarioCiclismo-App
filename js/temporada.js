@@ -2,8 +2,9 @@
 //  TEMPORADA — temporada.html
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, setMeta, setMetaProperty, initPhTooltip, bulkCacheRaces }
-         from './shared.js';
+import { supabase } from './shared/supabase.js';
+import { setMeta, setMetaProperty } from './shared/page-meta.js';
+import { initPhTooltip } from './ph-tooltip.js';
 import { bindMenuButtons } from './components/menu-button.js';
 import { bindFilterMenu } from './components/filter-menu.js';
 import { patchHtml as patchFilterMenu } from './dom-patch.js';
@@ -12,7 +13,7 @@ import { S, _getFilteredData, tCountryName, temporadaCountries, temporadaListHtm
 import { t, initI18n, getLang } from './i18n.js';
 import { readCalendarMonth } from './calendario-query.js';
 import { seasonCalendarYear } from './services/today-season.js';
-import { fetchSeasonBundle, fetchSnapshot } from './services/page-snapshots.js';
+import { fetchSeasonBundle } from './services/page-snapshots.js';
 import { staleWhileRevalidate } from './services/local-cache.js';
 // Diccionario EN: se pide al cargar el módulo y se espera antes del primer
 // pintado (filtros, países y meses), como en la subvista Mes.
@@ -178,10 +179,6 @@ async function reloadYear() {
 // contra la red.
 // Vuelca un lote en el estado.
 function applySeasonBundle({ races, days, groups }) {
-  const raceCacheMap = {};
-  races.forEach(r => { raceCacheMap[r.id] = r; });
-  bulkCacheRaces(raceCacheMap);
-
   const daysByRace = {};
   days.forEach(day => {
     if (day.raceId) (daysByRace[day.raceId] ||= []).push(day);
@@ -202,8 +199,7 @@ async function loadYear() {
   const year = S.activeYear;
   let painted = false;
   let appliedRaw = null;
-  // Instantánea del VPS o del build (services/page-snapshots.js): pinta si llega antes
-  // que la copia local o los datos vivos. Un mismo bundle no se repinta dos veces.
+  // Un mismo bundle no se repinta dos veces tras la revalidación.
   const apply = bundle => {
     if (year !== S.activeYear) return;
     const raw = JSON.stringify(bundle);
@@ -213,10 +209,6 @@ async function loadYear() {
     render({ refresh: painted });
     painted = true;
   };
-  fetchSnapshot(`temporada-${year}.json`).then(snapshot => {
-    if (!snapshot || painted || year !== S.activeYear || snapshot.year !== year) return;
-    apply(snapshot.bundle);
-  });
   await staleWhileRevalidate(`temporada:${year}`, () => fetchSeasonBundle(supabase, year), bundle => {
     apply(bundle);
   });

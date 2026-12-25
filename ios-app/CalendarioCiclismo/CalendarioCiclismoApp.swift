@@ -105,10 +105,7 @@ struct CalendarioCiclismoApp: App {
                     .zIndex(10)
                 }
             }
-            // Burbujas de Hoy: solo con el arranque y la bienvenida terminados.
-            .onChange(of: showsWelcome) { _, _ in TodayFiltersTip.appReady = !showsWelcome && !showSplash }
             .onChange(of: showSplash) { _, _ in
-                TodayFiltersTip.appReady = !showsWelcome && !showSplash
                 NotificationManager.shared.deepLinksReady = !showSplash
             }
             .preferredColorScheme(windowColorScheme)
@@ -118,8 +115,6 @@ struct CalendarioCiclismoApp: App {
                 }
             }
             .task {
-                TodayTips.configure()
-                TodayFiltersTip.appReady = !showsWelcome && !showSplash
                 // Con la bienvenida no hay pantalla de arranque que esperar.
                 if !showSplash { NotificationManager.shared.deepLinksReady = true }
                 WidgetBridge.start()

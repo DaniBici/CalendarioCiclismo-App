@@ -1,34 +1,72 @@
 import Foundation
 
-/// Modo Campeonatos — configuración (Campeonatos Nacionales 2026).
+/// Modo Campeonatos — configuración (Campeonatos Nacionales).
 /// Port nativo de `js/campeonatos-config.js`: único punto con los literales
 /// anuales (fechas, orden de países, slots, etiquetas y clasificación de slot).
-/// El año siguiente = editar este archivo.
+/// Cada año añade una `Edition` a `editions`; la activa es la del año actual en
+/// Madrid (o la última configurada si aún no hay una del año).
 enum ChampionshipsConfig {
-    static let year = 2026
+    /// Fechas de una edición.
+    ///
+    /// - `rangeStart`/`rangeEnd`: semana grande de Campeonatos (lunes a domingo).
+    ///   Gobierna el cintillo, el selector de días, el filtro "Hoy" forzado y el
+    ///   takeover de la vista Hoy. NO ampliar: define la "semana de campeonatos"
+    ///   visible.
+    /// - `queryStart`/`queryEnd`: ventana de CARGA de la pantalla de Campeonatos:
+    ///   qué carreras CN entran en la rejilla. Más ancha que la semana grande para
+    ///   recoger campeonatos fuera de ella (Ecuador, EEUU, los sub23 reunidos en
+    ///   Luxemburgo). Solo la usa la query de datos; todo lo demás usa
+    ///   `rangeStart`/`rangeEnd`. Espejo de `js/campeonatos-config.js`.
+    /// - `todayFilterStart`: filtro "Hoy" de la rejilla, desde ese día hasta
+    ///   `rangeEnd` (ambos inclusive). Los dos primeros días apenas hay pruebas →
+    ///   es superfluo; a mitad de semana se solapan y filtrar por la jornada del
+    ///   día facilita la tarea del usuario.
+    struct Edition {
+        let year: Int
+        let rangeStart: String
+        let rangeEnd: String
+        let queryStart: String
+        let queryEnd: String
+        let todayFilterStart: String
 
-    /// Semana grande de Campeonatos (22-28 jun). Gobierna el cintillo, el
-    /// selector de días, el filtro "Hoy" forzado y el takeover de la vista Hoy.
-    /// NO ampliar: define la "semana de campeonatos" visible.
-    static let rangeStart = "2026-06-22"
-    static let rangeEnd = "2026-06-28"
-    static let dates: Set<String> = [
-        "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25",
-        "2026-06-26", "2026-06-27", "2026-06-28",
+        /// Los siete días de la semana grande, en `yyyy-MM-dd`.
+        var dates: Set<String> {
+            guard let start = DateFormatting.date(from: rangeStart),
+                  let end = DateFormatting.date(from: rangeEnd) else { return [] }
+            var result = Set<String>()
+            var cursor = start
+            let calendar = Calendar.current
+            while cursor <= end {
+                result.insert(DateFormatting.toDateKey(cursor))
+                guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+                cursor = next
+            }
+            return result
+        }
+    }
+
+    /// Ediciones configuradas, de la más antigua a la más reciente.
+    static let editions: [Edition] = [
+        Edition(year: 2026, rangeStart: "2026-06-22", rangeEnd: "2026-06-28",
+                queryStart: "2026-06-01", queryEnd: "2026-07-15", todayFilterStart: "2026-06-24"),
+        Edition(year: 2027, rangeStart: "2027-06-21", rangeEnd: "2027-06-27",
+                queryStart: "2027-06-01", queryEnd: "2027-07-15", todayFilterStart: "2027-06-23"),
     ]
 
-    /// Ventana de CARGA de la pantalla de Campeonatos: qué carreras CN entran en
-    /// la rejilla. Más ancha que la semana grande para recoger campeonatos fuera
-    /// de ella (Ecuador, EEUU, los sub23 reunidos en Luxemburgo). Solo la usa la
-    /// query de datos; todo lo demás usa rangeStart/rangeEnd. Espejo de `js/campeonatos-config.js`.
-    static let queryStart = "2026-06-01"
-    static let queryEnd = "2026-07-15"
+    /// Edición vigente: la del año actual en Madrid; si ese año aún no tiene
+    /// edición configurada, la más reciente anterior.
+    static func activeEdition(now: Date = Date()) -> Edition {
+        let year = RaceLogic.calendarYear(now: now)
+        return editions.last(where: { $0.year <= year }) ?? editions[0]
+    }
 
-    /// Filtro "Hoy" de la rejilla: solo del 24 al 28 de junio (ambos inclusive).
-    /// Los dos primeros días apenas hay pruebas → es superfluo; a mitad de semana
-    /// se solapan y filtrar por la jornada del día facilita la tarea del usuario.
-    /// El fin del rango coincide con `rangeEnd`. Espejo de `js/campeonatos-config.js`.
-    static let todayFilterStart = "2026-06-24"
+    static var year: Int { activeEdition().year }
+    static var rangeStart: String { activeEdition().rangeStart }
+    static var rangeEnd: String { activeEdition().rangeEnd }
+    static var dates: Set<String> { activeEdition().dates }
+    static var queryStart: String { activeEdition().queryStart }
+    static var queryEnd: String { activeEdition().queryEnd }
+    static var todayFilterStart: String { activeEdition().todayFilterStart }
 
     /// `true` si hoy (fecha real del dispositivo) cae en el rango del filtro "Hoy".
     static func isTodayFilterActive(today: String = DateFormatting.todayKey()) -> Bool {
@@ -176,14 +214,16 @@ enum ChampionshipsConfig {
 
     static func isChampionship(_ race: Race?) -> Bool { race?.uciCategory == "CN" }
 
-    /// ¿Entra una CN en la pantalla de Campeonatos? Se compara la ventana de carga
-    /// sin el año: rige también en las temporadas sin pantalla, de modo que las CN
-    /// de fuera de la ventana (Australia en enero, Nueva Zelanda en febrero) se
-    /// listan en Temporada y las de dentro quedan para la fila sintética y la
-    /// pantalla. Espejo de `isOnChampionshipsPage` en `js/campeonatos-config.js`.
+    /// ¿Entra una CN en la pantalla de Campeonatos? Solo las de la edición
+    /// vigente (`year`), comparando su fecha con la ventana de carga sin el año:
+    /// las CN de fuera de la ventana (Australia en enero, Nueva Zelanda en
+    /// febrero) se listan en Temporada y las de dentro quedan para la fila
+    /// sintética y la pantalla. Las CN de otros años se listan como el resto de
+    /// carreras. Espejo de `isOnChampionshipsPage` en `js/campeonatos-config.js`.
     static func isOnChampionshipsScreen(_ race: Race?) -> Bool {
         guard let race, isChampionship(race) else { return false }
         guard let start = race.startDate else { return true }
+        if let raceYear = race.year ?? Int(start.prefix(4)), raceYear != year { return false }
         let monthDay = start.dropFirst(5)
         return monthDay >= queryStart.dropFirst(5) && monthDay <= queryEnd.dropFirst(5)
     }

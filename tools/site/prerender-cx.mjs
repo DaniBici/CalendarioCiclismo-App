@@ -178,8 +178,19 @@ export function buildIndex(data, { cxTournamentRounds, cxSeasonBounds }) {
         let rounds = null;
         try {
           const { first, last } = cxSeasonBounds(seasonKey);
+          const externalByTournament = {};
+          for (const tournament of data.tournaments || []) {
+            if (tournament.seasonKey !== seasonKey || !tournament.id) continue;
+            const ids = new Set();
+            for (const rule of Object.values(tournament.pointsScheme?.categories || {})) {
+              for (const item of rule?.extras?.externalRounds || []) {
+                if (typeof item?.raceId === 'string' && item.raceId) ids.add(item.raceId);
+              }
+            }
+            if (ids.size) externalByTournament[tournament.id] = [...ids];
+          }
           rounds = cxTournamentRounds(data.races.filter(race => race.seasonKey === seasonKey
-            && race.dateKey >= first && race.dateKey <= last), seasonKey);
+            && race.dateKey >= first && race.dateKey <= last), seasonKey, externalByTournament);
         } catch { /* temporada inválida: sin rondas, como el navegador ante un error */ }
         roundsBySeason.set(seasonKey, rounds);
       }

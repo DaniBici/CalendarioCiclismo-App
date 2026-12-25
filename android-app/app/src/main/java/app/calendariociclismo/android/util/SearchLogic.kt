@@ -14,7 +14,8 @@ import java.util.Locale
  * Solo entra lo que tiene pantalla a la que ir: la carrera con jornadas
  * publicadas (por etapas, su competición; de un día, su jornada), cada jornada
  * de etapa, las pruebas de ciclocross publicadas y los equipos de las cuatro
- * divisiones del mercado (con vista propia en Fichajes). Las carreras sin
+ * divisiones del mercado (con vista propia en Fichajes) y, desde la 6.0, los
+ * corredores con ficha de la temporada. Las carreras sin
  * jornadas publicadas, las canceladas y las `isNoClickable` no entran.
  *
  * Años: el civil anterior, el actual y el siguiente. La frontera entre ellos no
@@ -26,7 +27,7 @@ object SearchLogic {
     const val MAX_RESULTS = 24
     private const val MIN_CHARS = 2
 
-    enum class Kind { RACE, STAGE, CX, TEAM }
+    enum class Kind { RACE, STAGE, CX, TEAM, RIDER }
 
     /** Lecturas del índice. */
     data class Source(
@@ -35,6 +36,20 @@ object SearchLogic {
         val cxRaces: List<CxRace>,
         val seasons: List<TeamSeason>,
         val prevSeasons: List<TeamSeason>,
+        /** Corredores con ficha (directorio de Equipos y Corredores). */
+        val riders: List<Rider> = emptyList(),
+    )
+
+    /** Corredor con ficha: nombre, equipo de la temporada y colores para sus iniciales. */
+    data class Rider(
+        val riderId: String,
+        val name: String,
+        val teamName: String?,
+        val countryCode: String?,
+        val thumbnailUrl: String?,
+        val initials: String,
+        val backgroundHex: String?,
+        val textHex: String?,
     )
 
     /** Equipo del mercado con su nombre anterior y la temporada de la que salen sus colores. */
@@ -57,15 +72,25 @@ object SearchLogic {
         val day: RaceDay? = null,
         val cx: CxRace? = null,
         val team: Team? = null,
+        val rider: Rider? = null,
         val main: String,
         val extra: String,
         val start: String,
         val end: String,
         val rank: Double,
+        /** Prueba sin jornadas publicadas con inscritos: abre directamente la lista. */
+        val startlistOnly: Boolean = false,
     )
 
     /** `score` 2: la coincidencia está en lo secundario, no en el nombre. */
-    data class Result(val entry: Entry, val score: Int)
+    data class Result(val entry: Entry, val score: Int) {
+        /** Clave única de la fila: Compose cierra la app si dos filas la repiten. */
+        val key: String
+            get() = with(entry) {
+                val id = race?.id ?: cx?.id ?: team?.teamId ?: rider?.riderId
+                "$kind:$id:${day?.id}"
+            }
+    }
 
     /** Años del índice para la fecha local `todayKey` (AAAA-MM-DD). */
     fun searchYears(todayKey: String): List<Int> {
@@ -106,10 +131,21 @@ object SearchLogic {
         for (race in source.races) {
             if (race.isCancelled || race.isNoClickable) continue
             val own = daysByRace[race.id].orEmpty()
-            if (own.isEmpty()) continue
             val rank = RaceLogic.raceCategoryRank(race)
             val raceStart = race.startDate ?: continue
             val raceEnd = race.endDate ?: raceStart
+            if (own.isEmpty()) {
+                // Sin jornadas publicadas: solo con inscritos importados (6.0),
+                // que se abren directamente.
+                if (RaceLogic.opensStartlistDirectly(race, hasPublishedDays = false)) {
+                    entries += Entry(
+                        kind = Kind.RACE, race = race,
+                        main = foldAll(race.name, race.nameEn), extra = "",
+                        start = raceStart, end = raceEnd, rank = rank, startlistOnly = true,
+                    )
+                }
+                continue
+            }
             val playable = own.filter { !it.isRestDay && !it.isCancelledDay }
             if (race.isOneDay) {
                 val day = playable.firstOrNull() ?: own.first()
@@ -160,6 +196,14 @@ object SearchLogic {
                 start = "", end = "", rank = index.toDouble(),
             )
         }
+
+        for (rider in source.riders) {
+            entries += Entry(
+                kind = Kind.RIDER, rider = rider,
+                main = foldAll(rider.name), extra = "",
+                start = "", end = "", rank = TransfersLogic.DIVISIONS.size.toDouble(),
+            )
+        }
         return entries
     }
 
@@ -174,9 +218,9 @@ object SearchLogic {
         return if (entry.extra.isNotEmpty() && hasWords(entry.extra, words)) 2 else 0
     }
 
-    // Equipos antes que pruebas (-1); después, lo que está en curso o por venir (0) y lo disputado (1).
+    // Equipos y corredores antes que pruebas (-1); después, lo que está en curso o por venir (0) y lo disputado (1).
     private fun band(entry: Entry, todayKey: String): Int =
-        if (entry.kind == Kind.TEAM) -1 else if (entry.end >= todayKey) 0 else 1
+        if (entry.kind == Kind.TEAM || entry.kind == Kind.RIDER) -1 else if (entry.end >= todayKey) 0 else 1
 
     private fun comparator(todayKey: String) = Comparator<Result> { a, b ->
         if (a.score != b.score) return@Comparator b.score - a.score
@@ -196,6 +240,7 @@ object SearchLogic {
         return entries
             .mapNotNull { entry -> textScore(entry, words, joined).takeIf { it > 0 }?.let { Result(entry, it) } }
             .sortedWith(comparator(todayKey))
+            .distinctBy { it.key }
             .take(MAX_RESULTS)
     }
 }

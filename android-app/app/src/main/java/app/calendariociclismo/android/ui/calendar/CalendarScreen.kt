@@ -12,9 +12,10 @@ import app.calendariociclismo.android.ui.month.MonthScreen
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.season.SeasonScreen
 import kotlinx.coroutines.launch
+import java.time.YearMonth
 
 /**
- * Pestaña "Calendario" (apps 3.1) — fusión de las antiguas pestañas Mes y
+ * Calendario (apps 3.1) — fusión de las antiguas pestañas Mes y
  * Temporada en una sola, con un toggle en el TopAppBar de cada subvista.
  *
  * La subvista activa ("month" | "season") se recuerda en
@@ -24,9 +25,18 @@ import kotlinx.coroutines.launch
  *
  * En tablets, igual que en el teléfono y que la web: una subvista cada vez
  * (decisión de Dani, 2026-12-08), con sus diseños anchos.
+ *
+ * Desde la 6.0 no es pestaña: se abre desde la fecha de Hoy y Próximas (y los
+ * enlaces y avisos que abrían la pestaña) en la pila de la pestaña en curso,
+ * con flecha de volver ([onBack]). [initialMonth]: el mes de la fecha pulsada;
+ * sin él, el de [CalendarStart].
  */
 @Composable
-fun CalendarScreen(navController: NavController) {
+fun CalendarScreen(
+    navController: NavController,
+    initialMonth: YearMonth? = null,
+    onBack: (() -> Unit)? = null,
+) {
     val app = rememberApp()
     val scope = rememberCoroutineScope()
 
@@ -45,7 +55,7 @@ fun CalendarScreen(navController: NavController) {
 
     when (subview) {
         null -> Unit // cargando la pref (un frame)
-        "season" -> SeasonScreen(navController, onSwitchView = onSwitchView)
-        else -> MonthScreen(navController, onSwitchView = onSwitchView)
+        "season" -> SeasonScreen(navController, onSwitchView = onSwitchView, initialMonth = initialMonth, onBack = onBack)
+        else -> MonthScreen(navController, onSwitchView = onSwitchView, initialMonth = initialMonth, onBack = onBack)
     }
 }

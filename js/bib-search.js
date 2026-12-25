@@ -4,7 +4,9 @@
 //  de la página de inscritos (js/startlist/data.js), leídos al abrir el panel
 //  y conservados mientras dure la página. js/app.js lo carga al pulsar.
 // ─────────────────────────────────────────────────────────────────
-import { esc, startlistUrl, isNoTeamPlaceholderTeam, sepHtml } from './shared.js';
+import { esc, sepHtml } from './shared/html.js';
+import { startlistUrl } from './shared/urls.js';
+import { isNoTeamPlaceholderTeam } from './no-team-placeholder.js';
 import { t } from './i18n.js';
 import { flagIconUrl } from './flag-url.js';
 import { teamStripes } from './team-appearance.js';

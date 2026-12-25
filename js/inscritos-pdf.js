@@ -12,7 +12,7 @@
 //  que caben en una página se reparte en varias celdas.
 // ─────────────────────────────────────────────────────────────────
 
-import { isNoTeamPlaceholderTeam } from './shared.js';
+import { isNoTeamPlaceholderTeam } from './no-team-placeholder.js';
 import { riderMarks, riderMark, RIDER_MARK_KINDS } from './startlist/marks.js';
 import { riderOutText } from './startlist/out-text.js';
 import { riderJerseyFills } from './jerseys.js';

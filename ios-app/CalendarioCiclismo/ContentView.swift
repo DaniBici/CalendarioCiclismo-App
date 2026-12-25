@@ -14,6 +14,7 @@ enum DeepLinkDestination: Hashable {
     case settings          // pantalla de ajustes
     case championships     // Campeonatos Nacionales
     case results(String, Int?, String?) // raceId, etapa (nil = final), sufijo de doble sector
+    case standings(String) // raceId → General de la última etapa con datos («Así está la carrera»)
     case transfers(String?) // Fichajes (fuera de la barra desde la 5.6), con el equipo opcional
 }
 
@@ -74,6 +75,8 @@ struct DeepLinkDestinationView: View {
             ChampionshipsView()
         case .results(let raceId, let stageNumber, let stageSuffix):
             ResultsView(raceId: raceId, initialStageNumber: stageNumber, initialStageSuffix: stageSuffix)
+        case .standings(let raceId):
+            ResultsView(raceId: raceId, initialStageNumber: nil, initialStageSuffix: nil, initialClassKind: "gc")
         case .transfers(let teamId):
             TransfersDestinationView(initialTeamId: teamId)
         }
@@ -119,8 +122,13 @@ struct ContentView: View {
     @State private var selectedTab: Int
     @State private var navigationPath = NavigationPath()
     @State private var cxNavigationPath = NavigationPath()
+    /// Identidad de la pila de Hoy: un enlace profundo la rehace (`resetCxStack`).
+    @State private var cxStackGeneration = 0
+    @State private var resultsNavigationPath = NavigationPath()
     @State private var upcomingNavigationPath = NavigationPath()
-    @State private var calendarNavigationPath = NavigationPath()
+    @State private var teamsNavigationPath = NavigationPath()
+    /// Identidad de la pila de Equipos: un enlace profundo la rehace.
+    @State private var teamsStackGeneration = 0
     @State private var deepLinkRevision = 0
     @State private var manager = NotificationManager.shared
     @State private var search = SearchPresenter.shared
@@ -182,8 +190,6 @@ struct ContentView: View {
             // tanto en taps del usuario como en cambios programáticos por
             // deep link, que también son eventos de navegación.
             Haptics.play(.navigation)
-            // Una burbuja abierta no sigue sobre la pestaña a la que se cambia.
-            TodayTips.dismissPopovers()
             // Analytics se loguean en cada vista individual (TodayView, MonthView, etc.)
             // con sus parámetros específicos.
         }
@@ -251,6 +257,7 @@ struct ContentView: View {
                     } else {
                         NavigationStack {
                             VideosFeedView()
+                                .teamsDestinations()
                         }
                     }
                 }
@@ -264,8 +271,11 @@ struct ContentView: View {
             Tab(localeService.t("Resultados", "Results"), image: selectedTab == value ? "cc.tab.results" : "cc.tab.results.gris", value: value) {
                 // También en ancho regular (iPad): pila con el feed en dos
                 // columnas, como la web en tableta.
-                NavigationStack {
+                // Con ruta propia: el buscador abre aquí sus resultados.
+                NavigationStack(path: $resultsNavigationPath) {
                     ResultsFeedView()
+                        .navigationDestination(for: DeepLinkDestination.self) { DeepLinkDestinationView(destination: $0) }
+                        .teamsDestinations()
                 }
                 .windowSizeClass(horizontalSizeClass)
                 .environment(\.isTabSelected, selectedTab == value)
@@ -288,14 +298,14 @@ struct ContentView: View {
             }
             .accessibilityIdentifier(AccessibilityID.tabCyclocross)
         default:
-            Tab(localeService.t("Calendario", "Calendar"), image: selectedTab == value ? "cc.tab.calendar" : "cc.tab.calendar.gris", value: value) {
-                NavigationStack(path: $calendarNavigationPath) {
-                    CalendarTabView()
-                }
-                .windowSizeClass(horizontalSizeClass)
-                .environment(\.isTabSelected, selectedTab == value)
+            // Equipos (6.0): portada de las divisiones, en el lugar de
+            // Calendario, que se abre desde la fecha de Hoy y de Próximas.
+            Tab(localeService.t("Equipos", "Teams"), image: selectedTab == value ? "cc.tab.teams" : "cc.tab.teams.gris", value: value) {
+                teamsStack
+                    .windowSizeClass(horizontalSizeClass)
+                    .environment(\.isTabSelected, selectedTab == value)
             }
-            .accessibilityIdentifier(AccessibilityID.tabCalendar)
+            .accessibilityIdentifier(AccessibilityID.tabTeams)
         }
     }
 
@@ -303,6 +313,7 @@ struct ContentView: View {
         NavigationStack(path: $cxNavigationPath) {
             homeDestinations(cyclocrossRoot.environment(\.isTabStackCovered, !cxNavigationPath.isEmpty))
         }
+        .id(cxStackGeneration)
         .environment(\.stackNavigate, StackNavigate { cxNavigationPath.append($0) })
     }
 
@@ -313,9 +324,20 @@ struct ContentView: View {
         .environment(\.stackNavigate, StackNavigate { upcomingNavigationPath.append($0) })
     }
 
-    /// Destinos comunes de las pilas de Hoy y de Próximas.
+    private var teamsStack: some View {
+        NavigationStack(path: $teamsNavigationPath) {
+            homeDestinations(TeamsHomeView(isTabRoot: true))
+        }
+        .id(teamsStackGeneration)
+        .environment(\.stackNavigate, StackNavigate { teamsNavigationPath.append($0) })
+    }
+
+    /// Destinos comunes de las pilas de Hoy, Próximas y Equipos.
     private func homeDestinations(_ root: some View) -> some View {
         root
+            .navigationDestination(for: CalendarRoute.self) { route in
+                CalendarTabView(initialMonth: route.month)
+            }
             .navigationDestination(for: CxDestination.self) { destination in
                 CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
             }
@@ -326,6 +348,7 @@ struct ContentView: View {
             .navigationDestination(for: StageVideosRoute.self) { route in
                 StageDetailView(raceDayId: route.raceDayId, raceIdHint: route.raceId, titleHint: route.title, initialSection: "videos")
             }
+            .teamsDestinations()
     }
 
     /// Cintillo común de Hoy y Próximas, fijo sobre la vista; sus destinos se
@@ -373,13 +396,12 @@ struct ContentView: View {
                 showsDisciplineSwitch: cyclocrossAvailable,
                 onSelectDiscipline: { disciplineStore.select($0) },
                 onSelectToday: { dateKey in
-                    TodayTips.dismissPopovers()
                     pendingTodayDateKey = dateKey
                     cxNavigationPath = NavigationPath()
                     selectedTab = RoadTodayAvailability.cyclocrossTab
                 },
                 onOpenCalendar: {
-                    selectedTab = RoadTodayAvailability.calendarTab
+                    upcomingNavigationPath.append(CalendarRoute())
                 },
                 onOpenResults: {
                     selectedTab = RoadTodayAvailability.resultsTab
@@ -404,6 +426,9 @@ struct ContentView: View {
         case .startOrder(let id): path.wrappedValue.append(DeepLinkDestination.startOrder(id))
         case .championships: path.wrappedValue.append(DeepLinkDestination.championships)
         case .transfers, .featuredTeams: path.wrappedValue.append(DeepLinkDestination.transfers(nil))
+        case .teams: openTeams(.teams)
+        case .team(let id): openTeams(.team(id))
+        case .rider(let id): openTeams(.rider(id))
         case .season(let year): NotificationManager.shared.pendingDeepLink = .season(year)
         case .cxRace(let id): path.wrappedValue.append(CxDestination(raceId: id, anchor: nil))
         case .cxTournament: break
@@ -411,13 +436,36 @@ struct ContentView: View {
     }
 
     /// Resultado del buscador: se empuja en la pila de la pestaña activa si es Hoy
-    /// o Próximas, sin cambiar de pestaña; desde las demás se abre como un enlace
-    /// profundo (pila de Hoy).
+    /// o Próximas, sin cambiar de pestaña. En Resultados, solo si la carrera,
+    /// la jornada o la prueba CX tiene resultados publicados. En el resto de
+    /// casos se abre como un enlace profundo (pila de Hoy).
     private func openSearchResult(_ link: NotificationManager.DeepLink) {
+        // Corredor y equipo con ficha: su ficha en la pila de la pestaña en curso.
+        let teamsRoute: TeamsRoute?
+        switch link {
+        case .rider(let id): teamsRoute = .rider(id)
+        case .team(let id) where TeamsStore.shared.directory?.hasTeam(id) == true: teamsRoute = .team(id)
+        default: teamsRoute = nil
+        }
+        if let teamsRoute {
+            if selectedTab == RoadTodayAvailability.upcomingTab {
+                upcomingNavigationPath.append(teamsRoute)
+            } else if selectedTab == RoadTodayAvailability.resultsTab {
+                resultsNavigationPath.append(teamsRoute)
+            } else if selectedTab == RoadTodayAvailability.cyclocrossTab {
+                cxNavigationPath.append(teamsRoute)
+            } else if selectedTab == RoadTodayAvailability.teamsTab {
+                teamsNavigationPath.append(teamsRoute)
+            } else {
+                openTeams(teamsRoute)
+            }
+            return
+        }
         let destination: any Hashable
         switch link {
         case .race(let id): destination = DeepLinkDestination.race(id)
         case .stage(let id): destination = DeepLinkDestination.stage(id)
+        case .startlist(let id): destination = DeepLinkDestination.startlist(id)
         case .team(let id): destination = DeepLinkDestination.transfers(id)
         case .cxRace(let id, _): destination = CxDestination(raceId: id)
         default:
@@ -426,11 +474,51 @@ struct ContentView: View {
         }
         if selectedTab == RoadTodayAvailability.upcomingTab {
             upcomingNavigationPath.append(destination)
+        } else if selectedTab == RoadTodayAvailability.resultsTab {
+            Task { @MainActor in
+                let hasResults = await Self.searchResultHasResults(link)
+                if hasResults, selectedTab == RoadTodayAvailability.resultsTab {
+                    resultsNavigationPath.append(destination)
+                } else {
+                    handleDeepLink(link)
+                }
+            }
         } else if selectedTab == RoadTodayAvailability.cyclocrossTab {
             cxNavigationPath.append(destination)
+        } else if selectedTab == RoadTodayAvailability.teamsTab {
+            teamsNavigationPath.append(destination)
         } else {
             handleDeepLink(link)
         }
+    }
+
+    /// Resultados publicados del destino del buscador, con los mismos gates que
+    /// sus fichas: clasificación `keepForWeb` con filas (de la carrera o de esa
+    /// jornada) o categoría CX oficial o provisional. Sin red, falso.
+    private static func searchResultHasResults(_ link: NotificationManager.DeepLink) async -> Bool {
+        switch link {
+        case .race(let id):
+            let stages = (try? await SupabaseService.shared.raceUciStages(raceId: id)) ?? []
+            return stages.contains { $0.rowCount > 0 }
+        case .stage(let id):
+            guard let day = await SupabaseService.shared.raceDayById(id), let raceId = day.raceId else { return false }
+            return await SupabaseService.shared.resultsStageNumberForDay(raceId: raceId, raceDayId: day.id, stageNumber: day.stageNumber).0
+        case .cxRace(let id, _):
+            guard let detail = try? await CyclocrossRepository.shared.detail(id: id) else { return false }
+            return CyclocrossLogic.hasClassifications(detail.data.race)
+        default:
+            return false
+        }
+    }
+
+    /// Vacía la pila de Hoy antes de abrir en ella un enlace profundo. Con otra
+    /// pestaña delante, vaciar la ruta y empujar el destino justo después
+    /// reutilizaba la pantalla que estaba abierta: otra ficha CX quedaba en
+    /// lugar de la pedida y, sobre Ajustes, la ficha salía en blanco. Una
+    /// identidad nueva rehace la pila (también los destinos `item:` de la raíz).
+    private func resetCxStack() {
+        cxNavigationPath = NavigationPath()
+        cxStackGeneration &+= 1
     }
 
     /// Fichajes (con el equipo opcional) en la pila de Próximas si es la
@@ -441,7 +529,7 @@ struct ContentView: View {
             DispatchQueue.main.async { upcomingNavigationPath.append(DeepLinkDestination.transfers(teamId)) }
         } else {
             selectedTab = RoadTodayAvailability.cyclocrossTab
-            cxNavigationPath = NavigationPath()
+            resetCxStack()
             DispatchQueue.main.async { cxNavigationPath.append(DeepLinkDestination.transfers(teamId)) }
         }
     }
@@ -450,22 +538,43 @@ struct ContentView: View {
     /// retirada, en la de Ciclocross.
     private func openRoadDestination(_ destination: DeepLinkDestination) {
         selectedTab = RoadTodayAvailability.cyclocrossTab
-        cxNavigationPath = NavigationPath()
+        resetCxStack()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { cxNavigationPath.append(destination) }
+    }
+
+    /// Equipos y corredores en la pestaña Equipos: la portada en su raíz y la
+    /// ficha de un equipo o corredor sobre ella.
+    private func openTeams(_ route: TeamsRoute) {
+        selectedTab = RoadTodayAvailability.teamsTab
+        teamsNavigationPath = NavigationPath()
+        teamsStackGeneration &+= 1
+        guard route != .teams else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { teamsNavigationPath.append(route) }
+    }
+
+    /// Calendario (6.0: fuera de la barra) en la pila de Próximas si es la
+    /// pestaña activa y, si no, en la de Hoy, en su mes de siempre.
+    private func openCalendar() {
+        if selectedTab == RoadTodayAvailability.upcomingTab {
+            upcomingNavigationPath = NavigationPath()
+            DispatchQueue.main.async { upcomingNavigationPath.append(CalendarRoute()) }
+        } else {
+            selectedTab = RoadTodayAvailability.cyclocrossTab
+            resetCxStack()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { cxNavigationPath.append(CalendarRoute()) }
+        }
     }
 
     /// Jornada desplazada a su panel Vídeos, en la pila de Hoy.
     private func openStageVideos(_ raceDayId: String) {
         selectedTab = RoadTodayAvailability.cyclocrossTab
-        cxNavigationPath = NavigationPath()
+        resetCxStack()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             cxNavigationPath.append(StageVideosRoute(raceDayId: raceDayId, raceId: nil, title: nil))
         }
     }
 
     private func handleDeepLink(_ link: NotificationManager.DeepLink) {
-        // Una burbuja abierta no sigue sobre la pantalla a la que se navega.
-        TodayTips.retirePopovers()
         deepLinkRevision += 1
         let revision = deepLinkRevision
         switch link {
@@ -478,9 +587,15 @@ struct ContentView: View {
             navigationPath = NavigationPath()
             if index == RoadTodayAvailability.transfersTab {
                 openTransfers(teamId: nil)
+            } else if index == RoadTodayAvailability.calendarTab {
+                // Calendario, Mes y Temporada (web, notificaciones): fuera de la
+                // barra desde la 6.0, se abre en la pila de Hoy o de Próximas.
+                openCalendar()
+            } else if index == RoadTodayAvailability.teamsTab {
+                openTeams(.teams)
             } else if index == RoadTodayAvailability.todayTab || index == RoadTodayAvailability.cyclocrossTab {
                 // Hoy de carretera y Ciclocross comparten la primera pestaña.
-                cxNavigationPath = NavigationPath()
+                resetCxStack()
                 selectedTab = RoadTodayAvailability.cyclocrossTab
                 disciplineStore.select(index == RoadTodayAvailability.todayTab ? .road : .cyclocross)
                 pendingTodayDateKey = nil
@@ -523,14 +638,14 @@ struct ContentView: View {
             openRoadDestination(.results(raceId, stageNumber, stageSuffix))
         case .cxRace(let raceId, let anchor):
             selectedTab = RoadTodayAvailability.cyclocrossTab
-            cxNavigationPath = NavigationPath()
+            resetCxStack()
             DispatchQueue.main.async {
                 guard deepLinkRevision == revision else { return }
                 cxNavigationPath.append(CxDestination(raceId: raceId, anchor: anchor))
             }
         case .cxRaceSlug(let slug, let anchor):
             selectedTab = RoadTodayAvailability.cyclocrossTab
-            cxNavigationPath = NavigationPath()
+            resetCxStack()
             Task {
                 guard let id = try? await CyclocrossRepository.shared.raceId(forSlug: slug), deepLinkRevision == revision else { return }
                 cxNavigationPath.append(CxDestination(raceId: id, anchor: anchor))
@@ -539,7 +654,7 @@ struct ContentView: View {
             // Página de serie: se resuelve el slug a torneo; sin resolución,
             // la pestaña CX queda en su raíz.
             selectedTab = RoadTodayAvailability.cyclocrossTab
-            cxNavigationPath = NavigationPath()
+            resetCxStack()
             Task {
                 guard let tournament = await CyclocrossRepository.shared.tournament(forSlug: slug),
                       deepLinkRevision == revision else { return }
@@ -551,15 +666,54 @@ struct ContentView: View {
                     name: name, nameEn: tournament.nameEn, logoUrl: tournament.logoUrl))
             }
         case .season(let year):
-            // La subvista y el año se fijan antes de mostrar la pestaña para
-            // que Calendario abra ya en Temporada.
-            calendarNavigationPath = NavigationPath()
+            // La subvista y el año se fijan antes de abrir Calendario para
+            // que abra ya en Temporada.
             UserDefaults.standard.set("season", forKey: "calendar_subview")
             manager.pendingSeasonYear = year
-            selectedTab = RoadTodayAvailability.calendarTab
+            openCalendar()
         case .team(let teamId):
             navigationPath = NavigationPath()
             openTransfers(teamId: teamId)
+        case .teams:
+            openTeams(.teams)
+        case .rider(let riderId):
+            openTeams(.rider(riderId))
+        case .teamSlug(let slug):
+            // Acepta tanto un teamId directo (push `teams/<teamId>`) como el slug
+            // web del mercado (`/equipos/<slug>/`). Sin resolución, la portada.
+            Task {
+                await TeamsStore.shared.load()
+                guard deepLinkRevision == revision else { return }
+                if TeamsStore.shared.directory?.hasTeam(slug) == true {
+                    openTeams(.team(slug))
+                } else if let id = TeamsStore.shared.directory?.teamIdBySlug[slug] {
+                    openTeams(.team(id))
+                } else {
+                    openTeams(.teams)
+                }
+            }
         }
+    }
+}
+
+private struct TabSelectedKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+private struct TabStackCoveredKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// `false` en las pestañas que no están a la vista (lo fija `ContentView`).
+    var isTabSelected: Bool {
+        get { self[TabSelectedKey.self] }
+        set { self[TabSelectedKey.self] = newValue }
+    }
+
+    /// `true` en la raíz de una pila con algo empujado (lo fija `ContentView`).
+    var isTabStackCovered: Bool {
+        get { self[TabStackCoveredKey.self] }
+        set { self[TabStackCoveredKey.self] = newValue }
     }
 }

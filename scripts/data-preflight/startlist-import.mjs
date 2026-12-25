@@ -8,7 +8,7 @@ export { normalizeStartlistSource } from '../../js/startlist/source.mjs';
 const sql = value => `'${String(value).replaceAll("'", "''")}'`;
 
 export function prepareStartlistSql(source, { provisional = false } = {}) {
-  const document = normalizeStartlistSource(source);
+  const document = normalizeStartlistSource(source, { provisional });
   return `SELECT public.prepare_startlist_import(${sql(document.raceId)},${sql(JSON.stringify(document))}::jsonb,${provisional ? 'true' : 'false'}) AS report;\n`;
 }
 

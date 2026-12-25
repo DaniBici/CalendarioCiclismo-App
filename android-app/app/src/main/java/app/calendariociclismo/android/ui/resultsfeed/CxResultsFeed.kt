@@ -49,6 +49,7 @@ import app.calendariociclismo.android.util.CxRaceFilter
 import app.calendariociclismo.android.util.CxResultsFeedLogic
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.ResultsFeedLogic
+import app.calendariociclismo.android.util.TeamNames
 
 /**
  * Pestaña Ciclocross de Resultados: pruebas CX de la temporada en curso con
@@ -252,11 +253,16 @@ private fun CxFeedEntryRow(
         // equipo entre paréntesis (`.feed-row__winner` web).
         val dim = MaterialTheme.colorScheme.onSurfaceVariant
         entry.categories.forEach { category ->
+            val team = if (CxPresentation.competesBySelection(race, category.category)) {
+                TeamNames.selectionName(category.winnerCountryCode, LocaleHolder.current.language == "en")
+            } else {
+                category.winnerTeam
+            }
             CxWinnerLine(
                 category = category.category,
                 winner = feedTeamLine(
                     ResultsFeedLogic.cleanWinner(category.winnerName),
-                    category.winnerTeam,
+                    team,
                     dim,
                     tie = category.winnerTie,
                 ),

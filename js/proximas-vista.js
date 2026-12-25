@@ -26,7 +26,7 @@ export function proximasFiltros(kind,lang) {
 }
 
 /** HTML del cuerpo con las `rows` que pasan el filtro. `rondas`: filas de rondas de torneo (solo ciclocross). */
-export function proximasCuerpoHtml({kind,rows,rondas=null,now,lang,filtered=false}) {
+export function proximasCuerpoHtml({kind,rows,rondas=null,rondasExternas=null,now,lang,filtered=false}) {
   const en=lang==='en';
   const options={
     // «Calendario completo»: en ciclocross, la agenda de Hoy de ciclocross; en carretera, Calendario.
@@ -35,7 +35,7 @@ export function proximasCuerpoHtml({kind,rows,rondas=null,now,lang,filtered=fals
   };
   if(kind==='cx'){
     const season=cxSeason();
-    return proximasCxHtml(proximasCx(rows,now,lang,{filtered}),{...options,rounds:cxTournamentRounds(rondas||rows,season)});
+    return proximasCxHtml(proximasCx(rows,now,lang,{filtered}),{...options,rounds:cxTournamentRounds(rondas||rows,season,rondasExternas)});
   }
   return proximasRoadHtml(proximasRoad(rows,now),options);
 }

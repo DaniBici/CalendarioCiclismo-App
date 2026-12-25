@@ -20,19 +20,21 @@ struct UpcomingRoadDay: Codable, Sendable, Hashable, Identifiable {
     let finishLocationEn: String?
     /// Meta estimada (ISO 8601): fin de la ventana de la prueba en su última jornada.
     let estimatedFinishTimeUtc: String?
+    /// Orden de salida importado (`startOrderImportedAt`).
+    let hasStartOrder: Bool
 
     private enum CodingKeys: String, CodingKey {
         case id, raceId, dateKey, stageNumber, isRestDay, isCancelledDay
         case tvStatus, hasProfile, hasRoute, finishLocation, finishLocationEn
-        case estimatedFinishTimeUtc
-        case routeGpxUrl, profileNotViewable, profilePoint
+        case estimatedFinishTimeUtc, hasStartOrder
+        case routeGpxUrl, profileNotViewable, profilePoint, startOrderImportedAt
     }
 
     init(
         id: String, raceId: String?, dateKey: String, stageNumber: Int?,
         isRestDay: Bool, isCancelledDay: Bool, tvStatus: String?,
         hasProfile: Bool, hasRoute: Bool, finishLocation: String?, finishLocationEn: String?,
-        estimatedFinishTimeUtc: String? = nil
+        estimatedFinishTimeUtc: String? = nil, hasStartOrder: Bool = false
     ) {
         self.id = id
         self.raceId = raceId
@@ -46,6 +48,7 @@ struct UpcomingRoadDay: Codable, Sendable, Hashable, Identifiable {
         self.finishLocation = finishLocation
         self.finishLocationEn = finishLocationEn
         self.estimatedFinishTimeUtc = estimatedFinishTimeUtc
+        self.hasStartOrder = hasStartOrder
     }
 
     init(from decoder: Decoder) throws {
@@ -60,6 +63,11 @@ struct UpcomingRoadDay: Codable, Sendable, Hashable, Identifiable {
         finishLocation = try c.decodeIfPresent(String.self, forKey: .finishLocation)
         finishLocationEn = try c.decodeIfPresent(String.self, forKey: .finishLocationEn)
         estimatedFinishTimeUtc = try c.decodeIfPresent(String.self, forKey: .estimatedFinishTimeUtc)
+        if let storedStartOrder = try c.decodeIfPresent(Bool.self, forKey: .hasStartOrder) {
+            hasStartOrder = storedStartOrder
+        } else {
+            hasStartOrder = !(try c.decodeIfPresent(String.self, forKey: .startOrderImportedAt) ?? "").isEmpty
+        }
 
         if let storedProfile = try c.decodeIfPresent(Bool.self, forKey: .hasProfile) {
             hasProfile = storedProfile
@@ -96,6 +104,7 @@ struct UpcomingRoadDay: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(finishLocation, forKey: .finishLocation)
         try c.encodeIfPresent(finishLocationEn, forKey: .finishLocationEn)
         try c.encodeIfPresent(estimatedFinishTimeUtc, forKey: .estimatedFinishTimeUtc)
+        try c.encode(hasStartOrder, forKey: .hasStartOrder)
     }
 
     /// Construye un resumen desde un `RaceDay` ya en caché local.
@@ -178,7 +187,7 @@ struct UpcomingRoadEvent: Identifiable, Sendable, Hashable {
 // MARK: - Materiales
 
 enum UpcomingMaterialKind: String, Hashable, Sendable {
-    case list, schedule, guide, map, route, profile, tv, results, videos
+    case list, startOrder, schedule, guide, map, route, profile, tv, results, videos
 }
 
 struct UpcomingMaterial: Identifiable, Hashable, Sendable {
@@ -859,17 +868,22 @@ enum UpcomingLogic {
     /// Materiales de carretera en orden: Inscritos/Dorsales, Recorrido, Perfil(es), TV o Vídeos.
     /// Con la prueba en marcha (hoy entre la salida y la llegada), «Perfil» en
     /// singular: lleva al perfil de la jornada del día, no a la competición.
+    /// En una prueba por etapas, la lista solo hasta su segundo día; el orden de
+    /// salida, justo detrás, el de hoy o el siguiente (`roadStartOrderDay`).
     @MainActor
     static func roadMaterials(_ event: UpcomingRoadEvent, coverage: UpcomingCoverage, todayKey: String) -> [UpcomingMaterial] {
         let days = event.liveDays
         var result: [UpcomingMaterial] = []
-        if event.startlistImportedAt != nil {
+        if event.startlistImportedAt != nil && (!event.isStageRace || todayKey <= addDays(event.startDate, 1)) {
             let provisional = event.startlistProvisional
             result.append(UpcomingMaterial(
                 kind: .list,
                 label: provisional ? LocaleService.t("Inscritos", "Entries") : LocaleService.t("Dorsales", "Startlist"),
                 isProvisionalList: provisional
             ))
+        }
+        if roadStartOrderDay(event, todayKey: todayKey) != nil {
+            result.append(UpcomingMaterial(kind: .startOrder, label: LocaleService.t("Orden de salida", "Start order")))
         }
         if days.contains(where: \.hasRoute) {
             result.append(UpcomingMaterial(kind: .route, label: LocaleService.t("Recorrido", "Route")))
@@ -887,6 +901,23 @@ enum UpcomingLogic {
         let hasTv = days.contains(where: { $0.tvStatus == "confirmed_time" || $0.tvStatus == "confirmed_notime" })
         result += broadcastMaterials(hasTv: hasTv, coverage: coverage)
         return result
+    }
+
+    /// Jornada con orden de salida de hoy o la siguiente que lo tenga.
+    static func roadStartOrderDay(_ event: UpcomingRoadEvent, todayKey: String) -> UpcomingRoadDay? {
+        event.liveDays
+            .filter { $0.hasStartOrder && $0.dateKey >= todayKey }
+            .min { a, b in (a.dateKey, a.stageNumber ?? 0) < (b.dateKey, b.stageNumber ?? 0) }
+    }
+
+    /// «Así está la carrera»: prueba por etapas en curso con clasificaciones de
+    /// una etapa anterior y ninguna de las jornadas de hoy (aún sin disputar o
+    /// descanso). El trofeo abre entonces la General de la última etapa con datos.
+    static func roadStandings(_ event: UpcomingRoadEvent, resultDayIds: Set<String>, todayKey: String) -> Bool {
+        guard event.isStageRace, todayKey >= event.startDate, todayKey <= event.endDate else { return false }
+        let days = event.liveDays
+        return days.contains { $0.dateKey < todayKey && resultDayIds.contains($0.id) }
+            && !days.contains { $0.dateKey == todayKey && resultDayIds.contains($0.id) }
     }
 
     /// Jornada concreta a la que lleva un material de la prueba: la siguiente
@@ -1066,9 +1097,11 @@ enum UpcomingLogic {
 
     /// Resultados como icono hacia la página de Resultados si la prueba está en marcha con ficha, o si ya tiene resultados publicados (también una prueba de un día ya corrida).
     @MainActor
-    static func withUnderwayResults(_ materials: [UpcomingMaterial], underway: Bool, hasInfo: Bool, hasResults: Bool = false) -> [UpcomingMaterial] {
+    /// Con `standings`, el mismo trofeo se titula «Así está la carrera».
+    static func withUnderwayResults(_ materials: [UpcomingMaterial], underway: Bool, hasInfo: Bool, hasResults: Bool = false, standings: Bool = false) -> [UpcomingMaterial] {
         guard (underway && hasInfo) || hasResults, !materials.contains(where: { $0.kind == .results }) else { return materials }
-        return materials + [UpcomingMaterial(kind: .results, label: LocaleService.t("Resultados", "Results"))]
+        let label = standings ? LocaleService.t("Así está la carrera", "Race standings") : LocaleService.t("Resultados", "Results")
+        return materials + [UpcomingMaterial(kind: .results, label: label)]
     }
 
     @MainActor

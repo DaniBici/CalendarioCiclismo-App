@@ -3,9 +3,11 @@ import Foundation
 /// Lógica de negocio de carreras — equivalente a `js/services/races.js`.
 enum RaceLogic {
 
+    /// Año civil en Madrid: el feed y las suscripciones cambian de año a
+    /// medianoche de Madrid, no a la UTC (una hora antes).
     static func calendarYear(now: Date = Date()) -> Int {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.timeZone = TimeZone(identifier: "Europe/Madrid")!
         return calendar.component(.year, from: now)
     }
 
@@ -346,6 +348,14 @@ enum RaceLogic {
         return uci
     }
 
+    // MARK: - Carreras sin ficha
+
+    /// Una carrera sin jornadas publicadas, sin cancelar y con lista importada
+    /// abre esa lista al pulsarla, sin aviso: no tiene ficha propia.
+    static func opensStartlistDirectly(_ race: Race, hasPublishedDays: Bool) -> Bool {
+        !hasPublishedDays && !race.isCancelled && !(race.startlistImportedAt ?? "").isEmpty
+    }
+
     // MARK: - Ordenación
 
     /// Carreras sin jornada publicada y canceladas: van al final en todos los
@@ -596,7 +606,7 @@ enum RaceLogic {
 
     /// Nombres de carreras que NO deben limpiarse (excepciones).
     private static let femaleNameExceptions = [
-        "women cycling pro", "sanremo women", "tour de feminin"
+        "women cycling pro", "sanremo women", "veneto women", "tour de feminin"
     ]
 
     /// Limpia los sufijos femeninos del nombre cuando se aplica filtro WWT/Femenino.
@@ -605,8 +615,8 @@ enum RaceLogic {
         let lower = name.lowercased()
         if femaleNameExceptions.contains(where: { lower.contains($0) }) { return name }
 
-        // Patrón: palabras clave femeninas con posibles espacios alrededor
-        let pattern = #"\s*\b(women'?s?\s+elite|femenino|femenina|féminas|femeninos|féminin|féminine|femmes|women'?s?|ladies|donne|dames|elite women|emakumeen|pour dames)\b\s*"#
+        // Patrón: palabras clave femeninas y el símbolo ♀ (con selector opcional) con posibles espacios alrededor
+        let pattern = #"\s*(\b(women'?s?\s+elite|femenino|femenina|féminas|femeninos|féminin|féminine|femmes|women'?s?|ladies|donne|dames|elite women|emakumeen|pour dames)\b|♀\uFE0F?)\s*"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return name }
         var cleaned = regex.stringByReplacingMatches(in: name, range: NSRange(name.startIndex..., in: name), withTemplate: " ")
         // Limpiar espacios dobles y guiones al inicio/final

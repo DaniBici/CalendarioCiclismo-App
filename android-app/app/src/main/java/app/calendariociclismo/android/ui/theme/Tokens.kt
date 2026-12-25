@@ -86,5 +86,5 @@ val neutralFillPressed: Color
  */
 @Composable
 @ReadOnlyComposable
-fun Dp.scaledByFont(max: Float = 1.6f): Dp =
+fun Dp.scaledByFont(max: Float = 2.0f): Dp =
     this * LocalDensity.current.fontScale.coerceIn(1f, max)

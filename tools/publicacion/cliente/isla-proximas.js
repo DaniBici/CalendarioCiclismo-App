@@ -1,8 +1,7 @@
 // Isla de Próximas: el HTML ya está completo y pintado en el servidor (js/proximas-html.js, con la
 // cuenta atrás y «Hoy» al día de la última pintura). El JS se limita a lo interactivo: la chincheta
-// del conmutador de disciplina, la burbuja de primera visita sobre el botón a Hoy, el cintillo y el
-// menú «Filtros». Los datos solo se descargan al filtrar o con filtros guardados. Se carga cuando la
-// página queda libre.
+// del conmutador de disciplina, el cintillo y el menú «Filtros». Los datos solo se descargan al filtrar
+// o con filtros guardados. Se carga cuando la página queda libre.
 import { alReposar, cabeceraFija, visorDocumentos } from './comun.js';
 
 cabeceraFija();
@@ -34,8 +33,8 @@ async function montarFiltros(principal, kind) {
   const pintar = async () => {
     datos ||= cargarProximas(kind, kind === 'cx' ? cxSeason() : null);
     try {
-      const { rows, rondas } = await datos;
-      cuerpo.innerHTML = vista.proximasCuerpoHtml({ kind, rows: rows.filter(fila => filtros.matches(fila, seleccion)), rondas, now: hoy(), lang, filtered: filtersActive(filtros.groups, seleccion) });
+      const { rows, rondas, rondasExternas } = await datos;
+      cuerpo.innerHTML = vista.proximasCuerpoHtml({ kind, rows: rows.filter(fila => filtros.matches(fila, seleccion)), rondas, rondasExternas, now: hoy(), lang, filtered: filtersActive(filtros.groups, seleccion) });
       ajustar();
     } catch (error) {
       datos = null;

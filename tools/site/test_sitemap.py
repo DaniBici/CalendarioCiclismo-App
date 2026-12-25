@@ -40,7 +40,9 @@ class SitemapTest(unittest.TestCase):
         with TemporaryDirectory() as directory, patch.object(gen_sitemap, 'supabase_get', rows), \
                 patch.object(gen_sitemap, 'today', '2026-09-24'), \
                 patch.object(gen_sitemap, 'today_d', date(2026, 9, 24)), \
-                patch.object(gen_sitemap, 'cx_race_in_season', lambda _: True):
+                patch.object(gen_sitemap, 'cx_race_in_season', lambda _: True), \
+                patch.object(gen_sitemap, 'fetch_teams_scope',
+                             lambda: {'teams': [{'slug': 'movistar-team'}], 'riders': ['mas-enric', 'Mal/id']}):
             old = os.getcwd()
             try:
                 os.chdir(directory)
@@ -59,6 +61,12 @@ class SitemapTest(unittest.TestCase):
                 self.assertEqual([link.attrib['href'] for link in es.findall('x:link', ns)],
                                  [link.attrib['href'] for link in en.findall('x:link', ns)])
                 self.assertEqual([loc for loc in by_loc if '2025' in loc], [])
+                for es_url, en_url in (('equipos/', 'en/teams/'), ('equipos/movistar-team/', 'en/teams/movistar-team/'),
+                                       ('corredores/mas-enric/', 'en/riders/mas-enric/')):
+                    es = by_loc[f'https://calendariociclismo.app/{es_url}']
+                    self.assertIn(f'https://calendariociclismo.app/{en_url}',
+                                  [link.attrib['href'] for link in es.findall('x:link', ns)])
+                self.assertEqual([loc for loc in by_loc if 'Mal' in loc], [])
             finally:
                 os.chdir(old)
 

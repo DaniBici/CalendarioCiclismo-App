@@ -90,7 +90,7 @@ Operación (interruptor `PRERENDER_INSCRITOS`, ámbito, validación, paridad):
   ámbito activo) o, sin él, por la API con las mismas consultas.
 - La regla de marcado de las jornadas se aplica a `inscritosHtml()` y sus
   dependencias. Los meses abreviados de la cabecera salen de `seoShortMonth()`
-  (`js/shared.js`, igual que `toLocaleDateString('es-ES' | 'en-GB', { month:
+  (`js/shared/dates.js`, igual que `toLocaleDateString('es-ES' | 'en-GB', { month:
   'short' })`), también en el PDF. Las filas de corredor llevan la bandera sin
   estilo en línea (tamaño y esquinas en `.startlist-rider__flag img`) y sin
   sangrado: ~260 B por fila (antes 462 B).
@@ -195,6 +195,22 @@ fichajes» en `docs/runbooks/pages-build-selectivo.md`.
 - Bloque estático de las fuentes visible desde el 2026-10-29 (antes recortado
   por CSS): solo queda en la página si el prerender no se ejecuta.
 
+## Equipos y Corredores publicados por el publicador (2026-12-20)
+
+Páginas `/equipos/`, `/equipos/<slug>/`, `/corredores/<id>/` (EN `/en/teams/`,
+`/en/riders/`), de `tools/publicacion/familia-equipos.mjs` con los datos de
+`tools/publicacion/equipos.mjs`; la isla es `tools/publicacion/cliente/isla-equipos.js`
+y la hoja `css/equipos.css`.
+
+- Separadores visibles: el filete vertical de la web (`SEP` de `js/shared/html.js`,
+  `.sep`), nunca el punto medio «·» como texto ni como `content` de CSS (regla
+  de las tres plataformas desde la 5.3, `docs/changelog/apps/5.3.md`). Vale en
+  la cabecera del corredor (`1,77 m | 61 kg`) y tras la etapa en los resultados
+  (`Etapa 21 | Granada`). El «·» solo puede quedar en `title`, `aria-label`,
+  metadatos del `<head>` y JSON-LD. Antes de publicar un cambio de estas
+  páginas, buscar «·», `&middot;` y `\u00B7` en el código y en el HTML generado
+  fuera de atributos y de `.sep`.
+
 ## Fichas de carrera CX con contenido generado en el build (2026-10-29)
 
 `/ciclocross/<slug>/`, `…/inscritos/`, `…/resultados/` y sus EN. Operación
@@ -213,7 +229,7 @@ de carreras CX» en `docs/runbooks/pages-build-selectivo.md`.
 - La regla de marcado de las jornadas se aplica a `js/cx-race-html.js` y sus
   dependencias. Lo que dependía del ancho o del DOM pasa al HTML: los
   documentos son enlaces con `data-asset-viewer` (visor en escritorio por el
-  manejador delegado de `js/shared.js`) y el logo de la cabecera,
+  manejador delegado de `js/shared/asset-viewer.js`) y el logo de la cabecera,
   `cxLogoHtml()` (`js/components/cx-logo.js`) en `buildRaceHeader({ logoHtml })`,
   con la fuente de respaldo del torneo en `onerror`. Fechas del programa con
   `seoLongDate()`. Horas, TV por región y directo o Revive van en los huecos de
@@ -321,9 +337,9 @@ const canonicalUrl = isEn ? origin + '/en/' : origin + '/';
 
 ### Fechas en SEO de páginas de detalle — sin ICU
 
-Las páginas de detalle (`jornada`, `competición`, `inscritos`) **sí** llevan fecha dinámica por día en `title`/`description`/`og:*`. Como esa cadena la indexa Googlebot y su renderer degrada `toLocaleDateString('es-ES', …)` a inglés, **NO se usa `toLocaleDateString` para esas fechas**: se construyen con formateadores de tablas fijas en `shared.js`:
+Las páginas de detalle (`jornada`, `competición`, `inscritos`) **sí** llevan fecha dinámica por día en `title`/`description`/`og:*`. Como esa cadena la indexa Googlebot y su renderer degrada `toLocaleDateString('es-ES', …)` a inglés, **NO se usa `toLocaleDateString` para esas fechas**: se construyen con formateadores de tablas fijas en `js/shared/dates.js`:
 
-| Helper (`shared.js`) | Salida ES | Salida EN | Equivale a |
+| Helper (`js/shared/dates.js`) | Salida ES | Salida EN | Equivale a |
 |---|---|---|---|
 | `seoLongDateWeekday(dateKey, lang?)` | `lunes, 1 de junio de 2026` | `Monday, 1 June 2026` | `{weekday:'long',day,month:'long',year}` |
 | `seoLongDate(dateKey, lang?)` | `1 de junio de 2026` | `1 June 2026` | `{day,month:'long',year}` |
@@ -369,7 +385,7 @@ Las páginas de detalle (`jornada`, `competición`, `inscritos`) **sí** llevan 
 Decisión de producto (Dani): todas las páginas de carrera de la temporada 2025 se publican con `noindex, follow`, incluidos resultados.
 
 - **Criterio:** `races.year` (temporada UCI), no `startDate`: hay carreras de temporada 2021-2025 que empiezan en octubre del año anterior.
-- **Fuente del rango:** `tools/site/archived_seasons.py` (`ARCHIVED_SEASONS`, `race_robots`, `race_is_archived`). Espejo JS: `isArchivedSeason`/`setRaceRobots` en `js/shared.js`. Cambiar el rango exige tocar ambos; ninguna prueba compara los dos ni fija el rango.
+- **Fuente del rango:** `tools/site/archived_seasons.py` (`ARCHIVED_SEASONS`, `race_robots`, `race_is_archived`). Espejo JS: `isArchivedSeason`/`setRaceRobots` en `js/shared/page-meta.js`. Cambiar el rango exige tocar ambos; ninguna prueba compara los dos ni fija el rango.
 - **Estático:** `og_page()`/`og_page_en()` aceptan `robots=` (por defecto el `index, follow, …` de siempre). Las 14 llamadas de carrera (competición, jornada, inscritos, orden de salida, perfil, mapa y resultados, ES y EN) pasan `robots=race_robots(race)`. Ciclocross y el resto de páginas usan el valor por defecto.
 - **SPA:** competición, jornada, inscritos, orden de salida, perfil, mapa y resultados llaman a `setRaceRobots(race)` junto al canonical, lo que cubre las URLs con query string y la navegación interna.
 - **Sitemap:** `gen_sitemap.py` descarta esas carreras antes de construir entradas (competición, inscritos, jornadas, perfiles, mapas, órdenes de salida y resultados).
@@ -381,9 +397,9 @@ Decisión de producto (Dani): las páginas `/en/` se sirven íntegramente en ing
 
 - **Motivo:** con la cabecera castellana, cada página EN era un duplicado de la ES. La página ES no enlazaba siempre de vuelta con `hreflang="en"` y Google trataba ambas como páginas en castellano que competían entre sí. En el Tour 2026, `/en/route-map/tour-de-france-2026-stage-15/` recibió unas 4.450 impresiones con consultas en castellano, sobre todo desde México, Colombia y Venezuela. Las páginas `/en/` sumaban el 15 % de los clics del sitio (2.080 de 13.537 entre el 28-06 y el 27-09-2026).
 - **Estático:** `og_page_en()` (páginas con slug y ciclocross) recibe `robots=race_robots(race)` como `og_page()`; las páginas EN de ciclocross solo nacional llevan `noindex, follow`. `tools/build-i18n-html.py` escribe la cabecera inglesa de sus páginas (`PAGE_SEO_EN`) y el texto pre-renderizado de la portada (`PRERENDER_EN`), y conserva el `robots` del maestro ES. Las páginas EN mantenidas a mano en `en/` llevan la cabecera inglesa en el propio HTML; las redirecciones de `tools/site/redirects.py` llevan noindex.
-- **SPA:** `js/shared.js` no filtra el SEO en EN; cada escritor de SEO redacta su versión inglesa. Los constructores de JSON-LD del SPA de jornada, competición e inscritos son solo castellanos y en EN conservan el bloque estático. `setRaceRobots` aplica en EN la misma regla que en ES.
+- **SPA:** `js/shared/page-meta.js` no filtra el SEO en EN; cada escritor de SEO redacta su versión inglesa. Los constructores de JSON-LD del SPA de jornada, competición e inscritos son solo castellanos y en EN conservan el bloque estático. `setRaceRobots` aplica en EN la misma regla que en ES.
 - **Sitemap:** cada par ES/EN entra con sus dos URL y alternativas `hreflang` `es`, `en` y `x-default` (ES).
-- **hreflang en HTML:** cada grupo ES/EN declara las mismas tres alternativas en ambas páginas: `es`, `en` y `x-default` = URL ES, todas canónicas. Estático: `og_page(en_url=…)` y `og_page_en(es_url=…)`. SPA: `setHreflangPair` (`js/shared.js`). `js/lang-switch.js` lee esos enlaces para cambiar de idioma.
+- **hreflang en HTML:** cada grupo ES/EN declara las mismas tres alternativas en ambas páginas: `es`, `en` y `x-default` = URL ES, todas canónicas. Estático: `og_page(en_url=…)` y `og_page_en(es_url=…)`. SPA: `setHreflangPair` (`js/shared/page-meta.js`). `js/lang-switch.js` lee esos enlaces para cambiar de idioma.
 - **Consolidación EN:** `/en/race/` de un día lleva canonical a `/en/stage/` de su jornada (espejo de `/competicion/` → `/jornada/`), y `/en/stage/` de un alias de slug, a la jornada maestra.
 - **Comprobación:** `tools/site/check_hreflang.py _site` (paso «Comprobar hreflang» de `build-site.yml`) avisa de grupos no recíprocos, alternativas no canónicas o `noindex` y `x-default` distintos. `--strict` termina con error.
 
@@ -394,10 +410,10 @@ Datos del 7-07 al 6-10-2026 (356 mil impresiones, CTR 3,6 %, posición media 8,5
 - **Jornada de etapa:** `Etapa 20 del Tour de Francia 2026: A › B · 172,1 km`. Antes omitía el año y el orden no coincidía con la consulta («etapa 20 tour de francia 2026»). Generador: `gen_og_pages.py` (bloque JORNADAS); SPA: `updateSeoJornada`.
 - **Competición por etapas:** título `{nombre} {año}: etapas y recorrido`; la descripción añade número de etapas y kilómetros totales (suma de `distanceKm` de las jornadas no de descanso, redondeada, sin separador de miles). Carreras de un día conservan el título anterior.
 - **Inscritos:** `{nombre de búsqueda} {año}: dorsales y corredores inscritos` (`corredoras inscritas` en femenino; `lista provisional de inscritos` si `startlistProvisional`). El `<h1>` no cambia.
-- **Nombre de búsqueda:** `race_search_name()` (Python) y `raceSearchName()` (`js/shared.js`) sustituyen el nombre por el término de las consultas cuando difiere de la marca: `la-vuelta` → «Vuelta a España», `la-vuelta-femenina` → «Vuelta a España Femenina». Solo afecta a títulos de jornada e inscritos. Ampliar `NOMBRE_BUSQUEDA` en ambos lados.
-- **Artículo duplicado:** `con_articulo()`/`de_articulo()` (Python) y `conArticulo()`/`deArticulo()` (`js/shared.js`) no anteponen artículo a nombres que ya empiezan por «La/El/Las/Los» («de La Vuelta», no «de la La Vuelta»). Con nombre original entre paréntesis, la fecha de la descripción de jornada va entre comas, no entre paréntesis.
-- **Artículo del nombre (2026-10-09):** una sola heurística, `articulo_nombre()` (Python) y `articuloNombre()` (`js/shared.js`), para jornada, competición, inscritos, orden de salida, perfil, mapa y resultados; devuelve `el`, `la`, `los` o `las`. Femenino por defecto («la París-Tours», «la Milán-San Remo», «la Flecha Valona»: se concuerda con «clásica»). Masculino por primera palabra (`MASCULINOS_NOMBRE`), por patrón (`Tour` u `Omloop` en cualquier posición, `GP` o `Grand Prix` al final, `Grote Prijs`/`Velika Nagrada` al principio) o por excepción explícita (`chrono`, `omloop`, `kuurne-bruselas-kuurne`). Plural masculino: `Juegos …` y «N días» («los Juegos del Mediterráneo», «los Cuatro Días de Dunkerque»). `Il …` se trata como nombre con artículo propio («de Il Lombardia»). Antes, jornada, competición e inscritos usaban `articulo()` (masculino por defecto, con lista de femeninos) y `js/jornada.js` e `js/inscritos.js` copias propias, de modo que una misma carrera salía como «El París-Tours» en la jornada y «la París-Tours» en resultados. Añadir una excepción exige tocar ambos lados.
-- **Nombre original repetido (2026-10-09):** `nombre_original_distinto()` (Python) y `originalNameDistinto()` (`js/shared.js`) devuelven el `originalName` solo si aporta algo: se omite cuando, sin tildes, mayúsculas ni signos, es igual al nombre o está contenido en él («Il Lombardia (Il Lombardia)», «Paris-Chauny», «Chrono des Nations femenina (Chrono des Nations)»). Se conserva con otro idioma, con patrocinador o en otro alfabeto («Tour de Francia (Tour de France)», «Gooikse Pijl (Lotto Gooikse Pijl)»). Afecta a jornada, competición e inscritos y, al dejar `origName` vacío, la fecha de la descripción de jornada va entre paréntesis y no entre comas. De 522 carreras de 2025-2026 con `originalName`, 44 lo repetían.
+- **Nombre de búsqueda:** `race_search_name()` (Python) y `raceSearchName()` (`js/shared/seo-names.js`) sustituyen el nombre por el término de las consultas cuando difiere de la marca: `la-vuelta` → «Vuelta a España», `la-vuelta-femenina` → «Vuelta a España Femenina». Solo afecta a títulos de jornada e inscritos. Ampliar `NOMBRE_BUSQUEDA` en ambos lados.
+- **Artículo duplicado:** `con_articulo()`/`de_articulo()` (Python) y `conArticulo()`/`deArticulo()` (`js/shared/seo-names.js`) no anteponen artículo a nombres que ya empiezan por «La/El/Las/Los» («de La Vuelta», no «de la La Vuelta»). Con nombre original entre paréntesis, la fecha de la descripción de jornada va entre comas, no entre paréntesis.
+- **Artículo del nombre (2026-10-09):** una sola heurística, `articulo_nombre()` (Python) y `articuloNombre()` (`js/shared/seo-names.js`), para jornada, competición, inscritos, orden de salida, perfil, mapa y resultados; devuelve `el`, `la`, `los` o `las`. Femenino por defecto («la París-Tours», «la Milán-San Remo», «la Flecha Valona»: se concuerda con «clásica»). Masculino por primera palabra (`MASCULINOS_NOMBRE`), por patrón (`Tour` u `Omloop` en cualquier posición, `GP` o `Grand Prix` al final, `Grote Prijs`/`Velika Nagrada` al principio) o por excepción explícita (`chrono`, `omloop`, `kuurne-bruselas-kuurne`). Plural masculino: `Juegos …` y «N días» («los Juegos del Mediterráneo», «los Cuatro Días de Dunkerque»). `Il …` se trata como nombre con artículo propio («de Il Lombardia»). Antes, jornada, competición e inscritos usaban `articulo()` (masculino por defecto, con lista de femeninos) y `js/jornada.js` e `js/inscritos.js` copias propias, de modo que una misma carrera salía como «El París-Tours» en la jornada y «la París-Tours» en resultados. Añadir una excepción exige tocar ambos lados.
+- **Nombre original repetido (2026-10-09):** `nombre_original_distinto()` (Python) y `originalNameDistinto()` (`js/shared/seo-names.js`) devuelven el `originalName` solo si aporta algo: se omite cuando, sin tildes, mayúsculas ni signos, es igual al nombre o está contenido en él («Il Lombardia (Il Lombardia)», «Paris-Chauny», «Chrono des Nations femenina (Chrono des Nations)»). Se conserva con otro idioma, con patrocinador o en otro alfabeto («Tour de Francia (Tour de France)», «Gooikse Pijl (Lotto Gooikse Pijl)»). Afecta a jornada, competición e inscritos y, al dejar `origName` vacío, la fecha de la descripción de jornada va entre paréntesis y no entre comas. De 522 carreras de 2025-2026 con `originalName`, 44 lo repetían.
 - **Home:** `Calendario Ciclismo App: calendario ciclista con horarios, TV y recorridos` (también en `updateSeoDay` de `js/app.js`, que debe coincidir con `index.html`). Consultas de referencia: «calendario ciclismo» (posición 4,5) y «calendario ciclista» (4,2).
 - **Home, resultados (2026-10-09):** la descripción pasa a «…todas las carreras con horarios, recorrido, perfil, clasificaciones y cómo ver por TV y streaming…» (ES) y «…schedule, route, profile, standings and how to watch…» (EN); el bloque prerenderizado añade el enlace a `/resultados/` (`/en/results/`) y una frase sobre resultados. El título y el `<h1>` no incluyen «resultados». Cotejo de resultados de búsqueda del 2026-10-09 (ubicación España): «resultados ciclismo» y «clasificación ciclismo» las ocupan Flashscore, Marca, fuente externa, UCI, la web de cada carrera y los diarios, y una portada de calendario no compite en ellas; «calendario ciclismo resultados» sí es alcanzable (la portada EN aparece primera; Marca, Eurosport, AS y El País usan la fórmula «calendario y resultados»). Search Console (7-07 al 6-10-2026, 356 mil impresiones, 12,7 mil clics): las consultas con «resultado» suman 211 impresiones y 5 clics; con «clasificaci», 699 impresiones y 6 clics (casi todas de carrera concreta: «circuito de getxo 2026 clasificacion», «la indurain 2026 clasificacion»). La portada (`/` y `/en/`) recibe 653 clics y 2.940 impresiones, CTR 22,2 %, posición 5,7, todo con «calendario ciclismo», «calendario ciclista», «calendario ciclismo app»; ninguna con resultados. Las páginas `/resultados/` y `/en/results/` suman 981 clics y 23,8 mil impresiones (7,7 % de los clics), casi todos con consultas anonimizadas de carrera y etapa. Conclusión: la demanda de «resultados» o «clasificación» desde la portada es marginal; no tocar título ni `<h1>` por ese motivo. Consulta con margen en la portada: «ciclismo calendario» (513 impresiones, posición 6,4, CTR 0,6 %).
 - **Fichajes:** `Fichajes ciclismo 2027: mercado, rumores, altas y bajas`, a partir de las consultas «fichajes ciclismo 2027», «rumores fichajes ciclismo 2027» y «altas y bajas ciclismo 2027». Título fijo en `fichajes/index.html`.
@@ -429,7 +445,7 @@ Datos de Search Console del 7-07 al 6-10-2026: las páginas `/resultados/` y `/e
 **Estado actual (revertido):** el sitio EN se sirve en `calendariociclismo.app/en/` (GitHub Pages). No hay dominio inglés dedicado. La marca de la edición EN es **"Calendario Ciclismo"** (igual que las apps, que no traducen `app_name` en `values-en/`), no "CycloCal".
 
 Cómo lo controla el código:
-- **`CONFIG.enDomain` / `EN_DOMAIN` vacíos** (`js/config.js`, generados por `inject-web-config.yml` desde `js/config.template.js`). Con el valor vacío: `isEnHost()` siempre `false`, `enBase()` (`js/shared.js`) devuelve `'/en'`, y el auto-redirect de `lang-switch.js` lleva a `/en/` (no se aplica a rastreadores: Googlebot renderiza en inglés y sin estado, y indexaría `/` con el contenido de `/en/`). Para reintroducir un dominio EN dedicado bastaría con volver a poner el dominio en esos tres sitios.
+- **`CONFIG.enDomain` / `EN_DOMAIN` vacíos** (`js/config.js`, generados por `inject-web-config.yml` desde `js/config.template.js`). Con el valor vacío: `isEnHost()` siempre `false`, `enBase()` (`js/shared/urls.js`) devuelve `'/en'`, y el auto-redirect de `lang-switch.js` lleva a `/en/` (no se aplica a rastreadores: Googlebot renderiza en inglés y sin estado, y indexaría `/` con el contenido de `/en/`). Para reintroducir un dominio EN dedicado bastaría con volver a poner el dominio en esos tres sitios.
 - **Generador de páginas EN estáticas:** `tools/build-i18n-html.py` (canonical/hreflang/og:url con `base_en = ".../en"`, sin script de redirect, marca sin tocar).
 - **Generador de páginas EN de detalle:** `og-pages.yml` (`EN_BASE_URL` default `.../en`, URLs `/en/race/…`, marca "Calendario Ciclismo"). ⚠️ Si existe la **repo variable `EN_BASE_URL`** (Settings → Variables) apuntando a un dominio, anula el default — verificar que esté vacía o en `.../en`.
 

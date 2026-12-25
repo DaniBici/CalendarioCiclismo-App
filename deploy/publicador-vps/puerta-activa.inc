@@ -3,3 +3,5 @@
 # PUERTA_PUERTO=8790 (cc-publicador.service). docs/runbooks/publicador-vps.md, «Puerta de frescura».
 auth_request /__puerta;
 error_page 500 502 503 504 = @sin_puerta;
+# Sin esto, tras pasar por @sin_puerta la 404 de una ruta que no existe salía con la página desnuda de nginx.
+recursive_error_pages on;

@@ -46,6 +46,7 @@ function detectActive() {
   // El feed y las páginas de carrera de resultados comparten sección.
   if (p.startsWith('/resultados') || p.startsWith('/en/results')) return 'results';
   if (p.startsWith('/fichajes') || p.startsWith('/en/transfers')) return 'transfers';
+  if (p.startsWith('/equipos') || p.startsWith('/corredores') || p.startsWith('/en/teams') || p.startsWith('/en/riders')) return 'teams';
   if (p.startsWith('/videos') || p.startsWith('/en/videos')) return 'videos';
   return null;
 }
@@ -147,6 +148,12 @@ function buildHeader(el) {
 
   // Página generada en el build con la cabecera ya escrita: se conserva.
   if (!el.querySelector('.site-header__inner')) el.innerHTML = headerHtml({ lang, hasBack, active });
+  // Flecha solo de móvil (Calendario, Fichajes y Equipos): vuelve a la página de la que se vino.
+  const movilBack = el.querySelector('#backBtn.back-btn--movil');
+  try {
+    const from = document.referrer && new URL(document.referrer);
+    if (movilBack && from && from.origin === location.origin && from.pathname !== location.pathname) movilBack.href = from.href;
+  } catch (_) {}
   // Las barras fijas de cada página se colocan bajo la cabecera solo cuando
   // esta es fija (escritorio y tableta); en móvil se desplaza con la página.
   const measureHeader = new ResizeObserver(() => {
@@ -172,6 +179,7 @@ function buildHeader(el) {
 //   ccHeaderBack({ href })    → enlace (recarga/navega). P. ej. resultados → feed.
 //   ccHeaderBack({ onClick }) → botón que ejecuta JS sin navegar (vuelve a una
 //                               vista interna, como la ficha de equipo de Fichajes).
+//   ccHeaderBack({ movil: true }) → la flecha solo de móvil de la sección (Fichajes).
 //   ccHeaderBack(null)        → oculta el botón.
 // Pensada para páginas SPA que cambian de vista sin recargar; el header se
 // construye una vez, así que este control es la vía para un "volver" dinámico.

@@ -92,7 +92,7 @@ MAIN_BLOCKS_EN = {
     "terminos.html": """\
   <main class="cc-public-document" style="">
     <h1 style="font-family:var(--font-display);font-weight:700;font-size:2rem;margin-bottom:0.5rem;text-align:center">Terms of Service</h1>
-    <p style="text-align:center;font-size:0.85rem;color:var(--text-muted);margin-bottom:2rem"><strong>calendariociclismo.app</strong> - Last updated: 8 December 2026</p>
+    <p style="text-align:center;font-size:0.85rem;color:var(--text-muted);margin-bottom:2rem"><strong>calendariociclismo.app</strong> - Last updated: 22 December 2026</p>
 
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">1. Provider and scope</h2>
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">The service is provided by <strong>Daniel Sánchez Badorrey</strong>, independent developer of <strong>Calendario Ciclismo</strong>, with address at Consejo 5, 28223 Pozuelo de Alarcón, Madrid (España) and tax identification number (NIF) 53764156T. Contact: <a href="mailto:hola@danisanchez.info" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">hola@danisanchez.info</a>. These terms apply to <a href="https://calendariociclismo.app" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">calendariociclismo.app</a> and to the iOS and Android apps. By using the service you accept them; if you do not agree, do not use it. The processing of personal data is explained in the <a href="/en/privacy/" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">Privacy Policy</a>.</p>
@@ -118,6 +118,7 @@ MAIN_BLOCKS_EN = {
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">5. Code, content and trademarks</h2>
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">The code of the website and the apps is open and published on <a href="https://github.com/DaniBici/CalendarioCiclismo-App" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">GitHub</a> under the AGPL-3.0 licence. These terms do not limit the rights granted by that licence. The public repository does not include the project's data or credentials, nor the race logos.</p>
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">Race and team names and logos belong to their owners and are used solely to identify each competition. Organisers' documents, cartography and other third-party materials retain their own rights and licences.</p>
+    <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">The jerseys shown on team and rider pages are our own illustrations, based on observation of the kits presented by each team. They are displayed for information only, to identify the team and its season, and may differ from the actual garment. They are not sold, are not used on products or in advertising and are not linked to any purchase or contribution. The designs, trademarks and logos they reproduce belong to their owners, who do not sponsor or endorse Calendario Ciclismo, and are excluded from the code licence and from the permission to reuse content. If you own any of them and would like us to correct or remove it, write to <a href="mailto:hola@danisanchez.info" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">hola@danisanchez.info</a>.</p>
 
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">6. Third-party services and stores</h2>
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">The service links to or embeds broadcasts, official websites, maps and other third-party services. Their content, price, availability and territorial coverage depend on each provider and are governed by its terms; a link or broadcast may change or be unavailable in your country.</p>
@@ -287,14 +288,14 @@ def apply_translations(html: str) -> str:
 # og:description toma `description` si no se indican; twitter:description toma
 # og:description.
 # `jsonld` son sustituciones literales dentro del JSON-LD del maestro.
-HOME_DESC_EN = "All professional cycling races with schedule, route, profile, standings and how to watch on TV and streaming."
+HOME_DESC_EN = "Upcoming cyclocross and road cycling races: schedules, routes, profiles, results, teams, riders and how to watch on TV and streaming."
 PAGE_SEO_EN = {
     "index.html": {
-        "title": "Pro Cycling Races Today: Schedule, TV and Streaming - Calendario Ciclismo App",
+        "title": "Upcoming Cycling Races: Schedule, TV and Streaming - Calendario Ciclismo App",
         "description": HOME_DESC_EN,
         "keywords": "cycling calendar, cycling on TV, cycling streaming, Tour de France, Giro d'Italia, "
                     "Vuelta a España, Paris-Roubaix, Tour of Flanders, Calendario Ciclismo, Dani Sánchez",
-        "jsonld": [("Todas las carreras ciclistas profesionales, con horario, recorrido, perfil y cómo ver por TV y online streaming.",
+        "jsonld": [("Todas las carreras ciclistas profesionales, con horario, recorrido, perfil, resultados, equipos, corredores y cómo verlas por TV y online streaming.",
                     HOME_DESC_EN)],
     },
     "ciclocross.html": {

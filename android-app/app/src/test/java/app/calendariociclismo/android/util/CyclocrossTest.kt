@@ -158,6 +158,21 @@ class CyclocrossTest {
         assertEquals(CxRound(1, 1), rounds["solitaria"])
     }
 
+    @Test fun `seleccion nacional en Mundiales Continentales y MJ WJ MU de Copa del Mundo`() {
+        for (cls in listOf("CM", "CC")) {
+            for (cat in listOf("ME", "WE", "MU", "WU", "MJ", "WJ")) assertTrue(CxPresentation.competesBySelection(race.copy(raceClass = cls), cat))
+        }
+        val cdm = race.copy(raceClass = "CDM")
+        for (cat in listOf("MJ", "WJ", "MU")) assertTrue(CxPresentation.competesBySelection(cdm, cat))
+        for (cat in listOf("ME", "WE", "WU", null)) assertFalse(CxPresentation.competesBySelection(cdm, cat))
+        for (cls in listOf("C1", "C2", "CN", "NAC")) assertFalse(CxPresentation.competesBySelection(race.copy(raceClass = cls), "MJ"))
+        val wc = CxTournament("wc", "Copa del Mundo UCI", nameEn = "UCI Cyclocross World Cup", slug = "uci-world-cup-2026-27")
+        val sp = CxTournament("sp", "Telenet Superprestige", nameEn = "Telenet Superprestige", slug = "telenet-superprestige-2026-27")
+        for (cat in listOf("MJ", "WJ", "MU")) assertTrue(CxPresentation.tournamentCompetesBySelection(wc, cat))
+        for (cat in listOf("ME", "WE", "WU", null)) assertFalse(CxPresentation.tournamentCompetesBySelection(wc, cat))
+        assertFalse(CxPresentation.tournamentCompetesBySelection(sp, "MJ"))
+    }
+
     private class MemoryDao : CxCacheDao {
         val months = mutableMapOf<String, CxMonthCacheEntity>()
         val details = mutableMapOf<String, CxDetailCacheEntity>()

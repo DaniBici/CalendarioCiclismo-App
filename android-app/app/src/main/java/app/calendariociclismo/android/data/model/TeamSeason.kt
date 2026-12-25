@@ -41,7 +41,21 @@ data class TeamSeason(
      *  sin confirmar): no se usan los de la temporada anterior. Solo Fichajes
      *  lo consume. */
     val prevColorsHidden: Boolean = false,
-)
+    /** URL del maillot dibujado del equipo para esta temporada (1024 px, frente). */
+    val jerseyUrl: String? = null,
+) {
+    /** Miniatura del maillot (256 px) para las losetas de equipos de Fichajes. */
+    val jerseyThumbUrl: String?
+        get() = jerseyUrl?.takeIf(String::isNotBlank)?.let {
+            if (it.endsWith("-1024.webp")) it.removeSuffix("-1024.webp") + "-256.webp" else it
+        }
+
+    /** Vista trasera del maillot (1024 px) para el giro en la cabecera del equipo. */
+    val jerseyBackUrl: String?
+        get() = jerseyUrl?.takeIf { it.endsWith("-frente-1024.webp") }?.let {
+            it.removeSuffix("-frente-1024.webp") + "-espalda-1024.webp"
+        }
+}
 
 /**
  * Devuelve una copia de este equipo con los atributos VISUALES de la temporada
@@ -59,6 +73,7 @@ fun Team.applySeason(season: TeamSeason?): Team {
         headerBg = season.headerBg ?: headerBg,
         headerText = season.headerText ?: headerText,
         category = season.category ?: category,
+        jerseyUrl = season.jerseyUrl ?: jerseyUrl,
     )
 }
 
@@ -79,5 +94,6 @@ fun TeamSeason.asTeam(): Team? {
         headerText = headerText ?: "#ffffff",
         nameAliases = null,
         category = category,
+        jerseyUrl = jerseyUrl,
     )
 }

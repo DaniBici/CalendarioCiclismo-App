@@ -4,6 +4,7 @@ import app.calendariociclismo.android.data.local.dao.CX_FEATURED_CACHE_KEY
 import app.calendariociclismo.android.data.local.dao.CxCacheDao
 import app.calendariociclismo.android.data.local.entity.CxDetailCacheEntity
 import app.calendariociclismo.android.data.local.entity.CxMonthCacheEntity
+import app.calendariociclismo.android.data.model.CxCategory
 import app.calendariociclismo.android.data.model.CxDetail
 import app.calendariociclismo.android.data.model.CxRace
 import app.calendariociclismo.android.data.model.CxRound
@@ -12,7 +13,12 @@ import app.calendariociclismo.android.data.model.CxTournamentGeneral
 import app.calendariociclismo.android.util.CxPresentation
 import app.calendariociclismo.android.util.CyclocrossLogic
 import java.time.YearMonth
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -49,9 +55,86 @@ data class CxCached<T>(val data: T, val offline: Boolean = false, val cachedAt: 
 class CyclocrossRepository(private val dao: CxCacheDao, private val remote: CxRemote) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    private data class ObservedCategories(val categories: List<CxCategory>, val observedAt: Long)
+
+    private data class CategorySnapshot(
+        val category: String,
+        val startTimeUtc: String?,
+        val dateKey: String?,
+        val isCancelled: Boolean,
+        val resultsStatus: String,
+        val winnerName: String?,
+        val winnerTie: String?,
+        val startlistImportedAt: String?,
+    )
+
+    private val observedCategories = ConcurrentHashMap<String, ObservedCategories>()
+    private val _categoriesRevision = MutableStateFlow(0)
+
+    /** Sube cuando una descarga de red trae estados de categoría distintos
+     *  (p. ej. resultados nuevos desde Resultados o la ficha), para que Hoy
+     *  los refleje sin esperar al siguiente latido. */
+    val categoriesRevision: StateFlow<Int> = _categoriesRevision.asStateFlow()
+
+    private fun snapshot(categories: List<CxCategory>): List<CategorySnapshot> =
+        categories.map {
+            CategorySnapshot(
+                category = it.category,
+                startTimeUtc = it.startTimeUtc,
+                dateKey = it.dateKey,
+                isCancelled = it.isCancelled,
+                resultsStatus = it.resultsStatus,
+                winnerName = it.winnerName,
+                winnerTie = it.winnerTie,
+                startlistImportedAt = it.startlistImportedAt,
+            )
+        }
+
+    /** Combina categorías observadas más recientemente conservando `winnerResults`
+     *  si la lectura entrante no las pedía (consulta de día o ficha). */
+    private fun mergedCategories(existing: List<CxCategory>, fresher: List<CxCategory>): List<CxCategory> {
+        val existingResults = existing.mapNotNull { cat -> cat.winnerResults?.let { cat.category to it } }.toMap()
+        return fresher.map { cat ->
+            val preserved = if (cat.winnerResults == null) existingResults[cat.category] else null
+            if (preserved != null) cat.copy(winnerResults = preserved) else cat
+        }
+    }
+
+    private fun recordObservedCategories(races: List<CxRace>, observedAt: Long) {
+        var changed = false
+        for (race in races) {
+            val previous = observedCategories[race.id]
+            if (previous != null && previous.observedAt > observedAt) continue
+            val merged = previous?.let { mergedCategories(it.categories, race.categories) } ?: race.categories
+            if (previous == null || snapshot(previous.categories) != snapshot(merged)) {
+                changed = true
+            }
+            observedCategories[race.id] = ObservedCategories(merged, observedAt)
+        }
+        if (changed) _categoriesRevision.update { it + 1 }
+    }
+
+    /** Aplica a [races] las categorías observadas en lecturas de red más
+     *  recientes que [cachedAt]. Devuelve `(races, changed)`. */
+    fun applyObservedCategories(races: List<CxRace>, cachedAt: Long): Pair<List<CxRace>, Boolean> {
+        if (observedCategories.isEmpty()) return races to false
+        var changed = false
+        val updated = races.map { race ->
+            val observed = observedCategories[race.id]
+            if (observed == null || observed.observedAt <= cachedAt) return@map race
+            val merged = mergedCategories(race.categories, observed.categories)
+            if (snapshot(race.categories) == snapshot(merged)) return@map race
+            changed = true
+            race.copy(categories = merged)
+        }
+        return updated to changed
+    }
+
     suspend fun cachedMonth(season: String, month: YearMonth): CxCached<List<CxRace>>? =
         if (month !in CyclocrossLogic.months(season)) null else dao.month("$season:$month")?.let {
-            CxCached(json.decodeFromString<List<CxRace>>(it.payload).filter(CxPresentation::listedInAgenda), true, it.cachedAt)
+            val decoded = json.decodeFromString<List<CxRace>>(it.payload)
+            val merged = applyObservedCategories(decoded, it.cachedAt).first
+            CxCached(merged.filter(CxPresentation::listedInAgenda), true, it.cachedAt)
         }
 
     suspend fun month(season: String, month: YearMonth): CxCached<List<CxRace>> {
@@ -59,6 +142,7 @@ class CyclocrossRepository(private val dao: CxCacheDao, private val remote: CxRe
         return try {
             val races = remote.cxMonth(season, month)
             val now = System.currentTimeMillis()
+            recordObservedCategories(races, now)
             // La caché guarda el mes completo; el idioma y las cancelaciones se
             // aplican al leer.
             dao.saveMonth(CxMonthCacheEntity("$season:$month", season, month.toString(), json.encodeToString(races), now))
@@ -75,7 +159,9 @@ class CyclocrossRepository(private val dao: CxCacheDao, private val remote: CxRe
     /** Índice ligero de la temporada: lectura local. */
     suspend fun cachedIndex(season: String): CxCached<List<CxRace>>? =
         dao.month("index:$season")?.let {
-            CxCached(json.decodeFromString<List<CxRace>>(it.payload).filter(CxPresentation::listedInAgenda), true, it.cachedAt)
+            val decoded = json.decodeFromString<List<CxRace>>(it.payload)
+            val merged = applyObservedCategories(decoded, it.cachedAt).first
+            CxCached(merged.filter(CxPresentation::listedInAgenda), true, it.cachedAt)
         }
 
     /** Índice ligero de la temporada; sin red conserva la última copia local. */
@@ -84,6 +170,7 @@ class CyclocrossRepository(private val dao: CxCacheDao, private val remote: CxRe
         return try {
             val races = remote.cxSeasonIndex(season)
             val now = System.currentTimeMillis()
+            recordObservedCategories(races, now)
             dao.saveMonth(CxMonthCacheEntity("index:$season", season, "index", json.encodeToString(races), now))
             CxCached(races.filter(CxPresentation::listedInAgenda), false, now)
         } catch (error: Exception) {
@@ -95,7 +182,9 @@ class CyclocrossRepository(private val dao: CxCacheDao, private val remote: CxRe
     /** Carreras de un día guardadas localmente. */
     suspend fun cachedDay(season: String, dateKey: String): CxCached<List<CxRace>>? =
         if (!inSeason(dateKey, season)) null else dao.month("day:$season:$dateKey")?.let {
-            CxCached(json.decodeFromString<List<CxRace>>(it.payload).filter(CxPresentation::listedInAgenda), true, it.cachedAt)
+            val decoded = json.decodeFromString<List<CxRace>>(it.payload)
+            val merged = applyObservedCategories(decoded, it.cachedAt).first
+            CxCached(merged.filter(CxPresentation::listedInAgenda), true, it.cachedAt)
         }
 
     /** Carreras con alguna categoría el [dateKey], con documentos y emisiones;
@@ -105,6 +194,7 @@ class CyclocrossRepository(private val dao: CxCacheDao, private val remote: CxRe
         return try {
             val races = remote.cxDay(season, dateKey)
             val now = System.currentTimeMillis()
+            recordObservedCategories(races, now)
             dao.saveMonth(CxMonthCacheEntity("day:$season:$dateKey", season, dateKey, json.encodeToString(races), now))
             CxCached(races.filter(CxPresentation::listedInAgenda), false, now)
         } catch (error: Exception) {
@@ -121,6 +211,7 @@ class CyclocrossRepository(private val dao: CxCacheDao, private val remote: CxRe
     suspend fun detail(id: String): CxCached<CxDetail>? = try {
         remote.cxDetail(id)?.takeIf { CyclocrossLogic.raceInSeason(it.race) }?.let { value ->
             val now = System.currentTimeMillis()
+            recordObservedCategories(listOf(value.race), now)
             dao.saveDetail(CxDetailCacheEntity(id, value.race.slug, value.race.slugEn, json.encodeToString(value), now))
             CxCached(value, false, now)
         }

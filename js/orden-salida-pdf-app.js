@@ -8,7 +8,8 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { initI18n, getLang } from './i18n.js';
-import { supabase, enBase } from './shared.js';
+import { supabase } from './shared/supabase.js';
+import { enBase } from './shared/urls.js';
 import { startlistTeamsQuery } from './team-appearance.js';
 import { startOrderTeamResolver } from './orden-salida-html.js';
 import { generateStartOrderPDF } from './orden-salida-pdf.js';

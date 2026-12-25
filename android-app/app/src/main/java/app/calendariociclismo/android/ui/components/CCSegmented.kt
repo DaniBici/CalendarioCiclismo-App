@@ -1,7 +1,7 @@
 package app.calendariociclismo.android.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.ui.theme.neutralFill
+import app.calendariociclismo.android.ui.theme.scaledByFont
 
 /**
  * Selector de opciones con el aspecto del control segmentado de iOS, común a
@@ -30,7 +31,7 @@ fun CCSegmentedRow(
 ) {
     SingleChoiceSegmentedButtonRow(
         modifier = modifier
-            .height(CCSegmentedHeight)
+            .heightIn(min = CCSegmentedHeight.scaledByFont(1.8f))
             .background(neutralFill, CircleShape)
             .padding(3.dp),
         space = 0.dp,

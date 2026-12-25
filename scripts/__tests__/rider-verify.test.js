@@ -1,21 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { parseRider } from '../uci-catalog/source.mjs';
+import { readFileSync } from 'node:fs';
+import { parsePerson, uciIdFromProfile } from '../uci-catalog/source.mjs';
 import { summarizeRider, verifyRiders } from '../data-preflight/rider-verify.mjs';
 
-const riderPage = data => {
-  const props = JSON.stringify({
-    details: { givenName: data.givenName, familyName: data.familyName, dob: data.dob, nationality: data.nationality, location: data.location },
-    history: { teams: data.history || [] },
-  }).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#39;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  return `<div data-component="RiderDetailsModule" data-props="${props}"></div>`;
-};
+// Ficha real de /api/team-directory/people/<UCI ID>: corredor de TEAM DRALI y trainee de UNO-X en 2026.
+const DIRECTORY = JSON.parse(readFileSync(new URL('./fixtures/uci-teams-directory-2026.json', import.meta.url), 'utf8'));
+const riderPage = data => JSON.stringify({ uciId: data.uciId || uciIdFromProfile(data.profile), firstName: data.givenName, lastName: data.familyName,
+  dateOfBirth: data.dob, nationality: data.nationality, rider: data.history || [] });
+const PEOPLE = '/api/team-directory/people/';
 
 const parsed = () => ({
   givenName: 'Kurt Dylan', familyName: 'PROCTOR-PARKER', birthDate: '2004-12-12', nationality: 'AUS',
   headerTeam: 'ROOJAI RIDING', history: [
-    { teamName: 'ROOJAI RIDING', teamCode: 'ROO', countryCode: 'AUS', url: '/team-details/26001', year: '2026' },
-    { teamName: 'MTB CLUB', teamCode: 'MTB', countryCode: 'AUS', format: 'XC', year: '2026' },
-    { teamName: 'OLD TEAM', teamCode: 'OLD', countryCode: 'AUS', url: '/team-details/11001', year: '2024' },
+    { teamName: 'MTB CLUB', teamCode: 'MTB', countryCode: 'AUS', disciplineCode: 'MTB', year: 2026 },
+    { teamName: 'ROOJAI RIDING', teamCode: 'ROO', countryCode: 'AUS', disciplineCode: 'ROA', year: 2026, status: 'None' },
+    { teamName: 'OLD TEAM', teamCode: 'OLD', countryCode: 'AUS', disciplineCode: 'ROA', year: 2024, status: 'None' },
   ],
 });
 
@@ -46,31 +45,39 @@ describe('verificador de identidades por lote', () => {
     expect(noYear).not.toHaveProperty('checks');
   });
 
+  it('elige el equipo de ruta del año antes que el de trainee en una ficha real', () => {
+    const real = parsePerson(DIRECTORY.people['10020489414']);
+    const result = summarizeRider({ uciProfileId: '204894', expect: { birthDate: '2002-12-26', countryCode: 'no' } }, real, page('sha-8'), { year: 2026 });
+    expect(result).toMatchObject({ status: 'verified', familyName: 'MARTINSEN', team: { teamName: 'TEAM DRALI - REPSOL' } });
+  });
+
   it('consulta la ficha por corredor y marca missing-id y not-found sin interrumpir el lote', async () => {
     const pages = {
-      '/rider-details/1': riderPage({ givenName: 'Ali', familyName: 'LABIB', dob: '21.09.2002', nationality: 'IRI',
-        history: [{ teamName: 'TIANYOUDE', teamCode: 'TYD', countryCode: 'CHN', url: '/team-details/25001', year: '2026' }] }),
+      [`${PEOPLE}10000000182`]: riderPage({ profile: '1', givenName: 'Ali', familyName: 'LABIB', dob: '2002-09-21T00:00:00', nationality: 'IRI',
+        history: [{ teamName: 'TIANYOUDE', teamCode: 'TYD', teamCountryCode: 'CHN', disciplineCode: 'ROA', year: 2026, riderStatusName: 'None' }] }),
     };
     const collector = { get: async path => {
-      if (!pages[path]) throw new Error(path.endsWith('/3') ? 'uci_denied_403' : 'uci_http_404');
+      if (!pages[path]) throw new Error(path === `${PEOPLE}${uciIdFromProfile('3')}` ? 'uci_denied_403' : 'uci_http_404');
       return { text: pages[path], sha256: `sha-${path}` };
     } };
     const results = await verifyRiders([
       { dorsal: '176', uciProfileId: '1', expect: { birthDate: '2002-09-21', countryCode: 'ir' } },
       { dorsal: '12' },
       { dorsal: '13', uciProfileId: '2' },
+      { dorsal: '14', uciProfileId: '12345678901' },
     ], { collector, year: 2026 });
-    expect(results).toHaveLength(3);
+    expect(results).toHaveLength(4);
     expect(results[0]).toMatchObject({ dorsal: '176', status: 'verified', birthDate: '2002-09-21', countryCode: 'ir',
       team: { teamName: 'TIANYOUDE' }, checks: { birthDate: true, countryCode: true } });
     expect(results[1]).toMatchObject({ dorsal: '12', uciProfileId: null, status: 'missing-id' });
     expect(results[2]).toMatchObject({ dorsal: '13', uciProfileId: '2', status: 'not-found' });
+    expect(results[3]).toMatchObject({ dorsal: '14', status: 'missing-id' });
   });
 
   it('propaga el fallo duro con los resultados parciales acumulados', async () => {
     const collector = { get: async path => {
-      if (path.endsWith('/7')) throw new Error('uci_rate_limited');
-      return { text: riderPage({ givenName: 'Ana', familyName: 'GARCIA', dob: '01.02.2000', nationality: 'ESP' }), sha256: 'sha-x' };
+      if (path === `${PEOPLE}${uciIdFromProfile('7')}`) throw new Error('uci_rate_limited');
+      return { text: riderPage({ uciId: path.split('/').pop(), givenName: 'Ana', familyName: 'GARCIA', dob: '2000-02-01', nationality: 'ESP' }), sha256: 'sha-x' };
     } };
     const failure = await verifyRiders([{ dorsal: '1', uciProfileId: '8' }, { dorsal: '2', uciProfileId: '7' }, { dorsal: '3', uciProfileId: '9' }], { collector })
       .then(() => null, error => error);
@@ -79,7 +86,7 @@ describe('verificador de identidades por lote', () => {
     expect(failure.results[0]).toMatchObject({ dorsal: '1', uciProfileId: '8' });
   });
 
-  it('rechaza una página de ficha sin el módulo de detalle', () => {
-    expect(() => parseRider('sin modulo')).toThrow('missing_rider_module');
+  it('rechaza una ficha sin identidad', () => {
+    expect(() => parsePerson({ error: 'Not found' })).toThrow('invalid_rider_schema');
   });
 });

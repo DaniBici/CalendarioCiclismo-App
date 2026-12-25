@@ -9,11 +9,15 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { teamStripes, teamHeaderColors } from './team-appearance.js';
-import { seoWeekdayDayMonth, countryFlag, regionName, SEP } from './shared.js';
+import { SEP } from './shared/html.js';
+import { seoWeekdayDayMonth } from './shared/dates.js';
+import { countryFlag, regionName } from './shared/countries.js';
+import { teamLinkUrl, riderLinkUrl } from './shared/urls.js';
 import { flagIconUrl } from './flag-url.js';
 import { t } from './i18n.js';
 import { newFilters as newFilterState, matchesFilters, filterMenuItemsHtml as filterMenuItems, filterMenuHtml as filterMenu } from './components/filter-menu.js';
 import { SEASON, PREV_SEASON } from './services/fichajes-season.js';
+import { teamSlugMaps } from './equipos-alcance.js';
 
 export { SEASON, PREV_SEASON };
 export const DIVISIONS = ['WT', 'PT', 'WWT', 'PRW'];
@@ -37,7 +41,7 @@ const FEED_CATEGORY_RANK = { WT: 0, PT: 1, WWT: 2, PRW: 3, PTW: 3 };
 const DIVISION_GENDER = { WT: 'male', PT: 'male', WWT: 'female', PRW: 'female' };
 
 // Columnas de las lecturas del mercado, comunes al navegador y al build.
-export const SEASON_COLUMNS = 'teamId, name, category, gender, badgeVisible, continuityDoubt, prevColorsHidden, headerBg, headerText, badgeTorsoCenter, badgeTorsoSides, badgeInnerCircle, badgeShorts';
+export const SEASON_COLUMNS = 'teamId, name, category, gender, badgeVisible, continuityDoubt, prevColorsHidden, headerBg, headerText, badgeTorsoCenter, badgeTorsoSides, badgeInnerCircle, badgeShorts, jerseyUrl';
 export const PREV_SEASON_COLUMNS = 'teamId, name, headerBg, headerText, badgeTorsoCenter, badgeTorsoSides, badgeInnerCircle, badgeShorts';
 // Fichas del mercado: se leen de riders_men/women nombre, nacionalidad y año de
 // contrato. Ningún filtro usa la edad, así que no se pide la fecha de nacimiento.
@@ -83,15 +87,6 @@ const UNKNOWN_DEST = '?';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-// Slug legible para la URL: minúsculas, sin acentos, separadores → guiones.
-function teamSlug(name) {
-  return String(name || '')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'equipo';
-}
 
 function riderName(r) {
   if (!r) return '';
@@ -142,26 +137,9 @@ export function buildMarket({ seasons, prevSeasons, transfers, extraTeams, teamC
   // -2 posicional anterior que dependía del orden de la query. Los equipos sin
   // colisión conservan el slug corto. Un remanente de colisión (mismo nombre +
   // mismo género, improbable) cae al sufijo -N.
-  const slugToTeamId = new Map();
-  const teamIdToSlug = new Map();
-  const baseCount = new Map();
-  for (const s of seasons) {
-    const base = teamSlug(s.name || s.teamId);
-    baseCount.set(base, (baseCount.get(base) || 0) + 1);
-  }
-  const GENDER_SUFFIX = { male: 'me', female: 'we' };
-  for (const s of seasons) {
-    const base = teamSlug(s.name || s.teamId);
-    let slug = base;
-    if (baseCount.get(base) > 1) {
-      const gender = s.gender || DIVISION_GENDER[s.category] || null;
-      slug = GENDER_SUFFIX[gender] ? `${base}-${GENDER_SUFFIX[gender]}` : base;
-    }
-    let candidate = slug, n = 1;
-    while (slugToTeamId.has(candidate)) { n++; candidate = `${slug}-${n}`; }
-    slugToTeamId.set(candidate, s.teamId);
-    teamIdToSlug.set(s.teamId, candidate);
-  }
+  // El cálculo vive en js/equipos-alcance.js: las páginas /equipos/<slug>/
+  // usan exactamente el mismo slug.
+  const { slugToTeamId, teamIdToSlug } = teamSlugMaps(seasons);
   // El nombre de un equipo depende del LADO del movimiento: de dónde sale un
   // corredor es el equipo de la temporada en curso (2026, la que se está
   // corriendo); a dónde va es el de la temporada del mercado (2027). Un mapa
@@ -331,7 +309,11 @@ function feedRowHtml(market, x, reserve = false) {
   const filtro = FILTER_GROUPS.map(g => ` data-${g.key}="${esc(FILTER_VALUE[g.key](market, x) ?? '')}"`).join('')
     + ` data-day="${esc(x.announcedAt ?? '')}"${reserve ? ' hidden data-reserve=""' : ''}`;
   const flag = flagHtml(x.rider?.nationality);
-  const name = `<strong>${esc(riderName(x.rider) || x.riderId)}</strong>`;
+  const riderHref = riderLinkUrl(x.riderId);
+  const nameText = esc(riderName(x.rider) || x.riderId);
+  const name = riderHref
+    ? `<a class="so-link tr-row__entity" href="${esc(riderHref)}"><strong>${nameText}</strong></a>`
+    : `<strong>${nameText}</strong>`;
   let move;
   if (x.type === 'renewal') {
     // Filete en lugar de «renueva con»: la fila se lee igual en todos los anchos.
@@ -356,6 +338,10 @@ function feedRowHtml(market, x, reserve = false) {
   // la fila conserva el aspecto no enlazado. `data-key`: un movimiento nuevo
   // entra sin rehacer las demás filas (js/dom-patch.js).
   if (x.toTeamId && hasTeamView(market, x.toTeamId)) {
+    const teamName = teamLabel(market, x.toTeamId, x.toTeamName);
+    if (riderHref) {
+      return `<div class="tr-row tr-row--link tr-row--stretched" data-team="${esc(x.toTeamId)}" data-key="${esc(x.id)}"${filtro}><a class="tr-row__cover" href="${teamHref(market, x.toTeamId)}" aria-label="${esc(teamName)}"></a>${inner}</div>`;
+    }
     return `<a class="tr-row tr-row--link" href="${teamHref(market, x.toTeamId)}" data-team="${esc(x.toTeamId)}" data-key="${esc(x.id)}"${filtro}>${inner}</a>`;
   }
   return `<div class="tr-row" data-key="${esc(x.id)}"${filtro}>${inner}</div>`;
@@ -482,32 +468,51 @@ export function marketStripesHtml(market, season) {
 // los de cabecera de la temporada de mercado si sus colores están publicados;
 // si no, los de la temporada en curso, salvo con prevColorsHidden (igual que
 // el cuadrado del feed). Sin pareja válida, los neutros de la página.
-function teamColorStyle(market, season) {
+export function teamColors(market, season) {
   const source = season?.badgeVisible === true
     ? season
     : season?.prevColorsHidden === true ? null : market.prevColorsByTeamId.get(season?.teamId);
-  const c = teamHeaderColors(source);
+  return teamHeaderColors(source);
+}
+export function teamColorStyle(market, season) {
+  const c = teamColors(market, season);
   return `background:${c.background};color:${c.text}`;
 }
 
+const DIVISION_ARIA = {
+  WT: 'UCI WorldTeams',
+  PT: 'UCI ProTeams',
+  WWT: 'UCI Women\u2019s WorldTeams',
+  PRW: 'UCI Women\u2019s ProTeams',
+};
 export function divButtonsHtml(activeDiv) {
   return DIVISIONS.map(d =>
-    `<button class="tr-div-btn${d === activeDiv ? ' tr-div-btn--active' : ''}" data-div="${d}">${d}</button>`
+    `<button class="tr-div-btn${d === activeDiv ? ' tr-div-btn--active' : ''}" role="tab" aria-selected="${d === activeDiv ? 'true' : 'false'}" aria-label="${DIVISION_ARIA[d] || d}" data-div="${d}">${d}</button>`
   ).join('');
 }
 
-export function teamGridHtml(market, div) {
+const jerseyThumbUrl = url => (url ? url.replace(/-1024\.webp$/, '-256.webp') : null);
+const jerseyBackUrl = url => (url && /-frente-1024\.webp$/.test(url) ? url.replace(/-frente-1024\.webp$/, '-espalda-1024.webp') : null);
+const defaultTileLeading = s => {
+  const thumb = jerseyThumbUrl(s.jerseyUrl);
+  return thumb ? `<span class="eq-tile-jersey"><img src="${esc(thumb)}" alt="" loading="lazy" decoding="async"></span>` : '';
+};
+
+export function teamGridHtml(market, div, { href, leading } = {}) {
   const teams = divisionTeams(market, div);
   if (teams.length === 0) {
     return `<div class="tr-empty">${esc(t('transfers.teamsEmpty'))}</div>`;
   }
-  return teams.map(s => `
-    <a class="tr-team-card" style="${teamColorStyle(market, s)}" href="${teamHref(market, s.teamId)}" data-team="${esc(s.teamId)}" data-key="${esc(s.teamId)}">
-      <span class="tr-team-card__label${s.continuityDoubt ? ' tr-team-card__label--doubt' : ''}">
+  const renderLeading = leading ?? defaultTileLeading;
+  return teams.map(s => {
+    const lead = renderLeading(s);
+    return `
+    <a class="tr-team-card${lead ? ' tr-team-card--leading' : ''}" style="${teamColorStyle(market, s)}" href="${href ? esc(href(s)) : teamHref(market, s.teamId)}" data-team="${esc(s.teamId)}" data-key="${esc(s.teamId)}">${lead}<span class="tr-team-card__label${s.continuityDoubt ? ' tr-team-card__label--doubt' : ''}">
         <span class="tr-team-card__name" translate="no">${esc(s.name)}</span>
         ${s.continuityDoubt ? `<span class="tr-chip tr-chip--doubt">${esc(t('transfers.teamDoubt'))}</span>` : ''}
       </span><span class="tr-team-chevron" aria-hidden="true">›</span>
-    </a>`).join('');
+    </a>`;
+  }).join('');
 }
 
 // ── Vista de equipo ───────────────────────────────────────────────
@@ -522,19 +527,28 @@ export function teamGridHtml(market, div) {
 // `tint`: tinte de la fila de la plantilla según los años de contrato
 // (contractTint); con `arrival`, el tinte fuerte de las llegadas y el texto
 // oculto «(Llega)» para que el color no sea la única señal.
-function personRowHtml(market, { key, flagCode, name, detail = '', contract = null, isRumor = false, isDoubt = false, linkTeamId = null, tint = '', arrival = false }) {
+function personRowHtml(market, { key, riderId = null, flagCode, name, detail = '', contract = null, isRumor = false, isDoubt = false, linkTeamId = null, tint = '', arrival = false }) {
   // El año de contrato y el estado (rumor/duda) van como BADGES al final de la
   // fila, no en el texto.
+  const riderHref = riderId ? riderLinkUrl(riderId) : null;
+  const nameHtml = riderHref
+    ? `<a class="so-link tr-row__entity" href="${esc(riderHref)}"><strong>${esc(name)}</strong></a>`
+    : `<strong>${esc(name)}</strong>`;
   const cue = arrival ? `<span class="sr-only"> (${esc(t('transfers.arrivalCue'))})</span>` : '';
   const inner = `
     <span class="tr-row__flag">${flagHtml(flagCode)}</span>
-    <span class="tr-row__body"><strong>${esc(name)}</strong>${cue}${detail ? ` ${detail}` : ''}</span>
+    <span class="tr-row__body">${nameHtml}${cue}${detail ? ` ${detail}` : ''}</span>
     ${contractBit(contract)}
     ${isDoubt ? doubtChip() : isRumor ? rumorChip() : ''}`;
   const cls = `tr-row tr-row--team${tint ? ` tr-tint--${tint}${arrival ? ' tr-tint--strong' : ''}` : ''}`;
   if (linkTeamId && hasTeamView(market, linkTeamId)) {
     // href con el param bilingüe `?team=<slug>` (el mismo que escribe openTeam);
-    // el clic normal se intercepta y navega in-page.
+    // el clic normal se intercepta y navega in-page. Con enlace de corredor se
+    // usa cubierta estirada para no anidar <a>.
+    if (riderHref) {
+      const targetTeam = market.seasonsByTeamId.get(linkTeamId)?.name || linkTeamId;
+      return `<div class="${cls} tr-row--link tr-row--stretched" data-team="${esc(linkTeamId)}" data-key="${esc(key)}"><a class="tr-row__cover" href="${teamHref(market, linkTeamId)}" aria-label="${esc(targetTeam)}"></a>${inner}</div>`;
+    }
     return `<a class="${cls} tr-row--link" href="${teamHref(market, linkTeamId)}" data-team="${esc(linkTeamId)}" data-key="${esc(key)}">${inner}</a>`;
   }
   return `<div class="${cls}" data-key="${esc(key)}">${inner}</div>`;
@@ -651,6 +665,7 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
   // va aquí y también en la plantilla.
   const arrivalRows = arrivals.map(x => personRowHtml(market, {
     key: x.id,
+    riderId: x.riderId,
     flagCode: x.rider?.nationality,
     name: riderName(x.rider) || x.riderId,
     detail: `<span class="tr-dim">${SEP}${esc(teamLabel(market, x.fromTeamId, x.fromTeamName, 'from'))}</span>`,
@@ -662,6 +677,7 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
   // Terminan contrato: acaban su contrato sin equipo conocido (sin destino).
   const contractEndRows = contractEnds.map(x => personRowHtml(market, {
     key: x.id,
+    riderId: x.riderId,
     flagCode: x.rider?.nationality,
     name: riderName(x.rider) || x.riderId,
     isRumor: x.status === 'rumor',
@@ -670,6 +686,7 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
   // Se marchan: fichaje a otro equipo (destino) o retirada, rumores con badge.
   const departureRows = departures.map(x => personRowHtml(market, {
     key: x.id,
+    riderId: x.riderId,
     flagCode: x.rider?.nationality,
     name: riderName(x.rider) || x.riderId,
     detail: x.type === 'retirement'
@@ -723,6 +740,7 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
     if (squad.some(e => contractTint(e.contract))) legend = contractLegendHtml();
     squadRows = squad.map(e => personRowHtml(market, {
       key: e.id,
+      riderId: e.id,
       flagCode: e.flagCode,
       name: e.name,
       contract: e.contract,
@@ -751,6 +769,7 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
       .sort((a, b) => riderName(a.r).localeCompare(riderName(b.r), 'es', { sensitivity: 'base' }))
       .map(({ x, r }) => personRowHtml(market, {
         key: x.id,
+        riderId: x.riderId,
         flagCode: r?.nationality,
         name: riderName(r) || x.riderId,
         contract: r?.contractUntil,
@@ -777,15 +796,20 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
     squadCount ? `<span class="tr-team-header__count" id="trTeamCount">${squadCount}</span>` : '']
     .filter(Boolean).join(SEP);
 
+  const backUrl = jerseyBackUrl(season.jerseyUrl);
+  const jerseyHtml = season.jerseyUrl
+    ? `<div class="eq-team-jersey"${backUrl ? ` data-jersey-back="${esc(backUrl)}" data-label-front="${esc(t('transfers.jerseyFront', { name: season.name }))}" data-label-back="${esc(t('transfers.jerseyBack', { name: season.name }))}" data-announce-front="${esc(t('transfers.jerseyAnnounceFront', { name: season.name }))}" data-announce-back="${esc(t('transfers.jerseyAnnounceBack', { name: season.name }))}"` : ''}><img src="${esc(season.jerseyUrl)}" alt="" decoding="async"></div>`
+    : '';
+
   return `
-    <div class="tr-team-header" style="${teamColorStyle(market, season)}">
+    <div class="tr-team-header${jerseyHtml ? ' tr-team-header--jersey' : ''}" style="${teamColorStyle(market, season)}">
       <div class="tr-team-header__text">
         <div class="tr-team-header__top">
-          <h2 class="tr-team-header__name" translate="no">${esc(season.name)}</h2>
+          <h2 class="tr-team-header__name" translate="no">${(() => { const href = teamLinkUrl(season.teamId); return href ? `<a class="so-link" href="${esc(href)}">${esc(season.name)}</a>` : esc(season.name); })()}</h2>
           <span class="tr-team-header__cat"><span class="tr-team-header__cat-long">${esc(divisionName(season))}</span><span class="tr-team-header__cat-short">${esc(season.category || divisionName(season))}</span>${SEP}${SEASON}</span>
         </div>
         ${facts ? `<div class="tr-team-header__facts">${facts}</div>` : ''}
-      </div>
+      </div>${jerseyHtml}
     </div>
     ${season.continuityDoubt
       ? `<div class="tr-team-notice">${esc(t('transfers.teamDoubtNotice', { season: SEASON }))}</div>`

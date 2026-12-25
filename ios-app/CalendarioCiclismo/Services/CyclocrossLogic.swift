@@ -247,19 +247,49 @@ enum CyclocrossLogic {
         return tournamentRounds(rows, season: season)
     }
 
-    static func tournamentRounds(_ rows: [CxRoundRow], season: String) -> [String: CxRound] {
+    static func externalRoundIds(from scheme: CxPointsScheme?) -> [String] {
+        var seen = Set<String>()
+        var ids: [String] = []
+        for category in (scheme?.categories ?? [:]).values {
+            for item in category.extras?.externalRounds ?? [] {
+                if let id = item.raceId, !id.isEmpty, seen.insert(id).inserted { ids.append(id) }
+            }
+        }
+        return ids
+    }
+
+    static func externalRoundsMap(_ tournaments: [CxTournamentSchemeRow]) -> [String: [String]] {
+        var map: [String: [String]] = [:]
+        for tournament in tournaments {
+            let ids = externalRoundIds(from: tournament.pointsScheme)
+            if !ids.isEmpty { map[tournament.id] = ids }
+        }
+        return map
+    }
+
+    static func tournamentRounds(_ rows: [CxRoundRow], season: String, externalByTournament: [String: [String]] = [:]) -> [String: CxRound] {
+        var byId: [String: CxRoundRow] = [:]
         var groups: [String: [CxRoundRow]] = [:]
-        for row in rows where !(row.tournamentId ?? "").isEmpty && row.isCancelled != true && row.seasonKey == season && dateInSeason(row.dateKey, season: season) {
-            groups[row.tournamentId!, default: []].append(row)
+        for row in rows where row.isCancelled != true && row.seasonKey == season && dateInSeason(row.dateKey, season: season) {
+            byId[row.id] = row
+            guard let tid = row.tournamentId, !tid.isEmpty else { continue }
+            groups[tid, default: []].append(row)
         }
         var rounds: [String: CxRound] = [:]
-        for group in groups.values {
+        for (tournamentId, ownRows) in groups {
+            var seen = Set(ownRows.map(\.id))
+            var pool = ownRows
+            for extId in externalByTournament[tournamentId] ?? [] {
+                if let extRow = byId[extId], seen.insert(extId).inserted { pool.append(extRow) }
+            }
             // La clave de cada fila se calcula una sola vez: dentro del
             // comparador se recalculaba (con el análisis de horas) en cada
             // comparación.
-            let keyed = group.map { (key: roundKey($0, season: season), row: $0) }
+            let keyed = pool.map { (key: roundKey($0, season: season), row: $0) }
             let ordered = keyed.sorted { $0.key < $1.key }.map(\.row)
-            for (index, row) in ordered.enumerated() { rounds[row.id] = CxRound(n: index + 1, total: ordered.count) }
+            for (index, row) in ordered.enumerated() where row.tournamentId == tournamentId {
+                rounds[row.id] = CxRound(n: index + 1, total: ordered.count)
+            }
         }
         return rounds
     }

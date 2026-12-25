@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 struct CxCached<T> {
     let data: T
@@ -82,21 +83,105 @@ struct CxDiskStore: CxStore {
     }
 }
 
-@MainActor
+@MainActor @Observable
 final class CyclocrossRepository {
     static let shared = CyclocrossRepository(remote: SupabaseService.shared, store: CxDiskStore(cache: .shared))
-    private let remote: any CxRemote
-    private let store: any CxStore
+    @ObservationIgnored private let remote: any CxRemote
+    @ObservationIgnored private let store: any CxStore
+
+    private struct ObservedCategories {
+        let categories: [CxCategory]
+        let observedAt: Date
+    }
+
+    private struct CategorySnapshot: Equatable {
+        let category: String
+        let startTimeUtc: String?
+        let dateKey: String?
+        let isCancelled: Bool
+        let resultsStatus: String
+        let winnerName: String?
+        let winnerTie: String?
+        let startlistImportedAt: String?
+    }
+
+    @ObservationIgnored private var observedCategories: [String: ObservedCategories] = [:]
+    /// Sube cuando una descarga de red trae estados de categoría distintos
+    /// (p. ej. resultados nuevos desde Resultados o la ficha), para que Hoy
+    /// los refleje sin esperar al siguiente latido.
+    private(set) var categoriesRevision = 0
 
     init(remote: any CxRemote, store: any CxStore) {
         self.remote = remote
         self.store = store
     }
 
+    private static func snapshot(_ categories: [CxCategory]) -> [CategorySnapshot] {
+        categories.map {
+            CategorySnapshot(
+                category: $0.category,
+                startTimeUtc: $0.startTimeUtc,
+                dateKey: $0.dateKey,
+                isCancelled: $0.isCancelled,
+                resultsStatus: $0.resultsStatus,
+                winnerName: $0.winnerName,
+                winnerTie: $0.winnerTie,
+                startlistImportedAt: $0.startlistImportedAt
+            )
+        }
+    }
+
+    /// Combina categorías observadas más recientemente conservando `cx_results`
+    /// si la lectura entrante no las pedía (consulta de día o ficha).
+    private static func mergedCategories(existing: [CxCategory], fresher: [CxCategory]) -> [CxCategory] {
+        let existingResults = Dictionary(uniqueKeysWithValues: existing.compactMap { cat in
+            cat.cx_results.map { (cat.category, $0) }
+        })
+        return fresher.map { cat in
+            guard cat.cx_results == nil, let preserved = existingResults[cat.category] else { return cat }
+            var copy = cat
+            copy.cx_results = preserved
+            return copy
+        }
+    }
+
+    private func recordObservedCategories(_ races: [CxRace], at now: Date) {
+        var changed = false
+        for race in races {
+            if let current = observedCategories[race.id], current.observedAt > now { continue }
+            let previous = observedCategories[race.id]
+            let merged = previous.map { Self.mergedCategories(existing: $0.categories, fresher: race.categories) } ?? race.categories
+            if previous == nil || Self.snapshot(previous!.categories) != Self.snapshot(merged) {
+                changed = true
+            }
+            observedCategories[race.id] = ObservedCategories(categories: merged, observedAt: now)
+        }
+        if changed { categoriesRevision &+= 1 }
+    }
+
+    /// Aplica a `races` las categorías observadas en lecturas de red más
+    /// recientes que `savedAt`. Devuelve `(races, changed)`.
+    func applyingObservedCategories(_ races: [CxRace], savedAt: Date?) -> (races: [CxRace], changed: Bool) {
+        guard !observedCategories.isEmpty else { return (races, false) }
+        let baseline = savedAt ?? .distantPast
+        var changed = false
+        let updated = races.map { race -> CxRace in
+            guard let observed = observedCategories[race.id], observed.observedAt > baseline else { return race }
+            let merged = Self.mergedCategories(existing: race.categories, fresher: observed.categories)
+            guard Self.snapshot(race.categories) != Self.snapshot(merged) else { return race }
+            var copy = race
+            copy.categories = merged
+            changed = true
+            return copy
+        }
+        return (updated, changed)
+    }
+
     func cachedMonth(season: String, month: CxMonth) async -> CxCached<[CxRace]>? {
         guard month.isActive, month.season == season else { return nil }
         guard let rows = await store.month(season + ":" + month.key) else { return nil }
-        return CxCached(data: rows.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: true)
+        let merged = applyingObservedCategories(rows, savedAt: nil).races
+        return CxCached(data: merged.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: true)
     }
 
     func month(season: String, month: CxMonth) async throws -> CxCached<[CxRace]> {
@@ -105,8 +190,10 @@ final class CyclocrossRepository {
             // La caché guarda el mes completo; el idioma y las cancelaciones se
             // aplican al leer.
             let rows = try await remote.cxMonth(season: season, month: month)
+            let now = Date()
+            recordObservedCategories(rows, at: now)
             await store.saveMonth(rows, key: season + ":" + month.key)
-            return CxCached(data: rows.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: false)
+            return CxCached(data: rows.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: false, savedAt: now)
         } catch {
             if Task.isCancelled || error is CancellationError { throw error }
             if let cached = await cachedMonth(season: season, month: month) { return cached }
@@ -123,8 +210,11 @@ final class CyclocrossRepository {
 
     /// Índice ligero de la temporada: lectura local.
     func cachedIndex(season: String) async -> CxCached<[CxRace]>? {
-        guard let rows = await store.today("index:" + season) else { return nil }
-        return CxCached(data: rows.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: true)
+        let key = "index:" + season
+        guard let rows = await store.today(key) else { return nil }
+        let savedAt = await store.todaySavedAt(key)
+        let merged = applyingObservedCategories(rows, savedAt: savedAt).races
+        return CxCached(data: merged.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: true, savedAt: savedAt)
     }
 
     /// Índice ligero de la temporada (días con carreras, filtros y
@@ -133,8 +223,10 @@ final class CyclocrossRepository {
         guard CyclocrossAgendaModel.seasonMonths(season).isEmpty == false else { throw CxRepositoryError.invalidMonth }
         do {
             let rows = try await remote.cxSeasonIndex(season: season)
+            let now = Date()
+            recordObservedCategories(rows, at: now)
             await store.saveToday(rows, key: "index:" + season)
-            return CxCached(data: rows.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: false)
+            return CxCached(data: rows.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: false, savedAt: now)
         } catch {
             if Task.isCancelled || error is CancellationError { throw error }
             if let cached = await cachedIndex(season: season) { return cached }
@@ -147,8 +239,10 @@ final class CyclocrossRepository {
         let key = "day:" + season + ":" + dateKey
         guard CyclocrossLogic.dateInSeason(dateKey, season: season),
               let rows = await store.today(key) else { return nil }
-        return CxCached(data: rows.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: true,
-                        savedAt: await store.todaySavedAt(key))
+        let savedAt = await store.todaySavedAt(key)
+        let merged = applyingObservedCategories(rows, savedAt: savedAt).races
+        return CxCached(data: merged.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: true,
+                        savedAt: savedAt)
     }
 
     /// Carreras con alguna categoría el `dateKey`, con documentos y
@@ -157,8 +251,10 @@ final class CyclocrossRepository {
         guard CyclocrossLogic.dateInSeason(dateKey, season: season) else { throw CxRepositoryError.invalidMonth }
         do {
             let rows = try await remote.cxDay(season: season, dateKey: dateKey)
+            let now = Date()
+            recordObservedCategories(rows, at: now)
             await store.saveToday(rows, key: "day:" + season + ":" + dateKey)
-            return CxCached(data: rows.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: false, savedAt: Date())
+            return CxCached(data: rows.filter { CyclocrossPresentation.listedInAgenda($0) }, offline: false, savedAt: now)
         } catch {
             if Task.isCancelled || error is CancellationError { throw error }
             if let cached = await cachedDay(season: season, dateKey: dateKey) { return cached }
@@ -174,8 +270,10 @@ final class CyclocrossRepository {
     func detail(id: String) async throws -> CxCached<CxDetail>? {
         do {
             guard let value = try await remote.cxDetail(id: id), CyclocrossLogic.raceInSeason(value.race) else { return nil }
+            let now = Date()
+            recordObservedCategories([value.race], at: now)
             await store.saveDetail(value)
-            return CxCached(data: value, offline: false)
+            return CxCached(data: value, offline: false, savedAt: now)
         } catch {
             if Task.isCancelled || error is CancellationError { throw error }
             if let cached = await cachedDetail(id: id) { return cached }
@@ -218,7 +316,7 @@ final class CyclocrossRepository {
 
     /// Generales de la página de torneo; ante un fallo de red se conserva la
     /// última respuesta de la sesión.
-    private var standingsCache: [String: CxTournamentStandings] = [:]
+    @ObservationIgnored private var standingsCache: [String: CxTournamentStandings] = [:]
 
     func tournamentStandings(tournamentId: String, season: String) async throws -> CxTournamentStandings {
         let key = tournamentId + ":" + season
@@ -234,8 +332,8 @@ final class CyclocrossRepository {
     }
 
     // Numeración n/total por temporada, con caducidad y respaldo ante fallos.
-    private var roundsCache: [String: [String: CxRound]] = [:]
-    private var roundsSavedAt: [String: Date] = [:]
+    @ObservationIgnored private var roundsCache: [String: [String: CxRound]] = [:]
+    @ObservationIgnored private var roundsSavedAt: [String: Date] = [:]
 
     func rounds(season: String, force: Bool = false) async -> [String: CxRound] {
         if !force, let cached = roundsCache[season], let savedAt = roundsSavedAt[season], Date().timeIntervalSince(savedAt) < 3600 { return cached }
@@ -246,7 +344,7 @@ final class CyclocrossRepository {
     }
 
     /// Última lectura correcta de las destacadas en la sesión.
-    private var featuredCache: Set<String>?
+    @ObservationIgnored private var featuredCache: Set<String>?
 
     /// Última lectura de las destacadas: la de la sesión o, sin ella, la copia
     /// local; sin ninguna, el orden canónico. La primera pintura desde la caché

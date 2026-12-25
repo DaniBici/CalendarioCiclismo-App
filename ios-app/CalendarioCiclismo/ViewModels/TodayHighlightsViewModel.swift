@@ -97,6 +97,15 @@ final class TodayHighlightsViewModel {
             async let cxRowsReq: [CxRace] = (try? await service.cxRaces(byIds: cxIds)) ?? []
             async let cxTournamentsReq: [CxTournament] = (try? await service.cxTournaments(byIds: cxTournamentIds)) ?? []
             async let visibleTournamentsReq: Set<String> = CyclocrossRepository.shared.visibleTournamentIds(cxTournamentIds)
+            // Caras del cintillo de Equipos y entradas de corredor (una sola lectura).
+            var seenFeatured = Set<String>()
+            let featuredIds = (
+                highlights.filter { $0.targetType == "teams" }.flatMap { $0.featuredRiderIds ?? [] }
+                + highlights.filter { $0.targetType == "rider" }.compactMap { $0.riderId }
+            ).filter { !$0.isEmpty && seenFeatured.insert($0).inserted }
+            let hasTeamTarget = highlights.contains { $0.targetType == "team" && !($0.teamId ?? "").isEmpty }
+            async let starsReq: [TeamsStar] = service.cintilloFeaturedRiders(ids: featuredIds)
+            async let teamsDirReq: Void = hasTeamTarget ? TeamsStore.shared.load() : ()
 
             let rs: [Race]
             switch await racesReq {
@@ -137,6 +146,9 @@ final class TodayHighlightsViewModel {
             guard !Task.isCancelled else { return }
             let cxById = Dictionary(uniqueKeysWithValues: cxRows.map { ($0.id, $0) })
             let cxTournamentById = Dictionary(uniqueKeysWithValues: cxTournamentRows.map { ($0.id, $0) })
+            let starsById = Dictionary((await starsReq).map { ($0.riderId, $0) }, uniquingKeysWith: { first, _ in first })
+            await teamsDirReq
+            let teamsById = TeamsStore.shared.directory?.teamsById ?? [:]
             let resolved = highlights.compactMap { h -> TodayHighlightView? in
                 if h.targetType == "cxRace" { return TodayHighlightView.cx(highlight: h, race: h.cxRaceId.flatMap { cxById[$0] }) }
                 if h.targetType == "cxTournament" { return TodayHighlightView.cxTournament(highlight: h, tournament: h.cxTournamentId.flatMap { cxTournamentById[$0] }) }
@@ -149,6 +161,22 @@ final class TodayHighlightsViewModel {
                 // Campeonatos, Fichajes y Calendario: destinos sin carrera (pantalla nativa).
                 if h.targetType == "championships" || h.targetType == "transfers" || h.targetType == "featuredTeams" {
                     return TodayHighlightView(highlight: h, race: nil, raceDay: nil)
+                }
+                if h.targetType == "teams" {
+                    let stars = (h.featuredRiderIds ?? []).compactMap { starsById[$0] }
+                    return TodayHighlightView(highlight: h, race: nil, raceDay: nil, stars: stars)
+                }
+                if h.targetType == "team" {
+                    guard let teamId = h.teamId, !teamId.isEmpty else { return nil }
+                    let team = teamsById[teamId]
+                    if team == nil && (h.localizedTitle?.isEmpty ?? true) { return nil }
+                    return TodayHighlightView(highlight: h, race: nil, raceDay: nil, team: team)
+                }
+                if h.targetType == "rider" {
+                    guard let riderId = h.riderId, !riderId.isEmpty else { return nil }
+                    let rider = starsById[riderId]
+                    if rider == nil && (h.localizedTitle?.isEmpty ?? true) { return nil }
+                    return TodayHighlightView(highlight: h, race: nil, raceDay: nil, rider: rider)
                 }
                 if h.targetType == "season" {
                     return h.seasonYear == nil ? nil : TodayHighlightView(highlight: h, race: nil, raceDay: nil)

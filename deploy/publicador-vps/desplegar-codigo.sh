@@ -32,7 +32,7 @@ ANTERIOR=$(cat "$FUENTE/.codigo" 2>/dev/null || true)
 # Commits sin nada de la web: se anotan sin reiniciar. De scripts/ la web solo usa scripts/db/ y de deploy/ solo
 # deploy/publicador-vps/ (los demás son unidades de otros servicios del VPS); las pruebas
 # (__tests__/) no llegan al sitio. De tools/ ni base.sh ni el publicador usan og/, gpx-to-profile/ ni los
-# dos scripts sueltos; de la raíz, la configuración de Git, Deno, knip y vitest y el README.
+# dos scripts sueltos; de la raíz, la configuración de Git, Deno, knip, tipos y vitest y el README.
 TODOS=''
 if repo cat-file -e "$ANTERIOR^{commit}" 2>/dev/null; then
   TODOS=$(repo diff --name-only "$ANTERIOR" "$NUEVO")
@@ -40,7 +40,7 @@ if repo cat-file -e "$ANTERIOR^{commit}" 2>/dev/null; then
     | grep -vE '^(android-app|ios-app|supabase|workers|archive|\.github|\.agents|\.claude)/|^docs/|^(AGENTS|CLAUDE)\.md$|(^|/)__tests__/' \
     | awk '!/^deploy\// || /^deploy\/publicador-vps\//' \
     | grep -vE '^tools/(og|gpx-to-profile|apps-iconos)/|^tools/(seed-classification-colors|static-server)\.mjs$' \
-    | grep -vxE '\.gitignore|\.ignore|deno\.lock|knip\.json|vitest\.config\.js|README\.md' \
+    | grep -vxE '\.gitignore|\.ignore|deno\.lock|jsconfig\.json|knip\.json|vitest\.config\.js|README\.md|.*\.d\.ts' \
     | awk '!/^scripts\// || /^scripts\/db\//' || true)
   if [ -z "$CAMBIOS" ] && ! printf '%s\n' "$TODOS" | grep -qx 'docs/cc-cx-points-schemes.json'; then
     printf '%s\n' "$NUEVO" > "$FUENTE/.codigo"

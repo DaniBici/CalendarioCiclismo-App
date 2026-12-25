@@ -55,8 +55,7 @@ export function fillResultsWindow(fromKey, seasonStart = RESULTS_SEASON_START) {
  * la ventana (`windowKey`) o, si en ella hay menos de RESULTS_MIN_DAYS días con
  * contenido que pase los filtros, el día número RESULTS_MIN_DAYS más reciente
  * de `dates`. Con menos días en todo lo cargado, `loadedFromKey`. Lo cargado de
- * más (una ampliación que se pasa) no se muestra: la página y su instantánea
- * (tools/site/snapshot-paginas.mjs) pintan lo mismo con cualquier filtro.
+ * más (una ampliación que se pasa) no se muestra.
  */
 export function shownStartKey(dates, windowKey, loadedFromKey, minDays = RESULTS_MIN_DAYS) {
   const days = [...new Set(dates)].sort().reverse();

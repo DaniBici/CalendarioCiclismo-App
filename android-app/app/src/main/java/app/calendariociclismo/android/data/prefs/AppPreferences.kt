@@ -8,7 +8,6 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.calendariociclismo.android.BuildConfig
 import app.calendariociclismo.android.util.CxRaceFilter
@@ -47,8 +46,6 @@ class AppPreferences(private val context: Context) {
         val ROAD_RACE_FILTERS = stringPreferencesKey("road_race_filters")
         val CX_RACE_FILTERS = stringPreferencesKey("cx_race_filters")
         val TRANSFER_FILTERS = stringPreferencesKey("transfer_filters")
-        /** Burbujas de la primera visita a Hoy (5.2.4): disciplinas ya vistas. */
-        val TODAY_TIPS_DONE = stringSetPreferencesKey("today_tips_done")
         /** Orden recordado de Hoy, por disciplina: «road_sort_mode», «cx_sort_mode». */
         fun todaySort(discipline: String) = stringPreferencesKey("${discipline}_sort_mode")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
@@ -183,13 +180,6 @@ class AppPreferences(private val context: Context) {
             if (pinned) it[Keys.DEFAULT_DISCIPLINE] = "road"
             else it.remove(Keys.DEFAULT_DISCIPLINE)
         }
-    }
-
-    // ─── Burbujas de la primera visita a Hoy («road», «cyclocross») ───
-    fun todayTipsDone(discipline: String): Flow<Boolean> =
-        data.map { discipline in (it[Keys.TODAY_TIPS_DONE] ?: emptySet()) }
-    suspend fun setTodayTipsDone(discipline: String) {
-        context.dataStore.edit { it[Keys.TODAY_TIPS_DONE] = (it[Keys.TODAY_TIPS_DONE] ?: emptySet()) + discipline }
     }
 
     // ─── Onboarding ───

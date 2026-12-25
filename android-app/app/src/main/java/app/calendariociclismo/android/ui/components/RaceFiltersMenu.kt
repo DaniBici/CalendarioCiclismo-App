@@ -57,13 +57,17 @@ private data class FilterOption(val value: String, val label: String, val checke
 /** Estilo del botón: en la fila de la fecha de Hoy, con texto; en la barra superior, solo el icono. */
 enum class FiltersMenuStyle { Row, TopBar }
 
-/** Filtros de carretera: nivel (WorldTour, Profesional, .2) y género. */
+/** Filtros de carretera: nivel (WorldTour, Profesional, .2) y género. Con
+ *  [levelsOnly], solo el nivel de la misma selección (Victorias lleva el
+ *  género en la vista). */
 @Composable
 fun RoadFiltersMenu(
     filter: RoadRaceFilter,
     onChange: (RoadRaceFilter) -> Unit,
     style: FiltersMenuStyle = FiltersMenuStyle.Row,
+    levelsOnly: Boolean = false,
 ) {
+    val shown = if (levelsOnly) RoadRaceFilter(levels = filter.levels) else filter
     val levels = listOf(
         "wt" to stringResource(R.string.race_filter_wt),
         "pro" to stringResource(R.string.race_filter_pro),
@@ -75,17 +79,18 @@ fun RoadFiltersMenu(
         "female" to stringResource(R.string.race_filter_female),
     )
     val summary = buildList {
-        if (filter.levels.size < RoadRaceFilter.ALL_LEVELS.size) addAll(levels.filter { it.first in filter.levels }.map { it.second })
-        if (filter.genders.size < RoadRaceFilter.ALL_GENDERS.size) addAll(genders.filter { it.first in filter.genders }.map { it.second })
+        if (shown.levels.size < RoadRaceFilter.ALL_LEVELS.size) addAll(levels.filter { it.first in shown.levels }.map { it.second })
+        if (shown.genders.size < RoadRaceFilter.ALL_GENDERS.size) addAll(genders.filter { it.first in shown.genders }.map { it.second })
     }.joinToString(", ")
     FiltersMenu(
-        groups = listOf(
+        groups = listOfNotNull(
             levels.map { (value, label) -> FilterOption(value, label, value in filter.levels) } to { value: String -> onChange(filter.toggleLevel(value)) },
-            genders.map { (value, label) -> FilterOption(value, label, value in filter.genders) } to { value: String -> onChange(filter.toggleGender(value)) },
+            (genders.map { (value, label) -> FilterOption(value, label, value in filter.genders) } to { value: String -> onChange(filter.toggleGender(value)) })
+                .takeUnless { levelsOnly },
         ),
-        isActive = filter.isActive,
+        isActive = shown.isActive,
         summary = summary,
-        onClear = { onChange(RoadRaceFilter()) },
+        onClear = { onChange(if (levelsOnly) RoadRaceFilter(genders = filter.genders) else RoadRaceFilter()) },
         style = style,
     )
 }

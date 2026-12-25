@@ -3,10 +3,14 @@
 //  URL: orden-salida.html?id=RD_ID  o  /orden-salida/RD_SLUG/
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, setMeta, setMetaProperty, jornadaUrl, raceUrl, mountMobileTopbar,
-         raceName as getRaceName, enBase,
-         loadRaceTechnicalGuide, withRaceTechnicalGuide, setRaceRobots,
-         embeddedId, orEqFilter, pickByPreference } from './shared.js';
+import { supabase } from './shared/supabase.js';
+import { loadRaceTechnicalGuide, withRaceTechnicalGuide } from './shared/technical-guide.js';
+import { embeddedId, orEqFilter, pickByPreference } from './shared/identifiers.js';
+import { raceName as getRaceName } from './shared/race-name.js';
+import { jornadaUrl, raceUrl, enBase, setLinkAlcance } from './shared/urls.js';
+import { setMeta, setMetaProperty, setRaceRobots } from './shared/page-meta.js';
+import { mountMobileTopbar } from './shared/mobile-topbar.js';
+import { cargarAlcance } from './equipos-alcance.js';
 import { getLang, initI18n } from './i18n.js';
 import { mountStageProfile } from './stage/profile.js';
 import { startlistTeamsQuery } from './team-appearance.js';
@@ -88,6 +92,7 @@ async function init(i18nReady = Promise.resolve()) {
     withJerseys
       ? supabase.from('startlist_riders_resolved').select('id,globalRiderId').eq('raceId', rd.raceId).not('globalRiderId', 'is', null)
       : Promise.resolve({ data: null }),
+    cargarAlcance().then(setLinkAlcance),
     i18nReady,
   ]);
   const jerseys = await loadStartOrderJerseys(supabase, raceJerseys, riderIds, rdId);

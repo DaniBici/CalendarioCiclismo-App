@@ -24,7 +24,15 @@ data class Team(
     val selectionScope: String? = null,
     val countryCode: String? = null,
     val selectionCode: String? = null,
+    /** Ilustración frontal del maillot (1024 px; -256.webp para miniatura),
+     *  propia en ediciones especiales/selecciones o heredada de `team_seasons`. */
+    val jerseyUrl: String? = null,
 ) {
+    /** Miniatura de 256 px del maillot para listas y clasificaciones WT/WWT. */
+    val jerseyThumbUrl: String?
+        get() = jerseyUrl?.takeIf(String::isNotBlank)?.let {
+            if (it.endsWith("-1024.webp")) it.removeSuffix("-1024.webp") + "-256.webp" else it
+        }
     /** Selección nacional: en resultados se muestra como país, sin franjas. */
     val isNationalSelection: Boolean
         get() = teamKind == "selection" && selectionScope == "national"

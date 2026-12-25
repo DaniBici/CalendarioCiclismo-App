@@ -2,9 +2,10 @@
 // (js/resultados-feed-html.js, js/services/result-feed-entries.js). Depende de la hora:
 // se vuelve a pintar cada minuto y solo se publica si cambia.
 //
-// Una página por vista (Últimos resultados, Ciclocross y el ránking UCI de cada género;
-// js/results/feed-pages.js). Cada una lleva su vista y, en plantillas, las demás: cambiar de
-// pestaña no espera a la red y la isla cambia la URL. «Cargar más» lee los días de archivos por mes.
+// Una página por vista (Últimos resultados, Ciclocross, Victorias y el ránking UCI, anual y del
+// trienio, de cada género; js/results/feed-pages.js). Cada una lleva su vista y, en plantillas, las
+// demás: cambiar de pestaña no espera a la red y la isla cambia la URL. «Cargar más» lee los días de
+// archivos por mes, y Victorias, sus filas de un archivo por temporada para filtrarlas en el navegador.
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -74,7 +75,9 @@ export async function crearFamiliaResultados({ lang, headerHtml, pie, huella }) 
   const { fetchResultEntries } = await load('js/services/result-feed-entries.js');
   const H = await load('js/resultados-feed-html.js');
   const { cyclocrossAvailable, cyclocrossHome, seasonCalendarYear } = await load('js/services/today-season.js');
-  const { FEED_PAGES, feedPageMeta, feedPagePath, pageGender, pageView } = await load('js/results/feed-pages.js');
+  const { FEED_PAGES, feedPageMeta, feedPagePath, pageGender, pagePeriod, pageView, viewPage } = await load('js/results/feed-pages.js');
+  const { WINS_FILTER_GROUPS, WINS_SEASONS, compactWinRows, newWinsState, winsBodyHtml } = await load('js/results/wins.js');
+  const { riderLinkUrl, teamLinkUrl } = await load('js/shared/urls.js');
   const { uciRankingSeasonYear } = await load('js/results/uci-team-ranking.js');
   const { feedPageHead } = await load('tools/site/results-views.mjs');
   // Temporada del ránking publicado; sin filas, la de la fecha.
@@ -142,10 +145,10 @@ export async function crearFamiliaResultados({ lang, headerHtml, pie, huella }) 
     const temporada = cxSeason();
     const destacadas = new Set(portada.featured.map(fila => fila.cxRaceId));
     const filasCx = portada.agenda.filter(race => race.seasonKey === temporada && cxListedInAgenda(race, lang)).map(race => ({ ...race, featured: destacadas.has(race.id) }));
-    const rondas = cxTournamentRounds(portada.rondas.filter(race => race.seasonKey === temporada), temporada);
+    const rondas = cxTournamentRounds(portada.rondas.filter(race => race.seasonKey === temporada), temporada, portada.rondas_externas?.[temporada]);
     const entradasCx = cxResultEntries(filasCx);
     // Equipo del ganador de cada categoría, como `cxTeams` de js/resultados-feed.js: cx_results rank 1.
-    const equiposCx = await resolveCxWinnerTeams(cliente, entradasCx);
+    const equiposCx = await resolveCxWinnerTeams(cliente, entradasCx, isEn);
     const cxTab = cyclocrossHome(hoy);
     const cxDesde = sumarDias(ultimoDia(entradasCx, hoy), -(CX_VENTANA - 1));
     const gruposCx = cxFilterGroups(lang);
@@ -163,13 +166,22 @@ export async function crearFamiliaResultados({ lang, headerHtml, pie, huella }) 
     const metas = Object.fromEntries(FEED_PAGES.map(pagina => [pagina, { ...feedPageMeta(pagina, lang, temporadas),
       path: feedPagePath(pagina, lang), es: feedPagePath(pagina, 'es'), en: feedPagePath(pagina, 'en') }]));
     const paneles = { latest: panelLatest, cx: panelCx };
-    // El ránking pesa más que el resto de la página: fuera de sus páginas va aparte y se trae sin
-    // esperar a usarlo.
-    const rankings = Object.fromEntries(['male', 'female'].map(genero => [genero, H.rankingBodyHtml(feed.uci_team_rankings, genero, isEn)]));
-    const plantillaRanking = genero => `<template data-panel="ranking-${genero}">${rankings[genero]}</template>`;
-    const version = huella(JSON.stringify({ paneles, rankings, metas, cxTab }));
+    // Victorias de cada temporada: el servidor pinta la vista de partida y la isla el resto.
+    const victorias = Object.fromEntries(WINS_SEASONS.map(anio => [anio, compactWinRows(
+      feed.victorias.filter(fila => fila.season === anio), fila => (fila.entity === 'team' ? teamLinkUrl(fila.id) : riderLinkUrl(fila.id)))]));
+    // Victorias y los ránkings pesan más que el resto de la página: fuera de la suya van aparte y se
+    // traen sin esperar a usarlos. Cada panel lleva el nombre de su página.
+    const aparte = {};
+    for (const genero of ['male', 'female']) {
+      aparte[viewPage('wins', genero)] = winsBodyHtml(victorias[WINS_SEASONS[0]], { gender: genero, state: newWinsState(), isEn });
+      aparte[viewPage('ranking', genero)] = H.rankingBodyHtml(feed.uci_team_rankings, genero, isEn);
+      aparte[viewPage('ranking', genero, 'triennial')] = H.rankingBodyHtml(feed.uci_team_triennial_rankings, genero, isEn, 'triennial');
+    }
+    const plantillaAparte = pagina => `<template data-panel="${pagina}" data-aparte>${aparte[pagina]}</template>`;
+    const version = huella(JSON.stringify({ paneles, aparte, victorias, metas, cxTab }));
 
-    const archivos = { [`f/resultados-${lang}/ranking.html`]: plantillaRanking('male') + plantillaRanking('female') };
+    const archivos = { [`f/resultados-${lang}/aparte.html`]: Object.keys(aparte).map(plantillaAparte).join('') };
+    for (const anio of WINS_SEASONS) archivos[`f/resultados-${lang}/victorias-${anio}.json`] = JSON.stringify(victorias[anio]);
     for (const mes of mesesFeed) {
       const dias = new Map();
       for (const entrada of entradasPorMes.get(mes)) (dias.get(entrada.date) || dias.set(entrada.date, []).get(entrada.date)).push(entrada);
@@ -194,21 +206,23 @@ export async function crearFamiliaResultados({ lang, headerHtml, pie, huella }) 
       const vistas = vistasDe(pagina);
       const inicial = pagina === 'latest' ? vistas[0] : pageView(pagina);
       const genero = pageGender(pagina);
+      const periodo = pagePeriod(pagina);
       const pestanas = activa => H.feedTabsHtml({ views: vistas, activeView: activa, pinnable: cxTab, pinned: false, isEn });
       const plantillas = [
         ...vistas.flatMap(vista => [false, true].map(fijada =>
           `<template data-pestanas="${vista}-${fijada ? 1 : 0}">${H.feedTabsHtml({ views: vistas, activeView: vista, pinnable: cxTab, pinned: fijada, isEn })}</template>`)),
-        ...vistas.filter(vista => vista !== 'ranking' && vista !== inicial).map(vista => `<template data-panel="${vista}">${paneles[vista]}</template>`),
-        ...(inicial === 'ranking' ? [plantillaRanking(genero === 'male' ? 'female' : 'male')] : []),
+        ...vistas.filter(vista => paneles[vista] !== undefined && vista !== inicial).map(vista => `<template data-panel="${vista}">${paneles[vista]}</template>`),
+        ...(aparte[pagina] ? [plantillaAparte(viewPage(inicial, genero === 'male' ? 'female' : 'male', periodo))] : []),
       ].join('');
-      const panelInicial = inicial === 'ranking' ? rankings[genero] : paneles[inicial];
+      const panelInicial = aparte[pagina] ?? paneles[inicial];
 
       // «Filtros» de cada vista con todo marcado; el script previo al primer pintado muestra el de
       // la vista y aplica la selección guardada (cliente/filtros-resultados.js).
       const menuFiltros = (vista, idPrefix, grupos) => `<div class="agenda-filter-slot feed-filter-slot" data-filtros="${vista}"${vista === inicial ? '' : ' hidden'}>`
         + `${filterMenuHtml(grupos, newFilters(grupos), { idPrefix, activeClass: 'agenda-filter-btn--active', ...filterLabels(), buttonClass: 'agenda-filter-btn' })}</div>`;
-      const filtros = menuFiltros('latest', 'resultsRoadFilter', ROAD_FILTER_GROUPS) + (vistas.includes('cx') ? menuFiltros('cx', 'resultsCxFilter', gruposCx) : '');
-      const contenido = `${H.feedHeroHtml(pestanas(inicial) + filtros, metas[pagina].h1)}\n      <div id="resultsFeedPanel" data-view="${inicial}"${inicial === 'ranking' ? ` data-genero="${genero}"` : ''}>${panelInicial}</div>`;
+      const filtros = menuFiltros('latest', 'resultsRoadFilter', ROAD_FILTER_GROUPS) + menuFiltros('wins', 'resultsWinsFilter', WINS_FILTER_GROUPS)
+        + (vistas.includes('cx') ? menuFiltros('cx', 'resultsCxFilter', gruposCx) : '');
+      const contenido = `${H.feedHeroHtml(pestanas(inicial) + filtros, metas[pagina].h1)}\n      <div id="resultsFeedPanel" data-view="${inicial}"${aparte[pagina] ? ` data-genero="${genero}" data-periodo="${periodo}"` : ''}>${panelInicial}</div>`;
 
       const clave = `resultados-${lang}/${pagina === 'latest' ? 'feed' : pagina}`;
       const head = feedPageHead(shell.head, pagina, lang, temporadas).replace('</head>', `<style>#resultsContent[data-fijada] #resultsFeedPanel{visibility:hidden}@media(min-width:761px){#resultsContent:not([data-colocado]) #resultsFeedPanel{visibility:hidden}}</style><noscript><style>#resultsContent #resultsFeedPanel{visibility:visible!important}</style></noscript><meta name="cc:clave" content="${clave}"><meta name="cc:v" content="${version}"></head>`);

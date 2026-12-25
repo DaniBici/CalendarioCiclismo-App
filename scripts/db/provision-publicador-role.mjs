@@ -14,7 +14,7 @@ import { loadEnv, mainCheckoutEnvPath, withUrl } from './env.mjs';
 import { agentUrl, connectsAsAgent, roleOfUrl, scramVerifier } from './provision-agent-role.mjs';
 
 const ROLE = 'cc_publicador';
-const VPS = 'root@116.203.47.20';
+const VPS = 'root@159.195.114.62';
 const DESTINO = '/etc/calendario-ciclismo/publicador.env';
 
 async function main() {

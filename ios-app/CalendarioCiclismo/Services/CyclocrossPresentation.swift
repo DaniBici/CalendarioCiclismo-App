@@ -164,11 +164,29 @@ enum CyclocrossPresentation {
     /// (CDM), más las pruebas de los torneos Copa del Mundo, Superprestige y X2O.
     /// El resto de carreras nacionales no hacen esperar: sus resultados llegan
     /// por la UCI más tarde o no se publican.
-    /// En los Campeonatos del Mundo (CM) y Continentales (CC) se compite por
-    /// selección nacional: el equipo que se muestra es la selección del país del
-    /// corredor, aunque la ficha y el resultado conserven su equipo. Espejo de
-    /// `cxCompetesBySelection` (web).
-    static func competesBySelection(_ race: CxRace) -> Bool { race.raceClass == "CM" || race.raceClass == "CC" }
+    /// En los Campeonatos del Mundo (CM) y Continentales (CC), y en júnior y
+    /// sub-23 masculino (MJ, WJ, MU) de la Copa del Mundo (CDM, art. UCI 5.3.010),
+    /// se compite por selección nacional: el equipo que se muestra es la selección
+    /// del país del corredor, aunque la ficha y el resultado conserven su equipo.
+    /// Espejo de `cxCompetesBySelection` (web).
+    nonisolated static func competesBySelection(_ race: CxRace, category: String? = nil) -> Bool {
+        if race.raceClass == "CM" || race.raceClass == "CC" { return true }
+        guard race.raceClass == "CDM", let category else { return false }
+        return ["MJ", "WJ", "MU"].contains(category)
+    }
+
+    nonisolated static func isWorldCupTournament(_ tournament: CxTournament?) -> Bool {
+        guard let tournament else { return false }
+        let identity = (tournament.slug + " " + tournament.name)
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        return identity.contains("worldcup") || identity.contains("copadelmundo")
+    }
+
+    nonisolated static func tournamentCompetesBySelection(_ tournament: CxTournament?, category: String?) -> Bool {
+        guard isWorldCupTournament(tournament), let category else { return false }
+        return ["MJ", "WJ", "MU"].contains(category)
+    }
 
     /// Filas con la selección del país del corredor en lugar del equipo, sin franjas.
     static func withSelections(_ rows: [UciResultsLogic.ResultRowVM]) -> [UciResultsLogic.ResultRowVM] {

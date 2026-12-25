@@ -222,6 +222,20 @@ Cyclocross Otegem 2027 (Otegem, lunes 11 de enero; alta del 2026-12-14). La prue
 - Logo: emblema de rueda con franjas de la cabecera del organizador, recortado y centrado en WEBP 128×128 opaco sobre blanco (`1797256379000-logo.webp`) y `colorHex` `#1FB3E7`.
 - TV: sin anuncio oficial localizado (`tvStatus` NULL). Resultados: DataRide desde la víspera por `uciCalendarId` 79202; respaldo de la federación flamenca (`cycling.vlaanderen/competitie/uitslagen`). Inscritos sin publicar. Incluida en el inventario de la tarea semanal del 4 de enero (ventana 5-11 de enero).
 
+## Colores de clubes pendientes
+
+Estado a 18-12-2026, con el procedimiento «Clubes con paleta neutra» de
+`cc-color-equipos`:
+
+- Con colores y sin fuente registrada en `private.cx_change_log`, pendientes de
+  verificar: MMR Academy, Academia Postal - Maceda, Tenerife Bike Point - La
+  Sede y Cardiva Group Cycling Team.
+- Neutros sin fuente localizada: Bikes Moncayo, Cardedeu Unió Ciclista y Amunt
+  Club Ciclista.
+- Actualizados el 18-12-2026: Ford Garaje Moderno Aranako y Team Oiense -
+  Escuela Estévez (estimados de fotos de Instagram); Caja Rural - Alea y
+  Smartlog Nest (paleta de carretera).
+
 ## Emisiones belgas
 
 Reglas de carga en `cc-cx-carreras/references/emisiones.md` (Emisores belgas). Reparto 2026-27 según la

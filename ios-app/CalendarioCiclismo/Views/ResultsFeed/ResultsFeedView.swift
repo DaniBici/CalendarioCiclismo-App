@@ -1,8 +1,29 @@
 import SwiftUI
 
-private enum UciRankingGender: String {
+/// Género de Victorias y del ránking UCI: una sola elección para los dos.
+enum UciRankingGender: String {
     case male
     case female
+}
+
+/// Periodo del ránking UCI: la temporada o el trienio de las licencias.
+enum UciRankingPeriod {
+    case annual
+    case triennial
+}
+
+/// Fila de cualquiera de los dos ránkings, ya con sus textos.
+private struct UciRankingDisplayRow: Identifiable {
+    let id: String
+    let rank: Int
+    let style: UciRankingKeyStyle?
+    let countryCode: String?
+    let name: String
+    let category: String
+    let points: String
+    var explanation = ""
+    /// Último puesto con criterio deportivo para licencia: filete de corte debajo.
+    var isCut = false
 }
 
 private struct UciRankingExplanationItem: Identifiable {
@@ -48,10 +69,18 @@ final class ResultsFeedStore {
     /// lista ni el inicio de la ventana de otra más reciente.
     private var feedGeneration = 0
     let cxModel: CxResultsFeedModel
-    fileprivate var rankingGender = UciRankingGender.male
+    var rankingGender = UciRankingGender.male
+    var rankingPeriod = UciRankingPeriod.annual
     var rankingRows: [UciTeamRankingRow] = []
+    var triennialRows: [UciTriennialRankingRow] = []
     var isRankingLoading = false
     var rankingError: String?
+    /// Victorias por temporada, según se piden.
+    var winRows: [Int: [SeasonWinRankingRow]] = [:]
+    var winsSeason = SeasonWinRankingLogic.seasons[0]
+    /// `rider` o `team`.
+    var winsEntity = "rider"
+    var winsError: String?
 
     init() {
         let layout = ResultsFeedTabs.layout()
@@ -216,7 +245,11 @@ final class ResultsFeedStore {
         if rankingRows.isEmpty { isRankingLoading = true }
         rankingError = nil
         do {
-            rankingRows = try await SupabaseService.shared.loadUciTeamRankings()
+            async let annual = SupabaseService.shared.loadUciTeamRankings()
+            async let triennial = SupabaseService.shared.loadUciTriennialRankings()
+            let loaded = try await (annual, triennial)
+            rankingRows = loaded.0
+            triennialRows = loaded.1
         } catch {
             if rankingRows.isEmpty {
                 rankingError = LocaleService.t(
@@ -227,6 +260,21 @@ final class ResultsFeedStore {
         }
         isRankingLoading = false
     }
+
+    /// Victorias de la temporada elegida; las ya cargadas siguen a la vista.
+    func loadWins() async {
+        let season = winsSeason
+        winsError = nil
+        do {
+            winRows[season] = try await SupabaseService.shared.seasonWinRanking(season: season)
+        } catch {
+            guard !Task.isCancelled, winRows[season] == nil else { return }
+            winsError = LocaleService.t(
+                "No se pudo cargar el ránking de victorias.",
+                "The wins ranking could not be loaded."
+            )
+        }
+    }
 }
 
 struct ResultsFeedView: View {
@@ -235,6 +283,8 @@ struct ResultsFeedView: View {
     @State private var resultsRoute: ResultsRoute?
     /// Push por valor a la ficha CX, en su sección de resultados.
     @State private var cxRoute: CxDestination?
+    /// Push por valor a una ficha de equipo o corredor desde los líderes del feed.
+    @State private var teamsRoute: TeamsRoute?
     @State private var rankingExplanation: UciRankingExplanationItem?
     @State private var localeService = LocaleService.shared
     @State private var contentWidth: CGFloat = 0
@@ -245,8 +295,6 @@ struct ResultsFeedView: View {
     @State private var isVisible = false
     /// Filtros de carreras de Hoy y Calendario, compartidos por disciplina.
     private var filterStore: RaceFilterStore { RaceFilterStore.shared }
-    /// Burbuja de «Filtros» de la primera visita a Resultados.
-    private let filtersTip = ResultsFiltersTip()
 
     private var activeSection: ResultsFeedTab { store.activeSection }
     private var tabLayout: ResultsFeedTabLayout { store.tabLayout }
@@ -302,6 +350,8 @@ struct ResultsFeedView: View {
                     } else {
                         feedList
                     }
+                case .wins:
+                    WinsRankingView(store: store) { teamsRoute = $0 }
                 case .ranking:
                     if store.isRankingLoading && store.rankingRows.isEmpty {
                         LoadingView(branded: true, title: localeService.t("Ránking UCI", "UCI ranking"))
@@ -351,6 +401,9 @@ struct ResultsFeedView: View {
         .navigationDestination(item: $cxRoute) { destination in
             CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
         }
+        .navigationDestination(item: $teamsRoute) { route in
+            TeamsRouteView(route: route)
+        }
         // Enlaces por valor de la ficha CX (rondas de la general, torneo).
         .navigationDestination(for: CxDestination.self) { destination in
             CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
@@ -394,6 +447,11 @@ struct ResultsFeedView: View {
             guard isVisible else { return }
             Task { await refreshActiveSection() }
         }
+        // Victorias: cada vez que aparece o cambia de temporada, con lo ya
+        // cargado a la vista.
+        .task(id: activeSection == .wins ? store.winsSeason : nil) {
+            if activeSection == .wins { await store.loadWins() }
+        }
         // Latido de 60 s con la pestaña Ciclocross a la vista: solo descarga
         // los meses de la ventana mostrada, como el sondeo de 60 s de la web.
         .task(id: cxHeartbeatActive) {
@@ -427,11 +485,11 @@ struct ResultsFeedView: View {
         case .road:
             return tabLayout.includesCyclocross
                 ? localeService.t("Carretera", "Road")
-                : localeService.t("Últimos resultados", "Latest results")
+                : localeService.t("Resultados", "Results")
+        case .wins:
+            return localeService.t("Victorias", "Wins")
         case .ranking:
-            return tabLayout.includesCyclocross
-                ? localeService.t("Ránking UCI", "UCI Ranking")
-                : localeService.t("Ránking UCI", "UCI ranking")
+            return localeService.t("Ránking", "Ranking")
         }
     }
 
@@ -463,6 +521,9 @@ struct ResultsFeedView: View {
         if section == .cyclocross {
             AnalyticsService.shared.logScreenView("results_feed_cx")
         }
+        if section == .wins {
+            AnalyticsService.shared.logScreenView("season_wins")
+        }
         if section == .ranking {
             AnalyticsService.shared.logScreenView("uci_team_ranking")
             if store.rankingRows.isEmpty {
@@ -476,18 +537,15 @@ struct ResultsFeedView: View {
 
     // MARK: - Filtros
 
-    /// «Filtros» de la vista: los de Hoy y Calendario de su disciplina, con el
-    /// símbolo de Fichajes (relleno con algún filtro). La primera visita lleva
-    /// su burbuja.
+    /// «Filtros» de la vista: los de Hoy y Calendario de su disciplina (en
+    /// Victorias, solo el nivel), con el símbolo de Fichajes (relleno con algún
+    /// filtro).
     @ViewBuilder private var filtersMenu: some View {
-        Group {
-            if activeSection == .cyclocross {
-                CxFiltersMenu { isActive in filtersSymbol(isActive) }
-            } else {
-                RoadFiltersMenu { isActive in filtersSymbol(isActive) }
-            }
+        if activeSection == .cyclocross {
+            CxFiltersMenu { isActive in filtersSymbol(isActive) }
+        } else {
+            RoadFiltersMenu(levelsOnly: activeSection == .wins) { isActive in filtersSymbol(isActive) }
         }
-        .resultsTip(filtersTip)
     }
 
     private func filtersSymbol(_ isActive: Bool) -> some View {
@@ -582,15 +640,21 @@ struct ResultsFeedView: View {
     }
 
     private func feedRow(_ entry: FeedEntry) -> some View {
-        FeedRowView(entry: entry) {
-            Haptics.play(.navigation)
-            let route = ResultsRoute(
-                raceId: entry.race.id,
-                stageNumber: entry.stageNumber,
-                stageSuffix: entry.stageSuffix.isEmpty ? nil : entry.stageSuffix
-            )
-            resultsRoute = route
-        }
+        FeedRowView(
+            entry: entry,
+            onTap: {
+                Haptics.play(.navigation)
+                let route = ResultsRoute(
+                    raceId: entry.race.id,
+                    stageNumber: entry.stageNumber,
+                    stageSuffix: entry.stageSuffix.isEmpty ? nil : entry.stageSuffix
+                )
+                resultsRoute = route
+            },
+            onOpenTeams: { route in
+                teamsRoute = route
+            }
+        )
     }
 
     // MARK: - Ciclocross
@@ -670,21 +734,76 @@ struct ResultsFeedView: View {
 
     // MARK: - Ránking UCI
 
-    private var decoratedRanking: [UciTeamRankingPresentation] {
-        UciTeamRankingLogic.decorate(store.rankingRows, gender: store.rankingGender.rawValue)
+    /// Lo que cambia entre el ránking anual y el del trienio: filas, panel
+    /// explicativo y fecha.
+    private struct RankingContent {
+        let rows: [UciRankingDisplayRow]
+        let keyTitle: String
+        let keyItems: [UciRankingKeyItem]
+        var keyNote: String?
+        let updated: String?
     }
 
-    /// Ránking UCI por equipos con la presentación de las clasificaciones:
-    /// género y fecha de actualización en una fila, panel «Invitaciones» y
-    /// tabla. En pantallas anchas el panel va a la izquierda.
-    private var rankingGenderPicker: some View {
-        Picker(localeService.t("Género del ránking", "Ranking gender"), selection: $store.rankingGender) {
-            Text(localeService.t("Masculino", "Men")).tag(UciRankingGender.male)
-            Text(localeService.t("Femenino", "Women")).tag(UciRankingGender.female)
+    private func rankingContent(isEnglish: Bool) -> RankingContent {
+        let gender = store.rankingGender.rawValue
+        switch store.rankingPeriod {
+        case .annual:
+            let ranking = UciTeamRankingLogic.decorate(store.rankingRows, gender: gender)
+            let year = UciTeamRankingLogic.invitationYear(ranking)
+            return RankingContent(
+                rows: ranking.map { item in
+                    UciRankingDisplayRow(
+                        id: item.id, rank: item.row.rank, style: item.rankStyle,
+                        countryCode: item.row.countryCode, name: item.row.displayName,
+                        category: item.row.teamCategory ?? "",
+                        points: UciTeamRankingLogic.formatPoints(item.row.points, isEnglish: isEnglish),
+                        explanation: item.explanation(isEnglish: isEnglish)
+                    )
+                },
+                keyTitle: isEnglish ? "Invitations \(year)" : "Invitaciones \(year)",
+                keyItems: UciTeamRankingLogic.keyItems(ranking, isEnglish: isEnglish),
+                updated: UciTeamRankingLogic.updatedText(
+                    syncedAt: ranking.map(\.row.syncedAt), rankingDate: ranking.first?.row.rankingDate, isEnglish: isEnglish
+                )
+            )
+        case .triennial:
+            let ranking = store.triennialRows.filter { $0.gender == gender }.sorted { $0.rank < $1.rank }
+            let key = ranking.first.map { UciTeamRankingLogic.licenceKey($0, isEnglish: isEnglish) }
+            return RankingContent(
+                rows: ranking.map { row in
+                    UciRankingDisplayRow(
+                        id: "triennial-" + row.id, rank: row.rank, style: row.meetsLicence ? .worldTour : nil,
+                        countryCode: row.countryCode, name: row.displayName, category: row.teamCategory ?? "",
+                        points: UciTeamRankingLogic.formatPoints(row.points, isEnglish: isEnglish),
+                        isCut: row.rank == row.licencePlaces
+                    )
+                },
+                keyTitle: key?.title ?? "",
+                keyItems: key.map { [$0.item] } ?? [],
+                keyNote: key?.note,
+                updated: UciTeamRankingLogic.updatedText(
+                    syncedAt: ranking.map(\.syncedAt), rankingDate: ranking.first?.rankingDate, isEnglish: isEnglish
+                )
+            )
+        }
+    }
+
+    /// «Anual | Trienio» y género, en una fila si caben.
+    private var rankingPickers: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { rankingPeriodPicker; RankingGenderPicker(gender: $store.rankingGender) }
+            VStack(alignment: .leading, spacing: 8) { rankingPeriodPicker; RankingGenderPicker(gender: $store.rankingGender) }
+        }
+    }
+
+    private var rankingPeriodPicker: some View {
+        Picker(localeService.t("Periodo del ránking", "Ranking period"), selection: $store.rankingPeriod) {
+            Text(localeService.t("Anual", "Annual")).tag(UciRankingPeriod.annual)
+            Text(localeService.t("Trienio", "Three-year")).tag(UciRankingPeriod.triennial)
         }
         .pickerStyle(.segmented)
         .fixedSize()
-        .onChange(of: store.rankingGender) { _, _ in Haptics.play(.selection) }
+        .onChange(of: store.rankingPeriod) { _, _ in Haptics.play(.selection) }
     }
 
     @ViewBuilder
@@ -698,34 +817,36 @@ struct ResultsFeedView: View {
         }
     }
 
+    /// Ránking UCI por equipos con la presentación de las clasificaciones:
+    /// periodo, género y fecha de actualización arriba, panel explicativo y
+    /// tabla. En pantallas anchas el panel va a la izquierda.
     private var rankingList: some View {
-        let ranking = decoratedRanking
         let isEnglish = LocaleService.shouldShowEnglishContent
-        let keyItems = UciTeamRankingLogic.keyItems(ranking, isEnglish: isEnglish)
+        let content = rankingContent(isEnglish: isEnglish)
         let wide = AdaptiveLayoutPolicy.usesWideDetail(
             width: contentWidth,
             isRegular: horizontalSizeClass == .regular
         )
-        let updated = UciTeamRankingLogic.updatedText(ranking, isEnglish: isEnglish)
         return VStack(spacing: 0) {
-            // Género y fecha de actualización: la fecha, siempre en una línea, va al
-            // lado del selector si cabe y, si no, debajo (como la web).
+            // La fecha, siempre en una línea, va al lado de los selectores si
+            // cabe y, si no, debajo (como la web).
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    rankingGenderPicker
-                    rankingUpdatedLabel(updated)
+                    rankingPeriodPicker
+                    RankingGenderPicker(gender: $store.rankingGender)
+                    rankingUpdatedLabel(content.updated)
                     Spacer(minLength: 0)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    rankingGenderPicker
-                    rankingUpdatedLabel(updated)
+                    rankingPickers
+                    rankingUpdatedLabel(content.updated)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
 
-            if ranking.isEmpty {
+            if content.rows.isEmpty {
                 EmptyStateView(
                     icon: "list.number",
                     title: localeService.t("Ránking no disponible", "Ranking unavailable"),
@@ -740,24 +861,18 @@ struct ResultsFeedView: View {
                     Group {
                         if wide {
                             HStack(alignment: .top, spacing: 24) {
-                                if !keyItems.isEmpty {
-                                    UciRankingKeyPanel(
-                                        year: UciTeamRankingLogic.invitationYear(ranking),
-                                        items: keyItems
-                                    )
-                                    .frame(width: 288)
+                                if !content.keyItems.isEmpty {
+                                    UciRankingKeyPanel(title: content.keyTitle, items: content.keyItems, note: content.keyNote)
+                                        .frame(width: 288)
                                 }
-                                rankingTable(ranking, isEnglish: isEnglish)
+                                rankingTable(content.rows)
                             }
                         } else {
                             VStack(spacing: 16) {
-                                if !keyItems.isEmpty {
-                                    UciRankingKeyPanel(
-                                        year: UciTeamRankingLogic.invitationYear(ranking),
-                                        items: keyItems
-                                    )
+                                if !content.keyItems.isEmpty {
+                                    UciRankingKeyPanel(title: content.keyTitle, items: content.keyItems, note: content.keyNote)
                                 }
-                                rankingTable(ranking, isEnglish: isEnglish)
+                                rankingTable(content.rows)
                             }
                         }
                     }
@@ -770,25 +885,20 @@ struct ResultsFeedView: View {
         }
     }
 
-    private func rankingTable(_ ranking: [UciTeamRankingPresentation], isEnglish: Bool) -> some View {
+    private func rankingTable(_ rows: [UciRankingDisplayRow]) -> some View {
         ResultsTableSurface {
             UciRankingTableHeader()
             ResultsTableRule()
-            ForEach(Array(ranking.enumerated()), id: \.element.id) { index, item in
-                UciRankingRowView(
-                    item: item,
-                    points: UciTeamRankingLogic.formatPoints(item.row.points, isEnglish: isEnglish)
-                ) {
-                    let message = item.explanation(isEnglish: isEnglish)
-                    guard !message.isEmpty else { return }
+            ForEach(rows) { row in
+                UciRankingRowView(row: row) {
                     Haptics.play(.selection)
-                    rankingExplanation = UciRankingExplanationItem(
-                        id: item.id,
-                        title: item.row.displayName,
-                        message: message
-                    )
+                    rankingExplanation = UciRankingExplanationItem(id: row.id, title: row.name, message: row.explanation)
                 }
-                if index < ranking.count - 1 { ResultsTableRule() }
+                if row.isCut {
+                    UciRankingKeyStyle.worldTour.foreground.frame(height: 2)
+                } else if row.id != rows.last?.id {
+                    ResultsTableRule()
+                }
             }
         }
     }
@@ -827,6 +937,8 @@ struct ResultsFeedView: View {
             if cxModel.hasLoaded { await cxModel.refresh(forceRounds: false) }
         case .road:
             await store.load()
+        case .wins:
+            await store.loadWins()
         case .ranking:
             break
         }
@@ -875,14 +987,31 @@ private struct UciRankingTag: View {
     }
 }
 
-/// Panel «Invitaciones <año>»: cada etiqueta de puesto con su explicación.
+/// Masculino o femenino, en Victorias y en el ránking UCI.
+struct RankingGenderPicker: View {
+    @Binding var gender: UciRankingGender
+
+    var body: some View {
+        Picker(LocaleService.t("Género del ránking", "Ranking gender"), selection: $gender) {
+            Text(LocaleService.t("Masculino", "Men")).tag(UciRankingGender.male)
+            Text(LocaleService.t("Femenino", "Women")).tag(UciRankingGender.female)
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+        .onChange(of: gender) { _, _ in Haptics.play(.selection) }
+    }
+}
+
+/// Panel «Invitaciones <año>» o «Licencias WorldTour»: cada etiqueta de puesto
+/// con su explicación.
 private struct UciRankingKeyPanel: View {
-    let year: Int
+    let title: String
     let items: [UciRankingKeyItem]
+    var note: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(LocaleService.shouldShowEnglishContent ? "Invitations \(year)" : "Invitaciones \(year)")
+            Text(title)
                 .ccFont(.s16, weight: .semibold)
                 .accessibilityAddTraits(.isHeader)
             ForEach(items) { item in
@@ -894,6 +1023,12 @@ private struct UciRankingKeyPanel: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
+            }
+            if let note {
+                Text(note)
+                    .ccFont(.s13)
+                    .foregroundStyle(AppTheme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(12)
@@ -928,44 +1063,39 @@ private struct UciRankingTableHeader: View {
 }
 
 private struct UciRankingRowView: View {
-    let item: UciTeamRankingPresentation
-    let points: String
+    let row: UciRankingDisplayRow
     let onTap: () -> Void
 
-    private var explanation: String {
-        item.explanation(isEnglish: LocaleService.shouldShowEnglishContent)
-    }
-
     var body: some View {
-        if explanation.isEmpty {
+        if row.explanation.isEmpty {
             rowContent
                 .accessibilityElement(children: .combine)
         } else {
             Button(action: onTap) { rowContent }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
-                .accessibilityHint(explanation)
+                .accessibilityHint(row.explanation)
         }
     }
 
     private var rowContent: some View {
             HStack(spacing: ResultsTableMetrics.columnSpacing) {
                 // Todos los puestos comparten caja: las cifras quedan alineadas.
-                UciRankingTag(text: "\(item.row.rank)", style: item.rankStyle)
+                UciRankingTag(text: "\(row.rank)", style: row.style)
                     .frame(minWidth: 30)
                     .frame(width: UciRankingColumns.rank)
-                CountryFlag(countryCode: item.row.countryCode, width: 18)
+                CountryFlag(countryCode: row.countryCode, width: 18)
                     .frame(width: UciRankingColumns.flag)
-                Text(item.row.displayName)
+                Text(row.name)
                     .ccFont(.s14, weight: .medium)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(item.row.teamCategory ?? "")
+                Text(row.category)
                     .ccFont(.s12, weight: .semibold)
                     .foregroundStyle(AppTheme.textMuted)
                     .frame(width: UciRankingColumns.category)
-                Text(points)
+                Text(row.points)
                     .ccFont(.s14, weight: .semibold)
                     .monospacedDigit()
                     .foregroundStyle(.primary)
@@ -1150,6 +1280,7 @@ private struct CxFeedRowView: View {
 private struct FeedRowView: View {
     let entry: FeedEntry
     let onTap: () -> Void
+    var onOpenTeams: ((TeamsRoute) -> Void)? = nil
 
     private var race: Race { entry.race }
     private var rd: RaceDay? { entry.rd }
@@ -1194,10 +1325,7 @@ private struct FeedRowView: View {
     }
 
     var body: some View {
-        Button {
-            onTap()
-        } label: {
-            CCCard {
+        CCCard {
                 ZStack(alignment: .trailing) {
                     HStack(alignment: entry.isFeatured ? .top : .center, spacing: 10) {
                         // Columna izquierda: logo de carrera con la bandera debajo.
@@ -1295,10 +1423,18 @@ private struct FeedRowView: View {
                 .padding(.vertical, 10)
                 // En dos columnas, las tarjetas de una fila igualan su alto.
                 .frame(maxHeight: .infinity)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onTap()
+        }
+        .onAppear {
+            if entry.isFeatured && !entry.complementary.isEmpty {
+                TeamsStore.shared.ensureLoaded()
             }
         }
-        .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(accessibilityText)
         .accessibilityHint(LocaleService.t(
             "Muestra las clasificaciones",
@@ -1348,5 +1484,42 @@ enum FeedTeamText {
             out = out.map { $0 + Text(" / ") + part } ?? part
         }
         return out ?? Text("")
+    }
+
+    /// Líderes con enlaces discretos (sin subrayado ni color de enlace) cuando
+    /// el corredor o el equipo tienen ficha.
+    static func leadersText(_ items: [FeedWinnerName], directory: TeamsDirectory?) -> Text {
+        var result = AttributedString()
+        for (index, item) in items.enumerated() {
+            if index > 0 {
+                var sep = AttributedString(" / ")
+                sep.foregroundColor = AppTheme.textPrimary
+                result.append(sep)
+            }
+            var namePart = AttributedString(item.name)
+            namePart.foregroundColor = AppTheme.textPrimary
+            if let riderId = item.riderId, directory?.hasRider(riderId) == true {
+                namePart.link = ResultsFeedLogic.inlineTeamsURL(.rider(riderId))
+            } else if item.riderId == nil, (item.team ?? "").isEmpty,
+                      let teamId = item.teamId, directory?.hasTeam(teamId) == true {
+                namePart.link = ResultsFeedLogic.inlineTeamsURL(.team(teamId))
+            }
+            result.append(namePart)
+            if let team = item.team, !team.isEmpty {
+                var open = AttributedString(" (")
+                open.foregroundColor = AppTheme.textMuted
+                var teamPart = AttributedString(team)
+                teamPart.foregroundColor = AppTheme.textMuted
+                if let teamId = item.teamId, directory?.hasTeam(teamId) == true {
+                    teamPart.link = ResultsFeedLogic.inlineTeamsURL(.team(teamId))
+                }
+                var close = AttributedString(")")
+                close.foregroundColor = AppTheme.textMuted
+                result.append(open)
+                result.append(teamPart)
+                result.append(close)
+            }
+        }
+        return Text(result)
     }
 }

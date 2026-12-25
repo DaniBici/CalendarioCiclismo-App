@@ -24,4 +24,10 @@ data class TodayHighlight(
     val visibleFrom: String? = null,
     val visibleUntil: String? = null,
     val updatedAt: String? = null,
+    /** Solo "teams": los cuatro corredores del cintillo, en orden. */
+    val featuredRiderIds: List<String>? = null,
+    /** Solo "team": ficha de un equipo concreto. */
+    val teamId: String? = null,
+    /** Solo "rider": ficha de un corredor concreto. */
+    val riderId: String? = null,
 )

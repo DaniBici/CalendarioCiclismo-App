@@ -1522,12 +1522,14 @@ for race in emit_rows(races, "extras"):
     en_url = (f"{BASE_URL_EN}/startlist/{quote(race['slugEn'])}/"
               if race.get("slugEn") and (race.get("nameEn") or race.get("name")) else None)
 
+    # Sin jornadas publicadas la carrera no tiene página: sin miga de la
+    # competición. Espejo de camposInscritosEs (tools/publicacion/head.mjs).
     crumbs = [
         ("Inicio", f"{BASE_URL}/"),
         (f"Temporada {year}" if year else "Temporada",
          f"{BASE_URL}/calendario/" + (f"?year={year}" if year else "")),
-        (f"{name} {year}" if year else name,
-         f"{BASE_URL}/competicion/{quote(slug)}/"),
+        *([(f"{name} {year}" if year else name,
+            f"{BASE_URL}/competicion/{quote(slug)}/")] if stages_by_race.get(race_id) else []),
         (inscritos_label, None),
     ]
     json_ld_list = [breadcrumb_list(crumbs)]
@@ -2632,10 +2634,12 @@ for race in emit_rows(races, "extras"):
     title_en = f"{name_en} {year} - Startlist".strip()
     desc_en  = f"Full startlist for {name_en} {year}.".strip()
     og_img_sl = DEFAULT_OG_IMAGE
+    # Sin jornadas publicadas, sin miga de la carrera (camposInscritosEn).
     crumbs_sl = [
         ("Home", f"{BASE_URL_EN}/"),
         (f"{year} season" if year else "Season", f"{BASE_URL_EN}/season/"),
-        (f"{name_en} {year}".strip(), f"{BASE_URL_EN}/race/{quote(slug_en)}/"),
+        *([(f"{name_en} {year}".strip(), f"{BASE_URL_EN}/race/{quote(slug_en)}/")]
+          if stages_by_race.get(race.get("id")) else []),
         ("Startlist", None),
     ]
     date_sl = date_range_en(race.get("startDate"), race.get("endDate"))

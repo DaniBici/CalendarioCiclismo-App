@@ -5,7 +5,9 @@ import { hasRenderableElevationProfile } from './profile-availability.js';
 import { profileProgress, profileUsesTimeHatch } from '../services/race-presentation.js';
 import { hasStageKeyPoints } from './key-points.js';
 import { profileSegmentStats } from './profile-segment.js';
-import { esc, rdLocation, formatTimeUser, SEP, sepHtml } from '../shared.js';
+import { esc, SEP, sepHtml } from '../shared/html.js';
+import { formatTimeUser } from '../shared/times.js';
+import { rdLocation } from '../shared/stage-labels.js';
 import { getLang, t } from '../i18n.js';
 import { fixedDecimal } from '../fixed-number.js';
 

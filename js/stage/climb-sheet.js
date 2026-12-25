@@ -13,7 +13,7 @@
 import { profileTheme, profileThemeName } from './profile-theme.js';
 import { summitMarkerSVG } from './elevation-profile-pro.js';
 import { fixedDecimal } from '../fixed-number.js';
-import { esc, SEP } from '../shared.js';
+import { esc, SEP } from '../shared/html.js';
 import { t, getLang } from '../i18n.js';
 
 // Agrupación de tramos: 1 km (2 km en puertos de más de 12 km). El resto final

@@ -46,14 +46,18 @@
 //  pantalla con la URL. Los filtros viven solo en memoria.
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, mountMobileTopbar, unmountMobileTopbar } from './shared.js';
-import { fetchSnapshot, fetchMarket as loadMarket } from './services/page-snapshots.js';
+import { supabase } from './shared/supabase.js';
+import { setLinkAlcance } from './shared/urls.js';
+import { mountMobileTopbar, unmountMobileTopbar } from './shared/mobile-topbar.js';
+import { cargarAlcance } from './equipos-alcance.js';
+import { fetchMarket as loadMarket } from './services/page-snapshots.js';
 import { staleWhileRevalidate, writeCache } from './services/local-cache.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
 import { patchHtml, slideIn } from './dom-patch.js';
 import { fadeView } from './view-fade.js';
 import { t, initI18n } from './i18n.js';
 import { refreshSplitSectionTitles } from './fichajes-columnas.js';
+import { initFlippableJersey } from './jersey-flip.js';
 import { bindMenuButtons } from './components/menu-button.js';
 import {
   SEASON, DIVISIONS, ROSTER_COLUMNS,
@@ -75,7 +79,7 @@ let _squadOrder = 'contract';       // orden de la plantilla: 'contract' | 'alph
 const $ = (id) => document.getElementById(id);
 
 // ── Carga inicial ─────────────────────────────────────────────────
-// Lectura del mercado compartida con el build y las instantáneas
+// Lectura del mercado compartida con el prerender
 // (js/services/page-snapshots.js): temporadas 2027 y 2026, movimientos con su
 // ficha y nombres de equipos fuera de ambas temporadas. El resultado se guarda
 // en la copia local (stale-while-revalidate).
@@ -228,6 +232,7 @@ async function openTeam(teamId, { push = true, keepScroll = false, fade = false 
     // acumular handlers en cada openTeam, que con pushState apilaría varias
     // entradas de historial por clic.)
     refreshSplitSectionTitles();
+    initFlippableJersey(view);
   };
   if (fade && !keepScroll) fadeView(update);
   else update();
@@ -274,8 +279,8 @@ function closeTeam() {
     view.hidden = true;
     view.innerHTML = '';
     $('trHome').hidden = false;
-    // Ocultar el ← del header: en la lista de equipos no hay "volver".
-    if (typeof window.ccHeaderBack === 'function') window.ccHeaderBack(null);
+    // En la lista de equipos, el ← del header es el de la sección: solo en móvil.
+    if (typeof window.ccHeaderBack === 'function') window.ccHeaderBack({ movil: true });
     unmountMobileTopbar();
     window.scrollTo(0, 0);
   }
@@ -319,16 +324,14 @@ window.addEventListener('popstate', (e) => {
 // ── Bootstrap ─────────────────────────────────────────────────────
 async function init() {
   // El diccionario EN se carga a la vez que el mercado.
-  const i18nReady = initI18n();
+  const i18nReady = Promise.all([initI18n(), cargarAlcance().then(setLinkAlcance)]);
 
   const content = $('transfersContent');
   const main = $('fichajesMain');
   const prerendered = content.hasAttribute('data-prerendered');
 
-  // Instantánea del VPS o del build (services/page-snapshots.js): pinta si llega
-  // antes que la copia local, la portada generada del build o los datos vivos.
   // Un mismo mercado no se aplica dos veces.
-  let mounted = false, mounting = null, appliedRaw = null, liveApplied = false;
+  let mounted = false, mounting = null, appliedRaw = null;
   const apply = market => {
     if (!market) return;
     const raw = JSON.stringify(market);
@@ -342,31 +345,22 @@ async function init() {
     }
     mounting.then(refreshMarketViews);
   };
-  const snapshotReady = fetchSnapshot(`fichajes-${SEASON}.json`).then(snapshot => {
-    if (!snapshot || snapshot.season !== SEASON || mounted || liveApplied) return;
-    apply(snapshot.market);
-  }).catch(() => {});
 
-  // Sin portada generada en el build, se pinta desde la copia local, si existe,
-  // y se revalida contra la red; la revalidación solo repinta si los datos
-  // cambian. Con portada generada se espera a la instantánea o a la red: la
-  // copia local puede ser anterior al build. Con la instantánea al día, los
-  // datos vivos confirman sin repintar.
+  // Sin portada generada, se pinta desde la copia local, si existe, y se
+  // revalida contra la red; la revalidación solo repinta si los datos cambian.
+  // Con portada generada se espera a la red: la copia local puede ser anterior.
   try {
     if (prerendered) {
       const market = await fetchMarket();
       writeCache(CACHE_KEY, market);
-      liveApplied = true;
       apply(market);
     } else {
-      await staleWhileRevalidate(CACHE_KEY, fetchMarket, (market, { fromCache }) => {
-        if (!fromCache) liveApplied = true;
+      await staleWhileRevalidate(CACHE_KEY, fetchMarket, market => {
         apply(market);
       });
     }
   } catch (err) {
     console.error('[fichajes] load', err);
-    await snapshotReady;
     if (mounted) {
       await mounting;
       return;
@@ -497,6 +491,7 @@ async function mountMarket() {
       openTeam(teamId, { push: false, keepScroll: true }).then(() => animateSquadMoves(before));
       return;
     }
+    if (e.target.closest('a.tr-row__entity')) return;
     const link = e.target.closest('.tr-row--link[data-team]');
     if (!link) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // abrir en pestaña nueva
@@ -508,6 +503,7 @@ async function mountMarket() {
   // misma navegación interna que las filas de la ficha de equipo, conservando
   // el href real para accesibilidad y para abrir el destino en otra pestaña.
   $('trFeed').addEventListener('click', (e) => {
+    if (e.target.closest('a.tr-row__entity')) return;
     const link = e.target.closest('.tr-row--link[data-team]');
     if (!link) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
@@ -520,6 +516,7 @@ async function mountMarket() {
       showTeamBack();
   mountMobileTopbar({ title: t('transfers.heading', { season: SEASON }) });
       refreshSplitSectionTitles();
+      initFlippableJersey($('trTeamView'));
     } else {
       await openTeam(teamId, { push: false });
     }

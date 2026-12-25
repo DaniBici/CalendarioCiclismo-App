@@ -85,4 +85,23 @@ describe('Wiclax CX', () => {
     for (const dateKey of ['2026-10-03', '2026-10-08', '2025-10-04'])
       expect(() => parseWiclaxCx(xml, { map: { 'FEM ELITE': 'WE' }, dateKey })).toThrow('Fecha del archivo');
   });
+
+  it('mapea «Abandonament» (Wiclax en catalán, Balaguer 2026) a DNF', () => {
+    const balaguer = `<?xml version="1.0"?><Epreuve nom="CICLOCRÒS BALAGUER" dt1="2026-12-20" dt2="2026-12-20">
+<Etapes><Etape finito="1" /></Etapes>
+<Engages>
+<E d="202" n="PRAT REUS\u00a0Biel" c="VIC-ETB CLUB NATACIÓ" a="2009" x="M" p="JUNIO" l2="10147978837" na="ESP" />
+<E d="213" n="CUATRECASAS AGUILERA\u00a0Marc" c="VIC-ETB CLUB NATACIÓ" a="2010" x="M" p="JUNIO" l2="10111897564" na="ESP" />
+</Engages>
+<Resultats>
+<R d="202" t="00h43'18,58" b="10h56'31,583" to="5" />
+<R d="213" t="Abandonament" tr="4" m="0,00" to="1" />
+</Resultats>
+<Parcours><Pcs nom="JUNIO" /></Parcours></Epreuve>`;
+    const doc = parseWiclaxCx(balaguer, { map: { JUNIO: 'MJ' }, raceId: 'r', seasonKey: '2026-27', dateKey: '2026-12-20' });
+    expect(doc.categories[0].rows.map(row => [row.bib, row.rank, row.rankText, row.irm, row.timeSeconds])).toEqual([
+      ['202', 1, '1', null, '2598'],
+      ['213', null, 'DNF', 'DNF', null],
+    ]);
+  });
 });

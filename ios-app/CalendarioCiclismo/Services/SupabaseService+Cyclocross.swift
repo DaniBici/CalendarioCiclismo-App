@@ -90,7 +90,7 @@ extension SupabaseService: CxRemote {
         "assets(type,url)," +
         "cx_tournaments(id,name,nameEn,slug,colorHex,logoUrl)," +
         "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl" +
-        (winnerTeams ? ",cx_results(riderDisplay,teamName)" : "") + ")," +
+        (winnerTeams ? ",cx_results(riderDisplay,teamName,isoCode2)" : "") + ")," +
         // Badges de TV y de resumen de la tarjeta (`CyclocrossPresentation.agendaBroadcast`
         // y `agendaVideo`, que cuenta las emisiones de YouTube ya terminadas).
         "cx_broadcasts(id,raceId,category,channel,startTimeUtc,url,country,sortOrder,embeddable)," +
@@ -237,6 +237,8 @@ extension SupabaseService: CxRemote {
 
     func cxSeasonRounds(season: String) async throws -> [String: CxRound] {
         guard let last = CyclocrossAgendaModel.seasonMonths(season).last else { throw CxRepositoryError.invalidMonth }
+        async let schemesReq: [CxTournamentSchemeRow] = client.from("cx_tournaments")
+            .select("id,pointsScheme").eq("seasonKey", value: season).execute().value
         var rows: [CxRoundRow] = []
         var offset = 0
         while true {
@@ -248,7 +250,8 @@ extension SupabaseService: CxRemote {
             if page.count < 1000 { break }
             offset += 1000
         }
-        return CyclocrossLogic.tournamentRounds(rows, season: season)
+        let schemes = (try? await schemesReq) ?? []
+        return CyclocrossLogic.tournamentRounds(rows, season: season, externalByTournament: CyclocrossLogic.externalRoundsMap(schemes))
     }
 
     /// Orden por columna configurable: cx_standings_state no tiene `id` (su

@@ -2,16 +2,20 @@ import {initCintillo} from './cintillo.js';
 import {dateNavigationButton} from './components/date-navigation.js';
 import {disciplineSwitchHtml} from './components/discipline-switch.js';
 import {initDaySwipe} from './components/day-swipe.js';
-import {supabase,setMeta,setMetaProperty,openPhBanner,wirePhDescriptions,announce,filterBroadcastsByRegion,agendaDateHtml} from './shared.js';
+import {supabase} from './shared/supabase.js';
+import {agendaDateTextHtml,paintAgendaDate} from './shared/agenda-date.js';
+import {filterBroadcastsByRegion} from './shared/broadcast-region.js';
+import {setMeta,setMetaProperty} from './shared/page-meta.js';
+import {announce} from './shared/a11y.js';
+import {openPhBanner,wirePhDescriptions} from './ph-tooltip.js';
 import {filterMenuHtml,filtersActive,newFilters,bindFilterMenu} from './components/filter-menu.js';
 import {bindMenuButtons} from './components/menu-button.js';
-import {scheduleTodayTips} from './components/today-tip.js';
 import {sortMenuHtml,bindSortMenu,loadSort,saveSort,CX_SORT_KEY} from './components/sort-menu.js';
 import {patchHtml} from './dom-patch.js';
 import {CX_FILTERS_KEY,cxFilterGroups,loadCxFilters,cxRaceMatches,filterLabels} from './race-filters.js';
 import {initI18n,t,getLang,getLocale} from './i18n.js';
 import {cxMonth,cxNextDate,cxTournamentMetadata,cxSeasonRounds,cxSeasonRows,cxHiddenClasses,cxIsHidden,cxListedInAgenda,cxAllRows} from './services/cx-data.js';
-import {cxEsc as esc,cxSeason,cxSeasonMonths,cxCategories,cxRaceName,cxRaceUrl,cxTournamentUrl,cxTournamentPageUrl,cxTournamentPage,cxCategoryCardState,cxDayRaces,cxSortDayRaces,cxClassificationSelection,cxTournamentGeneralCategories,cxStandingMode} from './cx/presentation.js';
+import {cxEsc as esc,cxSeason,cxSeasonMonths,cxCategories,cxRaceName,cxRaceUrl,cxTournamentUrl,cxTournamentPageUrl,cxTournamentPage,cxCategoryCardState,cxDayRaces,cxSortDayRaces,cxClassificationSelection,cxTournamentGeneralCategories,cxStandingMode,cxTournamentCompetesBySelection} from './cx/presentation.js';
 import {cxStandingsTableHtml,cxRoundsContextHtml,cxWireStandingsScroll} from './cx/standings-table.js';
 import {limitScrollToStickyStart} from './results/dom.js';
 import {cxTournamentDescription} from './cx/tournament-seo.js';
@@ -71,7 +75,7 @@ let agendaSort=tournamentMode?'category':loadSort(CX_SORT_KEY);
 const sortSelectHtml=()=>`<div class="agenda-filter-divider"></div><div class="agenda-sort-slot" id="cxAgendaSortSlot">${sortMenuHtml('cxAgendaSort',agendaSort)}</div>`;
 // Mientras Ciclocross es la home, el conmutador CX / Ruta abre la franja y
 // lleva a Hoy de carretera; sigue la fecha y, a la derecha, filtros y «Ordenar».
-const filterBarHtml=()=>`<section class="agenda-filters" id="cxAgendaFilters" aria-label="${esc(t('cx.title'))}"><div class="agenda-filters__inner">${disciplineSwitchHtml('cyclocross',today())}<span class="agenda-date"></span><div class="agenda-filter-slot" id="cxAgendaFilterSlot">${filterMenuHtml(CX_FILTER_GROUPS,agendaFilters,{...CX_FILTER_MENU,...filterLabels(),buttonClass:'agenda-filter-btn'})}</div>${sortSelectHtml()}</div></section>`;
+const filterBarHtml=()=>`<section class="agenda-filters" id="cxAgendaFilters" aria-label="${esc(t('cx.title'))}"><div class="agenda-filters__inner">${disciplineSwitchHtml('cyclocross',today())}${agendaDateTextHtml(null)}<div class="agenda-filter-slot" id="cxAgendaFilterSlot">${filterMenuHtml(CX_FILTER_GROUPS,agendaFilters,{...CX_FILTER_MENU,...filterLabels(),buttonClass:'agenda-filter-btn'})}</div>${sortSelectHtml()}</div></section>`;
 // Secciones del torneo, como las de la ficha de carrera: Carreras y, cuando
 // hay generales publicadas, General.
 const standingCategories=tournamentMode?cxTournamentStandingCategories(tournament):[];
@@ -93,7 +97,6 @@ if(filterSlot)bindFilterMenu(filterSlot,{
 }).render();
 const sortSlot=root.querySelector('#cxAgendaSortSlot');
 if(sortSlot)bindSortMenu(sortSlot,{idPrefix:'cxAgendaSort',getCurrent:()=>agendaSort,onChange:mode=>{agendaSort=mode;saveSort(CX_SORT_KEY,mode);if(currentDay)showDay(currentDay);}}).render();
-if(filterSlot)scheduleTodayTips(root.querySelector('#cxAgendaFilterBtn'),root.querySelector('#cxAgendaSortBtn'),'cx');
 let measureNavigation=()=>{};
 if(tournamentMode) {
   const header=root.querySelector('.cx-agenda-sticky'),title=root.querySelector('.race-layout > .race-headcard')||root.querySelector('.race-header');
@@ -165,7 +168,7 @@ function writeDayUrl() {
 }
 function buildDateBar() {
   const bar=root.querySelector('#cxDateBar'),days=visibleRaceDays(),todayKey=agendaToday();
-  root.querySelector('.agenda-date').innerHTML=agendaDateHtml(currentDay);
+  paintAgendaDate(root.querySelector('.agenda-date'),currentDay);
   const left=document.createElement('div'),pillsWrap=document.createElement('div'),pills=document.createElement('div'),right=document.createElement('div');
   left.className='date-bar__left';pillsWrap.className='date-bar__pills-wrap';pills.className='date-bar__pills';right.className='date-bar__right';
   const previous=dateNavigationButton({kind:'arrow',direction:'prev',label:t('today.prevDayLabel'),onClick:()=>step(false)});
@@ -356,7 +359,7 @@ function paintStandings(data,fragment) {
   };
   // En pantalla ancha (desde 761 px) las pruebas con su número y fecha ocupan una segunda columna.
   const rounds=cxRoundsContextHtml({races,rounds:roundNumbers,lang});
-  standingsNode.innerHTML=`<div class="res-layout cx-classification-page cx-standings-page${rounds?' res-layout--context':''}"><div class="res-main"><h2 class="sr-only">${esc(t(`cx.category.${category}`))}</h2>${cxStandingsTableHtml({rows,state,mode:cxStandingMode(tournament,category,rows),lang,locale,teamList:data.teamList,roundHeader})}</div>${rounds?`<aside class="res-context cx-rounds-context" aria-label="${esc(t('cx.roundList'))}">${rounds}</aside>`:''}</div>`;
+  standingsNode.innerHTML=`<div class="res-layout cx-classification-page cx-standings-page${rounds?' res-layout--context':''}"><div class="res-main"><h2 class="sr-only">${esc(t(`cx.category.${category}`))}</h2>${cxStandingsTableHtml({rows,state,mode:cxStandingMode(tournament,category,rows),lang,locale,teamList:data.teamList,roundHeader,bySelection:cxTournamentCompetesBySelection(tournament,category)})}</div>${rounds?`<aside class="res-context cx-rounds-context" aria-label="${esc(t('cx.roundList'))}">${rounds}</aside>`:''}</div>`;
 }
 let racesOpened=false,hasStandings=false;
 async function showSection() {

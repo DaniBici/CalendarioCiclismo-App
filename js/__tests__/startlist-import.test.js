@@ -32,6 +32,22 @@ describe('importación enriquecida compartida con el panel', () => {
     });
   });
 
+  it('admite listas provisionales de solo equipos (0 corredores) y sigue bloqueándolas en modo oficial', () => {
+    const teamsOnly = {
+      raceId: 'vuelta-2027',
+      expectedRiderCount: 0,
+      teams: [{ teamName: 'Equipo Uno', teamId: 'equipo-uno', isConfirmed: true, riders: [] }],
+    };
+
+    expect(() => normalizeStartlistSource(teamsOnly)).toThrow();
+    expect(() => normalizeStartlistSource(teamsOnly, { provisional: false })).toThrow();
+    expect(normalizeStartlistSource(teamsOnly, { provisional: true })).toEqual({
+      raceId: 'vuelta-2027',
+      expectedRiderCount: 0,
+      teams: [{ teamName: 'Equipo Uno', teamId: 'equipo-uno', isConfirmed: true, riders: [] }],
+    });
+  });
+
   it('rechaza el contrato mínimo y los recuentos sin contrastar', () => {
     const minimal = source(); minimal.teams[0].riders = [{ dorsal: '1', riderName: 'Ana GARCÍA' }];
     expect(() => normalizeStartlistSource(minimal)).toThrow();

@@ -43,8 +43,8 @@ export function teamHeaderColors(team) {
   return background && text ? { background, text: readableTeamHeaderText(background, text) } : { background: 'var(--bg-card)', text: 'var(--text)' };
 }
 
-export const TEAM_COLUMNS = 'id,name,category,nameAliases,badgeTorsoCenter,badgeTorsoSides,badgeShorts,badgeInnerCircle,teamKind,selectionScope,countryCode,selectionCode';
-export const TEAM_SEASON_COLUMNS = 'teamId,name,category,headerBg,headerText,badgeTorsoCenter,badgeTorsoSides,badgeInnerCircle,badgeShorts';
+export const TEAM_COLUMNS = 'id,name,category,nameAliases,badgeTorsoCenter,badgeTorsoSides,badgeShorts,badgeInnerCircle,teamKind,selectionScope,countryCode,selectionCode,jerseyUrl';
+export const TEAM_SEASON_COLUMNS = 'teamId,name,category,headerBg,headerText,badgeTorsoCenter,badgeTorsoSides,badgeInnerCircle,badgeShorts,jerseyUrl';
 
 // Superpone a cada equipo los valores no nulos de su temporada, en el orden de
 // `ids`. Un equipo sin ficha base solo aparece si la temporada trae nombre.
@@ -108,6 +108,28 @@ export function splitStartlistTeams(rows, year) {
 // el cuadrado mantiene alineadas todas las filas.
 export function resultTeamStripes(team, mixed = false) {
   return isNationalSelection(team) && !mixed ? '' : teamStripes(team);
+}
+
+// Categoría WorldTour (masculina o femenina): 1.UWT, 2.UWT, 1.WWT, 2.WWT.
+export function isWorldTourCategory(uciCategory) {
+  return typeof uciCategory === 'string' && /(?:^|\.)(?:UWT|WWT)$/.test(uciCategory.trim());
+}
+
+// Miniatura de 256 px del maillot dibujado del equipo, si existe.
+export function teamJerseyThumbUrl(team) {
+  const url = team?.jerseyUrl;
+  return typeof url === 'string' && url ? url.replace(/-1024\.webp$/, '-256.webp') : null;
+}
+
+// Marca visual de un equipo en clasificaciones: en carreras WT/WWT usa el
+// maillot dibujado si existe (incluidas ediciones especiales y selecciones
+// nacionales con maillot); sin maillot o en otras categorías, las tres franjas.
+export function resultTeamMark(team, mixed = false, useJersey = false) {
+  if (useJersey) {
+    const thumb = teamJerseyThumbUrl(team);
+    if (thumb) return `<img class="res-team-jersey" src="${thumb.replace(/"/g, '&quot;')}" alt="" loading="lazy">`;
+  }
+  return resultTeamStripes(team, mixed);
 }
 
 // La prueba mezcla selecciones nacionales con equipos que no lo son.

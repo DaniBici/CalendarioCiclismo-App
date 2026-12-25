@@ -12,15 +12,41 @@ private enum CalendarSelection: Identifiable, Hashable {
     }
 }
 
-/// Pestaña Calendario: alternancia Mes/Temporada y, sin subvista guardada,
+/// Mes concreto (1-12) en que abre Calendario.
+struct CalendarMonth: Hashable {
+    let year: Int
+    let month: Int
+
+    /// Mes de una fecha «YYYY-MM-DD».
+    init?(dateKey: String) {
+        guard let year = Int(dateKey.prefix(4)), let month = Int(dateKey.dropFirst(5).prefix(2)),
+              (1...12).contains(month) else { return nil }
+        self.year = year
+        self.month = month
+    }
+}
+
+/// Calendario empujado en la pila de la pestaña en curso (6.0: ya no es una
+/// pestaña). Con `month`, abre en ese mes; sin él, en el de siempre.
+struct CalendarRoute: Hashable {
+    var month: CalendarMonth? = nil
+}
+
+/// Calendario: alternancia Mes/Temporada y, sin subvista guardada,
 /// Temporada. En iPad igual que en el iPhone y que la web: una vista cada vez
 /// (decisión de Dani, 2026-12-08), con sus diseños anchos.
 struct CalendarTabView: View {
+    /// Mes en que abre (la fecha de Hoy o de Próximas); nil, el de siempre.
+    var initialMonth: CalendarMonth? = nil
     @AppStorage("calendar_subview") private var sub: String = "season"
     @State private var selection: CalendarSelection?
 
     var body: some View {
         calendar
+            // Empujado desde Hoy o Próximas: título y flecha comunes a Mes y
+            // Temporada; en la barra solo quedan el buscador y el cambio de vista.
+            .ccBackButton()
+            .navigationTitle(LocaleService.t("Calendario", "Calendar"))
             .navigationBarTitleDisplayMode(.inline)
             .background(AppTheme.background.ignoresSafeArea())
             .navigationDestination(for: RaceDay.self) { raceDay in
@@ -43,11 +69,42 @@ struct CalendarTabView: View {
             SeasonView(
                 switchAction: { sub = "month" },
                 onOpenStage: { selection = .stage($0) },
-                onOpenRace: { selection = .race($0) }
+                onOpenRace: { selection = .race($0) },
+                initialMonth: initialMonth
             )
         } else {
-            MonthView(switchAction: { sub = "season" })
+            MonthView(switchAction: { sub = "season" }, initialMonth: initialMonth)
         }
+    }
+}
+
+/// Fecha de la fila de Hoy y de Próximas («20 de diciembre»), con icono de
+/// calendario y flecha: abre Calendario en ese mes, en la pila de la pestaña.
+struct CalendarDateButton: View {
+    let dateKey: String
+    var minimumScaleFactor: CGFloat = 1
+
+    var body: some View {
+        let date = DateFormatting.formatDayMonth(dateKey)
+        NavigationLink(value: CalendarRoute(month: CalendarMonth(dateKey: dateKey))) {
+            HStack(spacing: 6) {
+                Image(ccSymbol: "calendar")
+                    .font(.cc(13))
+                Text(date)
+                    .ccFont(.s14, weight: .medium)
+                    .lineLimit(1)
+                    .minimumScaleFactor(minimumScaleFactor)
+                Image(ccSymbol: "chevron.right")
+                    .font(.cc(11))
+            }
+            .foregroundStyle(AppTheme.textMuted)
+            .frame(minHeight: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(LocaleService.t("Abrir calendario", "Open calendar"))
+        .accessibilityValue(date)
+        .accessibilityIdentifier(AccessibilityID.openCalendarButton)
     }
 }
 
@@ -106,9 +163,8 @@ struct CalendarMonthChipLabel: View {
     }
 }
 
-/// Etiqueta del selector de año o país en la barra: icono y texto, sin fondo
-/// propio. El fondo es el de la barra (cápsula de Liquid Glass en iOS 26). Un
-/// `Label` dentro de la barra se reduce al icono, por eso van por separado.
+/// Selector de año o país (`CalendarSelectorChip` de Android): icono y texto
+/// sobre la superficie de tarjeta.
 struct CalendarSelectorLabel: View {
     let icon: String
     let label: String
@@ -119,7 +175,48 @@ struct CalendarSelectorLabel: View {
             Text(label)
                 .lineLimit(1)
         }
+        .ccFont(.s13, weight: .semibold)
+        .foregroundStyle(AppTheme.textPrimary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(AppTheme.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
         .fixedSize()
+        .contentShape(Rectangle())
+    }
+}
+
+/// Fila bajo la barra, igual en Mes y Temporada: selectores a la izquierda y
+/// «Filtros» a la derecha. En la barra, con la flecha de volver, no cabían y
+/// iOS los escondía en un menú «…». Con letra muy grande, «Filtros» baja.
+struct CalendarSelectorsRow<Selectors: View>: View {
+    @ViewBuilder var selectors: Selectors
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                selectors
+                Spacer(minLength: 0)
+                filters
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) { selectors }
+                filters
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, AppTheme.Layout.pageSide)
+        .padding(.vertical, 6)
+    }
+
+    /// Nivel y género, compartidos con Hoy y Próximas (`RaceFilterStore`).
+    private var filters: some View {
+        RoadFiltersMenu { isActive in
+            RaceFiltersMenuLabel(isActive: isActive)
+        }
+        .tint(AppTheme.textMuted)
+        .fixedSize()
+        .accessibilityIdentifier(AccessibilityID.categoryFilters)
     }
 }
 

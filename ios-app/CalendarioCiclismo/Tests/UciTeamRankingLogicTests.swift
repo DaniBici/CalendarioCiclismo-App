@@ -32,6 +32,15 @@ final class UciTeamRankingLogicTests: XCTestCase {
         XCTAssertTrue(result[0].explanation(isEnglish: false).contains("y a todas las pruebas UCI ProSeries"))
     }
 
+    func testCon17WorldTeamsInvitacionACuatroProTeams() {
+        var rows = [row(8, "PT"), row(15, "PT"), row(18, "PT"), row(21, "PT"), row(22, "PT")]
+        for index in rows.indices { rows[index].mandatoryInvitations = 4 }
+
+        XCTAssertEqual(UciTeamRankingLogic.decorate(rows, gender: "male").map(\.invitationTier), [
+            .allWorldTour, .allWorldTour, .allWorldTour, .allWorldTour, .proSeries,
+        ])
+    }
+
     func testSoloProTeamFueraTop30QuedaExcluidoDeGrandesVueltas() {
         let result = UciTeamRankingLogic.decorate([
             row(30, "PT"), row(31, "PT"), row(40, "CT"),

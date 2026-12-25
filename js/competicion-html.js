@@ -15,9 +15,14 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { todayRaceState, resultsTrophyHtml } from './services/race-presentation.js';
-import { formatTimeUser, stageTypesHtml, jornadaUrl, rdLocation, startOrderUrl, buildRaceHero, stagesCountText, raceDateRangeText, raceDateRangeShortText,
-         esc, seoShortDate, raceLayoutHtml, SEP, sepHtml,
-         raceSideStageList, buildActionButtons } from './shared.js';
+import { esc, SEP, sepHtml } from './shared/html.js';
+import { raceDateRangeText, raceDateRangeShortText, seoShortDate } from './shared/dates.js';
+import { formatTimeUser } from './shared/times.js';
+import { stageTypesHtml, rdLocation } from './shared/stage-labels.js';
+import { jornadaUrl, startOrderUrl } from './shared/urls.js';
+import { raceSideStageList } from './shared/stage-lists.js';
+import { buildActionButtons } from './shared/action-buttons.js';
+import { buildRaceHero, stagesCountText, raceLayoutHtml } from './shared/race-header.js';
 import { t, getLang } from './i18n.js';
 import { raceCardHtml, safeCardColor } from './components/race-card.js';
 import { noExtraInfoMessage, stageRouteText, formatStageMetrics, stageSubHtml, stageIsClickable,

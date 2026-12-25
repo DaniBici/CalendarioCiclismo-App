@@ -98,7 +98,8 @@ final class UpcomingViewModel {
             cxVideoRaceIds = (try? await SupabaseService.shared.cxRaceIdsWithVideos(raceIds: completeIds)) ?? []
             await cache.save(Array(cxVideoRaceIds), forKey: Self.cxVideoRaceCacheKey)
             cxRaces = fresh.data
-            cxRounds = CyclocrossLogic.tournamentRounds(races: fresh.data, season: season)
+            let loadedRounds = await CyclocrossRepository.shared.rounds(season: season)
+            cxRounds = loadedRounds.isEmpty ? CyclocrossLogic.tournamentRounds(races: fresh.data, season: season) : loadedRounds
             cxLoaded = true
             cxError = nil
             lastCxRefreshAt = Date()

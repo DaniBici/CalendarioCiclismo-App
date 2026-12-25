@@ -1,4 +1,8 @@
-import {supabase,setMeta,setMetaProperty,seoLongDateWeekday,orEqFilter,pickByPreference,mountMobileTopbar} from './shared.js';
+import {supabase} from './shared/supabase.js';
+import {orEqFilter,pickByPreference} from './shared/identifiers.js';
+import {seoLongDateWeekday} from './shared/dates.js';
+import {setMeta,setMetaProperty} from './shared/page-meta.js';
+import {mountMobileTopbar} from './shared/mobile-topbar.js';
 import {initI18n,t,getLang} from './i18n.js';
 import {cxQuery,cxAllRows,cxSeasonRounds,cxIsHidden,CX_SPANISH_AUDIENCE} from './services/cx-data.js';
 import {cxEsc as esc,cxCategoryDate,cxRacePageUrl,cxRacePageLocation,cxTournamentUrl,cxVenue} from './cx/presentation.js';
@@ -7,6 +11,7 @@ import {cxWireStandingsScroll} from './cx/standings-table.js';
 import {cxRaceSeo} from './cx/race-seo.js';
 import {cxDateInSeason} from './cx/season.js';
 import './race-assets.js';
+import './shared/action-rail.js'; // Flechas de la tira de documentos.
 import {limitScrollToStickyStart} from './results/dom.js';
 import {cxOpenTvEmbed} from './cx/tv-modal.js';
 import {bindVideoFacades} from './video-facade.js';

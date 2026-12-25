@@ -8,7 +8,9 @@ struct SeasonView: View {
     var switchAction: (() -> Void)? = nil
     var onOpenStage: ((String) -> Void)?
     var onOpenRace: ((Race) -> Void)?
-    @State private var viewModel = SeasonViewModel()
+    /// Mes en que abre (la fecha de Hoy o de Próximas); nil, el de siempre.
+    private let initialMonth: CalendarMonth?
+    @State private var viewModel: SeasonViewModel
     @State private var placeholderItem: PlaceholderModalItem?
     @State private var loadingOneDayRaceId: String?
     @State private var loadingStageRaceId: String?
@@ -19,14 +21,33 @@ struct SeasonView: View {
     /// por índice: al filtrar cambian las páginas disponibles y un índice
     /// pasaría a señalar otro mes.
     @State private var currentMonth: Int = 0
+    /// Ya pasó a la temporada siguiente por no tener carreras el mes pedido.
+    @State private var movedToNextSeason = false
     @State private var localeService = LocaleService.shared
     @State private var notifications = NotificationManager.shared
     @State private var network = NetworkMonitor.shared
 
+    init(switchAction: (() -> Void)? = nil, onOpenStage: ((String) -> Void)? = nil,
+         onOpenRace: ((Race) -> Void)? = nil, initialMonth: CalendarMonth? = nil) {
+        self.switchAction = switchAction
+        self.onOpenStage = onOpenStage
+        self.onOpenRace = onOpenRace
+        self.initialMonth = initialMonth
+        let model = SeasonViewModel()
+        if let initialMonth { model.year = initialMonth.year }
+        _viewModel = State(initialValue: model)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
+            CalendarSelectorsRow {
+                yearMenu
+                countryMenu
+            }
+
             // Pills de mes — sincronizan con el TabView
             if !viewModel.racesByMonth.isEmpty {
+                ScrollViewReader { pillProxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(viewModel.racesByMonth, id: \.month) { group in
@@ -42,11 +63,19 @@ struct SeasonView: View {
                             .contentShape(Rectangle())
                             .accessibilityLabel(label)
                             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                            .id(group.month)
                         }
                     }
                     .padding(.horizontal)
                     .padding(.top, 2)
                     .padding(.bottom, 4)
+                }
+                // El mes elegido, a la vista: al abrir en un mes avanzado
+                // (desde la fecha de Hoy) su chip quedaba fuera de la tira.
+                .onChange(of: currentMonth) { _, month in
+                    withAnimation(reduceMotion ? nil : .default) { pillProxy.scrollTo(month, anchor: .center) }
+                }
+                .onAppear { pillProxy.scrollTo(currentMonth, anchor: .center) }
                 }
             }
 
@@ -120,23 +149,13 @@ struct SeasonView: View {
                 "country_code": viewModel.activeCountry,
             ])
         }
-        // Sin título: año, país, filtros y cambio de vista no dejan sitio
-        // para «Calendario», que ya nombra la pestaña.
         .navigationBarTitleDisplayMode(.inline)
-        .ccBackButton()
+        // Título y flecha de volver: los pone `CalendarTabView`.
         .toolbar {
-            // Año a la izquierda, como en Mes; país y cambio de vista a la
-            // derecha. Menús nativos: el fondo es la cápsula de la barra.
-            // También en la maqueta ancha, que no repite el título.
-            CCToolbarItem(placement: .topBarLeading) {
-                yearMenu
-            }
             // Botones planos y neutros, como en el resto de barras.
             CCToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 14) {
                     SearchButton()
-                    countryMenu
-                    filtersMenu
                     if let switchAction {
                         Button {
                             Haptics.play(.navigation)
@@ -177,12 +196,12 @@ struct SeasonView: View {
             // Una temporada publicada desde la caché, sin pasar por la carga,
             // sitúa el mes visible igual que una descargada.
             guard !viewModel.isLoading, !viewModel.racesByMonth.isEmpty else { return }
-            currentMonth = bestMonth()
+            settleMonth()
         }
         .onChange(of: viewModel.isLoading) { _, newValue in
             if !newValue && !viewModel.racesByMonth.isEmpty {
                 AccessibilityAnnouncement.announce(LocaleService.t("Temporada \(viewModel.year) cargada", "Season \(viewModel.year) loaded"))
-                currentMonth = bestMonth()
+                settleMonth()
             }
         }
         .onChange(of: viewModel.filter) { _, _ in
@@ -191,15 +210,6 @@ struct SeasonView: View {
         .onChange(of: viewModel.activeCountry) { _, _ in
             syncMonth()
         }
-    }
-
-    /// «Filtros» con el símbolo de Fichajes, relleno con algún filtro: nivel y
-    /// género, compartidos con Hoy y Mes (`RaceFilterStore`).
-    private var filtersMenu: some View {
-        RoadFiltersMenu { isActive in
-            Image(ccSymbol: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-        }
-        .accessibilityIdentifier(AccessibilityID.categoryFilters)
     }
 
     // MARK: - Month page
@@ -286,7 +296,7 @@ struct SeasonView: View {
         .ccCardSurface()
     }
 
-    /// Selector de año de la barra (menú nativo).
+    /// Selector de año (menú nativo).
     private var yearMenu: some View {
         Menu {
             Picker(localeService.t("Año", "Year"), selection: $viewModel.year) {
@@ -303,7 +313,7 @@ struct SeasonView: View {
         .accessibilityInputLabels(LocaleService.t("Año|Cambiar año", "Year|Change year").components(separatedBy: "|"))
     }
 
-    /// Selector de país de la barra (menú nativo).
+    /// Selector de país (menú nativo).
     private var countryMenu: some View {
         Menu {
             Picker(localeService.t("País", "Country"), selection: $viewModel.activeCountry) {
@@ -440,6 +450,20 @@ struct SeasonView: View {
 
     // MARK: - Month helpers
 
+    /// Mes al cargar. Abierta desde la fecha de Hoy o de Próximas sin carreras
+    /// de ese mes en adelante (20 de diciembre), pasa a la temporada siguiente,
+    /// como la pestaña Calendario de antes.
+    private func settleMonth() {
+        if let initialMonth, !movedToNextSeason, viewModel.year == initialMonth.year,
+           !viewModel.racesByMonth.contains(where: { $0.month >= initialMonth.month }),
+           viewModel.availableYears.contains(initialMonth.year + 1) {
+            movedToNextSeason = true
+            viewModel.year = initialMonth.year + 1
+            return
+        }
+        currentMonth = bestMonth()
+    }
+
     /// Mes que debería mostrarse al cargar o cambiar de año (0 = "Todos").
     /// Regla: seleccionamos el mes en curso por defecto (no "Todos") siempre
     /// que esté presente. Si no lo está (fuera de año / colapsado por país
@@ -449,6 +473,13 @@ struct SeasonView: View {
         let months = viewModel.racesByMonth.map(\.month)
         // Primer mes real (después de "Todos"); 0 si solo existe "Todos".
         let firstReal = months.first(where: { $0 > 0 }) ?? 0
+
+        // Abierta desde la fecha de Hoy o de Próximas: ese mes o, sin carreras
+        // en él, el siguiente con carreras y, si no hay, el último.
+        if let initialMonth, viewModel.year == initialMonth.year {
+            let m = initialMonth.month
+            return months.first(where: { $0 >= m }) ?? months.last(where: { $0 > 0 }) ?? firstReal
+        }
 
         guard viewModel.year == Calendar.current.component(.year, from: Date()) else {
             return firstReal
@@ -511,7 +542,7 @@ struct SeasonView: View {
             if let first = dayIds.first {
                 onOpenStage?(first)
             } else {
-                placeholderItem = PlaceholderModalItem(race: race, raceDay: nil, websiteUrl: race.websiteUrl)
+                placeholderItem = PlaceholderModalItem(race: race, raceDay: nil, websiteUrl: race.websiteUrl, hasPublishedDays: false)
             }
         } catch {
             placeholderItem = PlaceholderModalItem(race: race, raceDay: nil, websiteUrl: race.websiteUrl)
@@ -528,7 +559,7 @@ struct SeasonView: View {
         do {
             let dayIds = try await SupabaseService.shared.raceDayIds(byRaceId: race.id)
             if dayIds.isEmpty {
-                placeholderItem = PlaceholderModalItem(race: race, raceDay: nil, websiteUrl: race.websiteUrl)
+                placeholderItem = PlaceholderModalItem(race: race, raceDay: nil, websiteUrl: race.websiteUrl, hasPublishedDays: false)
             } else {
                 onOpenRace?(race)
             }

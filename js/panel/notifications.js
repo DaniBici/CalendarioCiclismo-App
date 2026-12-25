@@ -31,20 +31,26 @@ async function fillCxRaceSelect(client, node, { isCurrent = () => true } = {}) {
 }
 
 const SEND_PUSH_FN = `${SUPABASE_URL}/functions/v1/send-push`;
-const PUSH_IMAGE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
-// FCM descarta en Android las imágenes de más de 1 MB sin avisar; APNs y la
-// extensión de iOS también degradan con archivos grandes. Por encima de este
-// peso se reduce y se recodifica a JPEG antes de subir.
-const PUSH_IMAGE_MAX_BYTES = 900 * 1024;
-const PUSH_IMAGE_MAX_SIDE = 1200;
-const PUSH_IMAGE_QUALITIES = [0.88, 0.8, 0.72, 0.64, 0.56];
+// Toda imagen subida se recodifica a JPEG dentro de estos límites, pese lo que
+// pese el original. La extensión de notificaciones de iOS dispone de unos
+// 24 MB y decodifica la imagen a tamaño completo: una foto de 1600 × 1067 de
+// solo 450 KB (Van der Poel y Van Aert, 19-12-2026) pasa de 22 MB y llega sin
+// imagen; a 1080 px y 0,8 MP se queda en unos 13 MB. FCM descarta además en
+// Android las de más de 1 MB.
+const PUSH_IMAGE_MAX_BYTES = 300 * 1024;
+const PUSH_IMAGE_MAX_SIDE = 1080;
+const PUSH_IMAGE_MAX_PIXELS = 800_000;
+const PUSH_IMAGE_QUALITIES = [0.86, 0.8, 0.72, 0.64, 0.56];
+
+function pushImageScale(width, height) {
+  return Math.min(1,
+    PUSH_IMAGE_MAX_SIDE / Math.max(width, height),
+    Math.sqrt(PUSH_IMAGE_MAX_PIXELS / (width * height)));
+}
 
 async function preparePushImage(file) {
-  if (file.size <= PUSH_IMAGE_MAX_BYTES) {
-    return { buf: await file.arrayBuffer(), type: file.type, ext: PUSH_IMAGE_EXT[file.type] || 'jpg' };
-  }
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, PUSH_IMAGE_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = pushImageScale(bitmap.width, bitmap.height);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
@@ -60,6 +66,13 @@ async function preparePushImage(file) {
   }
   if (!blob) throw new Error('No se pudo reducir la imagen');
   return { buf: await blob.arrayBuffer(), type: 'image/jpeg', ext: 'jpg' };
+}
+
+// Una URL pegada a mano no pasa por la recodificación: se avisa si excede los
+// límites para que se suba con el botón.
+function warnOversizedPushImage(img) {
+  if (!img.naturalWidth || pushImageScale(img.naturalWidth, img.naturalHeight) >= 1) return;
+  showToast(`La imagen mide ${img.naturalWidth} × ${img.naturalHeight}: en iPhone puede llegar sin ella. Súbela con «Subir» para ajustarla.`, 'warning', 7000);
 }
 let _notificationsInitialized = false;
 let _pushRaceDays = []; // cache de jornadas para la carrera seleccionada
@@ -91,13 +104,20 @@ function getComposedDeepLink() {
     const raceId = document.getElementById('push-deepLinkStartlist').value;
     return raceId ? `startlist/${raceId}` : '';
   }
-  // Mercado de Fichajes: el tab no necesita identificador; una ficha de
-  // equipo usa el ID canónico de team_seasons (no su nombre, que puede cambiar
-  // con el patrocinador de una temporada a otra).
+  // Mercado de Fichajes y Equipos: los destinos de ficha usan el ID canónico.
   if (type === 'transfers') return 'transfers';
+  if (type === 'teams') return 'teams';
   if (type === 'team') {
     const teamId = document.getElementById('push-deepLinkTeam').value;
     return teamId ? `team/${teamId}` : '';
+  }
+  if (type === 'teamPage') {
+    const teamId = document.getElementById('push-deepLinkTeam').value;
+    return teamId ? `teams/${teamId}` : '';
+  }
+  if (type === 'rider') {
+    const riderId = document.getElementById('push-deepLinkRider').value;
+    return riderId ? `rider/${riderId}` : '';
   }
   return '';
 }
@@ -113,7 +133,10 @@ function deepLinkDisplayLabel(dl) {
   if (dl.startsWith('startOrder/')) return `Orden de salida`;
   if (dl.startsWith('perfil/'))     return `Perfil de etapa`;
   if (dl.startsWith('team/'))       return `Equipo (Mercado de Fichajes)`;
-  const tabLabels = { upcoming: 'Próximas', today: 'Hoy', month: 'Mes', season: 'Temporada', search: 'Buscar', subscribe: 'Suscripción', notifications: 'Avisos', transfers: 'Mercado de Fichajes' };
+  if (dl === 'teams')               return `Equipos`;
+  if (dl.startsWith('teams/'))      return `Equipo (ficha)`;
+  if (dl.startsWith('rider/'))      return `Corredor (ficha)`;
+  const tabLabels = { upcoming: 'Próximas', today: 'Hoy', month: 'Mes', season: 'Temporada', search: 'Buscar', subscribe: 'Suscripción', notifications: 'Avisos', transfers: 'Mercado de Fichajes', teams: 'Equipos' };
   return tabLabels[dl] || dl;
 }
 
@@ -127,6 +150,7 @@ const PUSH_DEEPLINK_OPTIONS = [
   ['', 'Sin destino específico'], ['tab', 'Pestaña de la app'],
   ['race', 'Competición'], ['stage', 'Jornada / Etapa'], ['startlist', 'Dorsales'],
   ['perfil', 'Perfil de etapa'], ['startOrder', 'Orden de salida'],
+  ['teams', 'Equipos (portada)'], ['teamPage', 'Equipo (ficha)'], ['rider', 'Corredor (ficha)'],
   ['transfers', 'Mercado de Fichajes'], ['team', 'Equipo (Mercado de Fichajes)'],
   ['cxRace', 'Carrera de ciclocross'],
 ];
@@ -160,7 +184,7 @@ function resetPushForm() {
   }
 
   ++_pushCxRaceRequest;
-  ['push-tabSelector', 'push-cxRaceSelector', 'push-cxBroadcastField', 'push-raceSelector', 'push-stageSelector', 'push-startlistSelector', 'push-teamSelector']
+  ['push-tabSelector', 'push-cxRaceSelector', 'push-cxBroadcastField', 'push-raceSelector', 'push-stageSelector', 'push-startlistSelector', 'push-teamSelector', 'push-riderSelector']
     .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
   const broadcast = document.getElementById('push-cxBroadcast');
   if (broadcast) broadcast.checked = false;
@@ -263,6 +287,8 @@ export async function setupNotificationsView() {
   titleInput.addEventListener('input', updatePreview);
   subtitleInput.addEventListener('input', updatePreview);
   imageInput.addEventListener('input', updatePreview);
+  document.getElementById('pushImagePreviewImg').addEventListener('load', event =>
+    warnOversizedPushImage(event.currentTarget));
   ['push-deepLinkType', 'push-deepLinkTab', 'push-deepLinkCxRace', 'push-cxBroadcast'].forEach(id =>
     document.getElementById(id).addEventListener('change', updatePreview));
   updatePreview();
@@ -277,9 +303,12 @@ export async function setupNotificationsView() {
   const raceSearch  = document.getElementById('push-raceSearch');
   const teamSelect  = document.getElementById('push-deepLinkTeam');
   const teamSearch  = document.getElementById('push-teamSearch');
+  const riderSelect = document.getElementById('push-deepLinkRider');
+  const riderSearch = document.getElementById('push-riderSearch');
   const cxRaceSelect = document.getElementById('push-deepLinkCxRace');
   const cxRaceRetry = document.getElementById('push-cx-retry');
   let pushMarketTeams = [];
+  let pushSeasonRiders = [];
 
   async function populatePushCxRaceList() {
     const request = ++_pushCxRaceRequest;
@@ -344,6 +373,42 @@ export async function setupNotificationsView() {
       : '<option value="">No hay equipos que coincidan</option>';
   }
 
+  async function populatePushRiderList(query = '') {
+    const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const q = norm(query).trim();
+    if (pushSeasonRiders.length === 0) {
+      riderSelect.innerHTML = '<option value="">Cargando corredores…</option>';
+      const [teamsRes, ridersRes] = await Promise.all([
+        supabase.rpc('season_teams', { p_season: MARKET_SEASON }),
+        supabase.rpc('season_team_riders', { p_season: MARKET_SEASON }),
+      ]);
+      if (ridersRes.error) {
+        riderSelect.innerHTML = `<option value="">Error: ${esc(ridersRes.error.message)}</option>`;
+        return;
+      }
+      const teamNames = new Map((teamsRes.data || []).map(t => [t.teamId, t.name]));
+      const byId = new Map();
+      for (const row of ridersRes.data || []) {
+        if (!row.riderId || byId.has(row.riderId)) continue;
+        const fullName = `${(row.firstName || '').trim()} ${(row.lastName || '').trim()}`.trim();
+        byId.set(row.riderId, {
+          riderId: row.riderId,
+          fullName: fullName || row.riderId,
+          teamName: teamNames.get(row.teamId) || '',
+          searchKey: norm(`${fullName} ${teamNames.get(row.teamId) || ''}`),
+        });
+      }
+      pushSeasonRiders = [...byId.values()].sort((a, b) => a.fullName.localeCompare(b.fullName, 'es'));
+    }
+    const matches = q
+      ? pushSeasonRiders.filter(r => r.searchKey.includes(q))
+      : pushSeasonRiders;
+    const shown = matches.slice(0, 150);
+    riderSelect.innerHTML = shown.length
+      ? shown.map(r => `<option value="${esc(r.riderId)}">${esc(r.fullName)}${r.teamName ? ` — ${esc(r.teamName)}` : ''}</option>`).join('')
+      : '<option value="">No hay corredores que coincidan</option>';
+  }
+
   // Tipos que necesitan elegir una jornada concreta (competición → jornada).
   const STAGE_LIKE = ['stage', 'perfil', 'startOrder'];
   typeSelect.addEventListener('change', () => {
@@ -352,11 +417,15 @@ export async function setupNotificationsView() {
     document.getElementById('push-cxRaceSelector').style.display = t === 'cxRace' ? '' : 'none';
     if (t === 'cxRace') void populatePushCxRaceList();
     const stageLike = STAGE_LIKE.includes(t);
+    const isTeamLike = t === 'team' || t === 'teamPage';
     tabSel.style.display   = t === 'tab' ? '' : 'none';
     raceSel.style.display  = (t === 'race' || stageLike) ? '' : 'none';
     stageSel.style.display = stageLike ? '' : 'none';
     document.getElementById('push-startlistSelector').style.display = t === 'startlist' ? '' : 'none';
-    document.getElementById('push-teamSelector').style.display = t === 'team' ? '' : 'none';
+    document.getElementById('push-teamSelector').style.display = isTeamLike ? '' : 'none';
+    document.getElementById('push-riderSelector').style.display = t === 'rider' ? '' : 'none';
+    const teamLabel = document.getElementById('push-teamSelectorLabel');
+    if (teamLabel) teamLabel.textContent = t === 'teamPage' ? 'Equipo (ficha)' : 'Equipo (Mercado de Fichajes)';
     if (t === 'race' || stageLike) {
       populatePushRaceList('');
       void ensureRaceYearLoaded(new Date().getFullYear() + 1)
@@ -364,7 +433,8 @@ export async function setupNotificationsView() {
         .catch(error => console.warn('[push] Carreras de la temporada siguiente:', error));
     }
     if (t === 'startlist') populatePushStartlistRaceList('');
-    if (t === 'team') populatePushTeamList();
+    if (isTeamLike) populatePushTeamList(teamSearch.value);
+    if (t === 'rider') populatePushRiderList(riderSearch.value);
     // Resetear el selector de jornada al cambiar de tipo stage-like.
     if (stageLike) {
       stageSelect.innerHTML = '<option value="">Selecciona primero una competición</option>';
@@ -427,6 +497,7 @@ export async function setupNotificationsView() {
     populatePushStartlistRaceList(e.target.value);
   });
   teamSearch?.addEventListener('input', () => populatePushTeamList(teamSearch.value));
+  riderSearch?.addEventListener('input', () => populatePushRiderList(riderSearch.value));
 
   // Botón de upload para imagen (reutilizar R2)
   const imageWrap = document.getElementById('push-image-wrap');
@@ -591,6 +662,7 @@ function _clearPushForm() {
   document.getElementById('push-stageSelector').style.display = 'none';
   document.getElementById('push-startlistSelector').style.display = 'none';
   document.getElementById('push-teamSelector').style.display = 'none';
+  document.getElementById('push-riderSelector').style.display = 'none';
   document.getElementById('pushPreviewTitle').textContent = 'Título de la notificación';
   document.getElementById('pushPreviewSubtitle').style.display = 'none';
   document.getElementById('pushPreviewImage').style.display = 'none';

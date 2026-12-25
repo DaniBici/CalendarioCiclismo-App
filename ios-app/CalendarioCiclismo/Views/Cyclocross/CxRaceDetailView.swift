@@ -706,7 +706,7 @@ private struct CxStartlistSection: View {
     var body: some View {
         let rows = rows
         let teams = Dictionary(detail.teams.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let bySelection = CyclocrossPresentation.competesBySelection(detail.race)
+        let bySelection = CyclocrossPresentation.competesBySelection(detail.race, category: category)
         let label: (CxStartlistRider) -> (name: String, team: CxTeam?)? = { rider in
             if bySelection { return Team.selectionName(rider.countryCode, isEnglish: LocaleService.isEnglish).map { ($0, nil) } }
             return rider.teamId.flatMap { teams[$0] }.map { ($0.name, $0) }
@@ -797,7 +797,8 @@ private struct CxResultsSection: View {
     var body: some View {
         let rows = detail.results.filter { $0.category == category.category }.sorted { $0.sortOrder < $1.sortOrder }
         let base = CyclocrossPresentation.resultRows(rows, matcher: matcher)
-        let vms = CyclocrossPresentation.competesBySelection(detail.race) ? CyclocrossPresentation.withSelections(base) : base
+        let bySelection = CyclocrossPresentation.competesBySelection(detail.race, category: category.category)
+        let vms = bySelection ? CyclocrossPresentation.withSelections(base) : base
         VStack(alignment: .leading, spacing: 4) {
             // Estado de publicación con la misma fila que las clasificaciones
             // de carretera y pegado a la tabla (sin aire extra).
@@ -807,10 +808,10 @@ private struct CxResultsSection: View {
             ResultsClassificationTable(rows: vms.map { vm in
                 (vm: vm, kind: vm.valueKind, value: vm.valueKind == .sameTime ? CyclocrossPresentation.t("m.t.", "s.t.") : vm.valueText)
             }, showTeam: vms.contains { !$0.teamName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }, showUciPoints: rows.contains { $0.points != nil }, valueHeader: CyclocrossPresentation.t("Tiempo", "Time"),
-               isFemale: CyclocrossPresentation.isFemaleCategory(category.category))
+               isFemale: CyclocrossPresentation.isFemaleCategory(category.category), linkEntities: false)
             // Bonificaciones X2O: tabla propia bajo la clasificación, solo con las concedidas.
             let bonusBase = CyclocrossPresentation.bonusRows(rows, matcher: matcher)
-            let bonusVms = CyclocrossPresentation.competesBySelection(detail.race) ? CyclocrossPresentation.withSelections(bonusBase) : bonusBase
+            let bonusVms = bySelection ? CyclocrossPresentation.withSelections(bonusBase) : bonusBase
             if !bonusVms.isEmpty {
                 Text(CyclocrossPresentation.t("Bonificaciones", "Bonuses"))
                     .ccFont(.s16, weight: .semibold)
@@ -820,7 +821,7 @@ private struct CxResultsSection: View {
                 ResultsClassificationTable(rows: bonusVms.map { vm in (vm: vm, kind: vm.valueKind, value: vm.valueText) },
                                            showTeam: bonusVms.contains { !$0.teamName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
                                            showUciPoints: false, valueHeader: CyclocrossPresentation.t("Bonif.", "Bonus"),
-                                           isFemale: CyclocrossPresentation.isFemaleCategory(category.category))
+                                           isFemale: CyclocrossPresentation.isFemaleCategory(category.category), linkEntities: false)
             }
         }
     }
@@ -867,7 +868,8 @@ private struct CxStandingsSection: View {
         let rows = detail.standings.filter { $0.category == category }
         CxStandingsTable(rows: rows, state: detail.standingsState?.first { $0.category == category },
                          mode: CyclocrossPresentation.standingMode(scheme: detail.race.tournament?.pointsScheme, category: category, rows: rows),
-                         matcher: matcher, rounds: rounds, races: detail.tournamentRaces ?? [])
+                         matcher: matcher, rounds: rounds, races: detail.tournamentRaces ?? [],
+                         bySelection: CyclocrossPresentation.tournamentCompetesBySelection(detail.race.tournament, category: category))
     }
 }
 
@@ -882,6 +884,7 @@ struct CxStandingsTable: View {
     let matcher: UciResultsLogic.TeamMatcher
     let rounds: [String: CxRound]
     let races: [CxRaceRef]
+    var bySelection: Bool = false
 
     /// `true` si la tabla lleva columnas de ronda (desplazamiento horizontal
     /// propio, incompatible con el deslizamiento entre categorías).
@@ -892,20 +895,24 @@ struct CxStandingsTable: View {
     var body: some View {
         let isEn = LocaleService.shared.current.rawValue == "en"
         let values = CyclocrossPresentation.standingValues(rows, mode: mode, isEn: isEn)
-        let showTeam = rows.contains { !($0.teamName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let teamText: (CxStanding) -> String = { row in
+            bySelection ? (Team.selectionName(row.isoCode2, isEnglish: isEn) ?? "") : (row.teamName ?? "")
+        }
+        let showTeam = rows.contains { !teamText($0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let valueHeader = mode == "time" ? CyclocrossPresentation.t("Tiempo", "Time") : "Pts"
         if let breakdown = CyclocrossPresentation.standingsBreakdown(state: state, mode: mode) {
             CxStandingsRoundsTable(values: values, breakdown: breakdown,
                                    headers: CyclocrossPresentation.roundHeaders(breakdown.roundIds, rounds: rounds, races: races),
-                                   showTeam: showTeam, valueHeader: valueHeader, matcher: matcher)
+                                   showTeam: showTeam, valueHeader: valueHeader, matcher: matcher, bySelection: bySelection)
                 // Cada categoría parte del inicio de sus rondas.
                 .id(state?.category ?? "")
         } else {
             ResultsClassificationTable(rows: values.map { entry in
-                let vm = CyclocrossPresentation.standingRow(entry.row, mode: mode, matcher: matcher)
+                let base = CyclocrossPresentation.standingRow(entry.row, mode: mode, matcher: matcher)
+                let vm = bySelection ? CyclocrossPresentation.withSelections([base])[0] : base
                 return (vm: vm, kind: entry.value.kind, value: entry.value.text)
             }, showTeam: showTeam, showUciPoints: false, valueHeader: valueHeader,
-               isFemale: CyclocrossPresentation.isFemaleCategory(rows.first?.category))
+               isFemale: CyclocrossPresentation.isFemaleCategory(rows.first?.category), linkEntities: false)
         }
     }
 }
@@ -952,6 +959,7 @@ private struct CxStandingsRoundsTable: View {
     let showTeam: Bool
     let valueHeader: String
     let matcher: UciResultsLogic.TeamMatcher
+    var bySelection: Bool = false
 
     @State private var width: CGFloat = 0
     @State private var hasMore = false
@@ -1050,7 +1058,8 @@ private struct CxStandingsRoundsTable: View {
     // MARK: Celdas
 
     private func identityRow(_ row: CxStanding, value: CxStandingValue) -> some View {
-        let team = matcher.match(row.teamName)
+        let team = bySelection ? nil : matcher.match(row.teamName)
+        let label = bySelection ? Team.selectionName(row.isoCode2, isEnglish: LocaleService.isEnglish) : row.teamName
         return HStack(spacing: 6) {
             Text(String(row.rank))
                 .ccFont(.s13, weight: .semibold)
@@ -1064,7 +1073,7 @@ private struct CxStandingsRoundsTable: View {
                     RiderNameText(name: row.riderDisplay.isEmpty ? "-" : row.riderDisplay)
                         .foregroundStyle(AppTheme.textPrimary)
                 }
-                if let teamName = row.teamName, !teamName.isEmpty {
+                if let teamName = label, !teamName.isEmpty {
                     HStack(spacing: 5) {
                         if let team, team.hasVisibleBadge {
                             TeamColorBands(team: team)

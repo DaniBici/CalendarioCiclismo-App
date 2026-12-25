@@ -4,16 +4,19 @@ import { loadFeaturedRaces, todayRaceState, agendaTimeSignature } from './servic
 //  APP PÚBLICA — index.html
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, toDateKey, setMeta, setMetaProperty, setCachedRace, initPhTooltip,
-         filterBroadcastsByRegion, announce, agendaDateHtml }
-         from './shared.js';
+import { supabase } from './shared/supabase.js';
+import { toDateKey } from './shared/dates.js';
+import { paintAgendaDate } from './shared/agenda-date.js';
+import { filterBroadcastsByRegion } from './shared/broadcast-region.js';
+import { setMeta, setMetaProperty } from './shared/page-meta.js';
+import { announce } from './shared/a11y.js';
+import { initPhTooltip } from './ph-tooltip.js';
 import { retireStaticText } from './static-text.js';
 import { t, initI18n, getLocale, getLang } from './i18n.js';
 initI18n(); // carga el diccionario EN en paralelo con los datos
 import { buildInhouseResultsMatcher } from './services/races.js';
 import { fetchAllRowsParallel } from './services/paged-query.js';
 import { staleWhileRevalidate } from './services/local-cache.js';
-import { openRaceDataModal, openResultsModal, openBroadcastTvModal, openYoutubeTvModal } from './race-data-modal.js';
 import { initCintillo } from './cintillo.js';
 import { patchHtml } from './dom-patch.js';
 import { ACTIVE_RACE_COLUMNS, YEAR_NAV_COLUMNS, agendaPlaceholders, prepareAgendaDays,
@@ -24,7 +27,6 @@ import { cyclocrossLanding } from './services/today-season.js';
 import { mountDisciplineSwitch } from './components/discipline-switch.js';
 import { bindMenuButtons } from './components/menu-button.js';
 import { bindFilterMenu } from './components/filter-menu.js';
-import { scheduleTodayTips } from './components/today-tip.js';
 import { bindSortMenu, loadSort, saveSort, ROAD_SORT_KEY, ROAD_SORT_MODES } from './components/sort-menu.js';
 import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, loadRoadFilters, roadFiltersActive, roadRaceMatches, femaleMarkCat, filterLabels } from './race-filters.js';
 
@@ -66,7 +68,7 @@ let currentDateKey = (_urlDate && /^\d{4}-\d{2}-\d{2}$/.test(_urlDate)) ? _urlDa
 
 function buildDateBar() {
   const bar = document.getElementById('dateBar');
-  document.getElementById('agendaDate').innerHTML = agendaDateHtml(currentDateKey);
+  paintAgendaDate(document.getElementById('agendaDate'), currentDateKey);
   bar.innerHTML = dateBarHtml(currentDateKey, today);
 
   // Centrar el día activo en el scroll
@@ -187,7 +189,6 @@ async function loadDay(dateKey, { refresh = false } = {}) {
     const featured = await featuredPromise;
     if (request !== dayRequest) return;
     const { raceDays, races, bcastRows, assetRows, raceIds, rdIds } = prepareAgendaDays(rdData, { dateKey, featured, filterBroadcasts: filterBroadcastsByRegion });
-    races.forEach(race => setCachedRace(race.id, race));
 
     _dayProbe = {
       dateKey, raceIds, rdIds, days: raceDays,
@@ -371,6 +372,10 @@ function renderAgendaItems(items) {
   }
 }
 
+// Ventanas de datos, resultados y televisión: su código llega con el primer paso
+// por la lista (initAgendaCardEvents), no al abrir la página.
+const raceModals = () => import('./race-data-modal.js');
+
 function activateCard(card, event) {
   if (card.dataset.href) {
     sessionStorage.removeItem('cc_nav');
@@ -380,13 +385,14 @@ function activateCard(card, event) {
   const rd = _agendaById.get(card.dataset.key);
   if (!rd || !('modal' in card.dataset)) return;
   if (event?.target?.closest?.('a.badge, .race-card__overview-btn')) return;
-  openRaceDataModal(rd, rd._race || {});
+  raceModals().then(({ openRaceDataModal }) => openRaceDataModal(rd, rd._race || {}));
 }
 
 function initAgendaCardEvents() {
   const list = document.getElementById('raceList');
   // Menú Resumen / Revive de la tarjeta terminada (js/components/menu-button.js).
   bindMenuButtons(document);
+  ['pointerover', 'focusin'].forEach(type => list.addEventListener(type, () => { raceModals().catch(() => {}); }, { once: true }));
   // En captura: los enlaces de los badges paran la propagación en línea.
   list.addEventListener('click', e => {
     const rd = _agendaById.get(e.target.closest?.('.race-card')?.dataset.key);
@@ -396,7 +402,7 @@ function initAgendaCardEvents() {
     if (tv) {
       e.preventDefault();
       e.stopPropagation();
-      openBroadcastTvModal(rd, race, tv.href);
+      raceModals().then(({ openBroadcastTvModal }) => openBroadcastTvModal(rd, race, tv.href));
       return;
     }
     // Busca dorsal: el panel se carga al pulsar.
@@ -409,7 +415,7 @@ function initAgendaCardEvents() {
     }
     if (e.target.closest('.badge--results')) {
       e.stopPropagation();
-      openResultsModal(rd, race);
+      raceModals().then(({ openResultsModal }) => openResultsModal(rd, race));
       return;
     }
     // Opción del menú Resumen / Revive: YouTube en el modal de TV; el resto, pestaña nueva.
@@ -418,7 +424,7 @@ function initAgendaCardEvents() {
       e.stopPropagation();
       if (item.dataset.yt) {
         e.preventDefault();
-        openYoutubeTvModal(rd, race, item.dataset.yt);
+        raceModals().then(({ openYoutubeTvModal }) => openYoutubeTvModal(rd, race, item.dataset.yt));
       }
       return;
     }
@@ -426,7 +432,7 @@ function initAgendaCardEvents() {
     if (revive) {
       e.preventDefault();
       e.stopPropagation();
-      openYoutubeTvModal(rd, race, revive.dataset.yt);
+      raceModals().then(({ openYoutubeTvModal }) => openYoutubeTvModal(rd, race, revive.dataset.yt));
     }
   }, true);
   list.addEventListener('click', e => {
@@ -522,7 +528,6 @@ function initAgendaFilters() {
     modes: ROAD_SORT_MODES,
     onChange: mode => { _agendaSort = mode; saveSort(ROAD_SORT_KEY, mode, ROAD_SORT_MODES); loadDay(currentDateKey); },
   }).render();
-  scheduleTodayTips(document.getElementById('agendaFilterBtn'), document.getElementById('agendaSortBtn'), 'road');
 
 }
 

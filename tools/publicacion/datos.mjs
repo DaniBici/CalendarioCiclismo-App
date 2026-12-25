@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { escribirVolcado, planVolcado } from '../../scripts/db/volcado-filas.mjs';
 import { STAGE_SIBLING_COLUMNS, firstTechnicalGuide, stageSiblings } from '../../js/services/races.js';
+import { RESULTS_SEASON_START } from '../../js/services/result-feed-pagination.js';
 import { PG_CONNECTION_LIMITS, databaseUrl, loadEnv, postgresSsl } from '../../scripts/db/env.mjs';
 
 const sortOrderOf = row => row.sortOrder ?? Infinity;
@@ -118,6 +119,11 @@ export class DatosInscritos {
     for (const dia of volcado.oneDays) if (!unDia.has(dia.raceId)) unDia.set(dia.raceId, dia);
     const guias = agrupar(volcado.guides, fila => fila.race_days?.raceId);
     const recuentos = new Map(volcado.counts.map(fila => [fila.raceId, fila]));
+    // Estado de Inscritos de race_jerseys y, por carrera, solo los diseños que usa.
+    const maillots = new Map([...agrupar(volcado.jerseys || [], 'raceId')].map(([raceId, filas]) => [raceId, filas.map(({ raceId: _r, stageRef: _s, ...fila }) => fila)]));
+    const disenos = new Map((volcado.jerseyDesigns || []).map(fila => [fila.key, fila]));
+    const disenosDe = filas => [...new Set(filas.filter(fila => fila.jerseyKind === 'champion' && fila.designKey)
+      .flatMap(fila => [fila.designKey, `${fila.designKey}:female`]))].map(clave => disenos.get(clave)).filter(Boolean);
     for (const race of volcado.races) {
       const { assets: oneDayAssets = [], ...oneDayRd } = unDia.get(race.id) || {};
       this.carrerasPorId.set(race.id, race);
@@ -127,6 +133,7 @@ export class DatosInscritos {
         oneDayRd: race.raceFormat === 'one_day' && oneDayRd.id ? oneDayRd : null, oneDayAssets,
         guide: guias.has(race.id) ? firstTechnicalGuide(guias.get(race.id)) : null,
         recuentos: { teams: Number(recuentos.get(race.id)?.teams || 0), riders: Number(recuentos.get(race.id)?.riders || 0) },
+        jerseys: maillots.get(race.id) || [], jerseyDesigns: disenosDe(maillots.get(race.id) || []),
       });
     }
   }
@@ -148,7 +155,10 @@ function consultaInscritos() {
     ["set local timezone = 'UTC';", ''],
     ['select (current_date - 7)::text as since', 'select null::text as since'],
     ['where (p.since is null or coalesce(r."endDate", r."startDate") >= p.since)', 'where ($1::text[] is null or r.id = any($1))'],
-    ['as guides;', `as guides,
+    // Maillots y diseños los añade leerInscritos(): solo los de cada carrera, no la tabla entera.
+    [`(select coalesce(jsonb_agg(jsonb_build_object('key', g.key, 'spec', g.spec) order by g.key), '[]'::jsonb)
+     from champion_jersey_designs g) as "jerseyDesigns";`, `(select '[]'::jsonb) as "jerseyDesigns";`],
+    ['as "jerseyDesigns";', `as "jerseyDesigns",
   (select coalesce(jsonb_agg(jsonb_build_object('raceId', c."raceId", 'teams', c.teams, 'riders', c.riders)), '[]'::jsonb)
      from public.startlist_counts() c where c."raceId" in (select id from scope)) as counts`],
   ];
@@ -159,10 +169,73 @@ function consultaInscritos() {
   return consulta;
 }
 
-/** Inscritos de las carreras `ids`, o de todas con null. */
+/** Inscritos de las carreras `ids`, o de todas con null, con su estado de maillots. */
 export async function leerInscritos(client, ids = null) {
   const { rows } = await client.query(consultaInscritos(), [ids]);
-  return rows[0];
+  const { jerseys, designs } = await leerMaillots(client, rows[0].races.map(race => race.id), 'inscritos');
+  return { ...rows[0], jerseys, jerseyDesigns: designs };
+}
+
+// Maillots de líder y de campeón (js/jerseys.js) de race_jerseys_for_races, en tandas de 10
+// carreras como el build: unos milisegundos por carrera. En una transacción de solo lectura la
+// función calcula sin guardar su caché. Sin permiso de ejecución no hay ninguno y las páginas
+// salen sin maillots, como antes. `tabla`: qué filas (stageRef) lee cada familia.
+export const FUNCION_MAILLOTS = 'public.race_jerseys_for_races(text[])';
+const TABLAS_MAILLOT = {
+  inscritos: `coalesce("stageRef", '') = ''`,
+  orden: `"stageRef" like 'day:%'`,
+  resultados: `coalesce("stageRef", '') <> '' and "stageRef" not like 'day:%'`,
+};
+const TANDA_MAILLOTS = 10;
+let permisoMaillots = { valor: false, hasta: 0 };
+
+/** Si el rol puede leer los maillots. Se vuelve a mirar cada 10 minutos: un GRANT nuevo entra sin reinicio. */
+export async function puedeLeerMaillots(client) {
+  if (Date.now() < permisoMaillots.hasta) return permisoMaillots.valor;
+  const { rows } = await client.query("select has_function_privilege(current_user, $1, 'execute') as si", [FUNCION_MAILLOTS]);
+  permisoMaillots = { valor: rows[0].si === true, hasta: Date.now() + 10 * 60_000 };
+  return permisoMaillots.valor;
+}
+
+/** Diseños de campeón de unas filas de maillots: solo sus claves y la variante «:female». */
+async function leerDisenos(client, jerseys) {
+  const claves = [...new Set(jerseys.filter(fila => fila.jerseyKind === 'champion' && fila.designKey)
+    .flatMap(fila => [fila.designKey, `${fila.designKey}:female`]))];
+  if (!claves.length) return [];
+  return (await client.query('select key, spec from champion_jersey_designs where key = any($1::text[]) order by key', [claves])).rows;
+}
+
+/** { jerseys, designs } de las carreras `ids`: filas de race_jerseys_for_races y los diseños que usan. */
+export async function leerMaillots(client, ids, tabla) {
+  if (!ids?.length || !(await puedeLeerMaillots(client))) return { jerseys: [], designs: [] };
+  const jerseys = [];
+  for (let at = 0; at < ids.length; at += TANDA_MAILLOTS) {
+    const { rows } = await client.query(`select * from public.race_jerseys_for_races($1::text[]) where ${TABLAS_MAILLOT[tabla]}
+      order by "raceId", "stageRef", "globalRiderId"`, [ids.slice(at, at + TANDA_MAILLOTS)]);
+    jerseys.push(...rows);
+  }
+  return { jerseys, designs: await leerDisenos(client, jerseys) };
+}
+
+/** Las filas de resultados_jerseys y resultados_jersey_designs (prerender-resultados.mjs) de las carreras con clasificaciones. */
+export async function maillotsResultados(client, tablas) {
+  const ids = [...new Set((tablas.resultados_stages || []).map(etapa => etapa.raceId))];
+  const { jerseys, designs } = await leerMaillots(client, ids, 'resultados');
+  return { resultados_jerseys: jerseys, resultados_jersey_designs: designs };
+}
+
+/**
+ * Las filas de orden_jerseys, orden_rider_ids y orden_jersey_designs (prerender-auxiliares.mjs) de las
+ * carreras con algún orden de salida; `solo`, solo las de ese conjunto.
+ */
+export async function maillotsOrden(client, tablas, solo = null) {
+  const ids = [...new Set((tablas.days || []).filter(dia => dia.startOrderImportedAt && dia.raceId && (!solo || solo.has(dia.raceId))).map(dia => dia.raceId))];
+  const { jerseys, designs } = await leerMaillots(client, ids, 'orden');
+  if (!jerseys.length) return { orden_jerseys: [], orden_rider_ids: [], orden_jersey_designs: [] };
+  const conMaillot = new Set(jerseys.map(fila => `${fila.raceId}|${fila.globalRiderId}`));
+  const { rows } = await client.query(`select id, "raceId", "globalRiderId" from startlist_riders_resolved
+    where "globalRiderId" is not null and "raceId" = any($1::text[]) order by id`, [[...new Set(jerseys.map(fila => fila.raceId))]]);
+  return { orden_jerseys: jerseys, orden_rider_ids: rows.filter(fila => conMaillot.has(`${fila.raceId}|${fila.globalRiderId}`)), orden_jersey_designs: designs };
 }
 
 const planes = new Map();
@@ -223,15 +296,22 @@ export function archivosPortada(volcado) {
     archivos[`d/cx/${seasonKey}.json`] = JSON.stringify({
       rows: volcado.agenda.filter(race => race.seasonKey === seasonKey).map(race => ({ ...race, featured: destacadas.has(race.id) })),
       rondas: volcado.rondas.filter(race => race.seasonKey === seasonKey),
+      rondasExternas: volcado.rondas_externas?.[seasonKey] || {},
     });
   }
   // Carreras de carretera de Próximas (js/services/proximas-road.js), que el navegador filtra sin Supabase.
   archivos['d/proximas-ruta.json'] = JSON.stringify(volcado.ruta || []);
   archivos['d/cintillo.json'] = JSON.stringify({
-    today_highlights: volcado.today_highlights, races: volcado.races, race_days: volcado.race_days, cx_tournaments: volcado.cx_tournaments,
+    today_highlights: volcado.today_highlights, cintillo_riders: volcado.cintillo_riders || [], cintillo_teams: volcado.cintillo_teams || [], races: volcado.races, race_days: volcado.race_days, cx_tournaments: volcado.cx_tournaments,
     cx_races: volcado.agenda.filter(race => volcado.today_highlights.some(fila => fila.cxRaceId === race.id)),
   });
   return archivos;
+}
+
+/** Jornadas de carretera de la temporada con vídeos o emisiones de Revive, las de la sección Vídeos. */
+export async function leerVideos(client) {
+  const { rows: [{ dias }] } = await client.query('select public.video_feed_days($1::date, null::date) as dias', [RESULTS_SEASON_START]);
+  return dias || [];
 }
 
 /**
@@ -241,7 +321,7 @@ export function archivosPortada(volcado) {
 export async function leerInscritosPorLotes(client, { tamano = 100, pausaMs = 200, informar = null } = {}) {
   const { rows } = await client.query('select distinct "raceId"::text as id from startlist_teams where "raceId" is not null order by 1');
   const ids = rows.map(fila => fila.id);
-  const total = { races: [], teams: [], riders: [], days: [], stages: [], results: [], oneDays: [], guides: [], counts: [] };
+  const total = { races: [], teams: [], riders: [], days: [], stages: [], results: [], oneDays: [], guides: [], counts: [], jerseys: [], jerseyDesigns: [] };
   for (let at = 0; at < ids.length; at += tamano) {
     const inicio = performance.now();
     const lote = await leerInscritos(client, ids.slice(at, at + tamano));
@@ -305,20 +385,30 @@ const TABLAS = {
   start_order_entries: { raza: 'j."raceId"', de: 'start_order_entries d left join race_days j on j.id = d."raceDayId"' },
   // Sin carrera: Últimos resultados, calendario y sitio base las vuelven a leer enteras.
   uci_team_rankings: { raza: 'null', de: 'uci_team_rankings d', id: 'd.gender::text || d.rank::text' },
+  uci_team_triennial_rankings: { raza: 'null', de: 'uci_team_triennial_rankings d', id: 'd.gender::text || d.rank::text' },
   challenge_groups: { raza: 'null', de: 'challenge_groups d' },
   rider_transfers: { raza: 'null', de: 'rider_transfers d' },
   rider_team_affiliations: { raza: 'null', de: 'rider_team_affiliations d' },
+  // Trayectoria de los corredores: solo las páginas de Equipos.
+  uci_team_seasons: { raza: 'null', de: 'uci_team_seasons d', id: 'd."uciTeamId" || d.year::text' },
+  rider_uci_seasons: {
+    grande: true,
+    filas: `select d."riderId" as id, count(*)::text || ':' || coalesce(sum(d.xmin::text::bigint), 0)::text as x, null::text as r
+              from rider_uci_seasons d group by d."riderId"`,
+  },
   race_featured_overrides: { raza: 'null', de: 'race_featured_overrides d', id: 'd."raceId"::text' },
-  cx_results: { raza: 'null', de: 'cx_results d' },
-  cx_startlist_riders: { raza: 'null', de: 'cx_startlist_riders d' },
+  // Ciclocross con su ficha (cxRaceId): se repinta esa prueba y las de su torneo (tools/publicacion/cx-cambios.mjs).
+  cx_results: { raza: 'null', cx: 'd."raceId"', de: 'cx_results d' },
+  cx_startlist_riders: { raza: 'null', cx: 'd."raceId"', de: 'cx_startlist_riders d' },
+  // Sin ficha: repintan la temporada CX entera.
   cx_teams: { raza: 'null', de: 'cx_teams d' },
   cx_standings_state: { raza: 'null', de: 'cx_standings_state d', id: 'd.ctid::text' },
   cx_tournament_standings: { raza: 'null', de: 'cx_tournament_standings d' },
   // Portada: cualquier cambio la vuelve a leer entera, sin carrera.
-  cx_races: { raza: 'null', de: 'cx_races d', portada: true },
-  cx_race_categories: { raza: 'null', de: 'cx_race_categories d', portada: true },
-  cx_broadcasts: { raza: 'null', de: 'cx_broadcasts d', portada: true },
-  cx_videos: { raza: 'null', de: 'cx_videos d', portada: true },
+  cx_races: { raza: 'null', cx: 'd.id', de: 'cx_races d', portada: true },
+  cx_race_categories: { raza: 'null', cx: 'd."raceId"', de: 'cx_race_categories d', portada: true },
+  cx_broadcasts: { raza: 'null', cx: 'd."raceId"', de: 'cx_broadcasts d', portada: true },
+  cx_videos: { raza: 'null', cx: 'd."raceId"', de: 'cx_videos d', portada: true },
   cx_tournaments: { raza: 'null', de: 'cx_tournaments d', portada: true },
   cx_race_featured: { raza: 'null', de: 'cx_race_featured d', portada: true, id: 'd."cxRaceId"::text' },
   today_highlights: { raza: 'null', de: 'today_highlights d', portada: true },
@@ -331,16 +421,87 @@ const TABLAS = {
   riders_women: { raza: 'd.id', de: 'riders_women d', abanico: 'select distinct "raceId"::text as r, "globalRiderId"::text as origen from startlist_riders where "globalRiderId" = any($1)' },
   // Nombres anteriores de un corredor: repintan las carreras donde figura.
   rider_name_history: { raza: 'd."riderId"', de: 'rider_name_history d', abanico: 'select distinct "raceId"::text as r, "globalRiderId"::text as origen from startlist_riders where "globalRiderId" = any($1)' },
+  // Diseño de un maillot de campeón: las carreras con inscritos en que lo lleva alguien (unos segundos
+  // de race_jerseys_for_races; un diseño cambia pocas veces). Sin permiso sobre la función, sin vigilar.
+  champion_jersey_designs: {
+    raza: 'd.key', de: 'champion_jersey_designs d', id: 'd.key', requiere: FUNCION_MAILLOTS,
+    abanico: `with j as (select * from public.race_jerseys_for_races(array(select distinct "raceId"::text from startlist_riders where "raceId" is not null)))
+      select distinct j."raceId"::text as r, k.origen from j join unnest($1::text[]) k(origen) on k.origen in (j."designKey", j."designKey" || ':female')`,
+  },
 };
 
 const firmaDe = tabla => `select '${tabla}' as tabla, count(*)::text as n, coalesce(sum(xmin::text::bigint), 0)::text as s from ${tabla}`;
 const PASADAS_GRANDES = 15;
 
+const CONTROL_TRANSACCION = /^\s*(begin|start\s+transaction|commit|end|rollback|abort)\b/i;
+
+/**
+ * Solo lectura sin SET de sesión. Por el pooler de transacciones (Supavisor, puerto 6543) un SET de sesión
+ * se queda en la conexión de servidor compartida y deja en solo lectura a los demás clientes de cc_agent
+ * («cannot execute SELECT FOR UPDATE in a read-only transaction»). Cada consulta suelta va en su propia
+ * transacción de solo lectura; un BEGIN del llamador pasa a solo lectura con SET TRANSACTION y sus consultas
+ * van tal cual hasta el COMMIT o ROLLBACK. Las consultas sueltas esperan turno: no se cuelan en una
+ * transacción a medio abrir.
+ */
+function soloLecturaPorTransaccion(client) {
+  const consultar = client.query.bind(client);
+  const LOCAL = "set transaction read only; set local timezone = 'UTC'";
+  let cola = Promise.resolve();
+  const turno = () => {
+    let soltar;
+    const antes = cola;
+    cola = new Promise(resolve => { soltar = resolve; });
+    return antes.then(() => soltar);
+  };
+  let soltarTransaccion = null;
+  client.query = async (consulta, ...resto) => {
+    const texto = typeof consulta === 'string' ? consulta : consulta?.text;
+    const control = typeof texto === 'string' ? texto.match(CONTROL_TRANSACCION)?.[1].toLowerCase() : null;
+    const abre = control === 'begin' || control?.startsWith('start');
+    if (soltarTransaccion) {
+      if (!control || abre) return consultar(consulta, ...resto);
+      try { return await consultar(consulta, ...resto); } finally { soltarTransaccion(); soltarTransaccion = null; }
+    }
+    if (control && !abre) return consultar(consulta, ...resto);
+    const soltar = await turno();
+    if (abre) {
+      let abierta = false;
+      try {
+        const resultado = await consultar(consulta, ...resto);
+        abierta = true;
+        await consultar(LOCAL);
+        soltarTransaccion = soltar;
+        return resultado;
+      } catch (error) {
+        if (abierta) await consultar('rollback').catch(() => {});
+        soltar();
+        throw error;
+      }
+    }
+    try {
+      await consultar('begin read only');
+      try {
+        await consultar(LOCAL);
+        const resultado = await consultar(consulta, ...resto);
+        await consultar('commit');
+        return resultado;
+      } catch (error) {
+        await consultar('rollback').catch(() => {});
+        throw error;
+      }
+    } finally {
+      soltar();
+    }
+  };
+  return client;
+}
+
 /** Conexión persistente en solo lectura. */
 export async function conectar() {
   loadEnv();
   // En el VPS, el rol de solo lectura; en local, el de agentes.
-  const url = process.env.PUBLICADOR_DATABASE_URL || databaseUrl();
+  const publicador = process.env.PUBLICADOR_DATABASE_URL;
+  const url = publicador || databaseUrl();
   if (!url) throw new Error('Falta PUBLICADOR_DATABASE_URL o AGENT_DATABASE_URL');
   const { default: pg } = await import('pg');
   // Un reinicio de la base puede dejar el socket medio abierto: sin límites, el proceso esperaría
@@ -349,8 +510,9 @@ export async function conectar() {
   // La caída se ve en la consulta siguiente; sin oyente, el evento terminaría el proceso.
   client.on('error', () => {});
   await client.connect();
-  await client.query(`set session characteristics as transaction read only; set timezone = 'UTC'`);
-  return client;
+  // cc_publicador ya es de solo lectura por rol (ALTER ROLE … default_transaction_read_only) y la base usa
+  // UTC; el rol de agentes (AGENT_DATABASE_URL, por el pooler) no: cada consulta en su transacción.
+  return publicador ? client : soloLecturaPorTransaccion(client);
 }
 
 /** Todas las jornadas, con la consulta del volcado del build. */
@@ -406,6 +568,12 @@ export class Senal {
   async iniciar() {
     const { rows: legibles } = await this.client.query("select t from unnest($1::text[]) t where has_table_privilege(current_user, 'public.' || t, 'select')", [Object.keys(TABLAS)]);
     const tablas = new Set(legibles.map(fila => fila.t));
+    // Las que necesitan además ejecutar una función (su abanico).
+    for (const [tabla, { requiere }] of Object.entries(TABLAS)) {
+      if (!requiere || !tablas.has(tabla)) continue;
+      const { rows: [permiso] } = await this.client.query("select has_function_privilege(current_user, $1, 'execute') as si", [requiere]);
+      if (permiso.si !== true) tablas.delete(tabla);
+    }
     this.sinPermiso = Object.keys(TABLAS).filter(tabla => !tablas.has(tabla));
     this.consultaFirmas = [...tablas].map(firmaDe).join(' union all ');
     this.consultaLigera = [...tablas].filter(tabla => !TABLAS[tabla].grande).map(firmaDe).join(' union all ');

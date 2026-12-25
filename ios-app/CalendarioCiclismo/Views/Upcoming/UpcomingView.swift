@@ -1,5 +1,4 @@
 import SwiftUI
-import TipKit
 
 /// Pantalla Próximas (Ciclocross y Carretera) en SwiftUI nativo.
 /// Adapta las tres franjas de la web (`Esta semana` / `Próxima cita`,
@@ -130,10 +129,17 @@ struct UpcomingView: View {
     private var actionBar: some View {
         HStack(spacing: 12) {
             // Día de hoy: Próximas no tiene selector de días (ese vive en Hoy).
-            Text(DateFormatting.formatDayMonth(viewModel.todayKey))
-                .ccFont(.s14, weight: .medium)
-                .foregroundStyle(AppTheme.textMuted)
-                .lineLimit(1)
+            // En carretera abre Calendario en su mes; en ciclocross es texto:
+            // Calendario es solo de carretera.
+            if discipline == .cyclocross {
+                Text(DateFormatting.formatDayMonth(viewModel.todayKey))
+                    .ccFont(.s14, weight: .medium)
+                    .foregroundStyle(AppTheme.textMuted)
+                    .lineLimit(1)
+                    .frame(minHeight: 32)
+            } else {
+                CalendarDateButton(dateKey: viewModel.todayKey)
+            }
 
             Spacer(minLength: 0)
 
@@ -632,8 +638,10 @@ struct UpcomingView: View {
         let materials = event.isGroup ? [] : UpcomingLogic.withUnderwayResults(
             UpcomingLogic.roadMaterials(event, coverage: roadCoverage(event), todayKey: viewModel.todayKey),
             underway: underway,
-            hasInfo: UpcomingLogic.roadHasInfo(event),
-            hasResults: viewModel.roadResultRaceIds.contains(event.race.id)
+            // Con ficha: sin jornadas, la tarjeta abre la lista y no hay Resultados.
+            hasInfo: !event.days.isEmpty,
+            hasResults: viewModel.roadResultRaceIds.contains(event.race.id),
+            standings: roadStandings(event)
         )
         let femaleMark = UpcomingLogic.roadNeedsFemaleMark(event, femaleOnlyFilter: filterStore.road.femaleOnly)
         let badgeLabel: String? = event.uciCategory.map { femaleMark ? "\($0) ♀" : $0 }
@@ -1104,6 +1112,9 @@ struct UpcomingView: View {
         switch kind {
         case .list:
             StartlistIcon(size: size)
+        case .startOrder:
+            Image(ccSymbol: "asset.startOrder")
+                .font(.system(size: size, weight: .semibold))
         case .schedule:
             Image(ccSymbol: "clock")
                 .font(.system(size: size, weight: .semibold))
@@ -1135,7 +1146,7 @@ struct UpcomingView: View {
     private func materialColor(_ kind: UpcomingMaterialKind) -> Color {
         switch kind {
         case .list: AppTheme.UpcomingMaterial.list
-        case .schedule: AppTheme.UpcomingMaterial.schedule
+        case .schedule, .startOrder: AppTheme.UpcomingMaterial.schedule
         case .guide: AppTheme.UpcomingMaterial.guide
         case .map: AppTheme.UpcomingMaterial.map
         case .route: AppTheme.UpcomingMaterial.route
@@ -1193,7 +1204,7 @@ struct UpcomingView: View {
         case .tv:
             // TV: el Programa se desplaza a su panel de TV.
             openCxRace(race, anchor: "tv")
-        case .schedule, .route, .profile:
+        case .schedule, .route, .profile, .startOrder:
             openCxRace(race, anchor: "programme")
         }
     }
@@ -1210,6 +1221,12 @@ struct UpcomingView: View {
     }
 
     private func openRoadRace(_ event: UpcomingRoadEvent) {
+        // Sin jornadas publicadas pero con lista: la lista, sin aviso.
+        if !event.isGroup, event.days.isEmpty,
+           RaceLogic.opensStartlistDirectly(event.race, hasPublishedDays: false) {
+            placeholderItem = PlaceholderModalItem(race: event.race, raceDay: nil, websiteUrl: event.race.websiteUrl, hasPublishedDays: false)
+            return
+        }
         guard UpcomingLogic.roadHasInfo(event) else {
             placeholderItem = PlaceholderModalItem(race: event.race, raceDay: nil, websiteUrl: event.race.websiteUrl)
             return
@@ -1221,8 +1238,13 @@ struct UpcomingView: View {
         }
     }
 
+    /// «Así está la carrera» abre la General de la última etapa con datos.
     private func openRoadResults(_ event: UpcomingRoadEvent) {
-        onNavigateRoad(.results(event.race.id, nil, nil))
+        onNavigateRoad(roadStandings(event) ? .standings(event.race.id) : .results(event.race.id, nil, nil))
+    }
+
+    private func roadStandings(_ event: UpcomingRoadEvent) -> Bool {
+        UpcomingLogic.roadStandings(event, resultDayIds: viewModel.roadResultDayIds, todayKey: viewModel.todayKey)
     }
 
     private func openRoadMaterial(_ event: UpcomingRoadEvent, kind: UpcomingMaterialKind) {
@@ -1237,6 +1259,12 @@ struct UpcomingView: View {
                 ? (event.members.first { !($0.startlistImportedAt ?? "").isEmpty } ?? targetRace)
                 : event.race
             onNavigateRoad(.startlist(listRace.id))
+        case .startOrder:
+            if let day = UpcomingLogic.roadStartOrderDay(event, todayKey: viewModel.todayKey) {
+                onNavigateRoad(.startOrder(day.id))
+            } else {
+                onNavigateRoad(.race(targetRace.id))
+            }
         case .route:
             if let day = UpcomingLogic.roadMaterialDay(event, kind: .route, todayKey: viewModel.todayKey) {
                 onNavigateRoad(.stage(day.id))

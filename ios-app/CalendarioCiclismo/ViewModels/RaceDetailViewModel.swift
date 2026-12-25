@@ -8,6 +8,8 @@ final class RaceDetailViewModel {
     var days: [EnrichedRaceDay] = []
     var isLoading = false
     var error: String?
+    /// La red ya respondió: `days` es la lista publicada y no la de la caché.
+    var hasLoaded = false
 
     /// Instantánea de la ficha guardada en disco para pintarla al instante
     /// en la siguiente visita mientras llega la red.
@@ -49,6 +51,7 @@ final class RaceDetailViewModel {
             let result = try await fetch()
             race = result.race
             days = result.days
+            hasLoaded = true
             await CacheManager.shared.save(
                 Snapshot(race: result.race, days: result.days),
                 forKey: CacheManager.raceDetailKey(result.race.id)

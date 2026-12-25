@@ -1,0 +1,390 @@
+/* Equipos y Corredores (6.0): lo que falta sobre app.css, fichajes.css y
+   resultados.css. Sale de las maquetas aprobadas de Equipos. */
+
+/* ── Portada ─────────────────────────────────────────────────────── */
+.eq-div-block .tr-section-title { margin-top: 0; }
+.eq-div-block .tr-section-title span:not(.sep) { color: var(--text-muted); font-weight: 500; }
+/* Escritorio: las cuatro divisiones a la vez, sin conmutador. Móvil y tableta:
+   conmutador y, debajo, una división con su título y su número de equipos. */
+@media (min-width: 1146px) {
+  .eq-home .tr-div-btns { display: none; }
+  .eq-home .eq-div-block[hidden] { display: block; }
+  .eq-div-block + .eq-div-block { margin-top: 1.75rem; }
+}
+/* Móvil: el título ya va en la barra superior; el h1 queda para lectores y buscadores. */
+@media (max-width: 600px) {
+  .eq-portada-titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Nombre del equipo en hasta dos líneas, con puntos suspensivos si no cabe. */
+.eq-home .tr-team-card__name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* ── Interior de equipo ──────────────────────────────────────────── */
+.eq-team .tr-team-sections { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+@media (max-width: 760px) {
+  .eq-team .tr-team-sections { grid-template-columns: 1fr; }
+  .eq-team .tr-team-header__top { align-items: center; gap: 8px; }
+  .eq-team .tr-team-header__name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .eq-team .tr-team-header__cat { flex: 0 0 auto; white-space: nowrap; }
+}
+.eq-team .tr-section-title span { color: var(--text-muted); font-weight: 500; }
+
+.eq-avatar { display: block; flex: none; object-fit: cover; border-radius: var(--radius-sm); background: var(--control-bg); }
+.eq-avatar--sm { width: 32px; height: 32px; }
+.eq-avatar--lg { width: 128px; height: 128px; border-radius: var(--radius); }
+.eq-avatar--ini { display: flex; align-items: center; justify-content: center; font: 700 var(--fs-1)/1 var(--font-display); }
+.eq-avatar--lg.eq-avatar--ini { font-size: 40px; }
+.eq-roster-row { padding-block: 6px; }
+.eq-roster-row .tr-row__flag { width: 1.3em; }
+.eq-age { flex: none; color: var(--text-muted); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+/* Puesto en el ránking UCI: solo a la vista cuando la lista se ordena por ránking. */
+.eq-rank { display: none; flex: none; min-width: 3.5em; text-align: right; color: var(--text-muted); font-size: var(--fs-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.eq-roster-list[data-orden="uci"] .eq-rank { display: inline-block; }
+
+/* Listas de carreras dentro de una columna: sin el ancho de página de .feed-day. */
+/* Una sola columna: sin la rejilla de dos de Últimos resultados (desde 761 px). */
+.feed-day.eq-month { display: block; width: auto; max-width: none; }
+.feed-day.eq-month > .feed-day__hdr { margin-bottom: 0.3rem; }
+.eq-month:first-child > .feed-day__hdr { margin-top: 0; }
+.eq-list .feed-day.eq-month > .feed-row { margin: 0.35rem 0; }
+.eq-pos {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; min-width: 2.6em; justify-content: flex-end;
+  font: 700 var(--fs-4)/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--text);
+}
+.eq-pos--win { color: var(--accent-text); }
+.eq-pos__icon { width: 0.85em; height: 0.85em; }
+.eq-pos--irm { font-size: var(--fs-2); color: var(--text-muted); }
+.eq-more { text-align: center; padding-top: 0.6rem; }
+/* Botón «Más» / «Menos» junto al titular de Calendario previsto (ficha de corredor):
+   discreto y sin aumentar la altura de la cabecera. */
+.eq-head-more {
+  flex: none;
+  min-width: 28px;
+  min-height: 28px;
+  margin-block: -6px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-text);
+  font: 600 var(--fs-2)/1.2 var(--font-body);
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+.eq-head-more:hover { background: var(--hover-bg); }
+.eq-head-more:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.eq-note { font-size: var(--fs-2); color: var(--text-muted); margin: -0.3rem 0 0.6rem; }
+
+/* ── Ficha de corredor ───────────────────────────────────────────── */
+.eq-rider { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 24px; align-items: start; padding-top: 0.75rem; }
+/* Igual que el arranque (.tr-main 1rem + .eq-rider 0.75rem): así no sube 16 px al empezar a desplazar. */
+.eq-rider__side { position: sticky; top: calc(var(--site-header-h, 56px) + 1.75rem); }
+.eq-rider__main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
+@media (max-width: 1145px) { .eq-rider__main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .eq-rider { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .eq-rider__side { position: static; }
+}
+.eq-rider__main .tr-section-title { margin-top: 0; }
+.eq-rider__main section + section { padding-top: 0; }
+@media (max-width: 1145px) { .eq-rider__main section + section { padding-top: 1.75rem; } }
+
+.eq-card { background: var(--bg-card); box-shadow: var(--card-shadow); border-radius: var(--radius); overflow: hidden; }
+.eq-card__head { display: flex; gap: 14px; align-items: center; padding: 14px; }
+.eq-card__id { flex: 1 1 auto; min-width: 0; }
+.eq-card__name { margin: 0; font: 700 var(--fs-5)/1.2 var(--font-display); overflow-wrap: anywhere; }
+.eq-card__meta { margin: 6px 0 0; font-size: var(--fs-2); color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+.eq-facts { margin: 0; border-top: 1px solid var(--border); }
+.eq-facts__row { display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 9px 14px; font-size: var(--fs-3); }
+.eq-facts__row + .eq-facts__row { border-top: 1px solid var(--border); }
+.eq-facts dt { color: var(--text-muted); flex: none; }
+.eq-facts dd { margin: 0; text-align: right; min-width: 0; font-weight: 500; }
+.eq-team-link { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-text); text-decoration: none; font-weight: 600; }
+.eq-place { display: inline-flex; align-items: center; gap: 6px; }
+.eq-team-dot { width: 12px; height: 12px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent); }
+@media (max-width: 760px) {
+  .eq-avatar--lg { width: 96px; height: 96px; }
+  .eq-avatar--lg.eq-avatar--ini { font-size: 32px; }
+}
+
+/* ─── Listas compactas y tabla de resultados (2026-12-20) ─────────────── */
+.eq-lines { background: var(--bg-card); box-shadow: var(--card-shadow); border-radius: var(--radius); overflow: hidden; }
+.eq-line { display: grid; grid-template-columns: 5.8em minmax(0, 1fr) 4.2em; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px; font-size: var(--fs-3); color: var(--text); text-decoration: none; }
+.eq-line + .eq-line { border-top: 1px solid var(--border); }
+.eq-line:hover { background: var(--control-bg); }
+.eq-line--res { grid-template-columns: 5.8em minmax(0, 1fr) 7.6em 2.4em; }
+.eq-line--res .eq-line__cat { display: none; }
+.eq-line__date { color: var(--text-muted); font-size: var(--fs-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.eq-line__race { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.eq-line__race img { flex: none; }
+.eq-line__name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eq-line__cat { color: var(--text-muted); font-size: var(--fs-2); white-space: nowrap; }
+.eq-line__rider { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eq-line__pos { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.eq-line__pos.is-win, .eq-res__pos.is-win, .eq-res__sub .eq-res__pos.is-win { color: var(--accent-text); font-weight: 700; }
+.eq-line__pos.is-irm, .eq-res__pos.is-irm, .eq-res__sub .eq-res__pos.is-irm { color: var(--text-muted); font-weight: 600; font-size: var(--fs-1); }
+.eq-s { display: none; }
+
+.eq-res-wrap { background: var(--bg-card); box-shadow: var(--card-shadow); border-radius: var(--radius); overflow: hidden; }
+.eq-res { width: 100%; border-collapse: collapse; font-size: var(--fs-3); }
+.eq-res th { text-align: left; font-size: var(--fs-1); font-weight: 600; color: var(--text-muted); padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.eq-res td { padding: 0 10px; height: 30px; white-space: nowrap; }
+.eq-res a { color: inherit; text-decoration: none; }
+.eq-res a:hover { text-decoration: underline; }
+.eq-res tbody + tbody .eq-res__race td { border-top: 1px solid var(--border); }
+.eq-res__race td { height: 36px; font-weight: 600; }
+.eq-res__race .eq-res__name a { font-weight: 700; }
+.eq-res__sub td { color: var(--text-muted); font-size: var(--fs-2); height: 26px; }
+.eq-res__sub .eq-res__name { padding-left: calc(10px + 1.2em + 6px); }
+.eq-res__sub .eq-res__pos:not(.is-win):not(.is-irm) { color: var(--text); }
+.eq-res__sub.is-win .eq-res__name > a:not(.eq-res__gcpos), .eq-res__sub.is-win .eq-res__name > span:not(.eq-res__gcpos):not(.eq-res__route):not(.stage-type) { color: var(--text); font-weight: 700; }
+.eq-res__date { width: 7.6em; color: var(--text-muted); font-weight: 400 !important; font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.eq-res__pos { width: 3em; text-align: right !important; font-weight: 700; font-variant-numeric: tabular-nums; }
+.eq-res__name { width: auto; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.eq-res__name img { margin-right: 4px; }
+.eq-res__gc { color: var(--text-muted); font-weight: 400; }
+.eq-res__cat { width: 4.4em; color: var(--text-muted); font-weight: 400 !important; font-size: var(--fs-2); }
+.eq-res__num { width: 4.6em; text-align: right !important; font-variant-numeric: tabular-nums; }
+.eq-res__race .eq-res__num { font-weight: 500; }
+
+.eq-rider__main { display: block; }
+.eq-rider__main > section + section { padding-top: 1.75rem !important; }
+.eq-list .eq-more { margin-top: 0.6rem; }
+
+@media (max-width: 760px) {
+  .eq-l { display: none; }
+  .eq-s { display: inline; }
+  .eq-line { grid-template-columns: 3.6em minmax(0, 1fr) 3.6em; gap: 8px; }
+  .eq-line--res { grid-template-columns: 3.6em minmax(0, 1fr) 5.8em 2.4em; }
+  .eq-res__race .eq-res__gc { display: none; }
+  .eq-res__km, .eq-res__pts, .eq-res__cat { display: none; }
+  .eq-res__date { width: 3.8em; }
+  .eq-res td, .eq-res th { padding-left: 8px; padding-right: 8px; }
+}
+
+/* ─── Segunda ronda (2026-12-20): logos, badges, maillots, años ──────── */
+.eq-logo { width: 24px; height: 24px; }
+.eq-line { grid-template-columns: 5.8em minmax(0, 1fr) auto; }
+.eq-line--res { grid-template-columns: 5.8em minmax(0, 1fr) 7.6em 2.4em; }
+.eq-line__race { gap: 7px; }
+.eq-line__cat .badge, .eq-res__cat .badge { height: 1.25rem; padding-block: 0; }
+.eq-line-year { padding: 10px 12px 4px; font: 700 var(--fs-2)/1.2 var(--font-display); color: var(--text-muted); }
+.eq-line-year + .eq-line { border-top: 0; }
+.eq-line + .eq-line-year { border-top: 1px solid var(--border); margin-top: 0; }
+
+/* Plantilla: lista desde 761 px; en móvil, tarjeta con dos corredores por fila (2026-12-21). */
+.eq-avatar--md { width: 40px; height: 40px; }
+.eq-roster-tiles, .eq-roster-more { display: none; }
+@media (max-width: 760px) {
+  .eq-roster-list { display: none; }
+  .eq-roster-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; border-radius: var(--radius); background: var(--bg-card); box-shadow: var(--card-shadow); }
+  .eq-roster-tiles:not(.is-open) > .eq-tile:nth-child(n + 13) { display: none; }
+  .eq-roster-more { display: block; }
+  .eq-tile { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 6px 8px; border-top: 1px solid var(--border); color: var(--text); text-decoration: none; }
+  .eq-tile:nth-child(-n + 2) { border-top: 0; }
+  .eq-tile:nth-child(even) { border-left: 1px solid var(--border); }
+  .eq-tile__body { flex: 1; min-width: 0; line-height: 1.25; }
+  .eq-tile__top { display: flex; align-items: center; gap: 5px; font-size: var(--fs-1); color: var(--text-muted); }
+  .eq-tile__top :is(.eq-age, .eq-tile__rank) { margin-left: auto; font-size: inherit; }
+  .eq-tile__rank { display: none; flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .eq-roster-tiles[data-orden="uci"] .eq-tile__rank { display: inline; }
+  .eq-roster-tiles[data-orden="uci"] .eq-age { display: none; }
+  .eq-tile__first { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .eq-tile__last { display: block; font-size: var(--fs-3); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 760px) and (hover: hover) {
+  a.eq-tile:hover { background: var(--hover-bg); }
+}
+
+/* Tabla de resultados: sin kilómetros; logo, maillot y tipo de crono. */
+.eq-res__race-cell { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.eq-res__race-cell > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.eq-res__race-cell img.flag-img--outlined { margin-right: 0; }
+.eq-res__race .eq-res__gc { font-weight: 400; color: var(--text-muted); flex: none; }
+.eq-res .stage-type { font-weight: 600; font-size: var(--fs-1); flex: none; }
+.eq-res__sub .stage-type { margin-left: 4px; }
+.eq-res__sub .eq-res__name { padding-left: calc(10px + 24px + 7px); }
+.eq-res__route { color: var(--text-muted); margin-left: 0; }
+/* Separador: filete vertical simétrico, sin espacios literales ni text-indent
+   (evita el hueco extra antes del filete en WebKit/Safari). */
+.eq-res__route .sep { margin-inline: 6px; text-indent: 0; font-size: 0; line-height: 0; height: 0.78rem; vertical-align: -0.1em; }
+.eq-res .cc-jersey-mark { vertical-align: -3px; margin-left: 7px; }
+.eq-res__race-cell .cc-jersey-mark { margin-left: 0; }
+/* Separación: cada etapa con su filete; cada carrera, con aire encima. */
+.eq-res__sub td { border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); height: 28px; }
+.eq-res tbody + tbody .eq-res__race td { border-top: 1px solid var(--border); }
+.eq-res tbody:has(.eq-res__sub) + tbody .eq-res__race td, .eq-res tbody:has(.eq-res__sub) .eq-res__race td { border-top-width: 2px; }
+.eq-res__cat { width: 4.8em; }
+
+/* Pestañas de temporada, con el conmutador de Mercado. */
+.eq-years { gap: 0; width: max-content; max-width: 100%; border-radius: var(--radius-sm); overflow: hidden; background: var(--control-bg); }
+.eq-years .tr-div-btn { border-radius: 0; }
+.eq-years .tr-div-btn + .tr-div-btn { border-left: 1px solid var(--control-sep); }
+
+@media (max-width: 760px) {
+  .eq-line { grid-template-columns: 3.6em minmax(0, 1fr) auto; }
+  .eq-line--res { grid-template-columns: 3.6em minmax(0, 1fr) 5.8em 2.4em; }
+  .eq-res__sub .eq-res__name { padding-left: 8px; }
+  .eq-res__route { display: block; margin: 0; font-size: var(--fs-1); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+  .eq-res__route .sep { display: none; }
+  .eq-res__sub td { height: auto; padding-top: 4px; padding-bottom: 4px; }
+}
+@media (max-width: 760px) {
+  /* Con logo basta: sin bandera en las listas, para que quepa el nombre. */
+  .eq-line__race img.flag-img--outlined { display: none !important; }
+  .eq-line--res { grid-template-columns: 3.4em minmax(0, 1fr) 5.4em 1.8em; }
+}
+
+/* ─── Tercera ronda (2026-12-20): fechas en números, ordinales, general por etapa ── */
+.eq-line { grid-template-columns: 4.6em minmax(0, 1fr) auto; }
+.eq-line--res { grid-template-columns: 4.6em minmax(0, 1fr) auto 2.8em; }
+.eq-line__rider { text-align: right; }
+.eq-res__date { width: 5.2em; color: var(--text-muted); font-weight: 400 !important; font-size: var(--fs-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.eq-res__pos { width: 3.4em; }
+/* El hueco del logo en las etapas lleva el puesto en la general tras esa etapa. */
+.eq-res__sub .eq-res__name { padding-left: 10px; }
+.eq-res__gcpos { display: inline-block; min-width: 2.65em; margin-right: 6px; font-size: var(--fs-0, 0.7rem); font-weight: 600; color: var(--accent-text); text-align: center; vertical-align: 1px; font-variant-numeric: tabular-nums; }
+.eq-res__gcpos.is-leader { font-weight: 800; }
+.eq-res__pts { color: var(--text-muted); }
+.eq-res__pts[title] { cursor: help; }
+/* Temporada recién empezada: cada año con su cabecera y su resumen. */
+.eq-res__year td { height: auto; padding: 12px 10px 5px; border-top: 0; font-weight: 400; }
+.eq-res tbody + .eq-res__year td { border-top: 2px solid var(--border); }
+.eq-res__year-n { font: 700 var(--fs-3)/1.2 var(--font-display); margin-right: 10px; }
+.eq-res__year + tbody .eq-res__race td { border-top: 0 !important; }
+/* Resumen del año junto al selector. */
+.eq-years-bar { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.eq-years-bar .tr-section-title { margin: 0; }
+.eq-years-bar .eq-years { margin: 0; }
+.eq-years-sum { font-size: var(--fs-2); color: var(--text-muted); white-space: nowrap; }
+.eq-years-sum[hidden] { display: none; }
+
+/* Cabecera del corredor: bandera junto al nombre; en móvil, compacta en tres líneas. */
+.eq-card__name img { vertical-align: 0.05em; margin-right: 2px; }
+.eq-card__compact { display: none; }
+/* Equipo con su cuadro de tres franjas y el nombre en negrita, como en Resultados. */
+.eq-card__team { color: var(--text); text-decoration: none; }
+.eq-card__team strong, .eq-card__body { font-weight: 700; color: var(--text); }
+.eq-facts strong { font-weight: 700; }
+.eq-team-link .team-stripes { margin-right: 0; }
+@media (max-width: 760px) {
+  .eq-card__head { padding: 12px; gap: 12px; }
+  .eq-card--colored .eq-card__head { background: var(--eq-bg); color: var(--eq-fg); }
+  .eq-card--colored .eq-card__compact .eq-card__line,
+  .eq-card--colored .eq-card__team,
+  .eq-card--colored .eq-card__team strong,
+  .eq-card--colored .eq-card__body { color: var(--eq-fg); }
+  .eq-card--colored .sep { color: var(--eq-fg); background: var(--eq-fg); opacity: 0.65; }
+  .eq-card--colored .eq-avatar--ini { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--eq-fg) 25%, transparent); }
+  .eq-card__compact { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+  .eq-card__compact .eq-card__line { display: flex; flex-wrap: nowrap; align-items: center; margin: 0; font-size: var(--fs-2); line-height: 1.25; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
+  .eq-card__shrink { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .eq-card__fixed { flex: 0 0 auto; white-space: nowrap; }
+  .eq-card__sep { flex: 0 0 auto; margin-inline: 6px; }
+  .eq-card__team { display: flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
+  .eq-card__team .team-stripes { flex: 0 0 auto; margin-right: 0; }
+  .eq-card__team strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .eq-card__compact .eq-place { display: flex; max-width: 100%; min-width: 0; gap: 4px; }
+  .eq-card__compact .eq-place img { flex: 0 0 auto; }
+  .eq-card__compact .eq-place > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .eq-card .eq-facts { display: none; }
+  .eq-card__name { font-size: var(--fs-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .eq-card__head .eq-avatar--lg { width: 80px; height: 80px; }
+
+  /* Fechas compactas en una línea (17-22/1, 28/8-2/9) con banderas en las listas. */
+  .eq-line__race img.flag-img--outlined { display: inline-block !important; }
+  .eq-line { grid-template-columns: 4.8em minmax(0, 1fr) auto; gap: 7px; }
+  .eq-line--res { grid-template-columns: 4.8em minmax(0, 1fr) auto 2.6em; }
+  .eq-line__race { gap: 5px; }
+  .eq-res__date { width: 5.2em; padding-right: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .eq-res__sub .eq-res__name { padding-left: 8px; }
+  .eq-res__route { padding-left: calc(2.65em + 6px); }
+  .eq-res__gcpos { vertical-align: baseline; }
+  .eq-res__year td { padding-left: 8px; }
+  .eq-years-bar { gap: 6px 10px; }
+}
+
+/* Enlaces a cada clasificación y resumen del año en negrita. */
+.eq-res__pos a, .eq-res__sub--clasif .eq-res__name a { color: inherit; }
+a.eq-res__gcpos { text-decoration: none; }
+a.eq-res__gcpos:hover { text-decoration: underline; }
+.eq-years-sum strong { font-weight: 700; color: var(--text-muted); }
+.eq-res a.eq-res__gcpos { color: var(--accent-text); }
+
+/* ─── Web publicada ─────────────────────────────────────────────────── */
+/* Filas de más (Ver todas, Ver todos, Más): en el HTML, ocultas hasta el botón. */
+.eq-lines [hidden], .eq-res [hidden], .eq-roster-list [hidden], .eq-roster-tiles [hidden] { display: none; }
+/* Plantilla sin ninguna foto: sin columna de miniatura. */
+.eq-roster--sin-fotos .eq-roster-row .eq-avatar { display: none; }
+/* Sin JS, el botón de división de la portada no hace nada: enlaces a cada bloque. */
+.eq-home .tr-div-btn { text-decoration: none; }
+.eq-404 { text-align: center; padding: 3rem 1rem; }
+.eq-404 p { color: var(--text-muted); }
+.eq-404 .feed-more { display: inline-flex; align-items: center; justify-content: center; margin-top: 0.75rem; border-radius: var(--radius-pill); text-decoration: none; }
+
+.eq-sort[hidden], .eq-sort [hidden] { display: none; }
+
+/* Enlace a las altas y bajas del equipo en Fichajes, junto al conmutador de orden. */
+.eq-head-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+a.eq-head-more { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* Edad media de la plantilla: en móvil no cabe en la línea. */
+.eq-avg .sep { margin-inline: 0 6px; }
+@media (max-width: 760px) { .eq-avg { display: none; } }
+
+/* Victorias: qué ganó (etapa o general), tras el nombre de la carrera, que cede el espacio. */
+.eq-list .tr-section-title > span:not(.sep) { color: var(--text-muted); font-weight: 500; }
+.eq-line__what { flex: none; color: var(--text-muted); font-size: var(--fs-2); white-space: nowrap; }
+.eq-line__what .stage-type { margin-left: 3px; font-weight: 600; font-size: var(--fs-1); }
+
+/* ── Trayectoria del corredor ──────────────────────────────────────────── */
+.eq-career { border-top: 1px solid var(--border); padding: 10px 14px 12px; }
+.eq-career__title { margin: 0 0 4px; color: var(--text-muted); font: 400 var(--fs-3)/1.3 var(--font-body); }
+.eq-career__list { list-style: none; margin: 0; padding: 0; }
+.eq-career__list li { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--fs-3); }
+.eq-career__years { flex: 0 0 3.75em; white-space: nowrap; color: var(--text-muted); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.eq-career__list a { display: flex; min-width: 0; color: inherit; text-decoration: none; }
+.eq-career__list a:hover { text-decoration: underline; }
+.eq-career__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.eq-career .rider-mark { flex: none; }
+@media (max-width: 760px) {
+  .eq-career:not(.is-open) { display: none; }
+  .eq-career { padding: 8px 12px 10px; }
+  .eq-card--colored .eq-career { border-top: 0; }
+  .eq-career__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .eq-card__career { position: relative; display: inline-flex; align-items: center; gap: 2px; align-self: flex-start; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: 400 var(--fs-2)/1.25 var(--font-body); cursor: pointer; }
+  /* Área de toque mayor que la línea, sin crecer. */
+  .eq-card__career::after { content: ''; position: absolute; inset: -6px -12px -12px; }
+  .eq-card__career svg { transition: transform var(--transition); }
+  .eq-card__career[aria-expanded="true"] svg { transform: rotate(180deg); }
+}
+
+/* Filas de la ficha (2026-12-20): el mismo hover que las filas de Calendario (.t-race), sin subrayados. */
+.eq-line, .eq-res tbody:not(.eq-res__year) tr { transition: background var(--transition); }
+.eq-res tbody:not(.eq-res__year) tr.is-link { cursor: pointer; }
+.eq-line:hover, .eq-res tbody:not(.eq-res__year) tr:hover { background: var(--hover-bg); }
+.eq-res a:hover, .eq-res a.eq-res__gcpos:hover, .eq-line:hover { text-decoration: none; }
+@media (max-width: 760px) {
+  /* En móvil, el puesto de la general no intercepta el toque: toda la fila abre la etapa. */
+  .eq-res a.eq-res__gcpos { pointer-events: none; }
+}
+
+/* Cabecera del equipo: el gap del flex ya separa el filete vertical por igual a cada lado. */
+.eq-team .tr-team-header__facts > .sep { margin-inline: 0; }
+
+/* ─── Maillots de equipo (2026-12-22) ─────────────────────────────────
+   Las losetas (.tr-team-card--leading, .eq-tile-jersey) y la cabecera con
+   maillot (.tr-team-header--jersey, .eq-team-jersey*) viven en fichajes.css
+   para compartirse entre Equipos y Fichajes; aquí va el maillot de corredor. */
+
+.eq-rider-jersey { display: block; flex: none; height: 22px; width: auto; object-fit: contain; }
+.eq-facts .eq-team-link { display: flex; }
+.eq-facts .eq-rider-jersey { margin-block: -3px; }
+@media (max-width: 760px) {
+  .eq-rider-jersey { height: 16px; }
+}

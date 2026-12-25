@@ -7,6 +7,7 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { nombresPorHoja, podarCss } from './css-por-hoja.mjs';
 import { shellCalendario } from './familia-calendario.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -59,11 +60,15 @@ const agendaPublicada = {
 const calendarioPublicado = {
   name: 'calendario-publicado',
   setup(b) {
-    b.onResolve({ filter: /local-cache\.js$/ }, () => ({ path: 'local-cache', namespace: 'calendario' }));
-    b.onLoad({ filter: /.*/, namespace: 'calendario' }, () => ({
-      contents: 'export async function staleWhileRevalidate(_clave, leer, aplicar) { const datos = await leer(); aplicar(datos); return datos; }',
-      loader: 'js',
-    }));
+    b.onLoad({ filter: /js\/services\/local-cache\.js$/ }, args => {
+      const source = readFileSync(args.path, 'utf8');
+      const target = 'export async function staleWhileRevalidate(';
+      if (!source.includes(target)) throw new Error(`${args.path} sin «${target}»`);
+      return {
+        contents: source.replace(target, 'export async function staleWhileRevalidate(_clave, leer, aplicar) { const datos = await leer(); aplicar(datos); return datos; }\nasync function _swrOriginal('),
+        loader: 'js', resolveDir: dirname(args.path),
+      };
+    });
     const parchear = (filtro, cambios, cabecera = '') => b.onLoad({ filter: filtro }, args => {
       let source = readFileSync(args.path, 'utf8');
       for (const [de, a] of cambios) {
@@ -84,7 +89,7 @@ const calendarioPublicado = {
       ['    if (raceObj) openRaceDataModal(rdId, raceObj);', ''],
       [/content\.innerHTML = `<div class="loading">[\s\S]*?`;\n/, ''],
       ['  await loadYear();\n}\n', "  await loadYear();\n  dispatchEvent(new Event('cc-temporada-lista'));\n}\n"],
-      ['async function fetchSeasonBundle(year) {', 'async function fetchSeasonBundle(year) { return leerTemporada(year); }\nasync function _bundleOriginal(year) {'],
+      ['() => fetchSeasonBundle(supabase, year)', '() => leerTemporada(year)'],
       ['function render({ refresh = false } = {}) {', 'function render({ refresh = false } = {}) {\n  if (!S.allRaces.length && !window.__ccTemporadaLeida) return;'],
       ['render({ refresh: painted });', "window.__ccTemporadaLeida = true;\n    const pendiente = document.getElementById('temporadaContent').dataset.pendiente != null;\n    render({ refresh: painted || !pendiente });\n    document.getElementById('temporadaContent').removeAttribute('data-pendiente');"],
       ['content.innerHTML = html;\n\n  // Altura de los filtros', 'patchHtml(content, html);\n\n  // Altura de los filtros'],
@@ -114,9 +119,9 @@ const cintilloPublicado = {
     const estatico = JSON.stringify(join(HERE, 'cliente/cliente-estatico.js'));
     b.onLoad({ filter: /js\/cintillo\.js$/ }, args => {
       const source = readFileSync(args.path, 'utf8');
-      if (!source.includes('import { supabase, toDateKey,')) throw new Error('js/cintillo.js sin la importación esperada');
+      if (!source.includes("import { supabase } from './shared/supabase.js';")) throw new Error('js/cintillo.js sin la importación esperada');
       return {
-        contents: `import {clienteEstatico} from ${estatico};\nconst supabase = clienteEstatico(() => fetch('/d/cintillo.json', { cache: 'no-cache' }).then(respuesta => respuesta.json()));\n${source.replace('import { supabase, toDateKey,', 'import { toDateKey,')}`,
+        contents: `import {clienteEstatico} from ${estatico};\nconst supabase = clienteEstatico(() => fetch('/d/cintillo.json', { cache: 'no-cache' }).then(respuesta => respuesta.json()));\n${source.replace("import { supabase } from './shared/supabase.js';", '')}`,
         loader: 'js', resolveDir: dirname(args.path),
       };
     });
@@ -131,11 +136,13 @@ const hoyPublicado = {
     b.onLoad({ filter: /js\/app\.js$/ }, args => {
       let source = readFileSync(args.path, 'utf8');
       const cambios = [
+        // Las lecturas de abajo eran las únicas del cliente: sin él, no se descarga al abrir.
+        ["import { supabase } from './shared/supabase.js';\n", ''],
         [/const \{ data: rdData, error: dayError \} = await supabase\.from\('race_days'\)\.select\(DAY_SELECT\)[\s\S]*?ascending: true \}\);/, 'const { data: rdData, error: dayError } = await hoyDia(dateKey);'],
         ['const featuredPromise = loadFeaturedRaces(supabase, [dateKey]);', 'const featuredPromise = hoyDestacadas(dateKey);'],
         [/return Promise\.resolve\(supabase\.from\('races'\)\.select\(ACTIVE_RACE_COLUMNS\)[\s\S]*?\.gte\('endDate', dateKey\)\);/, 'return hoyActivas(dateKey);'],
         ["() => fetchAllRowsParallel(() => supabase.from('races').select(YEAR_NAV_COLUMNS).eq('year', year).order('id')),", '() => hoyAnio(year),'],
-        ['async function dayChanged(probe) {', 'async function dayChanged(probe) { return hoyCambio(probe.dateKey); }\nasync function _dayChangedOriginal(probe) {'],
+        ['async function dayChanged(probe) {', 'async function dayChanged(probe) { return hoyCambio(probe.dateKey); }\nasync function _dayChangedOriginal(probe, supabase) {'],
         // La comprobación es un archivo estático de 12 bytes: cada 10 s, no cada minuto.
         ['const dayRefreshTimer=setInterval(refreshToday,60000);', 'const dayRefreshTimer=setInterval(refreshToday,10000);'],
         ['function renderAgendaItems(items) {', "function renderAgendaItems(items) {\n  document.getElementById('raceList').style.visibility = '';"],
@@ -183,6 +190,7 @@ const lecturasPublicadas = {
       ['      writeCache(CACHE_KEY, market);\n', ''],
       ['async function fetchMarket() {', 'async function fetchMarket() { return mercadoPublicado(); }\nasync function _mercadoOriginal() {'],
     ], `import {mercadoPublicado} from ${datos};\n`);
+    parchear(/js\/videos-feed\.js$/, [["from './services/video-feed-data.js'", `from ${JSON.stringify(join(HERE, 'cliente/videos-datos-estaticos.js'))}`]]);
   },
 };
 
@@ -216,7 +224,7 @@ async function clasico(contenido) {
 
 function escribirConHash(dir, nombre, extension, contenido) {
   const file = `${nombre}-${hash(contenido)}.${extension}`;
-  writeFileSync(join(dir, file), contenido);
+  escribirAtomico(join(dir, file), contenido);
   return `/a/${file}`;
 }
 
@@ -292,24 +300,39 @@ export async function construirActivos(salida, config, publicadas) {
   mkdirSync(dir, { recursive: true });
   const inicio = Date.now();
 
+  const buscador = await build({
+    entryPoints: { buscador: join(ROOT, 'js/buscador.js') },
+    outdir: dir, bundle: true, splitting: false, format: 'esm', minify: true, target: 'es2022',
+    entryNames: '[name]-[hash]', legalComments: 'none', metafile: true, logLevel: 'warning',
+  });
+  const entradaBuscador = `/a/${relative(dir, Object.entries(buscador.metafile.outputs).find(([, meta]) => meta.entryPoint?.endsWith('js/buscador.js'))[0])}`;
+  // El buscador se carga bajo demanda desde cualquier página y necesita el cliente real de Supabase
+  // (PostgrestClient), nunca el sustituto estático del cintillo.
+  const buscadorReal = {
+    name: 'buscador-real',
+    setup(b) {
+      b.onResolve({ filter: /buscador\.js$/ }, () => ({ path: entradaBuscador, external: true }));
+    },
+  };
+
   const isla = await build({
-    entryPoints: { isla: join(HERE, 'cliente/isla-jornada.js'), 'isla-portada': join(HERE, 'cliente/isla-portada.js'), 'isla-proximas': join(HERE, 'cliente/isla-proximas.js'), 'isla-resultados': join(HERE, 'cliente/isla-resultados.js'), 'isla-calendario': join(HERE, 'cliente/isla-calendario.js'), 'isla-carrera': join(HERE, 'cliente/isla-carrera.js'), 'isla-inscritos': join(HERE, 'cliente/isla-inscritos.js'), 'isla-etapa': join(HERE, 'cliente/isla-etapa.js') },
+    entryPoints: { isla: join(HERE, 'cliente/isla-jornada.js'), 'isla-portada': join(HERE, 'cliente/isla-portada.js'), 'isla-proximas': join(HERE, 'cliente/isla-proximas.js'), 'isla-resultados': join(HERE, 'cliente/isla-resultados.js'), 'isla-calendario': join(HERE, 'cliente/isla-calendario.js'), 'isla-carrera': join(HERE, 'cliente/isla-carrera.js'), 'isla-inscritos': join(HERE, 'cliente/isla-inscritos.js'), 'isla-etapa': join(HERE, 'cliente/isla-etapa.js'), 'isla-equipos': join(HERE, 'cliente/isla-equipos.js') },
     outdir: dir, bundle: true, splitting: true, format: 'esm', minify: true, target: 'es2022',
     entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', legalComments: 'none', metafile: true,
-    plugins: [sinSupabase, jornadaSinArranque, agendaPublicada, calendarioPublicado], logLevel: 'warning',
+    plugins: [buscadorReal, sinSupabase, jornadaSinArranque, agendaPublicada, calendarioPublicado], logLevel: 'warning',
   });
   const salidaDe = fuente => Object.entries(isla.metafile.outputs).find(([, meta]) => meta.entryPoint?.endsWith(fuente))?.[0];
   const islasDatos = await build({
-    entryPoints: { 'isla-competicion': join(HERE, 'cliente/isla-competicion.js'), 'isla-cx': join(HERE, 'cliente/isla-cx.js'), 'isla-torneo': join(HERE, 'cliente/isla-torneo.js'), 'isla-fichajes': join(HERE, 'cliente/isla-fichajes.js'), 'isla-campeonatos': join(HERE, 'cliente/isla-campeonatos.js') },
+    entryPoints: { 'isla-competicion': join(HERE, 'cliente/isla-competicion.js'), 'isla-cx': join(HERE, 'cliente/isla-cx.js'), 'isla-torneo': join(HERE, 'cliente/isla-torneo.js'), 'isla-fichajes': join(HERE, 'cliente/isla-fichajes.js'), 'isla-videos': join(HERE, 'cliente/isla-videos.js'), 'isla-campeonatos': join(HERE, 'cliente/isla-campeonatos.js') },
     outdir: dir, bundle: true, splitting: true, format: 'esm', minify: true, target: 'es2022',
     entryNames: '[name]-[hash]', chunkNames: 'datos-[name]-[hash]', legalComments: 'none', metafile: true,
-    plugins: [agendaPublicada, lecturasPublicadas, cintilloPublicado], logLevel: 'warning',
+    plugins: [buscadorReal, agendaPublicada, lecturasPublicadas, cintilloPublicado], logLevel: 'warning',
   });
   const islaHoy = await build({
     entryPoints: { 'isla-hoy': join(HERE, 'cliente/isla-hoy.js') },
     outdir: dir, bundle: true, splitting: true, format: 'esm', minify: true, target: 'es2022',
     entryNames: '[name]-[hash]', chunkNames: 'hoy-[name]-[hash]', legalComments: 'none', metafile: true,
-    plugins: [hoyPublicado, cintilloPublicado], logLevel: 'warning',
+    plugins: [buscadorReal, hoyPublicado, cintilloPublicado], logLevel: 'warning',
   });
   const salidaHoy = `/a/${relative(dir, Object.entries(islaHoy.metafile.outputs).find(([, meta]) => meta.entryPoint?.endsWith('cliente/isla-hoy.js'))[0])}`;
   const salidaDatos = fuente => `/a/${relative(dir, Object.entries(islasDatos.metafile.outputs).find(([, meta]) => meta.entryPoint?.endsWith(fuente))[0])}`;
@@ -321,21 +344,22 @@ export async function construirActivos(salida, config, publicadas) {
   const entradaCarrera = salidaDe('cliente/isla-carrera.js');
   const entradaInscritos = salidaDe('cliente/isla-inscritos.js');
   const entradaEtapa = salidaDe('cliente/isla-etapa.js');
+  const entradaEquipos = salidaDe('cliente/isla-equipos.js');
 
   const css = await build({
-    entryPoints: { app: join(ROOT, 'css/app.css'), 'campeonatos-pub': join(HERE, 'cliente/campeonatos-pub.css'), 'hoy-pub': join(HERE, 'cliente/hoy-pub.css'), portada: join(HERE, 'cliente/portada.css'), 'calendario-pub': join(HERE, 'cliente/calendario-pub.css'), 'carrera-pub': join(HERE, 'cliente/carrera-pub.css'), 'fichajes-pub': join(HERE, 'cliente/fichajes-pub.css') },
-    outdir: dir, bundle: true, minify: true, entryNames: '[name]-[hash]', assetNames: '[name]-[hash]', publicPath: '/a',
+    entryPoints: { app: join(ROOT, 'css/app.css'), 'campeonatos-pub': join(HERE, 'cliente/campeonatos-pub.css'), 'videos-pub': join(HERE, 'cliente/videos-pub.css'), 'hoy-pub': join(HERE, 'cliente/hoy-pub.css'), portada: join(HERE, 'cliente/portada.css'), 'calendario-pub': join(HERE, 'cliente/calendario-pub.css'), 'carrera-pub': join(HERE, 'cliente/carrera-pub.css'), 'fichajes-pub': join(HERE, 'cliente/fichajes-pub.css'), 'equipos-pub': join(HERE, 'cliente/equipos-pub.css') },
+    outdir: dir, bundle: true, minify: true, write: false, entryNames: '[name]', assetNames: '[name]-[hash]', publicPath: '/a',
     loader: { '.woff2': 'file', '.woff': 'file', '.png': 'file', '.jpg': 'file', '.jpeg': 'file', '.webp': 'file', '.svg': 'file', '.gif': 'file' },
-    external: ['https://*'], legalComments: 'none', metafile: true, logLevel: 'warning', plugins: [sinFuentePrincipal],
+    external: ['https://*'], legalComments: 'none', logLevel: 'warning', plugins: [sinFuentePrincipal],
   });
-  const salidasCss = Object.keys(css.metafile.outputs);
-  const hoja = salidasCss.find(file => basename(file).startsWith('app-') && file.endsWith('.css'));
-  const hojaPortada = salidasCss.find(file => basename(file).startsWith('portada-') && file.endsWith('.css'));
-  const hojaCalendario = salidasCss.find(file => basename(file).startsWith('calendario-pub-') && file.endsWith('.css'));
-  const hojaCarrera = salidasCss.find(file => basename(file).startsWith('carrera-pub-') && file.endsWith('.css'));
-  const hojaFichajes = salidasCss.find(file => basename(file).startsWith('fichajes-pub-') && file.endsWith('.css'));
-  const hojaCampeonatos = salidasCss.find(file => basename(file).startsWith('campeonatos-pub-') && file.endsWith('.css'));
-  const hojaHoy = salidasCss.find(file => basename(file).startsWith('hoy-pub-') && file.endsWith('.css'));
+  // Cada hoja se publica sin las reglas de las páginas que no la usan (css-por-hoja.mjs); los recursos, tal cual.
+  const nombres = await nombresPorHoja(ROOT, build);
+  const hojas = {};
+  for (const { path, contents, text } of css.outputFiles) {
+    const hoja = path.endsWith('.css') && basename(path, '.css');
+    if (hoja) hojas[hoja] = escribirConHash(dir, hoja, 'css', podarCss(text, nombres[hoja]));
+    else escribirAtomico(path, contents);
+  }
 
   const clasicos = await clasico(['js/cookie-consent.js', 'js/analytics.js', 'js/apps-modal.js', 'js/lang-switch.js']
     .reduce((acc, file) => `${acc}\n;${readFileSync(join(ROOT, file), 'utf8')}`, config));
@@ -346,11 +370,10 @@ export async function construirActivos(salida, config, publicadas) {
   if (sinCortina === temaFuente) throw new Error('js/theme.js sin la cortina esperada');
   const tema = await clasico(sinCortina);
 
-  const shared = readFileSync(join(ROOT, 'js/shared.js'), 'utf8');
-  const desde = shared.indexOf('const _COUNTRY_TZ_MAP');
-  const hasta = shared.indexOf('const { group: _userCountryGroup');
-  if (desde < 0 || hasta < 0) throw new Error('js/shared.js sin la detección de región esperada');
-  const pre = readFileSync(join(HERE, 'cliente/pre-pintado.js'), 'utf8').replace('/*__GRUPOS__*/', () => shared.slice(desde, hasta));
+  const region = readFileSync(join(ROOT, 'js/shared/broadcast-region.js'), 'utf8');
+  const grupos = region.slice(region.indexOf('const _COUNTRY_TZ_MAP'), region.indexOf('const { group: _userCountryGroup'));
+  if (!grupos.startsWith('const _COUNTRY_TZ_MAP') || !grupos.includes('function _detectUserGroup')) throw new Error('js/shared/broadcast-region.js sin la detección de región esperada');
+  const pre = readFileSync(join(HERE, 'cliente/pre-pintado.js'), 'utf8').replace('/*__GRUPOS__*/', () => grupos);
   const prePintado = (await transform(pre, { loader: 'js', minify: true, legalComments: 'none', target: 'es2020' })).code.replace(/<\/script/g, '<\\/script').trim();
 
   const prePintadoResultados = (await build({
@@ -361,7 +384,7 @@ export async function construirActivos(salida, config, publicadas) {
     entryPoints: [join(HERE, 'cliente/pre-pintado-calendario.js')], bundle: true, write: false, format: 'iife', minify: true, target: 'es2020', legalComments: 'none', logLevel: 'warning',
   })).outputFiles[0].text.replace(/<\/script/g, '<\\/script').trim();
 
-  const preHoy = readFileSync(join(HERE, 'cliente/pre-pintado-hoy.js'), 'utf8').replace('/*__GRUPOS__*/', () => shared.slice(desde, hasta));
+  const preHoy = readFileSync(join(HERE, 'cliente/pre-pintado-hoy.js'), 'utf8').replace('/*__GRUPOS__*/', () => grupos);
   const prePintadoHoy = (await build({
     stdin: { contents: preHoy, resolveDir: join(HERE, 'cliente'), loader: 'js' }, bundle: true, write: false, format: 'iife', minify: true, target: 'es2020', legalComments: 'none', logLevel: 'warning',
   })).outputFiles[0].text.replace(/<\/script/g, '<\\/script').trim();
@@ -377,7 +400,7 @@ export async function construirActivos(salida, config, publicadas) {
   const prePintadoOrden = (await build({
     entryPoints: [join(HERE, 'cliente/pre-pintado-orden.js')], bundle: true, write: false, format: 'iife', minify: true, target: 'es2020', legalComments: 'none', logLevel: 'warning',
   })).outputFiles[0].text.replace(/<\/script/g, '<\\/script').trim();
-  const preCarrera = readFileSync(join(HERE, 'cliente/pre-pintado-carrera.js'), 'utf8').replace('/*__GRUPOS__*/', () => shared.slice(desde, hasta));
+  const preCarrera = readFileSync(join(HERE, 'cliente/pre-pintado-carrera.js'), 'utf8').replace('/*__GRUPOS__*/', () => grupos);
   const prePintadoCarrera = (await transform(preCarrera, { loader: 'js', minify: true, legalComments: 'none', target: 'es2020' })).code.replace(/<\/script/g, '<\\/script').trim();
 
   // La fuente, incrustada en una hoja propia que bloquea el primer pintado: nunca se ve la de reserva
@@ -392,26 +415,28 @@ export async function construirActivos(salida, config, publicadas) {
   }).join('\n'));
   const manifiesto = {
     isla: `/a/${relative(dir, entrada)}`,
-    css: `/a/${relative(dir, hoja)}`,
+    css: hojas.app,
     fuente: hojaFuente,
     clasicos: escribirConHash(dir, 'clasicos', 'js', clasicos),
     tema: escribirConHash(dir, 'tema', 'js', tema),
     prePintado,
     hibrido: Object.fromEntries(['jornada', 'inscritos'].map(familia => [familia, shellPublicada(publicadas[familia])])),
-    portada: { css: `/a/${relative(dir, hojaPortada)}`, isla: `/a/${relative(dir, entradaPortada)}`, prePintado: prePintadoPortada, paginas: {} },
+    portada: { css: hojas.portada, isla: `/a/${relative(dir, entradaPortada)}`, prePintado: prePintadoPortada, paginas: {} },
     proximas: { isla: `/a/${relative(dir, entradaProximas)}` },
     resultados: { isla: `/a/${relative(dir, entradaResultados)}`, prePintado: prePintadoResultados, paginas: {} },
-    calendario: { css: `/a/${relative(dir, hojaCalendario)}`, isla: `/a/${relative(dir, entradaCalendario)}`, prePintado: prePintadoCalendario, paginas: {} },
-    carrera: { css: `/a/${relative(dir, hojaCarrera)}`, isla: `/a/${relative(dir, entradaCarrera)}`, prePintado: prePintadoCarrera },
-    inscritos: { css: `/a/${relative(dir, hoja)}`, isla: `/a/${relative(dir, entradaInscritos)}` },
+    calendario: { css: hojas['calendario-pub'], isla: `/a/${relative(dir, entradaCalendario)}`, prePintado: prePintadoCalendario, paginas: {} },
+    carrera: { css: hojas['carrera-pub'], isla: `/a/${relative(dir, entradaCarrera)}`, prePintado: prePintadoCarrera },
+    inscritos: { css: hojas.app, isla: `/a/${relative(dir, entradaInscritos)}` },
     etapa: { isla: `/a/${relative(dir, entradaEtapa)}`, prePintadoOrden },
-    hoy: { css: `/a/${relative(dir, hojaHoy)}`, isla: salidaHoy, prePintado: prePintadoHoy },
+    equipos: { css: hojas['equipos-pub'], isla: `/a/${relative(dir, entradaEquipos)}` },
+    hoy: { css: hojas['hoy-pub'], isla: salidaHoy, prePintado: prePintadoHoy },
+    videos: { css: hojas['videos-pub'], isla: salidaDatos('cliente/isla-videos.js') },
     regeneradas: {
-      competicion: { css: `/a/${relative(dir, hoja)}`, isla: salidaDatos('cliente/isla-competicion.js') },
-      cx: { css: `/a/${relative(dir, hojaPortada)}`, isla: salidaDatos('cliente/isla-cx.js') },
-      torneo: { css: `/a/${relative(dir, hojaPortada)}`, isla: salidaDatos('cliente/isla-torneo.js') },
-      campeonatos: { css: `/a/${relative(dir, hojaCampeonatos)}`, isla: salidaDatos('cliente/isla-campeonatos.js') },
-      fichajes: { css: `/a/${relative(dir, hojaFichajes)}`, isla: salidaDatos('cliente/isla-fichajes.js'), prePintado: prePintadoMercado, prePintadoPortada: prePintadoFichajes },
+      competicion: { css: hojas.app, isla: salidaDatos('cliente/isla-competicion.js') },
+      cx: { css: hojas.portada, isla: salidaDatos('cliente/isla-cx.js') },
+      torneo: { css: hojas.portada, isla: salidaDatos('cliente/isla-torneo.js') },
+      campeonatos: { css: hojas['campeonatos-pub'], isla: salidaDatos('cliente/isla-campeonatos.js') },
+      fichajes: { css: hojas['fichajes-pub'], isla: salidaDatos('cliente/isla-fichajes.js'), prePintado: prePintadoMercado, prePintadoPortada: prePintadoFichajes },
     },
   };
   manifiesto.portada.paginas = {

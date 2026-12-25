@@ -29,7 +29,9 @@ struct RaceJerseyRow: Decodable, Hashable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         stageRef = try c.decodeIfPresent(String.self, forKey: .stageRef)
-        globalRiderId = try c.decode(String.self, forKey: .globalRiderId)
+        // Las lecturas de corredor (`rider_season_results`) traen el maillot sin
+        // corredor: es el suyo.
+        globalRiderId = (try c.decodeIfPresent(String.self, forKey: .globalRiderId)) ?? ""
         jerseyKind = try c.decode(String.self, forKey: .jerseyKind)
         classKind = try c.decodeIfPresent(String.self, forKey: .classKind)
         designKey = try c.decodeIfPresent(String.self, forKey: .designKey)

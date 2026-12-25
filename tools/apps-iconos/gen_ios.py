@@ -16,6 +16,6 @@ for sf,luc in MAPA.items():
         else: simbolo.write(A,'cc.'+sf,luc)
     except Exception as e: bad.append((sf,str(e)[:50]))
 simbolo.SCALE=tab
-for n in ('today','upcoming','results','videos','transfers','calendar'):
+for n in ('today','upcoming','results','videos','transfers','calendar','teams'):
     simbolo.write(A,'cc.tab.'+n,f'{S}/svg/tab-{n}.svg')
 print('fallos:',bad)

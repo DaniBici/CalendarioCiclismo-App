@@ -36,9 +36,18 @@ import { stagePathLabel, stageSlugSegment, statusIcon, resultsStages, resultsAct
 //  Las listas se piden con desempate por id, en el mismo orden que el build.
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, setMeta, setMetaProperty, raceName as getRaceName, enBase, loadRaceTechnicalGuide, withRaceTechnicalGuide,
-         setRaceRobots, raceSearchName, raceUrl, mountMobileTopbar,
-         embeddedId, orEqFilter, pickByPreference, esc, visitorTimeZoneLabel, filterBroadcastsByRegion } from './shared.js';
+import { esc } from './shared/html.js';
+import { supabase } from './shared/supabase.js';
+import { loadRaceTechnicalGuide, withRaceTechnicalGuide } from './shared/technical-guide.js';
+import { embeddedId, orEqFilter, pickByPreference } from './shared/identifiers.js';
+import { visitorTimeZoneLabel } from './shared/dates.js';
+import { raceName as getRaceName } from './shared/race-name.js';
+import { raceSearchName } from './shared/seo-names.js';
+import { filterBroadcastsByRegion } from './shared/broadcast-region.js';
+import { enBase, raceUrl, setLinkAlcance } from './shared/urls.js';
+import { setMeta, setMetaProperty, setRaceRobots } from './shared/page-meta.js';
+import { mountMobileTopbar } from './shared/mobile-topbar.js';
+import { cargarAlcance } from './equipos-alcance.js';
 import { isNearToday } from './services/refresh-window.js';
 import { feedPageFromPath } from './results/feed-pages.js';
 import { getLang, initI18n } from './i18n.js';
@@ -190,6 +199,7 @@ async function init(i18nReady = Promise.resolve()) {
       .eq('raceId', raceId).order('id'),
     // Maillots de líder y de campeón por tabla (docs/plans/maillots-campeones-lideres.md).
     loadRaceJerseys(supabase, raceId),
+    cargarAlcance().then(setLinkAlcance),
     i18nReady,
   ]);
   let raceJerseys = jerseysInitial;

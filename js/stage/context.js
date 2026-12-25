@@ -1,4 +1,6 @@
-import { esc, formatTimeUser, rdLocation, timeWithDay } from '../shared.js';
+import { esc } from '../shared/html.js';
+import { formatTimeUser, timeWithDay } from '../shared/times.js';
+import { rdLocation } from '../shared/stage-labels.js';
 import { getLang } from '../i18n.js';
 import { fixedDecimal } from '../fixed-number.js';
 import { formatDurationSeconds, hasValidTimeLimit } from '../services/race-presentation.js';

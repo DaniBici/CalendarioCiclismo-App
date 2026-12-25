@@ -26,11 +26,13 @@ installBrowserEnv(lang);
 const load = file => import(pathToFileURL(join(ROOT, file)).href);
 const { initI18n, t } = await load('js/i18n.js');
 const { raceUrl, filterBroadcastsByRegion, withRaceTechnicalGuide, broadcastRegionBadgeLabel,
-  articuloNombre, conArticulo, deArticulo, originalNameDistinto, raceSearchName, raceName, mobileTopbarHtml, stageTopbarParts } = await load('js/shared.js');
+  articuloNombre, conArticulo, deArticulo, originalNameDistinto, raceSearchName, raceName, mobileTopbarHtml, stageTopbarParts, setLinkAlcance } = await load('js/shared.js');
+const { crearAlcance } = await load('js/equipos-alcance.js');
 const AYUDAS = { articuloNombre, conArticulo, deArticulo, originalNameDistinto, raceSearchName };
 const { jornadaHtml } = await load('js/jornada-html.js');
 const { prepareStartlistData } = await load('js/startlist/data.js');
 const { inscritosHtml } = await load('js/inscritos-html.js');
+const { designsMap } = await load('js/jerseys.js');
 await initI18n();
 
 let ACTIVOS = null;
@@ -148,19 +150,26 @@ function componerInscritos(item) {
   const { input, slug } = item;
   const prepared = prepareStartlistData(input.race, input.rows);
   if (!prepared) throw new Error('sin equipos');
+  // Estado de Inscritos de race_jerseys (campeones y, durante una vuelta, líderes), como js/inscritos.js.
+  const jerseys = input.jerseys || [];
+  const jerseyDesigns = input.jerseyDesigns || [];
+  prepared.jerseys = { byRider: new Map(jerseys.map(row => [row.globalRiderId, row])), designs: designsMap(jerseyDesigns) };
   const html = inscritosHtml(input.race, prepared, { oneDayRd: input.oneDayRd, assets: withRaceTechnicalGuide(input.oneDayAssets, input.guide) });
   const clave = `inscritos-${lang}/${slug}`;
   const version = huella(html);
   const sondeo = input.race.startlistProvisional || isNearToday(input.race.startDate, input.race.endDate);
   const { tema, fuente, inscritos } = ACTIVOS;
+  // Sin jornadas publicadas la carrera no tiene página: ni migas ni «volver» a
+  // ella (js/inscritos-html.js quita también el enlace del título y la ficha).
+  const conPagina = (prepared.raceDays || []).length > 0;
   const head = cabezaInscritos(lang, input.race, input.recuentos, { tema, fuente, css: inscritos.css, conSupabase: false }, AYUDAS,
-    `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"><link rel="modulepreload" fetchpriority="low" href="${inscritos.isla}">`);
+    `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"><link rel="modulepreload" fetchpriority="low" href="${inscritos.isla}">`, { conPagina });
   const cabecera = `<header class="site-header" id="siteHeader" data-back>${headerHtml({ lang, hasBack: true, active: null, topbar: mobileTopbarHtml({ title: raceName(input.race) }) })}</header>`;
-  const atributos = `id="${lang === 'en' ? 'startlistContent' : 'inscritosContent'}" data-clave="${attr(clave)}" data-sondeo="${sondeo ? 1 : 0}" data-volver="${attr(raceUrl(input.race))}"`;
+  const atributos = `id="${lang === 'en' ? 'startlistContent' : 'inscritosContent'}" data-clave="${attr(clave)}" data-sondeo="${sondeo ? 1 : 0}" data-volver="${conPagina ? attr(raceUrl(input.race)) : ''}"`;
   return {
     slug, clave, version, raceId: input.race.id, dayId: input.race.id,
     pagina: `${head}<body>\n${RESERVA_ANDROID}\n${cabecera}\n<main ${atributos}>\n${html}\n</main>\n${pie()}\n<script defer src="${ACTIVOS.clasicos}"></script>\n<script type="module" src="${inscritos.isla}"></script>\n</body>\n</html>\n`,
-    fragmento: null, datos: JSON.stringify({ race: input.race, rows: input.rows }),
+    fragmento: null, datos: JSON.stringify({ race: input.race, rows: input.rows, ...(jerseys.length ? { jerseys, jerseyDesigns } : {}) }),
   };
 }
 
@@ -170,10 +179,12 @@ function componer(item, activos) {
   if (item.familia === 'calendario') return componerCalendario(item, activos);
   if (item.familia === 'carrera') return componerCarrera(item, activos);
   if (item.familia === 'mercado') return componerMercado(item, activos);
+  if (item.familia === 'videos') return componerVideos(item, activos);
   if (item.familia === 'hoy') return componerHoy(item, activos);
   if (item.familia === 'regeneradas') return componerRegeneradas(item, activos);
   if (item.familia === 'etapa') return componerEtapa(item, activos);
   if (item.familia === 'inscritos') return componerInscritos(item);
+  if (item.familia === 'equipos') return componerEquipos(item, activos);
   const { input, slug } = item;
   const assets = withRaceTechnicalGuide(input.assets, input.guide);
   const matcher = buildInhouseResultsMatcher(input.uci);
@@ -225,15 +236,20 @@ const { crearFamiliaCarrera } = await import('./familia-carrera.mjs');
 const componerCarrera = await crearFamiliaCarrera({ lang, headerHtml, pie, huella });
 const { crearFamiliaMercado } = await import('./familia-mercado.mjs');
 const componerMercado = await crearFamiliaMercado({ lang, t, huella });
+const { crearFamiliaVideos } = await import('./familia-videos.mjs');
+const componerVideos = await crearFamiliaVideos({ lang, huella });
 const { crearFamiliaRegeneradas } = await import('./familia-regeneradas.mjs');
 const componerRegeneradas = await crearFamiliaRegeneradas({ lang, headerHtml, huella });
 const { crearFamiliaHoy } = await import('./familia-hoy.mjs');
 const componerHoy = await crearFamiliaHoy({ lang, t, headerHtml, pie, huella, grupos: GRUPOS, visiblePara });
 const { crearFamiliaEtapa } = await import('./familia-etapa.mjs');
 const componerEtapa = await crearFamiliaEtapa({ lang, t, headerHtml, pie, huella });
+const { crearFamiliaEquipos } = await import('./familia-equipos.mjs');
+const componerEquipos = await crearFamiliaEquipos({ lang, t, headerHtml, pie, huella });
 
 process.on('message', async ({ id, items, activos }) => {
   ACTIVOS = activos;
+  setLinkAlcance(activos?.alcance ? crearAlcance(activos.alcance) : null);
   const inicio = performance.now();
   const salida = [];
   const errores = [];

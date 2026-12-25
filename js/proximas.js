@@ -10,10 +10,13 @@
 //  (/ciclocross/, que comparte página con la ficha de torneo).
 // ─────────────────────────────────────────────────────────────────
 import {initI18n,t,getLang} from './i18n.js';
-import {supabase,initPhTooltip} from './shared.js';
+import {supabase} from './shared/supabase.js';
+import './shared/asset-viewer.js'; // Guías técnicas (data-asset-viewer).
+import {agendaDateLinkHtml,agendaDateTextHtml} from './shared/agenda-date.js';
+import {initPhTooltip} from './ph-tooltip.js';
 import {cyclocrossLanding} from './services/today-season.js';
 import {cxSeasonRows} from './services/cx-data.js';
-import {fetchSnapshot,loadProximasRoadRows} from './services/page-snapshots.js';
+import {loadProximasRoadRows} from './services/page-snapshots.js';
 import {cxSeason,cxEsc as esc} from './cx/presentation.js';
 import {proximasFiltros,proximasCuerpoHtml,PROXIMAS_FILTER_MENU} from './proximas-vista.js';
 import {mountDisciplineSwitch} from './components/discipline-switch.js';
@@ -54,7 +57,7 @@ async function main() {
   retireStaticText(holder,heading=>root.before(heading));
   root.querySelector('.loading')?.remove();
   root.innerHTML=`<h2 class="sr-only">${esc(title)}</h2><section class="agenda-filters" aria-label="${esc(title)}"><div class="agenda-filters__inner">`
-    +`<div class="agenda-filter-slot" id="proxFilterSlot">${filterMenuHtml(groups,filters,{...menu,...filterLabels(),buttonClass:'agenda-filter-btn'})}</div></div></section><div id="proxBody"></div>`;
+    +`${(kind==='cx'?agendaDateTextHtml:agendaDateLinkHtml)(todayKey)}<div class="agenda-filter-slot" id="proxFilterSlot">${filterMenuHtml(groups,filters,{...menu,...filterLabels(),buttonClass:'agenda-filter-btn'})}</div></div></section><div id="proxBody"></div>`;
   const body=root.querySelector('#proxBody');
   bindProxGroups(body);
   mountDisciplineSwitch(root.querySelector('.agenda-filters__inner'),kind==='cx'?'cyclocross':'road',todayKey,()=>{},'proximas');
@@ -71,27 +74,12 @@ async function main() {
   body.innerHTML='<div class="loading"><div class="loading__dots"><span></span><span></span><span></span></div></div>';
   // El cintillo se pide a la vez que los datos: la capa de carga lo espera.
   window.ccPageLoading?.waitFor?.(initCintillo(kind==='cx'?['cx','road']:['road']));
-  // Instantánea del VPS o del build (services/page-snapshots.js): pinta mientras llegan los datos
-  // vivos. La de carretera solo vale el día de hoy; la de ciclocross, la temporada.
-  let live=false,snapshotPainted=false;
-  fetchSnapshot(kind==='cx'?'temporada-cx.json':'proximas-carretera.json').then(snapshot=>{
-    if(!snapshot||live)return;
-    if(kind==='cx'?snapshot.season!==cxSeason():snapshot.today!==todayKey)return;
-    rows=snapshot.rows;
-    paint();
-    snapshotPainted=true;
-  });
   try {
-    const fresh=kind==='cx'?(await cxSeasonRows(supabase,cxSeason())):await loadProximasRoadRows(supabase,todayKey);
-    live=true;
-    const changed=!snapshotPainted||JSON.stringify(fresh)!==JSON.stringify(rows);
-    rows=fresh;
-    if(changed)paint();
+    rows=kind==='cx'?(await cxSeasonRows(supabase,cxSeason())):await loadProximasRoadRows(supabase,todayKey);
+    paint();
     watchProxMore(body);
   } catch(error) {
-    live=true;
-    // Con la instantánea ya pintada, se conserva.
-    if(!rows.length)body.innerHTML=`<p class="cx-empty" role="alert">${esc(t('cx.loadError'))} ${esc(error.message)}</p>`;
+    body.innerHTML=`<p class="cx-empty" role="alert">${esc(t('cx.loadError'))} ${esc(error.message)}</p>`;
     return;
   }
   // La cuenta atrás y «Hoy» dependen de la fecha: se repinta al volver a la pestaña y cada cinco minutos.

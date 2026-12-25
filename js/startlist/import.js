@@ -23,7 +23,7 @@ export async function loadCompleteStartlistCatalog(page) {
 // El estado de una preparación permite reintentar una respuesta perdida sin
 // reconstruir la lista ni repetir las altas. Vive fuera del DOM del editor.
 export async function saveEnrichedStartlist(rpc, source, provisional, previous = null, onPrepared = () => {}) {
-  const document = normalizeStartlistSource(source);
+  const document = normalizeStartlistSource(source, { provisional: provisional === true });
   const key = JSON.stringify({ document, provisional });
   let prepared = previous?.key === key ? previous : null;
   if (!prepared) {

@@ -1,7 +1,7 @@
 // Interactive hover effect for elevation profile SVG
 // Shows altitude and km when hovering over the profile
 // Drag to calculate slope between two points
-import { SEP } from '../shared.js';
+import { SEP } from '../shared/html.js';
 
 export function setupElevationProfileHover(svgElement, hoverData) {
   if (!hoverData || !svgElement) return;

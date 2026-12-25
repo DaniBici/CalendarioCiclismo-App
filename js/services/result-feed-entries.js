@@ -3,7 +3,9 @@
 // servidor que publica la página, con un cliente sobre filas ya leídas.
 import { fetchAllRows, fetchByIds } from './paged-query.js';
 import { enrichResultFeed, resolveRiderTeams } from './result-feed-context.js';
-import { supabase, enBase, categoryRank, genderRank, grandTourRank, tsSeconds } from '../shared.js';
+import { supabase } from '../shared/supabase.js';
+import { enBase } from '../shared/urls.js';
+import { categoryRank, genderRank, grandTourRank, tsSeconds } from './race-order.js';
 import { isNonWinnerIrm } from '../results/uci-irm.js';
 import { loadNameHistory, riderNameAt } from '../rider-name-history.js';
 import { compareChampionships } from '../campeonatos-config.js';

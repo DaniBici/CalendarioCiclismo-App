@@ -51,8 +51,7 @@ fun metaSeparated(text: String): AnnotatedString = buildAnnotatedString {
 
 /** Contenido en línea del filete para `Text(inlineContent = …)`. */
 @Composable
-fun metaSeparatorContent(): Map<String, InlineTextContent> {
-    val color = MaterialTheme.colorScheme.outline
+fun metaSeparatorContent(color: Color = MaterialTheme.colorScheme.outline): Map<String, InlineTextContent> {
     // El hueco va dentro del propio contenido: 0,43 em a cada lado del filete,
     // el mismo que deja `MetaSeparatorGap` entre piezas de una fila.
     return mapOf(

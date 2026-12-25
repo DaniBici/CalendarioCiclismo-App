@@ -736,11 +736,28 @@ extension SupabaseService {
     /// posteriores (se recalcula cada 15 minutos).
     func loadUciTeamRankings() async throws -> [UciTeamRankingRow] {
         try await client.from("uci_team_rankings")
-            .select("gender,rank,previousRank,uciTeamId,teamId,teamCategory,sourceName,displayName,teamCode,countryCode,points,rankingDate,sourceUrl,seasonYear,officialPoints,provisionalPoints,penaltyPoints,officialRankingDate,syncedAt")
+            .select("gender,rank,previousRank,uciTeamId,teamId,teamCategory,sourceName,displayName,teamCode,countryCode,points,rankingDate,sourceUrl,seasonYear,officialPoints,provisionalPoints,penaltyPoints,officialRankingDate,mandatoryInvitations,syncedAt")
             .order("gender", ascending: true)
             .order("rank", ascending: true)
             .execute()
             .value
+    }
+
+    /// Ránking UCI del trienio: última lista oficial más las clasificaciones
+    /// oficiales posteriores.
+    func loadUciTriennialRankings() async throws -> [UciTriennialRankingRow] {
+        try await client.from("uci_team_triennial_rankings")
+            .select("gender,rank,teamId,teamCategory,displayName,countryCode,points,cycleStart,licencePlaces,rankingDate,syncedAt")
+            .order("gender", ascending: true)
+            .order("rank", ascending: true)
+            .execute()
+            .value
+    }
+
+    /// Victorias de la temporada por corredor y por equipo, en los dos géneros.
+    func seasonWinRanking(season: Int) async throws -> [SeasonWinRankingRow] {
+        struct Params: Encodable { let p_season: Int }
+        return try await client.rpc("season_win_ranking", params: Params(p_season: season)).execute().value
     }
 
     /// Fila mínima del rank 1 de una clasificación (resolución del ganador).
@@ -887,7 +904,12 @@ extension SupabaseService {
     /// enlazado. Un corredor con más de un equipo en la carrera (fichaje a
     /// mitad de vuelta) queda sin equipo. Cualquier fallo devuelve el mapa
     /// vacío. Espejo de `resolveRiderTeams` en `js/services/result-feed-context.js`.
-    private func feedRiderTeams(_ pairs: [(raceId: String, riderId: String)]) async -> [String: String] {
+    private struct FeedRiderTeam {
+        let name: String
+        let teamId: String?
+    }
+
+    private func feedRiderTeams(_ pairs: [(raceId: String, riderId: String)]) async -> [String: FeedRiderTeam] {
         let wanted = Set(pairs.map { "\($0.raceId):\($0.riderId)" })
         guard !wanted.isEmpty else { return [:] }
         do {
@@ -906,17 +928,20 @@ extension SupabaseService {
             let slTeams = try await startlistTeamsByPks(Array(uniquePks))
             let slTeamByPk = Dictionary(slTeams.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let canonTeams = (try? await teamIdentitiesByIds(Array(Set(slTeams.compactMap(\.teamId))))) ?? [:]
-            var out: [String: String] = [:]
+            var out: [String: FeedRiderTeam] = [:]
             for (key, pks) in pksByKey {
                 guard pks.count == 1, let pk = pks.first, let slt = slTeamByPk[pk] else { continue }
                 let canon = slt.teamId.flatMap { canonTeams[$0] }
                 let name = canon.map(\.name).flatMap { $0.isEmpty ? nil : $0 } ?? slt.teamName ?? ""
                 guard !name.isEmpty else { continue }
-                out[key] = Team.localizedName(
-                    name,
-                    teamKind: canon?.teamKind, selectionScope: canon?.selectionScope,
-                    countryCode: canon?.countryCode, selectionCode: canon?.selectionCode,
-                    isEnglish: LocaleService.shouldShowEnglishContent
+                out[key] = FeedRiderTeam(
+                    name: Team.localizedName(
+                        name,
+                        teamKind: canon?.teamKind, selectionScope: canon?.selectionScope,
+                        countryCode: canon?.countryCode, selectionCode: canon?.selectionCode,
+                        isEnglish: LocaleService.shouldShowEnglishContent
+                    ),
+                    teamId: slt.teamId
                 )
             }
             return out
@@ -1196,17 +1221,22 @@ extension SupabaseService {
                 entries[i].complementary = entries[i].complementary.map { item in
                     let leaderRows = rowsByRef[item.stageRef] ?? []
                     if item.classKind == "teams" {
-                        let names = Array(Set(leaderRows.compactMap { row in
-                            row.teamId.flatMap { canonicalTeamNames[$0] }
+                        var seen = Set<String>()
+                        let teamLeaders: [FeedWinnerName] = leaderRows.compactMap { row in
+                            let rawName = row.teamId.flatMap { canonicalTeamNames[$0] }
                                 ?? ResultsFeedLogic.cleanWinner(row.riderDisplay)
-                        }))
+                            guard !rawName.isEmpty, seen.insert(rawName).inserted else { return nil }
+                            return FeedWinnerName(name: rawName, team: nil, riderId: nil, teamId: row.teamId)
+                        }
+                        .sorted { $0.name < $1.name }
                         return FeedComplementaryClassification(
                             stageRef: item.stageRef,
                             classKind: item.classKind,
                             labelEs: item.labelEs,
                             labelEn: item.labelEn,
                             colorHex: item.colorHex,
-                            winner: names.isEmpty ? item.winner : names.sorted().joined(separator: " / ")
+                            winner: teamLeaders.isEmpty ? item.winner : teamLeaders.map(\.name).joined(separator: " / "),
+                            leaders: teamLeaders
                         )
                     }
                     let leaders = riderLeaders(item.stageRef)
@@ -1220,7 +1250,7 @@ extension SupabaseService {
                         labelEn: item.labelEn,
                         colorHex: item.colorHex,
                         winner: leaders.isEmpty ? item.winner : leaders.map(\.name).joined(separator: " / "),
-                        leaders: leaders.map { FeedWinnerName(name: $0.name, team: nil) }
+                        leaders: leaders.map { FeedWinnerName(name: $0.name, team: nil, riderId: $0.riderId) }
                     )
                 }
             }
@@ -1235,13 +1265,14 @@ extension SupabaseService {
                         let leaders = riderLeaders(ref)
                         if leaders.count == 1, leaders[0].name == entries[i].winner,
                            let gid = leaders[0].riderId {
-                            entries[i].winnerTeam = teamByRider["\(raceId):\(gid)"]
+                            entries[i].winnerTeam = teamByRider["\(raceId):\(gid)"]?.name
                         }
                     }
                     for c in entries[i].complementary.indices where entries[i].complementary[c].classKind != "teams" {
                         let leaders = riderLeaders(entries[i].complementary[c].stageRef)
                         entries[i].complementary[c].leaders = leaders.map { leader in
-                            FeedWinnerName(name: leader.name, team: leader.riderId.flatMap { teamByRider["\(raceId):\($0)"] })
+                            let team = leader.riderId.flatMap { teamByRider["\(raceId):\($0)"] }
+                            return FeedWinnerName(name: leader.name, team: team?.name, riderId: leader.riderId, teamId: team?.teamId)
                         }
                     }
                 }

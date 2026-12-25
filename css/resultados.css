@@ -358,6 +358,10 @@ html:not(.light) .res-tabs__scroll { border-radius: 0; border-bottom: 1px solid 
   --text: #f2f3f5;
   --text-muted: #c4c7cd;
 }
+/* Evita el hueco antes de los puntos suspensivos en WebKit al truncar texto con tabular-nums. */
+.res-table .res-td--rider,
+.res-table .res-td--team,
+.res-table .res-rel-mark__text { font-variant-numeric: normal; }
 html.light .res-table {
   background: #fff;
   color: #202124;
@@ -476,6 +480,18 @@ html.light .res-table thead .so-th { background: #fff; }
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
+}
+.res-team-jersey {
+  height: 18px;
+  width: auto;
+  object-fit: contain;
+  flex: none;
+  vertical-align: -3px;
+}
+.res-rider-team .res-team-jersey {
+  height: 15px;
+  margin-right: 4px;
+  vertical-align: -3px;
 }
 
 /* Contrarreloj por equipos: fila por equipo desplegable y subfilas de
@@ -612,63 +628,20 @@ html.light .res-table thead .so-th { background: #fff; }
   margin: 0 auto;
   padding: 1.4rem 0 0.4rem;
 }
-.feed-view-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.65rem;
-}
-/* Las dos vistas hacen de título de la página: texto a tamaño de título, la
-   activa con el subrayado del menú principal y la otra en gris. */
-.feed-hero > .feed-view-tabs { gap: 1.5rem; margin-top: 0; }
-/* Con Ciclocross, Carretera y Ránking UCI, las vistas forman el conmutador de
-   Hoy (`.discipline-switch`, css/app.css). */
+/* Las vistas y, bajo ellas, los selectores de Victorias y del Ránking UCI son
+   el conmutador de Hoy (`.discipline-switch`, css/app.css). */
 .feed-hero > .feed-view-switch { margin-bottom: 0.4rem; }
 /* «Filtros» (los de Hoy y Calendario) a la derecha de las vistas; el Ránking
-   UCI no lo lleva. La página publicada oculta las filas que no pasan. */
+   UCI no lo lleva. La página publicada oculta las filas que no pasan. Con las
+   cuatro vistas y pantalla estrecha, el botón queda en el icono. */
 .feed-hero:has(.feed-filter-slot) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .feed-hero > .feed-filter-slot { margin-left: auto; margin-bottom: 0.4rem; }
-.feed-hero > .feed-view-tabs + .feed-filter-slot { margin-bottom: 0; }
+@media (max-width: 380px) {
+  .feed-hero .filter-menu-btn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .feed-filter-slot[hidden], .feed-row[hidden], .feed-day[hidden] { display: none; }
 /* Mientras carga, el panel conserva la altura de la pantalla: el pie no sube. */
 #resultsFeedPanel:has(> .loading) { min-height: calc(100svh - 200px); }
-.feed-hero > .feed-view-tabs .feed-view-tab,
-.feed-hero > .feed-view-tabs .feed-view-tab:hover {
-  position: relative;
-  padding: 0.2rem 0 0.45rem;
-  border-radius: 0;
-  background: none;
-  color: var(--text-muted);
-  font: 700 var(--fs-5)/1.25 var(--font-display);
-}
-.feed-hero > .feed-view-tabs .feed-view-tab:hover { color: var(--text); }
-.feed-hero > .feed-view-tabs .feed-view-tab--active { color: var(--text); }
-.feed-hero > .feed-view-tabs .feed-view-tab--active::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  background: var(--accent-text);
-}
-.feed-view-tab {
-  padding: 0.32rem 0.8rem;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--bg-card);
-  color: var(--text-muted);
-  font: 500 var(--fs-2)/1.3 var(--font-body);
-  cursor: pointer;
-  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
-}
-/* Mismo aspecto que los filtros de Hoy y las divisiones de Fichajes. */
-.feed-view-tab:hover { color: var(--text); background: var(--bg-card-hover); }
-.feed-view-tab--active, .feed-view-tab--active:hover {
-  background: var(--segment-active-bg);
-  color: var(--accent-text);
-  font-weight: 700;
-}
 .feed-day {
   width: var(--page-width);
   max-width: var(--content-max);
@@ -699,6 +672,12 @@ html.light .res-table thead .so-th { background: #fff; }
   transition: background var(--dur-fast) ease;
 }
 .feed-row:hover { background: var(--bg-card-hover); }
+/* Fila con enlaces interiores (ganador o líderes): la tarjeta entera abre la
+   clasificación mediante una cubierta invisible sin anidar <a>. */
+.feed-row--stretched { position: relative; }
+.feed-row__cover { position: absolute; inset: 0; border-radius: inherit; z-index: 0; }
+.feed-row--stretched > :not(.feed-row__cover) { position: relative; z-index: 1; pointer-events: none; }
+.feed-row--stretched a.feed-row__entity { pointer-events: auto; }
 button.feed-row {
   width: 100%;
   border: 0;
@@ -855,9 +834,8 @@ button.feed-row {
   margin: 0 auto;
   padding: 0 0 2.5rem;
 }
-.uci-ranking-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.35rem 0 0.75rem; }
-.uci-ranking-gender-tabs { margin: 0; }
-.uci-ranking-updated { margin: 0; color: var(--text-muted); font-size: var(--fs-1); }
+.uci-ranking-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.35rem 0 0.75rem; }
+.uci-ranking-updated { margin: 0 0 0 0.25rem; color: var(--text-muted); font-size: var(--fs-1); }
 /* Explicación de las etiquetas: panel a la izquierda desde 761 px, encima
    de la lista en una columna. */
 .uci-ranking-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
@@ -931,6 +909,8 @@ html.light .uci-ranking-table { background: #fff; }
   transition: background var(--dur-fast);
 }
 .uci-ranking-row:last-child { border-bottom: 0; }
+/* Trienio: corte tras el último puesto con criterio deportivo para licencia. */
+.uci-ranking-row--cut { border-bottom: 2px solid var(--badge-wt-color); }
 .uci-ranking-row:hover { background: var(--hover-bg); }
 .uci-ranking-row--explained { cursor: help; }
 .uci-ranking-row__rank {
@@ -981,6 +961,40 @@ html.light .uci-ranking-table { background: #fff; }
 .uci-ranking-row--tooltip-open::after {
   opacity: 1;
   transform: translateY(0);
+}
+/* Victorias: la tabla del ránking con generales, etapas y pruebas de un día.
+   En móvil el equipo va bajo el corredor y toda la fila abre su ficha; desde
+   761 px es una columna y cada nombre lleva a la suya. */
+.wins-table > .uci-ranking-table__head, .wins-table > .wins-row {
+  grid-template-columns: 2.4rem 1.55rem minmax(0, 1fr) repeat(3, 2.35rem) 2.75rem;
+}
+.wins-table > .uci-ranking-table__head > span:nth-child(n+4) { text-align: center; }
+.wins-table > .uci-ranking-table__head > span:last-child { text-align: right; }
+.wins-table > .uci-ranking-table__head > .wins-row__who > span { justify-self: stretch; min-width: 0; text-align: left; }
+.wins-table abbr { text-decoration: none; }
+.wins-row__who { display: grid; min-width: 0; text-align: left; }
+.wins-row__team {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--fs-1);
+}
+.wins-row__count { text-align: center; font-variant-numeric: tabular-nums; }
+.wins .feed-more-wrap { margin-top: 0.75rem; }
+@media (max-width: 760px) {
+  .wins-table > .uci-ranking-table__head .wins-row__team { display: none; }
+  .wins-row .uci-ranking-row__team::after { content: ''; position: absolute; inset: 0; }
+}
+@media (max-width: 480px) {
+  .wins-table > .uci-ranking-table__head, .wins-table > .wins-row { grid-template-columns: 1.9rem 1.35rem minmax(0, 1fr) 1.9rem 1.6rem 2.1rem 2.1rem; }
+}
+@media (min-width: 761px) {
+  .wins-table > .uci-ranking-table__head, .wins-table > .wins-row { grid-template-columns: 2.4rem 1.55rem minmax(0, 1fr) repeat(3, 5rem) 5rem; }
+  .wins-table--rider .wins-row__who { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: baseline; column-gap: 1rem; }
+  .wins-row .wins-row__team { font-size: var(--fs-2); }
+  .uci-ranking-table__head .wins-row__team { font: inherit; }
 }
 
 @media (max-width: 1099px) {

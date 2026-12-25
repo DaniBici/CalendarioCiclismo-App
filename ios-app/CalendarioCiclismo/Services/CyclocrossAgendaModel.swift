@@ -391,7 +391,12 @@ final class CyclocrossAgendaModel {
         defer { fallback.cancel() }
         do {
             let requested = dateKey
-            let outcome = try await downloadToday(day: requested, includeIndex: true, forceRounds: false)
+            let outcome = try await downloadToday(day: requested, includeIndex: true, forceRounds: false) { [weak self] freshDay in
+                guard let self, generation == self.revision, self.hasLoaded else { return }
+                self.dayDetails[requested] = freshDay
+                self.rebuild()
+                self.release(requested)
+            }
             fallback.cancel()
             guard applyToday(outcome, day: requested, generation: generation) else { return }
             if index == nil, dayDetails.isEmpty, let failure = outcome.failure { self.error = failure.localizedDescription }
@@ -424,21 +429,30 @@ final class CyclocrossAgendaModel {
 
     /// Descarga a la vez el día, el índice de la temporada (si `includeIndex`),
     /// las destacadas y la numeración de rondas. Un fallo del índice o del día
-    /// conserva lo que ya hubiera; la cancelación se propaga.
-    private func downloadToday(day: String, includeIndex: Bool, forceRounds: Bool) async throws -> TodayDownload {
+    /// conserva lo que ya hubiera; la cancelación se propaga. Si `onDay` está
+    /// presente, recibe el detalle del día en cuanto llega sin esperar al índice.
+    private func downloadToday(
+        day: String,
+        includeIndex: Bool,
+        forceRounds: Bool,
+        onDay: (@MainActor (CxCached<[CxRace]>) -> Void)? = nil
+    ) async throws -> TodayDownload {
         let selectedSeason = season
         let repo = self.repo
+        async let dayValue = Self.capture { try await repo.day(season: selectedSeason, dateKey: day) }
         async let featuredValue = repo.featuredRaceIds()
         async let roundsValue = repo.rounds(season: selectedSeason, force: forceRounds)
-        async let dayValue = Self.capture { try await repo.day(season: selectedSeason, dateKey: day) }
         async let indexValue = Self.captureIndex(includeIndex) { try await repo.seasonIndex(season: selectedSeason) }
         var result = TodayDownload()
+        switch await dayValue {
+        case .success(let value):
+            result.day = value
+            onDay?(value)
+        case .failure(let value):
+            result.failure = value
+        }
         result.featured = await featuredValue
         result.rounds = await roundsValue
-        switch await dayValue {
-        case .success(let value): result.day = value
-        case .failure(let value): result.failure = value
-        }
         switch await indexValue {
         case .success(let value)?: result.index = value
         case .failure(let value)?: result.failure = result.failure ?? value
@@ -657,6 +671,44 @@ final class CyclocrossAgendaModel {
             if generation == revision && !Task.isCancelled && !(error is CancellationError) { self.error = error.localizedDescription }
         }
     }
+    /// Alguna categoría del día mostrado está esperando resultados (`🏁 ...`).
+    func hasAwaitingResults(at date: Date = Date()) -> Bool {
+        guard tournamentId == nil, hasLoaded else { return false }
+        return dayRaces.contains { race in
+            CyclocrossLogic.categories(on: dateKey, race: race).contains {
+                CyclocrossPresentation.categoryCardState(race: race, category: $0, at: date) == .awaiting
+            }
+        }
+    }
+
+    /// Aplica al estado en memoria los estados de categoría más recientes ya
+    /// descargados por otras vistas (Resultados o ficha de carrera).
+    func applyObservedCategories() {
+        var changed = false
+        if let currentIndex = index {
+            let applied = repo.applyingObservedCategories(currentIndex.data, savedAt: currentIndex.savedAt)
+            if applied.changed {
+                index = CxCached(data: applied.races, offline: currentIndex.offline, savedAt: currentIndex.savedAt)
+                changed = true
+            }
+        }
+        for (key, detail) in dayDetails {
+            let applied = repo.applyingObservedCategories(detail.data, savedAt: detail.savedAt)
+            if applied.changed {
+                dayDetails[key] = CxCached(data: applied.races, offline: detail.offline, savedAt: detail.savedAt)
+                changed = true
+            }
+        }
+        for (month, cached) in cache {
+            let applied = repo.applyingObservedCategories(cached.data, savedAt: cached.savedAt)
+            if applied.changed {
+                cache[month] = CxCached(data: applied.races, offline: cached.offline, savedAt: cached.savedAt)
+                changed = true
+            }
+        }
+        if changed { rebuild() }
+    }
+
     /// Recalcula las carreras de la temporada y los días con carreras del
     /// filtro activo a partir de la caché por mes.
     private func rebuild() {
@@ -668,9 +720,18 @@ final class CyclocrossAgendaModel {
         }
         if tournamentId == nil {
             // Índice de la temporada con el detalle de los días consultados
-            // (documentos, emisiones) sobre las mismas pruebas.
+            // (documentos, emisiones) sobre las mismas pruebas. Los días se
+            // aplican del más antiguo al más reciente y el día mostrado al
+            // final para que una copia vecina no pise una prueba de varios días.
             for race in index?.data ?? [] { add(race) }
-            for key in dayDetails.keys.sorted() {
+            let orderedKeys = dayDetails.keys.sorted { lhs, rhs in
+                if lhs == dateKey { return false }
+                if rhs == dateKey { return true }
+                let leftDate = dayDetails[lhs]?.savedAt ?? .distantPast
+                let rightDate = dayDetails[rhs]?.savedAt ?? .distantPast
+                return leftDate != rightDate ? leftDate < rightDate : lhs < rhs
+            }
+            for key in orderedKeys {
                 for race in dayDetails[key]?.data ?? [] { add(race) }
             }
         } else {

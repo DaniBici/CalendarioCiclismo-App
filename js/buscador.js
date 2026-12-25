@@ -6,33 +6,43 @@
 //  demanda desde js/header.js, la primera vez que se abre o se acerca el
 //  cursor a la lupa.
 // ─────────────────────────────────────────────────────────────────
-import { supabase, raceUrl, jornadaUrl, countryFlag, raceName, rdLocation, nameImpliesFemale, femaleMark, stageLabel, esc, SEP } from './shared.js';
+import { esc, SEP } from './shared/html.js';
+import { supabase } from './shared/supabase.js';
+import { raceName, nameImpliesFemale, femaleMark } from './shared/race-name.js';
+import { rdLocation, stageLabel } from './shared/stage-labels.js';
+import { countryFlag } from './shared/countries.js';
+import { raceUrl, jornadaUrl, startlistUrl } from './shared/urls.js';
 import { getLang, initI18n } from './i18n.js';
 import { LOGO_ONERROR, logoPlaceholderHtml } from './components/logo-placeholder.js';
 import { cxRaceName, cxRaceUrl, cxVenueLabel } from './cx/presentation.js';
 import { divisionName } from './fichajes-html.js';
+import { teamPathFromSlug, riderPathFromId } from './equipos-alcance.js';
 import { loadSearchIndex, prepareEntries, searchEntries } from './services/search-index.js';
 
 const TEXT = {
   es: {
     label: 'Buscar',
-    placeholder: 'Buscar carrera, etapa, ciclocross o equipo',
+    placeholder: 'Buscar carrera, etapa, ciclocross, equipo o corredor',
     close: 'Cerrar',
     list: 'Resultados',
     none: 'Sin resultados',
     error: 'No se han podido cargar los datos',
     one: '1 resultado',
     many: n => `${n} resultados`,
+    startlist: 'Inscritos',
+    provisional: 'Lista provisional de inscritos',
   },
   en: {
     label: 'Search',
-    placeholder: 'Search races, stages, cyclocross or teams',
+    placeholder: 'Search races, stages, cyclocross, teams or riders',
     close: 'Close',
     list: 'Results',
     none: 'No results',
     error: 'The data could not be loaded',
     one: '1 result',
     many: n => `${n} results`,
+    startlist: 'Startlist',
+    provisional: 'Provisional startlist',
   },
 };
 
@@ -81,12 +91,23 @@ const femaleHtml = (race, name) =>
 function rowOf({ entry, score }) {
   if (entry.kind === 'team') {
     const { team } = entry;
-    const base = lang === 'en' ? '/en/transfers/' : '/fichajes/';
     return {
-      href: `${base}?team=${encodeURIComponent(team.slug)}`,
+      href: teamPathFromSlug(team.slug, lang === 'en'),
       lead: `<span class="search-row__logo search-row__logo--team">${team.stripes}</span>`,
       name: esc(team.name),
       sub: sub([divisionName(team)]),
+    };
+  }
+  if (entry.kind === 'rider') {
+    const { rider } = entry;
+    const photo = rider.photoThumbUrl
+      ? `<img class="search-row__rider-photo" src="${esc(rider.photoThumbUrl)}" alt="" loading="lazy">`
+      : (rider.nationality ? `<span class="search-row__flag">${countryFlag(rider.nationality, { outline: true })}</span>` : '');
+    return {
+      href: riderPathFromId(rider.riderId, lang === 'en'),
+      lead: `<span class="search-row__logo search-row__logo--rider">${photo}</span>`,
+      name: esc(rider.name),
+      sub: sub([rider.teamName]),
     };
   }
   if (entry.kind === 'cx') {
@@ -111,8 +132,17 @@ function rowOf({ entry, score }) {
       sub: sub([stageLabel(day.stageNumber, day._stageSuffix), raceName(race), dates(entry.start, entry.end)]),
     };
   }
-  const { race, day } = entry;
+  const { race, day, startlist } = entry;
   const name = raceName(race);
+  // Sin jornadas publicadas, con lista de inscritos: abre la lista y lo dice.
+  if (startlist) {
+    return {
+      href: startlistUrl(race),
+      lead: logoHtml(race, race.countryCode),
+      name: esc(name) + femaleHtml(race, name),
+      sub: sub([dates(entry.start, entry.end), race.uciCategory, startlist.provisional ? text().provisional : text().startlist]),
+    };
+  }
   // Con la coincidencia en la salida o la llegada, la fila las muestra.
   const from = day && score === 2 ? rdLocation(day, 'startLocation') : '';
   const to = day && score === 2 ? rdLocation(day, 'finishLocation') : '';

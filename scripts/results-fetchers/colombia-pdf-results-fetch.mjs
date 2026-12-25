@@ -355,10 +355,13 @@ function validateRows(rows, expected, label) {
 
 // Vuelta a Costa Rica 2026, E6: tras una sanción en puntos el cronometrador baja
 // la fila a su sitio y conserva el número antiguo (… 9, 11, 12, 13, 10, 14 …).
-// Manda el orden impreso solo si los números son exactamente 1..N y los puntos
-// no crecen hacia abajo; en otro caso, `validateRows` rechaza como siempre.
+// E7: al reordenar un empate a 2 puntos quedan números repetidos y la lista
+// acaba en menos de N (… 18, 20, 21, 19, 20, 21, 22 … 27 en 29 filas).
+// Manda el orden impreso solo si los números cubren 1..M sin huecos (M ≤ N,
+// con o sin repetidos) y los puntos no crecen hacia abajo; en otro caso,
+// `validateRows` rechaza como siempre.
 function renumberSanctionedPoints(rows) {
-  const ranks = rows.map((row) => row.rank).sort((a, b) => a - b);
+  const ranks = [...new Set(rows.map((row) => row.rank))].sort((a, b) => a - b);
   if (ranks.some((rank, index) => rank !== index + 1)) return rows;
   if (rows.some((row, index) => index && row.points > rows[index - 1].points)) return rows;
   return rows.map((row, index) => ({ ...row, rank: index + 1, rankText: String(index + 1) }));

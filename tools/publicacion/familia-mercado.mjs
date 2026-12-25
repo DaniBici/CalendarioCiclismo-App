@@ -16,7 +16,7 @@ export const DUEÑO_MERCADO = 'mercado';
 export async function crearFamiliaMercado({ lang, t, huella }) {
   const { DIVISIONS, buildMarket, hasTeamView, marketHomeHtml, teamViewHtml } = await load('js/fichajes-html.js');
   const { htmlFingerprint } = await load('js/html-fingerprint.js');
-  const { BACK_ICON, BACK_PLACEHOLDER } = await load('js/header-html.js');
+  const { BACK_ICON } = await load('js/header-html.js');
   const dir = DIRECTORIOS[lang];
 
   return function componerMercado(item, activos) {
@@ -35,7 +35,7 @@ export async function crearFamiliaMercado({ lang, t, huella }) {
       // La página fuente oculta la portada con ?team= hasta que llega el JS: aquí el equipo ya está.
       if (equipo) pagina = pagina.replace(/<script>(?:(?!<\/script>)[\s\S])*trStaticLoading(?:(?!<\/script>)[\s\S])*<\/script>\s*/, '');
       // La flecha de volver llega pintada: sin JS lleva a la portada del mercado.
-      if (flecha) pagina = pagina.replace(BACK_PLACEHOLDER, () => `<a class="back-btn" id="backBtn" href="${attr(flecha)}" aria-label="${attr(t('transfers.back'))}">${BACK_ICON}</a>`);
+      if (flecha) pagina = pagina.replace(/<(a|span) class="back-btn[^>]*>[\s\S]*?<\/\1>/, () => `<a class="back-btn" id="backBtn" href="${attr(flecha)}" aria-label="${attr(t('transfers.back'))}">${BACK_ICON}</a>`);
       return { slug, clave: `mercado-${lang}/${slug}`, version: huella(html), pagina, raceId: DUEÑO_MERCADO, dayId: slug, fragmento: null, datos: null, ruta };
     };
 

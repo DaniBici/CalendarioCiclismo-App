@@ -6,9 +6,13 @@
 // ─────────────────────────────────────────────────────────────────
 import {logoPlaceholderHtml} from './components/logo-placeholder.js';
 import {flagIconUrl} from './flag-url.js';
-import {countryFlag,categoryBadge,needsFemaleMark,raceUrl,jornadaUrl,perfilUrl,startlistUrl,stageLabel} from './shared.js';
+import {needsFemaleMark} from './shared/race-name.js';
+import {stageLabel} from './shared/stage-labels.js';
+import {countryFlag} from './shared/countries.js';
+import {categoryBadge} from './shared/uci-category.js';
+import {raceUrl,jornadaUrl,perfilUrl,startlistUrl,startOrderUrl,placeholderStartlistUrl} from './shared/urls.js';
 import {t} from './i18n.js';
-import {roadSpan,roadMaterials,isStageRace,liveDays,stagesOnDate} from './services/proximas-road.js';
+import {roadSpan,roadMaterials,roadStandings,startOrderDay,isStageRace,liveDays,stagesOnDate} from './services/proximas-road.js';
 import {proximasHtml,esc,spanText} from './proximas-html.js';
 
 const CHAMPIONSHIP=['CN','CC','WC','JO','JC','JR'];
@@ -31,17 +35,23 @@ function roadAdapter(lang) {
   const en=lang==='en';
   const name=race=>(en&&race.nameEn)||race.name||'';
   // Una sola jornada: la ficha de la jornada; varias: la de la competición.
-  // Sin jornadas publicadas ni lista de inscritos (salvo en Recientes), la prueba no es clicable,
-  // igual que en el Calendario de Temporada.
+  // Sin jornadas publicadas (salvo en Recientes), la prueba no tiene página: la competición está vacía y la
+  // jornada da 404. Con lista de inscritos enlaza directamente a la lista (decisión de Dani; js/shared/urls.js,
+  // placeholderStartlistUrl); sin ella no es clicable, igual que en el Calendario de Temporada.
   const days=race=>liveDays(race);
-  const hasInfo=(race,recent=false)=>recent||days(race).length>0||!!race.startlistImportedAt;
+  const hasInfo=(race,recent=false)=>recent||days(race).length>0;
   const openTarget=race=>race.isGroup?(race.members?.find(m=>liveDays(m).length>0)||race):race;
   const single=race=>!isStageRace(race)&&!race.isGroup&&days(race).length===1?days(race)[0]:null;
   const place=race=>{const day=single(race);return day?((en&&day.finishLocationEn)||day.finishLocation||''):'';};
   // La página general de una prueba por etapas solo se publica al terminar: mientras tanto, el enlace va a la
   // última jornada con clasificación (/resultados/<prueba>/etapa-N/). Sin esto, el servidor respondía 404 y un
-  // script reenviaba, con un parpadeo oscuro y el título «Página no encontrada».
+  // script reenviaba, con un parpadeo oscuro y el título «Página no encontrada». Con «Así está la carrera»
+  // (roadStandings), la pestaña General de esa etapa.
   const resultsHref=race=>{
+    const href=stageResultsHref(race);
+    return href&&roadStandings(race)?`${href}#gc`:href;
+  };
+  const stageResultsHref=race=>{
     const raceSlug=en?(race.slugEn||race.slug):race.slug;
     const base=en?`/en/results/${encodeURIComponent(raceSlug)}/`:`/resultados/${encodeURIComponent(raceSlug)}/`;
     const live=days(race);
@@ -71,6 +81,7 @@ function roadAdapter(lang) {
   const profileDay=race=>materialDay(race,day=>day.hasProfile);
   const href={
     list:race=>startlistUrl(race.isGroup?(race.members?.find(m=>m.startlistImportedAt)||race):race),
+    startOrder:race=>startOrderUrl(startOrderDay(race)),
     route:race=>{const day=routeDay(race);return day?jornadaUrl(day):single(race)?jornadaUrl(single(race)):raceUrl(openTarget(race));},
     profile:race=>{const day=profileDay(race);return day?perfilUrl(day)+'#pfeProfile':single(race)?perfilUrl(single(race)):raceUrl(openTarget(race));},
     tv:race=>{const day=tvDay(race)||single(race);return day?jornadaUrl(day)+'#tv':dayOrRace(race);},
@@ -79,7 +90,8 @@ function roadAdapter(lang) {
   return {
     span:roadSpan,
     name,
-    url:(race,{recent=false}={})=>hasInfo(race,recent)?(single(race)?jornadaUrl(single(race)):raceUrl(openTarget(race))):null,
+    url:(race,{recent=false}={})=>hasInfo(race,recent)?(single(race)?jornadaUrl(single(race)):raceUrl(openTarget(race)))
+      :race.isGroup?null:placeholderStartlistUrl(race),
     // «CRI femenina», «Línea sub23 masculina»: la prueba sin el nombre del campeonato.
     eventName(member,group) {
       const full=name(member),base=name(group);
@@ -110,9 +122,13 @@ function roadAdapter(lang) {
     materials:race=>roadMaterials(race).map(m=>({
       key:m.key,
       href:href[m.key](race),
-      label:m.key==='list'?t(`next.mat.${m.kind}`):m.key==='profile'?t(m.plural?'next.mat.profiles':'next.mat.profile'):m.key==='videos'?t('videos.title'):t(`next.mat.${m.key}`),
+      label:m.key==='list'?t(`next.mat.${m.kind}`):m.key==='profile'?t(m.plural?'next.mat.profiles':'next.mat.profile'):m.key==='videos'?t('videos.title'):m.key==='startOrder'?t('assets.startOrder'):t(`next.mat.${m.key}`),
     })),
     resultsHref,
+    // Sin jornadas publicadas no hay ficha (el enlace, si lo hay, es la lista de inscritos) ni página de resultados.
+    hasPage:race=>hasInfo(race),
+    // Mismo trofeo y sitio; solo cambia el texto.
+    resultsLabel:race=>roadStandings(race)?t('stage.previousResults'):t('next.mat.results'),
     nationalLabel:count=>count===1?t('next.roadMoreOne'):t('next.roadMore',{n:count}),
     dayUrl:date=>`${en?'/en/today/road/':'/hoy/carretera/'}?date=${date}`,
   };

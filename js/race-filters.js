@@ -87,7 +87,7 @@ export const showsChampionships = filters => !filters || filters.level.has('cham
 const roadFiltersFemaleOnly = filters =>
   !!filters && filters.gender.size === 1 && filters.gender.has('female');
 
-/** Valor que esperan needsFemaleMark y cleanFeminineName de js/shared.js. */
+/** Valor que esperan needsFemaleMark y cleanFeminineName de js/shared/race-name.js. */
 export const femaleMarkCat = filters => (roadFiltersFemaleOnly(filters) ? 'female' : 'all');
 
 // Nivel de una prueba de ciclocross: Big (Mundial, Copa del Mundo, Continental

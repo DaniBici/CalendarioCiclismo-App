@@ -7,6 +7,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.layout.Layout
 import app.calendariociclismo.android.ui.components.RiderNameText
 import app.calendariociclismo.android.ui.components.RouteLoadingView
+import app.calendariociclismo.android.ui.teams.riderLink
+import app.calendariociclismo.android.ui.teams.teamLink
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCLayout
 import app.calendariociclismo.android.ui.components.MetaText
@@ -104,6 +106,13 @@ fun StartlistScreen(
     navController: NavController,
     app: CalendarioCiclismoApp,
     context: Context,
+    /**
+     * Abierta al tocar una prueba sin ficha propia (sin jornadas publicadas):
+     * sin enlaces a la carrera ni a sus jornadas (corredores y equipos sí
+     * enlazan a sus fichas, decisión de Dani 2026-12-20). Lo mismo si al
+     * cargar resulta no tener jornadas, venga de donde venga.
+     */
+    fromPlaceholder: Boolean = false,
 ) {
     var state by remember { mutableStateOf<StartlistState>(StartlistState.Loading) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -113,6 +122,8 @@ fun StartlistScreen(
     var raceDays by remember { mutableStateOf<List<EnrichedRaceDay>>(emptyList()) }
     var stageHeader by remember { mutableStateOf<StageData?>(null) }
     var isHeaderLoaded by remember { mutableStateOf(false) }
+    // Null mientras no se sabe (sin red ni caché).
+    var hasRacePage by remember { mutableStateOf<Boolean?>(null) }
     var offlineAlert by remember { mutableStateOf<OfflineAccessAlert?>(null) }
 
     val unknownErrorFallback = stringResource(R.string.startlist_error_unknown)
@@ -121,7 +132,8 @@ fun StartlistScreen(
         val complete = if (cached != null && app.repository.raceSnapshotIsFresh(raceId)) cached
             else runCatching { app.repository.refreshRaceComplete(raceId) }.getOrNull() ?: cached
         raceDays = complete?.second.orEmpty()
-        if (complete?.first?.isOneDay == true) {
+        hasRacePage = complete?.let { raceDays.any { !it.raceDay.isRestDay } }
+        if (!fromPlaceholder && complete?.first?.isOneDay == true) {
             stageHeader = raceDays.firstOrNull { !it.raceDay.isRestDay }
                 ?.let { day -> loadStageHeaderData(app, day.id, raceId) }
         }
@@ -177,6 +189,9 @@ fun StartlistScreen(
         )
     }
 
+    // Prueba sin ficha: no hay «Ir a la carrera» ni enlace a jornada.
+    // Corredores y equipos sí enlazan a sus fichas (también en Busca dorsal).
+    val noRacePage = fromPlaceholder || hasRacePage == false
     Scaffold { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when (val currentState = state) {
@@ -200,6 +215,7 @@ fun StartlistScreen(
                         stageHeader = stageHeader,
                         navController = navController,
                         onOfflineAlert = { offlineAlert = it },
+                        showGoToRace = !noRacePage,
                     )
                 }
             }
@@ -275,6 +291,7 @@ private fun StartlistContent(
     stageHeader: StageData?,
     navController: NavController,
     onOfflineAlert: (OfflineAccessAlert) -> Unit,
+    showGoToRace: Boolean,
 ) {
     val pullRefreshState = rememberPullToRefreshState()
     val adaptiveInfo = rememberAdaptiveLayoutInfo()
@@ -327,6 +344,7 @@ private fun StartlistContent(
                         stageHeader = stageHeader,
                         navController = navController,
                         onOfflineAlert = onOfflineAlert,
+                        showGoToRace = showGoToRace,
                     )
                 }
 
@@ -463,6 +481,7 @@ private fun StartlistHeader(
     stageHeader: StageData?,
     navController: NavController,
     onOfflineAlert: (OfflineAccessAlert) -> Unit,
+    showGoToRace: Boolean,
 ) {
     val hasLevel = race.startlistGrade != null && race.startlistScore != null
     val level: (@Composable () -> Unit)? = if (hasLevel) ({ StartlistLevel(race) }) else null
@@ -513,7 +532,10 @@ private fun StartlistHeader(
                         onBack = null,
                         trailing = level,
                     )
-                RaceDocumentationChips(race = race, days = raceDays, navController = navController, inStartlist = true)
+                RaceDocumentationChips(
+                    race = race, days = raceDays, navController = navController,
+                    inStartlist = true, showGoToRace = showGoToRace,
+                )
             }
         }
     }
@@ -667,7 +689,7 @@ private fun StartlistTeamCard(
                         globalTeam,
                         LocaleHolder.shouldShowEnglishContent,
                     ),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).teamLink(globalTeam?.id ?: team.teamId),
                     style = CCText.S14,
                     fontWeight = FontWeight.Bold,
                     color = headerColors?.second ?: MaterialTheme.colorScheme.onSurface,
@@ -796,6 +818,7 @@ internal fun StartlistRiderRow(
             name = {
                 RiderNameText(
                     rider.fullName,
+                    modifier = Modifier.riderLink(rider.globalRiderId),
                     style = CCText.S14,
                     textDecoration = if (isOut) TextDecoration.LineThrough else null,
                 )
@@ -906,6 +929,14 @@ private fun RiderMarks(rider: StartlistRider, isFemale: Boolean) {
         }
     }
 }
+
+/** La S de stagiaire en la trayectoria de un corredor. */
+@Composable
+internal fun TraineeMark(isFemale: Boolean) = RiderMark(
+    RiderMarkKind.Trainee,
+    "S",
+    stringResource(if (isFemale) R.string.startlist_mark_trainee_female else R.string.startlist_mark_trainee),
+)
 
 /** Círculo de 16 dp con la letra; un toque (o una pulsación larga) muestra su texto. */
 @OptIn(ExperimentalMaterial3Api::class)

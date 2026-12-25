@@ -18,7 +18,7 @@ const DIRECTORIOS = [
 ];
 const ARCHIVOS = /^(d|f|v)\/(.+)\.(json|html|txt)$/;
 
-/** Familia de pintado de una clave, o null si la puerta no la cubre. */
+/** Familia de pintado de una clave, o null si la puerta no la cubre. Una familia nueva pide su ruta en nginx-sitio.inc. */
 export function familiaDe(clave) {
   if (/^(es|en|inscritos-es|inscritos-en)\//.test(clave)) return 'jornadas';
   if (clave.startsWith('carrera-')) return 'carrera';

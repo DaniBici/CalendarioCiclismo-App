@@ -12,8 +12,10 @@ ENV=/etc/calendario-ciclismo/publicador.env
 test -f "$ENV" || { echo "Falta $ENV: docs/runbooks/rol-agentes.md" >&2; exit 1; }
 chown root:root "$ENV"
 chmod 600 "$ENV"
+# nginx-sitio.inc lleva `brotli_static`: sin este módulo, nginx no arranca.
+dpkg -s libnginx-mod-http-brotli-static >/dev/null 2>&1 || apt-get install -y --no-install-recommends libnginx-mod-http-brotli-static
 install -d -m 755 /etc/nginx/cc-publicador
-install -m 644 "$ORIGEN"/deploy/publicador-vps/nginx-mapas.inc "$ORIGEN"/deploy/publicador-vps/nginx-sitio.inc /etc/nginx/cc-publicador/
+install -m 644 "$ORIGEN"/deploy/publicador-vps/nginx-mapas.inc "$ORIGEN"/deploy/publicador-vps/nginx-cabeceras.inc "$ORIGEN"/deploy/publicador-vps/nginx-sitio.inc /etc/nginx/cc-publicador/
 install -m 644 "$ORIGEN"/deploy/publicador-vps/nginx-web.conf /etc/nginx/sites-available/calendariociclismo-web
 install -d -o www-data -g www-data -m 700 /var/cache/nginx/cc-datos
 install -m 644 "$ORIGEN"/deploy/publicador-vps/cc-publicador.service /etc/systemd/system/cc-publicador.service

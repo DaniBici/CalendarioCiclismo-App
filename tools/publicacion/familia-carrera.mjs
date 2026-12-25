@@ -24,6 +24,7 @@ const conDescripcion = (head, texto) => head.replace(
 export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
   const H = await load('js/resultados-html.js');
   const { withRaceTechnicalGuide } = await load('js/shared.js');
+  const { designsMap } = await load('js/jerseys.js');
   const { stageMetricsHtml } = await load('js/stage/context.js');
   const { isNearToday } = await load('js/services/refresh-window.js');
   const { localClient, requestedFromPath } = await load('tools/site/prerender-resultados.mjs');
@@ -32,7 +33,7 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
   const isEn = lang === 'en';
 
   /** Huecos de una clasificación: estado, filtro, aviso y tabla. Anota su podio en `podios` si ya es oficial. */
-  async function huecos(fila, { race, raceDay, resolver, datos, configByKind, isOneDay, conPestanas, ahora, podios }) {
+  async function huecos(fila, { race, raceDay, resolver, datos, disenos, configByKind, isOneDay, conPestanas, ahora, podios }) {
     const barra = conPestanas || !(fila.classKind === 'teams' || fila.isTeamEvent);
     const publicacion = H.publicationHtml(fila, { configByKind, isOneDay, inBar: barra, isEn, timeZone, now: ahora.getTime() });
     let tabla;
@@ -45,7 +46,13 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
         const cliente = localClient(datos.catalog);
         await H.enrichRiders(cliente, resolver, filas.map(row => row.globalRiderId).filter(Boolean), ahora);
         await H.enrichOverrideTeams(cliente, resolver, filas.map(row => row.teamId).filter(Boolean));
-        const clasificacion = H.classificationHtml(filas, fila, { race, raceDay, isOneDay, resolver, lang, relegations: datos.relegations });
+        // Maillots de la tabla, como jerseysFor() de js/resultados.js.
+        const jerseys = {
+          byRider: new Map((datos.jerseys?.[fila.id] || []).map(row => [row.globalRiderId, row])),
+          designs: disenos, gender: race.gender,
+          classLabels: new Map([...configByKind.values()].filter(cfg => cfg?.[isEn ? 'labelEn' : 'labelEs']).map(cfg => [cfg.classKind, cfg[isEn ? 'labelEn' : 'labelEs']])),
+        };
+        const clasificacion = H.classificationHtml(filas, fila, { race, raceDay, isOneDay, resolver, lang, relegations: datos.relegations, jerseys });
         tabla = clasificacion.ttt ? clasificacion.head : H.classificationTableHtml(clasificacion);
         filtro = H.teamFilterHtml(clasificacion, '', isEn);
         // Una clasificación provisional puede cambiar de ganador: sin podio.
@@ -118,7 +125,7 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
         const resolver = H.createResultsResolver({ race, slRiders: datos.riders, slTeamsRows: datos.teams, isEn });
         const conPestanas = activeStages.length > 1;
         const podios = new Map();
-        const comunes = { race, raceDay, resolver, datos, configByKind, isOneDay, conPestanas, ahora, podios };
+        const comunes = { race, raceDay, resolver, datos, disenos: designsMap(datos.jerseyDesigns), configByKind, isOneDay, conPestanas, ahora, podios };
         // Vídeos de la jornada de contexto (y la emisión convertida), como la web
         // y el prerender del sitio base; el pre-pintado oculta las filas de otra región.
         const esqueleto = H.resultsPageHtml({ race, stages, active, raceDay, contextDay, contextAssets, actionAssets, canonBase, canonSlug: slugDe(race), isEn,

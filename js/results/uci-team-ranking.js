@@ -77,11 +77,19 @@ export function uciRankingInvitationYear(row) {
   return uciRankingSeasonYear(row) + 1;
 }
 
+/**
+ * ProTeams con invitación obligatoria al WorldTour. Depende de cuántos
+ * WorldTeams haya (2.1.007 bis): lo calcula la base y viaja en cada fila; las
+ * leídas antes de existir la columna usan el caso habitual.
+ */
+const mandatoryInvitations = (row, gender) => Number(row?.mandatoryInvitations) || (gender === 'female' ? 2 : 3);
+
 export function decorateUciRanking(rows, gender) {
   const selected = rows
     .filter((row) => row.gender === gender)
     .sort((a, b) => Number(a.rank) - Number(b.rank));
   const eligibleCategory = gender === 'female' ? 'PRW' : 'PT';
+  const invitations = mandatoryInvitations(selected[0], gender);
   let eligibleOrdinal = 0;
 
   return selected.map((row) => {
@@ -93,9 +101,9 @@ export function decorateUciRanking(rows, gender) {
     if (isWorldTour) {
       tier = UciRankingTier.WORLD_TOUR;
     } else if (row.teamCategory === eligibleCategory) {
-      if (gender === 'female' && eligibleOrdinal <= 2) {
+      if (gender === 'female' && eligibleOrdinal <= invitations) {
         tier = UciRankingTier.WOMENS_WORLD_TOUR;
-      } else if (gender === 'male' && eligibleOrdinal <= 3) {
+      } else if (gender === 'male' && eligibleOrdinal <= invitations) {
         tier = UciRankingTier.ALL_WORLD_TOUR;
       } else if (gender === 'male' && eligibleOrdinal <= 5) {
         tier = UciRankingTier.PRO_SERIES;

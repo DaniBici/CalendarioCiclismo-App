@@ -346,6 +346,11 @@ main :where(a, button, select, input, textarea, [tabindex]) { scroll-margin-top:
 /* Sin destino de vuelta (Hoy): en tableta y escritorio el hueco se conserva
    para no desplazar nada; en móvil se retira y la marca queda al margen. */
 .back-btn--placeholder { visibility: hidden; pointer-events: none; }
+/* Calendario, Fichajes y Equipos: flecha de volver hasta 760 px; desde ahí es
+   el hueco invisible de las demás secciones. */
+@media (min-width: 761px) {
+  .back-btn--movil { visibility: hidden; pointer-events: none; }
+}
 button.back-btn { border: 0; font-family: inherit; cursor: pointer; }
 
 /* Acciones: Apps · Apoyar · tema · idioma. */
@@ -512,7 +517,10 @@ html.light .theme-toggle__light, html:not(.light) .theme-toggle__dark { display:
   border-bottom: 1px solid var(--border);
 }
 .giro-card>.cc-scroll-arrow { background: transparent; }
-.giro-text-area { flex: 1; min-width: 0; }
+.giro-text-area { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+/* Entradas superpuestas en una celda: la altura es la de la más alta. */
+.giro-slide { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(0, 1fr); }
+.giro-slide[inert] { visibility: hidden; }
 .giro-countdown__link {
   display: flex;
   align-items: center;
@@ -533,6 +541,33 @@ svg.giro-countdown__logo { color: var(--accent); }
    Lease a Bike llevan una variante para la vista oscura (la predeterminada). */
 .giro-countdown__teams { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; gap: 4px; width: 40px; height: 40px; flex: none; }
 .giro-countdown__team { width: 100%; height: 100%; object-fit: contain; min-width: 0; }
+/* Cintillo «teams»: las caras de cuatro corredores en fila, un poco solapadas;
+   sin foto, las iniciales sobre los colores de cabecera de su equipo. */
+.giro-countdown__faces { display: flex; flex: none; }
+/* Cada cara enlaza a su ficha; el enlace de Equipos (__stretch) cubre el resto
+   de la tarjeta con su ::after y las caras quedan por encima. */
+.giro-countdown__link--caras { position: relative; }
+.giro-countdown__stretch { color: inherit; text-decoration: none; }
+.giro-countdown__stretch::after { content: ''; position: absolute; inset: 0; }
+.giro-countdown__face-link { position: relative; z-index: 1; display: block; flex: none; border-radius: var(--radius-sm); }
+.giro-countdown__face-link + .giro-countdown__face-link { margin-left: -8px; }
+.giro-countdown__face-link:hover, .giro-countdown__face-link:focus-visible { z-index: 2; }
+.giro-countdown__face-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.giro-countdown__face {
+  width: 36px; height: 36px; object-fit: cover; display: block; flex: none;
+  border-radius: var(--radius-sm); box-shadow: 0 0 0 2px var(--bg-card); background: var(--bg);
+}
+.giro-countdown__face--initials {
+  display: flex; align-items: center; justify-content: center;
+  font-size: var(--fs-1); font-weight: 700; line-height: 1;
+}
+.giro-countdown__jersey {
+  width: 36px; height: 36px; object-fit: contain; display: block; flex: none;
+}
+.giro-countdown__stripes {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; flex: none;
+}
 .giro-countdown__team--claro { display: none; }
 html.light .giro-countdown__team--claro { display: block; }
 html.light .giro-countdown__team--oscuro { display: none; }
@@ -580,6 +615,10 @@ html.light .giro-countdown__team--oscuro { display: none; }
 .giro-countdown__days { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; line-height: 1.35; }
 @media (max-width: 600px) {
   .giro-countdown { padding-top: 8px; }
+}
+/* En móviles estrechos, tres caras: con cuatro, el título pasa a tres líneas. */
+@media (max-width: 379px) {
+  .giro-countdown__face-link:nth-child(n + 4) { display: none; }
 }
 
 /* Pie: banda a todo el ancho con fondo y filete propios. Arriba, la marca con
@@ -687,7 +726,7 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   font: 600 var(--fs-5)/1 var(--font-display);
   letter-spacing: -0.01em;
   color: var(--text);
-  white-space: nowrap;
+  max-width: 100%;
   text-decoration: none;
 }
 .site-footer a.site-footer__brand:hover { color: var(--text); text-decoration: none; }
@@ -758,11 +797,25 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   .primary-nav a.active::after { top: -1px; bottom: auto; right: 30%; left: 30%; }
 }
 
+/* Calendario (6.0): sexto destino solo desde 761 px; la barra inferior de
+   móvil lleva cinco (Hoy, Próximas, Resultados, Equipos y Vídeos), como la de
+   las apps, y Calendario se abre desde la fecha de Hoy y Próximas. */
+@media (max-width: 760px) {
+  .primary-nav__main--desktop { display: none !important; }
+}
+
 @media (max-width: 359px) {
   /* Con la lupa son cinco botones y el selector de idioma: por debajo de 360 px
      se estrechan para que las acciones sigan en la fila de la marca. */
   .nav-search-btn, .nav-apps-btn, .header-support-link, .theme-toggle { width: 32px; }
   .lang-btn { min-width: 34px; }
+}
+@media (max-width: 600px) {
+  /* Sección con flecha solo de móvil: las acciones se estrechan igual
+     que por debajo de 360 px para seguir en la fila de la marca. */
+  .site-header__inner:has(.back-btn--movil) :is(.nav-search-btn, .nav-apps-btn, .header-support-link, .theme-toggle) { width: 32px; }
+  .site-header__inner:has(.back-btn--movil) .lang-btn { min-width: 34px; }
+  .site-header__inner:has(.back-btn--movil) { column-gap: 0.5rem; }
 }
 
 @media (min-width: 601px) and (max-width: 760px) {
@@ -1023,6 +1076,22 @@ html.cc-booting::before {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* La fecha enlaza con Calendario (6.0, js/shared.js agendaDateLinkHtml):
+   calendario delante y flecha detrás; si no cabe, se acorta el texto. */
+a.agenda-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  transition: color var(--transition);
+}
+a.agenda-date:hover { color: var(--text); text-decoration: none; }
+a.agenda-date:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.agenda-date__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.agenda-date__icon, .agenda-date__chevron { flex-shrink: 0; }
+a.agenda-date:empty { min-height: 0; }
 .agenda-filter-cats { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 .agenda-filter-divider { display: none; }
 /* Ranuras de «Filtros» y «Ordenar» (js/components/filter-menu.js y
@@ -1815,46 +1884,6 @@ a.badge { min-height: 24px; }
 .agenda-filter-btn--active, .agenda-filter-btn--active:hover { color: var(--accent-text); background: var(--segment-active-bg); }
 .agenda-filter-btn svg:last-child { color: var(--text-dim); }
 .agenda-filter-btn--active svg:last-child { color: currentColor; }
-/* Burbuja única sobre «Filtros» para quien ya conocía la web
-   (js/components/today-tip.js): tarjeta con flecha hacia el botón. */
-.today-tip {
-  position: fixed;
-  z-index: var(--z-tooltip);
-  width: min(340px, calc(100vw - 32px));
-  padding: 18px 20px 16px;
-  border-radius: var(--radius);
-  background: var(--bg-card);
-  color: var(--text);
-  box-shadow: var(--popover-shadow);
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity var(--dur) ease, transform var(--dur) ease;
-}
-.today-tip--visible { opacity: 1; transform: none; }
-.today-tip::before {
-  content: '';
-  position: absolute;
-  top: -6px;
-  left: calc(var(--tip-arrow-x, 50%) - 6px);
-  width: 12px;
-  height: 12px;
-  background: var(--bg-card);
-  transform: rotate(45deg);
-}
-.today-tip__title { margin: 0 0 6px; font: 600 var(--fs-3) var(--font-body); }
-.today-tip__text { margin: 0; font: 400 var(--fs-2)/1.5 var(--font-body); color: var(--text-muted); }
-.today-tip__actions { display: flex; justify-content: flex-end; margin-top: 14px; }
-.today-tip__btn {
-  padding: 7px 14px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--btn-primary-text);
-  font: 600 var(--fs-2) var(--font-body);
-  cursor: pointer;
-}
-.today-tip__btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .today-tip { transition: none; transform: none; } }
 /* Carrera terminada: copa y TV juntas en el borde derecho (paridad con las apps). */
 .race-card--finished .race-card__meta-top { gap: 0.1rem; }
 .badge--startlist, .badge--startorder { background: var(--badge-neutral-bg); color: var(--text); text-decoration: none; }
@@ -3461,9 +3490,9 @@ button.stage-key-row { cursor: pointer; }
   font-size: var(--fs-2);
   font-weight: 600;
 }
-/* Enlace dentro de tablas so-table (corredor→equipo / equipo→página). */
+/* Enlace dentro de tablas so-table (corredor→equipo / equipo→página), sin subrayado. */
 .so-link { color: inherit; text-decoration: none; }
-.so-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.so-link:hover, .so-link:active, .so-link:focus { text-decoration: none; }
 
 /* Orden de salida; .so-table es también la base de la tabla de resultados. */
 .so-table-wrap {
@@ -4221,6 +4250,8 @@ body:has(dialog:modal) { overflow: hidden; }
 }
 .search-row__logo--team { justify-content: center; }
 .search-row__logo--team .team-stripes { margin: 0; }
+.search-row__logo--rider { justify-content: center; }
+.search-row__rider-photo { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: top center; display: block; }
 .search-row__flag { display: inline-flex; }
 .search-row__flag img { display: block; width: 1.25em; height: 0.95em; border-radius: var(--radius-sm); }
 .search-row__main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
@@ -4627,6 +4658,11 @@ html.cc-android-banner-pending body::before { content: ''; display: block; heigh
 html.videos-wait #videosFeedPanel { position: relative; min-height: 12rem; }
 html.videos-wait #videosFeedPanel > :not(.videos-wait__loading) { visibility: hidden; }
 html.videos-wait .videos-wait__loading { position: absolute; inset: 0 0 auto; }
+/* Vista que pide la cabecera de videos/index.html (Carretera fijada o el conmutador
+   pulsado mientras llega la página): la otra vista del build no llega a verse
+   mientras el parser no alcanza el script que cambia de vista. */
+html[data-videos-vista="road"] #videosContent:has(#videosFeedPanel[data-view="cx"], [data-videos-view="cx"][aria-pressed="true"]),
+html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road"], [data-videos-view="road"][aria-pressed="true"]) { visibility: hidden; }
 /* ── Selectores ───────────────────────────────────────────────────
    Todos como el conmutador de la web (`.discipline-switch`, arriba): pieza
    en la superficie de tarjeta y la opción activa con el acento, azul en claro

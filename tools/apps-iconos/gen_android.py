@@ -17,7 +17,7 @@ ICONS={
  'ArrowUpDown':('arrow-up-down',0),'Medal':('medal',0),'Sun':('sun',0),'Rewind':('rewind',0),'CircleCheck':('circle-check',0),'Contrast':('contrast',0),
  'TabToday':(f'{S}/svg/tab-today.svg',2),'TabResults':(f'{S}/svg/tab-results.svg',0),'TabVideos':(f'{S}/svg/tab-videos.svg',0),
  'TabTransfers':(f'{S}/svg/tab-transfers.svg',0),'TabCalendar':(f'{S}/svg/tab-calendar.svg',0),
- # Tira de documentos: los iconos de la web (`_ACT_SVGS` de js/shared.js).
+ # Tira de documentos: los iconos de la web (`_ACT_SVGS` de js/shared/action-buttons.js).
  'AssetStartOrder':(f'{S}/svg/asset-start-order.svg',0),'AssetRoadbook':(f'{S}/svg/asset-roadbook.svg',0),
  'AssetTechnicalGuide':(f'{S}/svg/asset-technical-guide.svg',0),'AssetPorts':(f'{S}/svg/asset-ports.svg',0),
  'AssetSterrato':(f'{S}/svg/asset-sterrato.svg',0),

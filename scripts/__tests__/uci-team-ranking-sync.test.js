@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  latestTriennial,
   resolveTeams,
   snapshotIsCurrent,
   storedIsNewer,
@@ -96,5 +97,31 @@ describe('storedIsNewer', () => {
   it('deja pasar la primera fecha oficial igual o posterior', () => {
     expect(storedIsNewer([{ gender: 'male', rankingDate: '2026-10-18' }], provisional)).toBe(false);
     expect(storedIsNewer([{ gender: 'female', rankingDate: '2027-01-19' }], provisional)).toBe(false);
+  });
+});
+
+describe('latestTriennial', () => {
+  // Recorte de https://www.uci.org/api/rankings/technical (2026-12-24).
+  const equipo = (momentId, season1) => ({
+    id: 574059, momentId, rank: 1, teamId: 595, teamCode: 'UEX', teamName: 'UAE TEAM EMIRATES XRG', teamType: 'PRW',
+    countryCode: 'UAE', continentCode: 'ASI', season1, sanctionPoints: 0, totalPoints: season1,
+  });
+  const fecha = (rankingDate, momentId, season1) => ({ rankingDate, seasonOne: 2026, seasonTwo: 2027, results: [equipo(momentId, season1)] });
+
+  it('toma la última fecha de cada género y deja sin valor las temporadas que la UCI no suma aún', () => {
+    const rows = latestTriennial({
+      mensResults: [fecha('2026-10-13T02:00:09.2642698', 208100, 30787.1), fecha('2026-10-18T00:00:00', 208291, 30982.1)],
+      womensResults: [fecha('2026-10-18T00:00:00', 208292, 23915.99)],
+    });
+
+    expect(rows.map((row) => [row.gender, row.rankingDate, row.points])).toEqual([
+      ['male', '2026-10-18', 30982.1],
+      ['female', '2026-10-18', 23915.99],
+    ]);
+    expect(rows[0]).toMatchObject({ cycleStart: 2026, sourceTeamId: 595, season1: 30982.1, season2: null, season3: null });
+  });
+
+  it('falla si la UCI cambia el formato en vez de dar un trienio vacío', () => {
+    expect(() => latestTriennial({ mensResults: [], womensResults: [] })).toThrow('sin fechas');
   });
 });

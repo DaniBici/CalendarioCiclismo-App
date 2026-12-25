@@ -74,16 +74,22 @@ internal fun CxStandingsTable(
     rounds: Map<String, CxRound>,
     races: Map<String, CxRace>,
     onOpenRace: (CxRace) -> Unit,
+    bySelection: Boolean = false,
 ) {
     val locale = LocalConfiguration.current.locales[0]
+    val english = LocaleHolder.current.language == "en"
     val sorted = remember(rows) { rows.sortedBy { it.rank } }
-    val vms = remember(sorted, mode, locale, teamMatcher) { CxPresentation.standingRows(sorted, mode, locale, teamMatcher) }
+    val vms = remember(sorted, mode, locale, teamMatcher, bySelection, english) {
+        CxPresentation.standingRows(sorted, mode, locale, teamMatcher)
+            .let { if (bySelection) CxPresentation.withSelections(it, english) else it }
+    }
     val breakdown = remember(state, mode, locale) { CxPresentation.standingsBreakdown(state, mode, locale) }
     val valueHeader = stringResource(if (mode == "points") R.string.results_col_points else R.string.results_col_time)
     if (breakdown == null) {
         ResultsClassificationTable(
-            vms, showTeam = true, showUciPoints = false, valueHeader = valueHeader,
+            vms, showTeam = if (bySelection) vms.any { it.teamName.isNotBlank() } else true, showUciPoints = false, valueHeader = valueHeader,
             isFemale = CxPresentation.isFemaleCategory(rows.firstOrNull()?.category),
+            linkEntities = false,
         )
         return
     }

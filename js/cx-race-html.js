@@ -22,12 +22,17 @@
 
 import {startlistIconHtml,resultsTrophyHtml,tvStatusChipHtml} from './services/race-presentation.js';
 import {cxLogoHtml} from './components/cx-logo.js';
-import {buildRaceHeader,buildCxRoundList,raceLayoutHtml,findMatchingTeam,filterBroadcastsByRegion,broadcastRegionBadgeLabel,seoLongDate,seoLongDateWeekday, SEP, sepHtml } from './shared.js';
+import {SEP,sepHtml} from './shared/html.js';
+import {seoLongDate,seoLongDateWeekday} from './shared/dates.js';
+import {filterBroadcastsByRegion,broadcastRegionBadgeLabel} from './shared/broadcast-region.js';
+import {findMatchingTeam} from './shared/team-match.js';
+import {buildCxRoundList} from './shared/stage-lists.js';
+import {buildRaceHeader,raceLayoutHtml} from './shared/race-header.js';
 import {t,getLang,getLocale} from './i18n.js';
 import {cxIsHidden} from './services/cx-data.js';
 import {videoFacadeHtml} from './video-facade.js';
 import {rankTies,rankTieCellHtml} from './results/rank-tie.js';
-import {cxEsc as esc,cxRiderHeader,cxCategories,cxCategoryDate,cxRaceName,cxVenue,cxVenueLabel,cxRaceUrl,cxTournamentUrl,cxRacePageUrl,cxRacePageLocation,cxClassificationSelection,cxLegacyGeneralFragment,cxTime,cxHeaderClassName,cxRankSort,cxRaceMedia,cxTvStatus,CX_TV_STATUS_CHIPS,cxProgrammeOrder,cxResultCategories,cxGeneralCategories,cxGeneralSourceCategory,cxStandingMode,cxRoundLabel,cxResultCells,cxResultRank,cxCompetesBySelection,cxCategoryOrder,cxBonusRows,cxBonusSort,cxBonusText} from './cx/presentation.js';
+import {cxEsc as esc,cxRiderHeader,cxCategories,cxCategoryDate,cxRaceName,cxVenue,cxVenueLabel,cxRaceUrl,cxTournamentUrl,cxRacePageUrl,cxRacePageLocation,cxClassificationSelection,cxLegacyGeneralFragment,cxTime,cxHeaderClassName,cxRankSort,cxRaceMedia,cxTvStatus,CX_TV_STATUS_CHIPS,cxProgrammeOrder,cxResultCategories,cxGeneralCategories,cxGeneralSourceCategory,cxStandingMode,cxRoundLabel,cxResultCells,cxResultRank,cxCompetesBySelection,cxTournamentCompetesBySelection,cxCategoryOrder,cxBonusRows,cxBonusSort,cxBonusText} from './cx/presentation.js';
 import {nationalSelectionName} from './services/national-team-name.js';
 import {cxStandingsTableHtml} from './cx/standings-table.js';
 import {teamStripes} from './team-appearance.js';
@@ -57,7 +62,7 @@ const CX_DOC_SVGS={
 };
 // El mismo enlace en todos los anchos: los documentos propios llevan
 // data-asset-viewer y en escritorio los abre en el visor el manejador
-// delegado de js/shared.js.
+// delegado de js/shared/asset-viewer.js.
 function cxDocBtn(url,label,iconKey) {
   if(!url)return '';
   const own=url.startsWith(R2_ASSET_BASE);
@@ -291,8 +296,8 @@ export function cxRacePanelHtml(model,key,code) {
     const source=String(c.resultsSourceUrl||'').toLowerCase(),inputSource=String(c.resultsEvidence?.inputSource||'').toLowerCase();
     const status=source.includes('dataride.uci.ch')||inputSource==='dataride'||cxCategoryDate(race,c)<todayKey||c.resultsStatus==='official'?'official':'provisional';
     // Bonificaciones X2O: tabla propia bajo la clasificación, solo con las concedidas.
-    const bonusRows=cxBonusRows(rows),bonuses=bonusRows.length?`<section class="cx-bonuses"><h3 class="cx-bonuses__title">${esc(t('cx.bonuses'))}</h3>${table(bonusRows,t('cx.bonus'),r=>`<span class="res-pts">${esc(cxBonusText(r.bonusSeconds))}</span>`,teamList,lang,cxCompetesBySelection(race),cxBonusSort)}</section>`:'';
-    return `${publicationHtml(status,lang)}${table(rows,t('cx.time'),r=>{const cell=cells.get(r);return `<span class="${cell.cls}">${esc(cell.text)}</span>`;},teamList,lang,cxCompetesBySelection(race))}${bonuses}`;
+    const bonusRows=cxBonusRows(rows),bonuses=bonusRows.length?`<section class="cx-bonuses"><h3 class="cx-bonuses__title">${esc(t('cx.bonuses'))}</h3>${table(bonusRows,t('cx.bonus'),r=>`<span class="res-pts">${esc(cxBonusText(r.bonusSeconds))}</span>`,teamList,lang,cxCompetesBySelection(race,code),cxBonusSort)}</section>`:'';
+    return `${publicationHtml(status,lang)}${table(rows,t('cx.time'),r=>{const cell=cells.get(r);return `<span class="${cell.cls}">${esc(cell.text)}</span>`;},teamList,lang,cxCompetesBySelection(race,code))}${bonuses}`;
   }
   if(key==='general') {
     const rows=standings.filter(s=>s.category===code),state=states.find(row=>row.category===code);
@@ -303,9 +308,9 @@ export function cxRacePanelHtml(model,key,code) {
       if(!round||cxIsHidden(round,lang))return {label};
       return {label,title:cxRaceName(round,lang),href:cxRaceUrl(round,lang)};
     };
-    return `${publicationHtml('official',lang)}${cxStandingsTableHtml({rows,state,mode:cxStandingMode(tournament,code,rows),lang,locale,teamList,roundHeader})}`;
+    return `${publicationHtml('official',lang)}${cxStandingsTableHtml({rows,state,mode:cxStandingMode(tournament,code,rows),lang,locale,teamList,roundHeader,bySelection:cxTournamentCompetesBySelection(tournament,code)})}`;
   }
-  return startlist(inscritos.filter(row=>row.category===code),teams,lang,cxCompetesBySelection(race));
+  return startlist(inscritos.filter(row=>row.category===code),teams,lang,cxCompetesBySelection(race,code));
 }
 
 /**

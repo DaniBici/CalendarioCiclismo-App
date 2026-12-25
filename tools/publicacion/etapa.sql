@@ -30,12 +30,12 @@ select
                        'badgeTorsoSides', t."badgeTorsoSides", 'badgeShorts', t."badgeShorts",
                        'badgeInnerCircle', t."badgeInnerCircle", 'teamKind', t."teamKind",
                        'selectionScope', t."selectionScope", 'countryCode', t."countryCode",
-                       'selectionCode', t."selectionCode")
+                       'selectionCode', t."selectionCode", 'jerseyUrl', t."jerseyUrl")
                      || case when r.year is null then '{}'::jsonb else jsonb_build_object('team_seasons', coalesce((
                          select jsonb_agg(jsonb_build_object('teamId', s."teamId", 'name', s.name,
                                   'category', s.category, 'headerBg', s."headerBg", 'headerText', s."headerText",
                                   'badgeTorsoCenter', s."badgeTorsoCenter", 'badgeTorsoSides', s."badgeTorsoSides",
-                                  'badgeInnerCircle', s."badgeInnerCircle", 'badgeShorts', s."badgeShorts")
+                                  'badgeInnerCircle', s."badgeInnerCircle", 'badgeShorts', s."badgeShorts", 'jerseyUrl', s."jerseyUrl")
                                   order by s.id)
                            from team_seasons s where s."teamId" = t.id and s.year = r.year), '[]'::jsonb)) end
                 from visible_teams t where t.id = st."teamId"))

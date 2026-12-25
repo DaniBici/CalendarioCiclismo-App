@@ -173,6 +173,29 @@ class UciResultsLogicTest {
         assertEquals("+1'38\"", vms[2].valueText)
     }
 
+    // Caso real (Giro de Italia Women 2026 et.3): el grupo de cabeza entero publica
+    // 00:00:00 disfrazado. Todo ese bloque es m.t. (antes la 2ª salía "+0\"").
+    // Un 00:00:00 que aparece DESPUÉS de un gap sigue siendo reasignación (+0").
+    @Test
+    fun `gaps disfrazados a cero forman el bloque de cabeza`() {
+        val rows = listOf(
+            row(rank = 1, timeText = "3:43:43"),
+            row(rank = 2, timeText = "00:00:00"),
+            row(rank = 3, timeText = "00:00:00"),
+            row(rank = 4, timeText = "00:00:00"),
+            row(rank = 5, timeText = "00:00:10"),
+            row(rank = 6, timeText = "00:00:00"),   // reasignada fuera del bloque
+        )
+        val vms = UciResultsLogic.buildIndividualRows(rows, "stage", false, emptyMap(), isEn = false)
+        assertEquals(UciResultsLogic.ValueKind.WINNER_TIME, vms[0].valueKind)
+        assertEquals(UciResultsLogic.ValueKind.SAME_TIME, vms[1].valueKind)
+        assertEquals(UciResultsLogic.ValueKind.SAME_TIME, vms[2].valueKind)
+        assertEquals(UciResultsLogic.ValueKind.SAME_TIME, vms[3].valueKind)
+        assertEquals("+10\"", vms[4].valueText)
+        assertEquals(UciResultsLogic.ValueKind.GAP, vms[5].valueKind)
+        assertEquals("+0\"", vms[5].valueText)
+    }
+
     @Test
     fun `IRM deja la celda de valor vacia y pone la etiqueta en el badge`() {
         val rows = listOf(

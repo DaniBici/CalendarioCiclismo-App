@@ -18,7 +18,7 @@ MAPA = {
  'heart':'heart','heart.fill':'heart+fill','clock':'clock','circle.lefthalf.filled':'contrast','circle.dotted':'circle-dashed','circle':'circle',
  'checkmark.icloud.fill':'cloud-check','checkmark.circle.fill':'circle-check','chart.bar':'chart-column','chart.bar.fill':'chart-column',
  'calendar.day.timeline.leading':'calendar','calendar.badge.clock':'calendar-clock','map':'map','internaldrive':'hard-drive','app.badge':'bell-ring',
- # Tira de documentos: los iconos de la web (`_ACT_SVGS` de js/shared.js).
+ # Tira de documentos: los iconos de la web (`_ACT_SVGS` de js/shared/action-buttons.js).
  'asset.startOrder':'svg/asset-start-order.svg','asset.roadbook':'svg/asset-roadbook.svg',
  'asset.technicalGuide':'svg/asset-technical-guide.svg','asset.ports':'svg/asset-ports.svg','asset.sterrato':'svg/asset-sterrato.svg',
  # Tiempo: los iconos de la columna «Tiempo» de la web (`PATHS` de js/stage/weather.js).

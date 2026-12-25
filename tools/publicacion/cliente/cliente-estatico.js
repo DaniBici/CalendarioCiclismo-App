@@ -58,6 +58,14 @@ export function clienteEstatico(cargar) {
   return {
     from: tabla => new Consulta(tabla, cargar),
     rpc: async (nombre, argumentos) => {
+      // Corredores del cintillo de Equipos, ya leídos con cintillo_featured_riders (portada.sql).
+      if (nombre === 'cintillo_featured_riders') {
+        const ids = new Set(argumentos.p_ids);
+        return { data: ((await cargar()).cintillo_riders || []).filter(fila => ids.has(fila.riderId)), error: null };
+      }
+      if (nombre === 'season_teams') {
+        return { data: (await cargar()).cintillo_teams || [], error: null };
+      }
       if (nombre !== 'featured_races_for_dates') return { data: null, error: { message: 'Sin funciones en el cliente estático' } };
       const fechas = new Set(argumentos.date_keys);
       return { data: ((await cargar()).featured || []).filter(fila => fechas.has(fila.dateKey)), error: null };

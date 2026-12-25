@@ -3,16 +3,19 @@
 // se navega al día que ya se está viendo: sería un bucle si faltaran sus datos.
 import { versionDe } from './comun.js';
 
-const dias = new Map();
+// Peticiones en curso de cada día: loadDay() pide a la vez las filas, las carreras activas y las
+// destacadas, y las tres salen de la misma respuesta. Terminada, la siguiente vuelve a pedirse.
+const enCurso = new Map();
 // Versión de los datos leídos de cada día: la de v/hoy/<día>.txt (versionDe).
 const versiones = new Map();
 // Versión que pidió el último repintado de cada día; una lectura fallida la libera.
 const pedidas = new Map();
 
-async function diaPublicado(dia, { fresco = false } = {}) {
-  if (!fresco && dias.has(dia)) return dias.get(dia);
+function diaPublicado(dia) {
+  if (enCurso.has(dia)) return enCurso.get(dia);
   const pedido = fetch(`/d/hoy/${dia}.json`, { cache: 'no-cache' }).then(async respuesta => {
     if (respuesta.status === 404) {
+      enCurso.delete(dia);
       if (dia !== document.getElementById('raceList').dataset.dia) {
         location.assign(`${document.documentElement.lang === 'en' ? '/en/today/road' : '/hoy/carretera'}/?date=${dia}`);
       }
@@ -25,15 +28,15 @@ async function diaPublicado(dia, { fresco = false } = {}) {
     if (version) versiones.set(dia, version);
     return JSON.parse(new TextDecoder().decode(bytes));
   });
-  dias.set(dia, pedido);
-  pedido.catch(() => { dias.delete(dia); pedidas.delete(dia); });
+  enCurso.set(dia, pedido);
+  pedido.then(() => enCurso.delete(dia), () => { enCurso.delete(dia); pedidas.delete(dia); });
   return pedido;
 }
 
-/** Filas de la lectura de loadDay(), para prepareAgendaDays(). Vuelve a pedirlas: pueden haber cambiado. */
+/** Filas de la lectura de loadDay(), para prepareAgendaDays(). */
 export async function hoyDia(dia) {
   try {
-    return { data: (await diaPublicado(dia, { fresco: true })).rows, error: null };
+    return { data: (await diaPublicado(dia)).rows, error: null };
   } catch (error) {
     return { data: null, error };
   }

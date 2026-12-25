@@ -149,9 +149,12 @@ export function parseWiclaxCx(xml, { map, raceId, seasonKey, dateKey, sourceUrl,
     categories.push({ category, dateKey: dateKey || event.dt1, sourceCourse: course, rows });
   }
   // La recogida del worker (`source: 'wiclax'`) acredita el enlace de cx_race_timing_links con la URL configurada.
-  return { schemaVersion: 1, source, disciplineId: 3, raceId, seasonKey, fetchedAt: new Date().toISOString(),
+  // `prov="1"` en <Epreuve> es el aviso «Clasificación provisional» del visor G-Live; sin él, el cronometrador da por
+  // buena la clasificación. Solo cuenta para los recorridos terminados que se emiten.
+  const timekeeperProvisional = clean(event.prov) === '1';
+  return { schemaVersion: 1, source, disciplineId: 3, raceId, seasonKey, fetchedAt: new Date().toISOString(), timekeeperProvisional,
     evidence: { sourceUrl, sourceFileUrl, timer: 'wiclax', eventName: clean(event.nom) || null,
-      ...(source === 'wiclax' ? { wiclax: { sourceUrl } } : {}) }, categories, skipped };
+      ...(source === 'wiclax' ? { wiclax: { sourceUrl, provisional: timekeeperProvisional } } : {}) }, categories, skipped };
 }
 
 // El visor G-Live recibe la ruta del archivo en `f`; se descarga el .clax directo.

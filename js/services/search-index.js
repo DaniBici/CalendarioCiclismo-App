@@ -5,8 +5,10 @@
 //  Solo entra lo que se puede abrir: la competición de una prueba por etapas
 //  con jornadas publicadas, la jornada de una prueba de un día con perfil o
 //  documentos, cada jornada de etapa con perfil o documentos, las pruebas de
-//  ciclocross publicadas y los equipos con vista propia en Fichajes. Las
-//  carreras sin jornadas publicadas y las canceladas no están en el índice.
+//  ciclocross publicadas y los equipos con vista propia en Fichajes. Una
+//  carrera de carretera sin jornadas publicadas entra solo si tiene lista de
+//  inscritos importada, y abre la lista (decisión de Dani, 2026-12-20). Las
+//  canceladas no están en el índice.
 //
 //  Años: el civil anterior, el actual y el siguiente. La frontera entre ellos
 //  no es un corte de datos sino el orden de los resultados: a igual
@@ -27,7 +29,7 @@ import { SEASON, PREV_SEASON, DIVISIONS, SEASON_COLUMNS, PREV_SEASON_COLUMNS, bu
 const MAX_RESULTS = 24;
 const FRESH_MS = 15 * 60 * 1000;
 
-const RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable';
+const RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable,startlistImportedAt,startlistProvisional';
 const DAY_COLUMNS = `id,raceId,slug,slugEn,dateKey,stageNumber,isRestDay,isCancelledDay,hasAssets,profileNotViewable,${PROFILE_PROBE_COLUMN},startLocation,startLocationEn,finishLocation,finishLocationEn,neutralStartTimeUtc,countryCode`;
 const CX_COLUMNS = 'id,name,nameEn,slug,slugEn,class,countryCode,venue,venueEn,dateKey,endDateKey,colorHex,logoUrl,isCancelled,cx_tournaments(name,nameEn,logoUrl)';
 
@@ -45,8 +47,12 @@ const DAY_KEYS = ['id', 'slug', 'slugEn', 'dateKey', 'stageNumber', '_stageSuffi
 const dayOpens = day => !day.isRestDay && !day.isCancelledDay && !!day.slug
   && (hasRenderableElevationProfile(day) || day.hasAssets === true);
 
-/** Carretera: pruebas con página y jornadas de etapa con página, a partir de las lecturas. */
-function buildRoadIndex(races, days) {
+/**
+ * Carretera: pruebas con página y jornadas de etapa con página, a partir de las lecturas.
+ * Sin jornadas publicadas, la prueba entra si tiene lista de inscritos: `startlist`
+ * ({ provisional }) y el resultado abre la lista (js/buscador.js).
+ */
+export function buildRoadIndex(races, days) {
   const byRace = new Map();
   days.forEach(day => { (byRace.get(day.raceId) || byRace.set(day.raceId, []).get(day.raceId)).push(day); });
   annotateDoubleSectors(days);
@@ -55,11 +61,19 @@ function buildRoadIndex(races, days) {
   for (const race of races) {
     if (race.isCancelled || race.isNoClickable || !race.slug) continue;
     const own = byRace.get(race.id) || [];
-    if (!own.length) continue;
     const slim = pick(race, RACE_KEYS);
+    if (!own.length) {
+      if (race.startlistImportedAt) road.push({ race: slim, day: null, startlist: { provisional: race.startlistProvisional === true } });
+      continue;
+    }
     if (race.raceFormat === 'one_day') {
       const day = own.find(dayOpens);
-      if (!day) continue;
+      if (!day) {
+        if (race.startlistImportedAt && !own.every(d => d.isCancelledDay)) {
+          road.push({ race: slim, day: null, startlist: { provisional: race.startlistProvisional === true } });
+        }
+        continue;
+      }
       road.push({ race: slim, day: pick(day, DAY_KEYS) });
       continue;
     }
@@ -90,20 +104,42 @@ function buildTeamIndex(seasons, prevSeasons) {
   }));
 }
 
+export function buildRiderIndex(riderRows, teams) {
+  const teamById = new Map((teams || []).map(team => [team.teamId, team]));
+  return (riderRows || []).filter(r => r?.riderId && teamById.has(r.teamId)).map(r => {
+    const team = teamById.get(r.teamId);
+    const name = `${(r.firstName || '').trim()} ${(r.lastName || '').trim()}`.trim();
+    return {
+      riderId: r.riderId,
+      name,
+      nationality: r.nationality || '',
+      photoThumbUrl: r.photoThumbUrl || null,
+      uciRank: r.uciRank ?? null,
+      teamId: team.teamId,
+      teamName: team.name,
+      teamCategory: team.category,
+    };
+  });
+}
+
 async function readIndex(client, todayKey) {
   const [first, , last] = searchYears(todayKey);
-  const [races, days, cx, seasons, prevSeasons] = await Promise.all([
+  const [races, days, cx, seasons, prevSeasons, riderRes] = await Promise.all([
     fetchAllRowsParallel(() => client.from('races').select(RACE_COLUMNS).in('year', searchYears(todayKey)).order('id')),
     fetchAllRowsParallel(() => client.from('race_days').select(DAY_COLUMNS)
       .eq('editorialStatus', 'published').gte('dateKey', `${first}-01-01`).lte('dateKey', `${last}-12-31`).order('id')),
     fetchAllRows(() => client.from('cx_races').select(CX_COLUMNS).eq('editorialStatus', 'published').order('id'), 1000),
     fetchAllRows(() => client.from('team_seasons').select(SEASON_COLUMNS).eq('year', SEASON).order('teamId'), 1000),
     fetchAllRowsParallel(() => client.from('team_seasons').select(PREV_SEASON_COLUMNS).eq('year', PREV_SEASON).order('teamId')),
+    typeof client.rpc === 'function'
+      ? fetchAllRows(() => client.rpc('season_team_riders', { p_season: SEASON }).order('riderId'), 1000).then(data => ({ data })).catch(() => ({ data: [] }))
+      : Promise.resolve({ data: [] }),
   ]);
-  return { ...buildRoadIndex(races, days), cx: buildCxIndex(cx), teams: buildTeamIndex(seasons, prevSeasons) };
+  const teams = buildTeamIndex(seasons, prevSeasons);
+  return { ...buildRoadIndex(races, days), cx: buildCxIndex(cx), teams, riders: buildRiderIndex(riderRes?.data || [], teams) };
 }
 
-const CACHE_KEY = todayKey => `buscador:${todayKey.slice(0, 4)}`;
+const CACHE_KEY = todayKey => `buscador:v3:${todayKey.slice(0, 4)}`;
 
 /** Índice del buscador: de la copia local si es reciente; si no, de la red (con la copia como respaldo). */
 export async function loadSearchIndex(client, todayKey) {
@@ -112,7 +148,8 @@ export async function loadSearchIndex(client, todayKey) {
   if (cached?.fresh) return cached.data;
   try {
     const index = await readIndex(client, todayKey);
-    writeCache(key, index);
+    // Nunca cachear un índice completamente vacío (ej. respuesta anómala o cliente sin datos).
+    if (index.road.length || index.cx.length || index.teams.length || (index.riders?.length || 0)) writeCache(key, index);
     return index;
   } catch (error) {
     if (cached) return cached.data;
@@ -129,9 +166,9 @@ const fold = (...values) => ` ${foldName(values.filter(Boolean).join(' '))}`;
 /** Entradas buscables con su texto plegado, su fecha y su rango de nivel. */
 export function prepareEntries(index, lang) {
   const entries = [];
-  for (const { race, day } of index.road) {
+  for (const { race, day, startlist = null } of index.road) {
     entries.push({
-      kind: 'race', race, day,
+      kind: 'race', race, day, startlist,
       main: fold(race.name, race.nameEn),
       extra: day ? fold(day.startLocation, day.startLocationEn, day.finishLocation, day.finishLocationEn) : '',
       start: race.startDate, end: race.endDate || race.startDate,
@@ -164,6 +201,14 @@ export function prepareEntries(index, lang) {
       rank: DIVISIONS.indexOf(team.category),
     });
   }
+  for (const rider of (index.riders || [])) {
+    entries.push({
+      kind: 'rider', rider,
+      main: fold(rider.name), extra: fold(rider.teamName),
+      start: '', end: '',
+      rank: (DIVISIONS.indexOf(rider.teamCategory) * 10000) + (rider.uciRank ?? 9999),
+    });
+  }
   return entries;
 }
 
@@ -178,8 +223,8 @@ function textScore(entry, words, joined) {
   return entry.extra && hasWords(entry.extra, words) ? 2 : 0;
 }
 
-// Equipos antes que pruebas (-1); después, lo que está en curso o por venir (0) y lo disputado (1).
-const band = (entry, todayKey) => entry.kind === 'team' ? -1 : (entry.end >= todayKey ? 0 : 1);
+// Equipos y corredores antes que pruebas (-1); después, lo que está en curso o por venir (0) y lo disputado (1).
+const band = (entry, todayKey) => (entry.kind === 'team' || entry.kind === 'rider') ? -1 : (entry.end >= todayKey ? 0 : 1);
 
 function compareResults(a, b, todayKey) {
   if (b.score !== a.score) return b.score - a.score;

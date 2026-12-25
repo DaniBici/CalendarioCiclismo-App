@@ -4,6 +4,9 @@ import app.calendariociclismo.android.ui.components.CCSectionTopBar
 import androidx.compose.foundation.layout.statusBarsPadding
 import app.calendariociclismo.android.ui.components.DetailTopBar
 import app.calendariociclismo.android.ui.components.CCSegmentedRow
+import app.calendariociclismo.android.ui.teams.LocalTeamsLinks
+import app.calendariociclismo.android.ui.teams.TeamJerseyImage
+import app.calendariociclismo.android.ui.teams.appendRiderLink
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.components.MetaText
 import app.calendariociclismo.android.ui.components.CCSegmentedShape
@@ -15,13 +18,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -48,6 +56,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -64,7 +73,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -537,13 +548,15 @@ private fun TransfersActiveFilters(
 /** Control segmentado nativo con el radio de control de la app. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <T> MarketSegments(
+internal fun <T> MarketSegments(
     options: List<T>,
     selected: T,
     label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
-    CCSegmentedRow(modifier = Modifier.fillMaxWidth()) {
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    CCSegmentedRow(modifier = modifier) {
         options.forEachIndexed { index, option ->
             SegmentedButton(
                 colors = ccSegmentedColors(),
@@ -551,7 +564,15 @@ private fun <T> MarketSegments(
                 onClick = { if (option != selected) onSelect(option) },
                 shape = CCSegmentedShape,
                 icon = {},
-                label = { Text(label(option), style = CCText.S13, maxLines = 1) },
+                contentPadding = if (largeFont) PaddingValues(horizontal = 4.dp, vertical = 4.dp) else SegmentedButtonDefaults.ContentPadding,
+                label = {
+                    Text(
+                        label(option),
+                        style = CCText.S13,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                },
             )
         }
     }
@@ -683,6 +704,8 @@ fun TransferFeedRow(
             ?.takeIf { it.hasVisibleBadge }
     }
     val riderName = rider?.fullName?.ifBlank { transfer.riderId } ?: transfer.riderId
+    // El nombre abre la ficha del corredor; el resto de la fila, la del equipo en Fichajes.
+    val links = LocalTeamsLinks.current
     val destLabel = TransfersLogic.teamLabel(transfer.toTeamId, transfer.toTeamName, data.teamNameById, unknownTeam)
     Row(
         modifier = Modifier
@@ -699,7 +722,7 @@ fun TransferFeedRow(
         // contrato (o el marcador de mitad de temporada) queda fijo a la derecha.
         if (transfer.type == "retirement") {
             val retirementText = buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(riderName) }
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { appendRiderLink(links, transfer.riderId, riderName) }
                 append(" $retires ")
                 withStyle(SpanStyle(color = dimColor)) {
                     append("(")
@@ -716,7 +739,7 @@ fun TransferFeedRow(
             )
         } else {
             val leadText = buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(riderName) }
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { appendRiderLink(links, transfer.riderId, riderName) }
                 if (transfer.type == "renewal") {
                     appendMetaSeparator()
                 } else {
@@ -781,42 +804,125 @@ private fun TeamTile(
     prev: Map<String, TeamSeason>,
     onTap: () -> Unit,
 ) {
-    val colors = marketHeaderColors(season, prev)
+    val thumb = season.jerseyThumbUrl
+    TeamColorTile(
+        name = season.name.orEmpty(),
+        colors = marketHeaderColors(season, prev),
+        onTap = onTap,
+        leading = thumb?.let { url ->
+            {
+                Box(
+                    modifier = Modifier.width(48.dp).padding(horizontal = 5.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TeamJerseyImage(url = url, height = 46.dp)
+                }
+            }
+        },
+    ) {
+        if (season.continuityDoubt) {
+            TransferStateChip(stringResource(R.string.transfers_team_doubt), TransferChipKind.Doubt, opaque = true)
+        }
+    }
+}
+
+/**
+ * Cuadro de equipo con sus colores (fondo, texto) o, sin ellos, la superficie
+ * neutra: nombre sin partir palabras y chevrón. Lo comparten el mercado de
+ * fichajes y Equipos; `extra` va bajo el nombre.
+ */
+@Composable
+internal fun TeamColorTile(
+    name: String,
+    colors: Pair<Color, Color>?,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    extra: @Composable () -> Unit = {},
+) {
     CCCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         containerColor = colors?.first ?: MaterialTheme.colorScheme.surface,
         contentColor = colors?.second ?: MaterialTheme.colorScheme.onSurface,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 54.dp)
-                .clickable(onClick = onTap)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+        val body: @Composable () -> Unit = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // Como iOS: 54 de contenido más 10 arriba y abajo.
+                    .heightIn(min = 74.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Sin partir palabras: la que no cabe baja a la segunda línea y,
-                // si tampoco cabe allí, termina en puntos suspensivos.
-                WholeWordText(
-                    text = season.name.orEmpty(),
-                    style = CCText.S14,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.fillMaxWidth(),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    // Sin partir palabras: la que no cabe baja a la segunda línea y,
+                    // si tampoco cabe allí, termina en puntos suspensivos. Con letra
+                    // grande se permiten más líneas para que el nombre no se corte.
+                    val fontScale = LocalDensity.current.fontScale
+                    val tileMaxLines = when {
+                        fontScale >= 1.5f -> 4
+                        fontScale >= 1.15f -> 3
+                        else -> 2
+                    }
+                    WholeWordText(
+                        text = name,
+                        style = CCText.S14,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = tileMaxLines,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    extra()
+                }
+                Icon(
+                    imageVector = CCIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = colors?.second?.copy(alpha = 0.75f) ?: MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (season.continuityDoubt) {
-                    TransferStateChip(stringResource(R.string.transfers_team_doubt), TransferChipKind.Doubt)
+            }
+        }
+        if (leading != null) {
+            // Layout propio en lugar de IntrinsicSize.Min, que no admite SubcomposeLayout (WholeWordText).
+            Layout(
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onTap),
+                content = {
+                    Box(
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        leading()
+                    }
+                    body()
+                },
+            ) { measurables, constraints ->
+                val leadMeasurable = measurables[0]
+                val bodyMeasurable = measurables[1]
+                val leadW = leadMeasurable.maxIntrinsicWidth(constraints.maxHeight)
+                    .coerceAtMost(constraints.maxWidth)
+                val bodyMaxW = (constraints.maxWidth - leadW).coerceAtLeast(0)
+                val bodyMinW = (constraints.minWidth - leadW).coerceAtLeast(0)
+                val bodyPlaceable = bodyMeasurable.measure(
+                    constraints.copy(minWidth = bodyMinW, maxWidth = bodyMaxW, minHeight = 0),
+                )
+                val totalH = maxOf(
+                    bodyPlaceable.height,
+                    leadMeasurable.minIntrinsicHeight(leadW),
+                ).coerceIn(constraints.minHeight, constraints.maxHeight)
+                val leadPlaceable = leadMeasurable.measure(Constraints.fixed(leadW, totalH))
+                val totalW = (leadPlaceable.width + bodyPlaceable.width)
+                    .coerceIn(constraints.minWidth, constraints.maxWidth)
+                layout(totalW, totalH) {
+                    leadPlaceable.placeRelative(0, 0)
+                    bodyPlaceable.placeRelative(leadPlaceable.width, (totalH - bodyPlaceable.height) / 2)
                 }
             }
-            Icon(
-                imageVector = CCIcons.ChevronRight,
-                contentDescription = null,
-                tint = colors?.second?.copy(alpha = 0.75f) ?: MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        } else {
+            Box(modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onTap)) {
+                body()
+            }
         }
     }
 }
@@ -840,7 +946,7 @@ internal enum class TransferChipKind { Rumor, Doubt }
  * la ausencia de noticia).
  */
 @Composable
-internal fun TransferStateChip(text: String, kind: TransferChipKind) {
+internal fun TransferStateChip(text: String, kind: TransferChipKind, opaque: Boolean = false) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (foreground, background) = when (kind) {
         TransferChipKind.Rumor -> (if (dark) Color(0xFFFBBF24) else Color(0xFFA04607)) to Color(0xFFF59E0B).copy(alpha = 0.16f)
@@ -853,7 +959,11 @@ internal fun TransferStateChip(text: String, kind: TransferChipKind) {
         color = foreground,
         maxLines = 1,
         modifier = Modifier
-            .background(background, RoundedCornerShape(CCRadius.Control))
+            // [opaque]: sobre el color de un equipo el tinte translúcido no se lee.
+            .background(
+                if (opaque) background.compositeOver(MaterialTheme.colorScheme.surface) else background,
+                RoundedCornerShape(CCRadius.Control),
+            )
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }

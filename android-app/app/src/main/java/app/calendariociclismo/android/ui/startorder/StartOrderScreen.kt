@@ -2,6 +2,12 @@ package app.calendariociclismo.android.ui.startorder
 
 import app.calendariociclismo.android.ui.components.RiderNameText
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
+import app.calendariociclismo.android.ui.teams.riderLink
+import app.calendariociclismo.android.ui.teams.riderNameLink
+import app.calendariociclismo.android.ui.teams.riderRowLink
+import app.calendariociclismo.android.ui.teams.rowTeamLink
+import app.calendariociclismo.android.ui.teams.splitRowLinks
+import app.calendariociclismo.android.ui.teams.teamLink
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCLayout
 import app.calendariociclismo.android.ui.components.RouteLoadingView
@@ -386,6 +392,7 @@ private fun StartOrderContent(
                     withSeconds = withSeconds,
                     timeWidth = timeWidth,
                     jersey = entry.riderId?.let { data.jerseys[it] },
+                    globalRiderId = entry.riderId?.let { data.globalRiderIds[it] },
                 )
                 if (index < filtered.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -651,6 +658,8 @@ private fun StartOrderRow(
     withSeconds: Boolean,
     timeWidth: Dp,
     jersey: app.calendariociclismo.android.data.model.JerseyMark? = null,
+    /** Ficha global del corredor (enlace a su ficha). */
+    globalRiderId: String? = null,
 ) {
     val officialTime = formatStartTime(entry.startTime, withSeconds)
     val timeData = if (raceTz != null) {
@@ -677,10 +686,14 @@ private fun StartOrderRow(
     // Row exterior) para que sea el mismo arriba y abajo respecto a los
     // dividers de la tabla. El Row padre sin padding vertical hace que hora
     // y dorsal se centren respecto a la altura real de la Column corredor.
+    // En móvil la fila de un corredor abre al corredor entera y su equipo no
+    // es un enlace aparte; en tableta, cada nombre es su enlace.
+    val split = splitRowLinks()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 35.dp)
+            .then(if (isTtt) Modifier else Modifier.riderRowLink(globalRiderId, split))
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = ResultsTableMetrics.HorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -741,6 +754,7 @@ private fun StartOrderRow(
                     if (hasTeam) {
                         TeamNames.localizedName(entry.teamName!!, matchedTeam, LocaleHolder.shouldShowEnglishContent)
                     } else "-",
+                    modifier = Modifier.teamLink(matchedTeam?.id),
                     style = CCText.S14,
                     fontWeight = FontWeight.Medium,
                     color = if (hasTeam) MaterialTheme.colorScheme.onSurface
@@ -783,7 +797,7 @@ private fun StartOrderRow(
                         fontWeight = FontWeight.Medium,
                         color = if (hasName) MaterialTheme.colorScheme.onSurface
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f, fill = false).riderNameLink(globalRiderId, split),
                     )
                     jersey?.let { app.calendariociclismo.android.ui.components.JerseyIcon(it) }
                 }
@@ -793,6 +807,7 @@ private fun StartOrderRow(
                         matchedTeam?.let { team -> TeamColorBands(team) }
                         Text(
                             TeamNames.localizedName(it, matchedTeam, LocaleHolder.shouldShowEnglishContent),
+                            modifier = Modifier.rowTeamLink(matchedTeam?.id, split),
                             style = CCText.S12,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

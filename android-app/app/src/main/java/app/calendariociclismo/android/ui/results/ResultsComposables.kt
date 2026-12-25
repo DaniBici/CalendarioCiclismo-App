@@ -4,6 +4,11 @@ import app.calendariociclismo.android.ui.components.LocalRaceAccent
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.components.JerseyIcon
 import app.calendariociclismo.android.ui.components.LocalRiderJerseys
+import app.calendariociclismo.android.ui.teams.TeamJerseyImage
+import app.calendariociclismo.android.ui.teams.riderLink
+import app.calendariociclismo.android.ui.teams.rowTeamLink
+import app.calendariociclismo.android.ui.teams.splitRowLinks
+import app.calendariociclismo.android.ui.teams.teamLink
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.stage.StageVideosPanel
 import app.calendariociclismo.android.util.StageVideoLogic
@@ -1007,6 +1012,8 @@ internal fun ResultsClassificationTable(
     relegations: RelegationLayout? = null, scroller: ResultsListScroller? = null,
     /** Anchos medidos, para la cabecera fija de la pantalla (`showTableHeader = false`). */
     onColumnsResolved: ((ResultsColumns) -> Unit)? = null,
+    /** Enlaza filas y nombres a fichas de Equipos (desactivado en ciclocross). */
+    linkEntities: Boolean = true,
 ) {
     val sameTimeLabel = stringResource(R.string.results_same_time)
     // Saltos entre el aviso de una relegación y la fila del relegado.
@@ -1050,6 +1057,7 @@ internal fun ResultsClassificationTable(
                     displayKind = displayKind,
                     displayValue = displayValue,
                     columns = columns,
+                    linkEntities = linkEntities,
                     relegatedFrom = relegationMark?.fromRank,
                     onRelegationTap = relegationMark?.let { mark ->
                         {
@@ -1181,7 +1189,7 @@ private fun rememberResultsColumns(
             val fits = rows.all { vm ->
                 var lead = if (vm.countryCode.isNotEmpty()) FlagLead else 0.dp
                 if (!showTeam && vm.team?.hasResultBadge(mixedTeams) == true) lead += BandsLead
-                if (vm.globalRiderId?.let { jerseys[it] } != null) lead += JerseyLead
+                if (!vm.hasIrm && vm.globalRiderId?.let { jerseys[it] } != null) lead += JerseyLead
                 lead + width(vm.riderName.ifEmpty { "-" }, nameStyle) <= nameWidth
             }
             if (fits) return@remember ResultsColumns(rank, uci, value, teamColumn, stacked = false)
@@ -1330,6 +1338,7 @@ private fun ResultsRow(
     onRelegationTap: (() -> Unit)? = null,
     /** Opacidad del resaltado tras un salto (0 sin resaltar). */
     highlight: (() -> Float)? = null,
+    linkEntities: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val teamColumn = columns.teamColumn
@@ -1338,6 +1347,15 @@ private fun ResultsRow(
     val twoLines = columns.stacked || (showTeam && teamColumn == null && vm.teamName.isNotEmpty())
     val accent = MaterialTheme.colorScheme.primary
     val goToNotice = stringResource(R.string.results_relegation_go_to_notice)
+    // En móvil la fila entera abre al corredor (o al equipo, en la pestaña
+    // Equipos) y el equipo de la fila no es un enlace aparte; en tableta, cada
+    // nombre es su enlace. En ciclocross (`linkEntities = false`) no se enlaza.
+    val split = splitRowLinks()
+    val rowLink = when {
+        !linkEntities || split -> Modifier
+        vm.isTeamRow -> Modifier.teamLink(vm.team?.id)
+        else -> Modifier.riderLink(vm.linkRiderId)
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1349,6 +1367,7 @@ private fun ResultsRow(
                 },
             )
             .heightIn(min = ResultsTableMetrics.minHeight(twoLines))
+            .then(rowLink)
             .semantics(mergeDescendants = true) {
                 if (onRelegationTap != null) {
                     customActions = listOf(CustomAccessibilityAction(goToNotice) { onRelegationTap(); true })
@@ -1361,32 +1380,36 @@ private fun ResultsRow(
         ResultsRankCell(vm, Modifier.width(columns.rank))
 
         val nameColor = if (vm.riderName.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+        // En tableta, el nombre abre la ficha del corredor (o del equipo, en la pestaña Equipos).
+        val nameLink = when {
+            !linkEntities || !split -> Modifier
+            vm.isTeamRow -> Modifier.teamLink(vm.team?.id)
+            else -> Modifier.riderLink(vm.linkRiderId)
+        }
         if (columns.stacked) {
             // Nombre a todo el ancho; debajo, equipo, UCI y valor en sus columnas.
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     if (vm.countryCode.isNotEmpty()) CountryFlag(countryCode = vm.countryCode, height = 13.dp)
                     if (!showTeam) {
-                        vm.team?.let { team ->
-                            if (team.hasResultBadge(mixedTeams)) TeamColorBands(team)
-                        }
+                        vm.team?.let { team -> ResultTeamMark(team, mixedTeams, height = 18.dp) }
                     }
                     RiderNameText(
                         vm.riderName.ifEmpty { "-" },
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f, fill = false).then(nameLink),
                         style = CCText.S14,
                         fontWeight = FontWeight.SemiBold,
                         color = nameColor,
                         abbreviate = showTeam,
                     )
-                    vm.globalRiderId?.let { jerseys[it] }?.let { JerseyIcon(it) }
+                    if (!vm.hasIrm) vm.globalRiderId?.let { jerseys[it] }?.let { JerseyIcon(it) }
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(ResultsTableMetrics.ColumnSpacing),
                 ) {
                     Box(Modifier.weight(1f)) {
-                        if (showTeam && vm.teamName.isNotEmpty()) ResultsRowTeam(vm, mixedTeams)
+                        if (showTeam && vm.teamName.isNotEmpty()) ResultsRowTeam(vm, mixedTeams, split && linkEntities)
                     }
                     columns.uci?.let { UciPointsCell(vm.uciPoints, Modifier.width(it)) }
                     if (relegatedFrom != null) {
@@ -1404,27 +1427,25 @@ private fun ResultsRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (vm.countryCode.isNotEmpty()) CountryFlag(countryCode = vm.countryCode, height = 13.dp)
                 if (!showTeam) {
-                    vm.team?.let { team ->
-                        if (team.hasResultBadge(mixedTeams)) TeamColorBands(team)
-                    }
+                    vm.team?.let { team -> ResultTeamMark(team, mixedTeams, height = 18.dp) }
                 }
                 Text(
                     vm.riderName.ifEmpty { "-" },
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f, fill = false).then(nameLink),
                     style = CCText.S14,
                     fontWeight = FontWeight.SemiBold,
                     color = nameColor,
                     maxLines = if (showTeam) 1 else 3,
                     overflow = TextOverflow.Ellipsis,
                 )
-                vm.globalRiderId?.let { jerseys[it] }?.let { JerseyIcon(it) }
+                if (!vm.hasIrm) vm.globalRiderId?.let { jerseys[it] }?.let { JerseyIcon(it) }
             }
             // Equipo como subtítulo (en filas de corredor; oculto en pestaña Equipos).
-            if (showTeam && teamColumn == null && vm.teamName.isNotEmpty()) ResultsRowTeam(vm, mixedTeams)
+            if (showTeam && teamColumn == null && vm.teamName.isNotEmpty()) ResultsRowTeam(vm, mixedTeams, split && linkEntities)
         }
 
         teamColumn?.let { width ->
-            Box(Modifier.width(width)) { if (vm.teamName.isNotEmpty()) ResultsRowTeam(vm, mixedTeams) }
+            Box(Modifier.width(width)) { if (vm.teamName.isNotEmpty()) ResultsRowTeam(vm, mixedTeams, split && linkEntities) }
         }
 
         // Jerarquía compartida: puesto · identidad · [UCI] · resultado.
@@ -1541,18 +1562,30 @@ private fun RelegatedValueCell(
     }
 }
 
+/** En clasificaciones WT/WWT se muestra el maillot del equipo (con fallback a franjas). */
+internal val LocalUseResultTeamJerseys = compositionLocalOf { false }
+
+@Composable
+private fun ResultTeamMark(team: Team, mixedTeams: Boolean, height: Dp = 18.dp) {
+    val thumb = if (LocalUseResultTeamJerseys.current) team.jerseyThumbUrl else null
+    if (thumb != null) {
+        TeamJerseyImage(url = thumb, height = height)
+    } else if (team.hasResultBadge(mixedTeams)) {
+        TeamColorBands(team)
+    }
+}
+
 /** Colores y nombre del equipo: bajo el corredor o en su columna. */
 @Composable
-private fun ResultsRowTeam(vm: UciResultsLogic.ResultRowVM, mixedTeams: Boolean) {
+private fun ResultsRowTeam(vm: UciResultsLogic.ResultRowVM, mixedTeams: Boolean, split: Boolean) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        vm.team?.let { team ->
-            if (team.hasResultBadge(mixedTeams)) TeamColorBands(team)
-        }
+        vm.team?.let { team -> ResultTeamMark(team, mixedTeams, height = 16.dp) }
         Text(
             vm.teamName,
+            modifier = Modifier.rowTeamLink(vm.team?.id, split),
             style = CCText.S12,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -1653,16 +1686,14 @@ private fun ResultsTttTable(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    team.team?.let { teamModel ->
-                        if (teamModel.hasResultBadge(mixedTeams)) TeamColorBands(teamModel)
-                    }
+                    team.team?.let { teamModel -> ResultTeamMark(teamModel, mixedTeams, height = 18.dp) }
                     // Hasta dos líneas sin partir palabras: con letra grande el
                     // nombre del equipo no cabe en una.
                     WholeWordText(
                         team.teamName.ifEmpty { "-" },
                         style = CCText.S14,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f, fill = false).teamLink(team.team?.id),
                     )
                     Icon(
                         imageVector = if (isOpen) CCIcons.ChevronUp else CCIcons.ChevronDown,
@@ -1705,11 +1736,13 @@ private fun ResultsTttTable(
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             RiderNameText(
                                 rider.name.ifEmpty { "-" },
-                                modifier = Modifier.weight(1f, fill = false),
+                                modifier = Modifier.weight(1f, fill = false).riderLink(rider.globalRiderId),
                                 style = CCText.S14,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            rider.globalRiderId?.let { jerseys[it] }?.let { JerseyIcon(it, Modifier.padding(start = 5.dp)) }
+                            if (rider.irm.isNullOrBlank()) {
+                                rider.globalRiderId?.let { jerseys[it] }?.let { JerseyIcon(it, Modifier.padding(start = 5.dp)) }
+                            }
                         }
                         val indiv = if (!rider.irm.isNullOrEmpty()) {
                             UciResultsLogic.irmLabel(rider.irm, isEn)

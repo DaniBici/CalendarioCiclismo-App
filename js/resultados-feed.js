@@ -2,9 +2,9 @@
 //  ÚLTIMOS RESULTADOS — motor compartido de filas de resultados
 //
 //  Consumidor: renderResultsFeed(content), las páginas de Últimos resultados
-//  (results/feed-pages.js: /resultados/, /resultados/ciclocross/ y el ránking
-//  UCI; lo monta resultados.js): cronología inversa agrupada por fecha +
-//  "Cargar más" de 14 en 14 días. Cambiar de vista pone su URL sin recargar.
+//  (results/feed-pages.js: /resultados/, /resultados/ciclocross/, Victorias y
+//  el ránking UCI; lo monta resultados.js): cronología inversa agrupada por
+//  fecha + "Cargar más" de 14 en 14 días. Cambiar de vista pone su URL sin recargar.
 //
 //  Reglas de las filas (espec Dani 2026-06-11):
 //   · Etapas de vueltas y pruebas de un día (estas SIN etiqueta) + las
@@ -25,19 +25,22 @@ import { fetchResultEntries as fetchEntries } from './services/result-feed-entri
 import { cxDaysHtml, cxEmptyHtml, feedDaysHtml, feedEmptyHtml, feedHeroHtml, feedMoreHtml, feedTabsHtml, feedViews, rankingBodyHtml } from './resultados-feed-html.js';
 import { bindRankingRows, packCxDays, packFeaturedEntries } from './resultados-feed-layout.js';
 import { resolveCxWinnerTeams } from './services/result-feed-context.js';
-import { supabase, esc, setMeta, setMetaProperty, SEP } from './shared.js';
-import { feedPageFromPath, feedPageMeta, feedPagePath, pageGender, pageView, viewPage } from './results/feed-pages.js';
+import { esc, SEP } from './shared/html.js';
+import { supabase } from './shared/supabase.js';
+import { riderLinkUrl, setLinkAlcance, teamLinkUrl } from './shared/urls.js';
+import { setMeta, setMetaProperty } from './shared/page-meta.js';
+import { cargarAlcance } from './equipos-alcance.js';
+import { feedPageFromPath, feedPageMeta, feedPagePath, pageGender, pagePeriod, pageView, viewPage } from './results/feed-pages.js';
+import { WINS_FILTER_GROUPS, compactWinRows, newWinsState, winsBodyHtml, winsStateAfter } from './results/wins.js';
 import { uciRankingSeasonYear } from './results/uci-team-ranking.js';
 import { getLang, t } from './i18n.js';
-import { filterMenuHtml, filtersActive, bindFilterMenu } from './components/filter-menu.js';
+import { filterMenuHtml, filtersActive, bindFilterMenu, saveFilters } from './components/filter-menu.js';
 import { bindMenuButtons } from './components/menu-button.js';
-import { scheduleResultsTip } from './components/today-tip.js';
 import { patchHtml } from './dom-patch.js';
 import { fadeView } from './view-fade.js';
 import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, CX_FILTERS_KEY, cxFilterGroups, loadRoadFilters, loadCxFilters, roadRaceMatches, cxRaceMatches, filterLabels } from './race-filters.js';
 import { cyclocrossAvailable, cyclocrossHome, roadPinned, setRoadPinned, seasonCalendarYear } from './services/today-season.js';
 import { cxSeasonRows, cxSeasonRounds, cxListedInAgenda } from './services/cx-data.js';
-import { fetchSnapshot } from './services/page-snapshots.js';
 import { cxSeason } from './cx/presentation.js';
 import { cxResultEntries, cxFeedNeedsReload, CX_FULL_REFRESH_MS } from './cx/results-feed.js';
 import {
@@ -103,8 +106,13 @@ export function renderResultsFeed(content) {
   const views = feedViews(cxTab, cyclocrossAvailable(todayKey) || page === 'cx');
   let activeView = page === 'latest' ? (cxTab && roadPinned() ? 'latest' : views[0]) : pageView(page);
   let rankingGender = pageGender(page);
+  let rankingPeriod = pagePeriod(page);
+  let winsState = newWinsState();
   let feedEntries = null;
   let rankingRows = null;
+  let triennialRows = null;
+  const winRows = new Map();
+  const currentPage = () => viewPage(activeView, rankingGender, rankingPeriod);
 
   // ── SEO: título, descripción, canonical y hreflang de la página ──
   const origin = (typeof CONFIG !== 'undefined' && CONFIG.webOrigin) ? CONFIG.webOrigin : location.origin;
@@ -136,24 +144,27 @@ export function renderResultsFeed(content) {
   function goToPage(next) {
     const changed = next !== page;
     page = next;
-    const state = { view: activeView, gender: rankingGender };
+    const state = { view: activeView, gender: rankingGender, period: rankingPeriod };
     const previous = history.state;
-    if (changed || previous?.view !== activeView || previous?.gender !== rankingGender) history.pushState(state, '', feedPagePath(next, lang));
+    if (changed || previous?.view !== activeView || previous?.gender !== rankingGender || previous?.period !== rankingPeriod) history.pushState(state, '', feedPagePath(next, lang));
     applyPageMeta();
     if (changed && window.gtag) gtag('event', 'page_view', { page_location: window.gaLocation?.() ?? location.href, page_title: document.title });
   }
-  history.replaceState({ view: activeView, gender: rankingGender }, '', location.href);
+  history.replaceState({ view: activeView, gender: rankingGender, period: rankingPeriod }, '', location.href);
   const opensElsewhere = event => event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
   const tabsHtml = () => feedTabsHtml({ views, activeView, pinnable: cxTab, pinned: roadPinned(), isEn: _isEn });
 
   // Filtros de carreras: la misma selección de Hoy y Calendario (js/race-filters.js),
-  // por disciplina. El Ránking UCI no lleva filtros.
+  // por disciplina. Victorias usa el nivel de los de carretera y el Ránking UCI
+  // no lleva filtros.
   const cxGroups = cxFilterGroups();
   let roadFilters = loadRoadFilters();
   let cxFilters = loadCxFilters(cxGroups);
   const FILTER_MENUS = {
     latest: { idPrefix: 'resultsRoadFilter', groups: ROAD_FILTER_GROUPS, storageKey: ROAD_FILTERS_KEY, get: () => roadFilters, set: filters => { roadFilters = filters; } },
+    // Comparte la selección de carretera: al guardar conserva el género.
+    wins: { idPrefix: 'resultsWinsFilter', groups: WINS_FILTER_GROUPS, get: () => roadFilters, set: filters => { roadFilters = { ...roadFilters, ...filters }; } },
     cx: { idPrefix: 'resultsCxFilter', groups: cxGroups, storageKey: CX_FILTERS_KEY, get: () => cxFilters, set: filters => { cxFilters = filters; } },
   };
   const FILTER_ACTIVE_CLASS = 'agenda-filter-btn--active';
@@ -179,7 +190,6 @@ export function renderResultsFeed(content) {
     content.innerHTML = shell(body);
     content.dataset.view = activeView;
     bindViewTabs();
-    scheduleResultsTip(content.querySelector('.feed-filter-slot [data-menu-button]'));
   }
   bindMenuButtons();
   for (const [view, menu] of Object.entries(FILTER_MENUS)) {
@@ -187,8 +197,10 @@ export function renderResultsFeed(content) {
       idPrefix: menu.idPrefix, groups: menu.groups, storageKey: menu.storageKey, activeClass: FILTER_ACTIVE_CLASS,
       clearLabel: filterLabels().clearLabel, getFilters: menu.get, setFilters: menu.set, patch: patchHtml,
       onChange: () => {
+        if (view === 'wins') saveFilters(ROAD_FILTERS_KEY, ROAD_FILTER_GROUPS, roadFilters);
         if (activeView !== view) return;
         if (view === 'latest' && feedEntries) refilterFeed();
+        if (view === 'wins') renderWinsOrLoad();
         // Equipos de los ganadores que el filtro deja a la vista, antes de pintar.
         if (view === 'cx' && cxEntries) loadCxTeams().catch(() => false).then(() => { if (activeView === 'cx') renderCx(cxEntries); });
       },
@@ -207,11 +219,11 @@ export function renderResultsFeed(content) {
       button.addEventListener('click', (event) => {
         if (opensElsewhere(event)) return;
         event.preventDefault();
-        if (button.dataset.resultsView === activeView) { goToPage(viewPage(activeView, rankingGender)); return; }
+        if (button.dataset.resultsView === activeView) { goToPage(currentPage()); return; }
         // La vista nueva entra con el fundido de las páginas (js/view-fade.js).
         fadeView(() => {
           showView(button.dataset.resultsView);
-          goToPage(viewPage(activeView, rankingGender));
+          goToPage(currentPage());
         });
       });
     });
@@ -222,6 +234,8 @@ export function renderResultsFeed(content) {
     activeView = next;
     if (activeView === 'ranking') {
       renderRankingOrLoad();
+    } else if (activeView === 'wins') {
+      renderWinsOrLoad();
     } else if (activeView === 'cx') {
       // Se pinta lo cargado y se sondea enseguida, como al volver a la
       // pestaña: no se espera al siguiente ciclo de 60 s.
@@ -238,16 +252,12 @@ export function renderResultsFeed(content) {
     const next = feedPageFromPath(location.pathname);
     if (!next || !content.isConnected) return;
     page = next;
-    const gender = state?.gender || pageGender(next);
     const view = state?.view || pageView(next);
-    if (view === 'ranking' && activeView === 'ranking' && gender !== rankingGender) {
-      rankingGender = gender;
-      if (rankingRows) renderRanking(rankingRows);
-    } else {
-      rankingGender = gender;
-      if (view === activeView) showView(view);
-      else fadeView(() => showView(view));
-    }
+    rankingGender = state?.gender || pageGender(next);
+    rankingPeriod = state?.period || pagePeriod(next);
+    if (view !== activeView) fadeView(() => showView(view));
+    else if (view === 'ranking') renderRankingOrLoad();
+    else if (view === 'wins') renderWinsOrLoad();
     applyPageMeta();
   });
 
@@ -285,16 +295,12 @@ export function renderResultsFeed(content) {
   }
 
   let feedRequest=0, feedLoading=false, moreLoading=false, feedWatermark=null, pendingWatermark=null, feedProbing=false;
-  // Mientras se ve la instantánea: su ventana y el inicio de sus entradas. Trae
-  // todo lo que se pinta con cualquier filtro, pero no lo cargado entero
-  // (tools/site/snapshot-paginas.mjs): no se amplía ni se usa para «Cargar más».
-  let snapshotFeed = null;
   // Inicio fijado por «Cargar más»: se muestra al menos desde él.
   let shownMin = null;
-  const loadedFrom = () => snapshotFeed ? snapshotFeed.fromKey : fromKey;
-  const shownWindow = () => snapshotFeed ? snapshotFeed.windowKey : windowKey;
+  const loadedFrom = () => fromKey;
+  const shownWindow = () => windowKey;
   // Lo que se pinta: las entradas que pasan los filtros desde el inicio mostrado
-  // (shownStartKey). La instantánea y la carga en vivo se comparan por esto.
+  // (shownStartKey).
   function feedView(entries, shownFrom, loaded) {
     const matching = roadVisible(entries);
     let start = shownStartKey(matching.map(e => e.date).filter(Boolean), shownFrom, loaded);
@@ -377,8 +383,6 @@ export function renderResultsFeed(content) {
 
   // Cambio de filtro: si faltan días, se cargan antes de pintar.
   async function refilterFeed() {
-    // La instantánea ya trae lo de cualquier filtro; si no, espera a la carga en vivo.
-    if (snapshotFeed) { renderFeed(feedEntries, { pending: feedLoading }); return; }
     if (roadDays(feedEntries) >= RESULTS_MIN_DAYS || !fillResultsWindow(fromKey)) { renderFeed(feedEntries); return; }
     const request = ++feedRequest;
     feedLoading = true;
@@ -409,7 +413,7 @@ export function renderResultsFeed(content) {
 
   // Tres días más antes de lo mostrado; solo se piden los que no están cargados.
   async function loadMoreFeed() {
-    if (moreLoading || snapshotFeed) return;
+    if (moreLoading) return;
     const range = previousResultsWindow(feedView(feedEntries || [], windowKey, fromKey).start);
     if (!range) return;
     const y = window.scrollY;
@@ -457,27 +461,11 @@ export function renderResultsFeed(content) {
     }
   }
 
-  // Instantánea del VPS o del build (fetchSnapshot): pinta mientras llegan
-  // los datos vivos, que la sustituyen si cambian. Solo vale la del día: la
-  // ventana depende de la fecha. `windowKey` y `fromKey`: su ventana y el
-  // inicio de sus entradas, que cubren cualquier filtro; sin `windowKey`
-  // (formato anterior), las entradas son la ventana completa desde `fromKey`.
-  function paintFeedSnapshot(request) {
-    fetchSnapshot(`resultados-carretera-${_isEn ? 'en' : 'es'}.json`).then(snapshot => {
-      if (!snapshot || snapshot.today !== toDateKey(new Date())) return;
-      if (request !== feedRequest || feedEntries || !content.isConnected) return;
-      snapshotFeed = { fromKey: snapshot.fromKey, windowKey: snapshot.windowKey || snapshot.fromKey };
-      feedEntries = snapshot.entries;
-      if (activeView === 'latest') renderFeed(feedEntries, { pending: true });
-    }).catch(() => {});
-  }
-
   async function loadFeed({refresh=false}={}) {
     const request=++feedRequest;
     feedLoading=true;
     if (!refresh && !feedEntries) {
       paintFeedLoading();
-      paintFeedSnapshot(request);
     }
     try {
       const today = toDateKey(new Date());
@@ -499,12 +487,9 @@ export function renderResultsFeed(content) {
       feedWatermark = [watermark, pendingWatermark, feedWatermark].filter(Boolean).sort().at(-1)
         || new Date(Date.now() - 5 * 60_000).toISOString();
       pendingWatermark = null;
-      // Se repinta si cambia lo que se ve, no lo cargado: la instantánea solo
-      // trae lo que se pinta con algún filtro, y los equipos de líderes que no
-      // se pintan dependen del tramo pedido.
+      // Se repinta solo si cambia lo que se ve.
       const changed = feedBodyHtml(next, windowKey, fromKey) !== paintedFeedHtml;
       feedEntries=next;
-      snapshotFeed=null;
       if (activeView==='latest' && changed) {
         const focused=document.activeElement?.closest('a')?.getAttribute('href');
         renderFeed(feedEntries);
@@ -550,36 +535,62 @@ export function renderResultsFeed(content) {
   document.addEventListener('visibilitychange',refreshFeed);
   window.addEventListener('pagehide',()=> {clearInterval(feedTimer);document.removeEventListener('visibilitychange',refreshFeed);window.removeEventListener('resize',repackFeed);},{once:true});
 
-  function renderRanking(rows) {
-    paint(rankingBodyHtml(rows, rankingGender, _isEn));
-    content.querySelectorAll('[data-ranking-gender]').forEach((button) => {
-      button.addEventListener('click', (event) => {
-        if (opensElsewhere(event)) return;
-        event.preventDefault();
-        rankingGender = button.dataset.rankingGender;
-        renderRanking(rows);
-        goToPage(viewPage('ranking', rankingGender));
-      });
-    });
-    bindRankingRows(content);
+  // Género y periodo de Victorias y del ránking: cada uno, su página.
+  content.addEventListener('click', (event) => {
+    const { rankingGender: gender, rankingPeriod: period } = event.target.closest('[data-ranking-gender],[data-ranking-period]')?.dataset || {};
+    if (gender || period) {
+      if (opensElsewhere(event)) return;
+      event.preventDefault();
+      rankingGender = gender || rankingGender;
+      rankingPeriod = period || rankingPeriod;
+      if (activeView === 'wins') renderWinsOrLoad(); else renderRankingOrLoad();
+      goToPage(currentPage());
+      return;
+    }
+    const next = activeView === 'wins' && winsStateAfter(event.target, winsState);
+    if (!next) return;
+    winsState = next;
+    renderWinsOrLoad();
+  });
+
+  async function renderWinsOrLoad() {
+    const { season } = winsState;
+    const show = () => paint(winsBodyHtml(winRows.get(season) ?? null, { gender: rankingGender, state: winsState, levels: roadFilters.level, isEn: _isEn }));
+    show();
+    if (winRows.has(season)) return;
+    try {
+      const [{ data, error }, alcance] = await Promise.all([supabase.rpc('season_win_ranking', { p_season: season }), cargarAlcance()]);
+      if (error) throw error;
+      setLinkAlcance(alcance);
+      winRows.set(season, compactWinRows(data || [], row => (row.entity === 'team' ? teamLinkUrl(row.id) : riderLinkUrl(row.id))));
+      if (activeView === 'wins' && winsState.season === season) show();
+    } catch (error) {
+      console.error('[resultados-feed] victorias', error);
+      if (activeView === 'wins') content.querySelector('.wins .startlist-empty')?.replaceChildren(_isEn ? 'The wins ranking could not be loaded.' : 'No se pudo cargar el ránking de victorias.');
+    }
   }
 
   async function renderRankingOrLoad() {
-    if (rankingRows) {
-      renderRanking(rankingRows);
-      return;
-    }
+    const show = () => {
+      paint(rankingBodyHtml(rankingPeriod === 'triennial' ? triennialRows : rankingRows, rankingGender, _isEn, rankingPeriod));
+      bindRankingRows(content);
+    };
+    if (rankingRows) { show(); return; }
     paint(loadingHtml(_isEn ? 'Loading UCI ranking' : 'Cargando ránking UCI'));
     try {
-      const { data, error } = await supabase
-        .from('uci_team_rankings')
-        .select('gender,rank,previousRank,uciTeamId,teamId,teamCategory,sourceName,displayName,teamCode,countryCode,points,rankingDate,sourceUrl,seasonYear,officialPoints,provisionalPoints,penaltyPoints,officialRankingDate,syncedAt')
-        .order('gender', { ascending: true })
-        .order('rank', { ascending: true });
-      if (error) throw error;
-      rankingRows = data || [];
-      if (page.startsWith('ranking')) applyPageMeta();
-      if (activeView === 'ranking') renderRanking(rankingRows);
+      const [annual, triennial, alcance] = await Promise.all([
+        supabase.from('uci_team_rankings')
+          .select('gender,rank,previousRank,uciTeamId,teamId,teamCategory,sourceName,displayName,teamCode,countryCode,points,rankingDate,sourceUrl,seasonYear,officialPoints,provisionalPoints,penaltyPoints,officialRankingDate,mandatoryInvitations,syncedAt')
+          .order('gender', { ascending: true }).order('rank', { ascending: true }),
+        supabase.from('uci_team_triennial_rankings').select('*').order('gender', { ascending: true }).order('rank', { ascending: true }),
+        cargarAlcance(),
+      ]);
+      if (annual.error || triennial.error) throw annual.error || triennial.error;
+      setLinkAlcance(alcance);
+      rankingRows = annual.data || [];
+      triennialRows = triennial.data || [];
+      if (pageView(page) === 'ranking') applyPageMeta();
+      if (activeView === 'ranking') show();
     } catch (error) {
       console.error('[resultados-feed] ranking', error);
       if (activeView === 'ranking') {
@@ -649,7 +660,7 @@ export function renderResultsFeed(content) {
       before.set(key, cxTeams.get(key));
       cxTeams.delete(key);   // el equipo del ganador anterior ya no vale
     }));
-    const found = await resolveCxWinnerTeams(supabase, pending);
+    const found = await resolveCxWinnerTeams(supabase, pending, _isEn);
     found.forEach((team, key) => cxTeams.set(key, team));
     return [...before].some(([key, team]) => cxTeams.get(key) !== team);
   }
@@ -663,26 +674,11 @@ export function renderResultsFeed(content) {
     if (last) cxFromKey = addDays(last, -(CX_WINDOW_DAYS - 1));
   }
 
-  // Instantánea del VPS o del build (fetchSnapshot): pinta mientras llegan
-  // los datos vivos, que la sustituyen si cambian.
-  function paintCxSnapshot(request, season) {
-    fetchSnapshot('temporada-cx.json').then(snapshot => {
-      if (!snapshot || snapshot.season !== season) return;
-      if (request !== cxRequest || cxEntries || !content.isConnected) return;
-      cxRounds = new Map(snapshot.rounds);
-      cxEntries = cxResultEntries(snapshot.rows.filter(race => cxListedInAgenda(race, _isEn ? 'en' : 'es')));
-      anchorCx(cxEntries);
-      for (const [key, team] of snapshot.teams) cxTeams.set(key, team);
-      if (activeView === 'cx') renderCx(cxEntries);
-    }).catch(() => {});
-  }
-
   async function loadCx({ refresh = false } = {}) {
     const request = ++cxRequest;
     cxLoading = true;
     if (!refresh && !cxEntries) {
       paint(loadingHtml(_isEn ? 'Loading results' : 'Cargando resultados'));
-      paintCxSnapshot(request, cxSeason());
     }
     try {
       const season = cxSeason();
@@ -741,5 +737,6 @@ export function renderResultsFeed(content) {
 
   if (activeView === 'cx') loadCx();
   else if (activeView === 'ranking') renderRankingOrLoad();
+  else if (activeView === 'wins') renderWinsOrLoad();
   else loadFeed();
 }

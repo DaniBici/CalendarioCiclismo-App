@@ -8,7 +8,7 @@ extension SupabaseService {
 
     private static let searchRaceColumns =
         "id,name,nameEn,uciCategory,gender,raceFormat,countryCode,logoUrl,hideFlag,isNoClickable,isCancelled," +
-        "startDate,endDate,eventClass"
+        "startDate,endDate,eventClass,startlistImportedAt,startlistProvisional"
     private static let searchDayColumns =
         "id,raceId,dateKey,isRestDay,isCancelledDay,stageNumber,startLocation,finishLocation," +
         "startLocationEn,finishLocationEn,neutralStartTimeUtc,countryCode"

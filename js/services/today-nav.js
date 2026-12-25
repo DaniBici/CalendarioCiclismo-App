@@ -1,10 +1,10 @@
 // Qué carreras hay un día y a qué día saltar, sin DOM: lo usan Hoy (js/app.js) y la
 // publicación por página.
-import { toDateKey } from '../shared.js';
+import { toDateKey } from '../shared/dates.js';
 import { roadRaceMatches } from '../race-filters.js';
 import { annotateDoubleSectors, buildInhouseResultsMatcher } from './races.js';
 
-export const ACTIVE_RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable';
+export const ACTIVE_RACE_COLUMNS = 'id,name,nameEn,slug,slugEn,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,colorHex,logoUrl,hideFlag,isCancelled,isNoClickable,startlistImportedAt,startlistProvisional';
 export const YEAR_NAV_COLUMNS = 'name,year,startDate,endDate,raceFormat,uciCategory,eventClass,gender,countryCode,isCancelled';
 
 

@@ -334,34 +334,44 @@ struct TransfersView: View {
 
     /// Tarjeta de equipo con los colores de cabecera del equipo (los del
     /// mercado si están publicados; si no, los de la temporada anterior) y, sin
-    /// ellos, la superficie neutra.
+    /// ellos, la superficie neutra. Con maillot, banda neutra a la izquierda,
+    /// como en la portada de Equipos.
     private func teamTile(_ season: TeamSeason, prev: [String: TeamSeason]) -> some View {
         let colors = TeamHeaderPalette.market(season, prev: prev)
         return Button {
             openTeam(season.teamId)
         } label: {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    // Nombre completo, sin truncar: pasa a otra línea entre
-                    // palabras.
-                    Text(season.name ?? "")
-                        .ccFont(.s14, weight: .semibold)
-                        .foregroundStyle(colors?.text ?? .primary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if season.continuityDoubt == true {
-                        DoubtBadge(text: localeService.t("En duda", "TBC"))
-                    }
+            HStack(spacing: 0) {
+                if let thumb = season.jerseyThumbUrl {
+                    TeamJerseyImage(urlString: thumb, height: 46)
+                        .frame(width: 48)
+                        .frame(maxHeight: .infinity)
+                        .background(AppTheme.cardBackground)
                 }
-                Spacer(minLength: 0)
-                Image(ccSymbol: "chevron.right")
-                    .font(.cc(.caption))
-                    .foregroundStyle(colors.map { AnyShapeStyle($0.text.opacity(0.75)) } ?? AnyShapeStyle(.tertiary))
-                    .accessibilityHidden(true)
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        // Nombre completo, sin truncar: pasa a otra línea entre
+                        // palabras.
+                        Text(season.name ?? "")
+                            .ccFont(.s14, weight: .semibold)
+                            .foregroundStyle(colors?.text ?? .primary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if season.continuityDoubt == true {
+                            DoubtBadge(text: localeService.t("En duda", "TBC"))
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(ccSymbol: "chevron.right")
+                        .font(.cc(.caption))
+                        .foregroundStyle(colors.map { AnyShapeStyle($0.text.opacity(0.75)) } ?? AnyShapeStyle(.tertiary))
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
             }
-            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .fixedSize(horizontal: false, vertical: true)
             .ccCardSurface(fill: colors?.background ?? AppTheme.cardBackground)
             .contentShape(Rectangle())
         }
@@ -524,6 +534,8 @@ struct TransferFeedRowView: View {
                     leadText(rider: rider)
                         .ccFont(.s14)
                         .lineLimit(1)
+                        // La fila abre el equipo de destino; el nombre, la ficha del corredor.
+                        .riderLink(transfer.riderId)
                         .layoutPriority(1)
                     if let team = destinationBadgeTeam {
                         TeamColorBands(team: team)

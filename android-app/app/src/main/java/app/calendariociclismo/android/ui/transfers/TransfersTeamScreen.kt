@@ -3,6 +3,10 @@ package app.calendariociclismo.android.ui.transfers
 import androidx.compose.foundation.layout.statusBarsPadding
 import app.calendariociclismo.android.ui.components.DetailTopBar
 import androidx.compose.animation.core.Animatable
+import app.calendariociclismo.android.ui.teams.FlippableTeamJersey
+import app.calendariociclismo.android.ui.teams.LocalTeamsLinks
+import app.calendariociclismo.android.ui.teams.appendRiderLink
+import app.calendariociclismo.android.ui.teams.teamLink
 import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VectorConverter
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
@@ -271,6 +276,7 @@ private fun TeamContent(
                         PersonRow(
                             nationality = row.rider?.nationality,
                             name = row.rider?.fullName?.ifBlank { row.riderId } ?: row.riderId,
+                            riderId = row.riderId,
                             detail = null,
                             contractUntil = row.contractUntil,
                             isRumor = row.isRumor,
@@ -288,7 +294,7 @@ private fun TeamContent(
             CCCard(modifier = Modifier.fillMaxWidth()) { Column {
                 detail.doubtful.forEachIndexed { i, row ->
                     if (i > 0) TeamRowDivider()
-                    PersonRow(row.rider?.nationality, row.rider?.fullName?.ifBlank { row.riderId } ?: row.riderId, null, row.contractUntil, false)
+                    PersonRow(row.rider?.nationality, row.rider?.fullName?.ifBlank { row.riderId } ?: row.riderId, null, row.contractUntil, false, riderId = row.riderId)
                 }
             } }
         })
@@ -297,7 +303,7 @@ private fun TeamContent(
                 detail.contractEnds.forEachIndexed { i, transfer ->
                     if (i > 0) TeamRowDivider()
                     val rider = data.ridersById[transfer.riderId]
-                    PersonRow(rider?.nationality, rider?.fullName?.ifBlank { transfer.riderId } ?: transfer.riderId, null, null, transfer.status == "rumor")
+                    PersonRow(rider?.nationality, rider?.fullName?.ifBlank { transfer.riderId } ?: transfer.riderId, null, null, transfer.status == "rumor", riderId = transfer.riderId)
                 }
             } }
         })
@@ -448,22 +454,29 @@ private fun TeamHeader(
     // Sobre el color del equipo, el texto de la cabecera sin atenuar: conserva el
     // contraste mínimo de 4,5:1. En neutro, secundario.
     val dim = colors?.second ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val jerseyUrl = season.jerseyUrl?.takeIf(String::isNotBlank)
     CCCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = colors?.first ?: MaterialTheme.colorScheme.surface,
         contentColor = colors?.second ?: MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Column(
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    season.name.orEmpty(),
-                    style = CCText.S20,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
+                Box(Modifier.weight(1f)) {
+                    Text(
+                        season.name.orEmpty(),
+                        style = CCText.S20,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.teamLink(season.teamId).semantics { heading() },
+                    )
+                }
                 Text(
                     metaSeparated(listOfNotNull(season.category?.takeUnless(String::isBlank), TransfersLogic.MARKET_SEASON.toString()).joinToString(" · ")),
                     inlineContent = metaSeparatorContent(),
@@ -517,6 +530,15 @@ private fun TeamHeader(
                         }
                     },
                     separatorColor = dim,
+                )
+            }
+        }
+            if (jerseyUrl != null) {
+                FlippableTeamJersey(
+                    frontUrl = jerseyUrl,
+                    backUrl = season.jerseyBackUrl,
+                    height = 64.dp,
+                    teamName = season.name.orEmpty(),
                 )
             }
         }
@@ -698,6 +720,7 @@ private fun MovementColumn(
                 PersonRow(
                     nationality = rider?.nationality,
                     name = rider?.fullName?.ifBlank { t.riderId } ?: t.riderId,
+                    riderId = t.riderId,
                     detail = detailText,
                     contractUntil = if (showOrigin) t.contractUntil else null,
                     isRumor = t.status == "rumor",
@@ -727,10 +750,13 @@ private fun PersonRow(
     onLinkTeam: (String) -> Unit = {},
     tint: Color? = null,
     accessibilityNote: String? = null,
+    /** Ficha del corredor: su nombre la abre (aparte del destino de la fila). */
+    riderId: String? = null,
 ) {
     val dimColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val links = LocalTeamsLinks.current
     val personLine = buildAnnotatedString {
-        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(name) }
+        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { appendRiderLink(links, riderId, name) }
         if (!detail.isNullOrEmpty()) {
             appendMetaSeparator()
             withStyle(SpanStyle(color = dimColor)) { append(detail) }

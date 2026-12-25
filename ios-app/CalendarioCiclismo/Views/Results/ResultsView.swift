@@ -483,6 +483,10 @@ struct ResultsView: View {
                                 onTeamsResolved: { teamsAvailable = $0 }
                             )
                             .environment(\.riderJerseys, data.jerseys.marks(stageRef: stage.id))
+                            .environment(\.useResultTeamJerseys, {
+                                let cat = data.race.uciCategory?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                                return cat == "UWT" || cat == "WWT" || cat.hasSuffix(".UWT") || cat.hasSuffix(".WWT")
+                            }())
                             .id(stage.id)
                             .padding(.horizontal)
                             .padding(.bottom, 16)

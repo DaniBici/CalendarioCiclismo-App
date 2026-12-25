@@ -1,15 +1,19 @@
-import { supabase, stageLabel, raceName, raceUrl, mountMobileTopbar, stageTopbarParts,
-         setMeta as setM, setMetaProperty as setMP,
-         loadRaceTechnicalGuide, withRaceTechnicalGuide, enBase,
-         seoLongDate, deArticulo, setRaceRobots,
-         embeddedId, orEqFilter, pickByPreference } from './shared.js';
+import { supabase } from './shared/supabase.js';
+import { loadRaceTechnicalGuide, withRaceTechnicalGuide } from './shared/technical-guide.js';
+import { embeddedId, orEqFilter, pickByPreference } from './shared/identifiers.js';
+import { seoLongDate, visitorTimeZoneLabel } from './shared/dates.js';
+import { raceName } from './shared/race-name.js';
+import { deArticulo } from './shared/seo-names.js';
+import { stageLabel } from './shared/stage-labels.js';
+import { raceUrl, enBase } from './shared/urls.js';
+import { setMeta as setM, setMetaProperty as setMP, setRaceRobots } from './shared/page-meta.js';
+import { mountMobileTopbar, stageTopbarParts } from './shared/mobile-topbar.js';
 import { t, getLang, initI18n } from './i18n.js';
 import { mountStageProfile } from './stage/profile.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
 import { bindStageBack } from './stage/back-link.js';
 import { enableGcFinalRow } from './race-gc-final.js';
 import { perfilHtml, stagePageNoticeHtml } from './perfil-mapa-html.js';
-import { visitorTimeZoneLabel } from './shared.js';
 import { mountStageWeather } from './stage/weather-mount.js';
 import { PERFIL_DAY_COLUMNS, PERFIL_SIBLING_COLUMNS, STAGE_PAGE_RACE_COLUMNS, sortStagePageSiblings } from './services/races.js';
 

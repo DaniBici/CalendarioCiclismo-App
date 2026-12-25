@@ -13,6 +13,9 @@ import app.calendariociclismo.android.util.RoadRaceFilter
 import app.calendariociclismo.android.util.RaceLogic
 import app.calendariociclismo.android.util.TodayRefreshPolicy
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -98,6 +101,8 @@ class TodayViewModel(
     /** La carga más reciente gana: evita que una respuesta lenta de otro día
      * sobrescriba la jornada que el usuario ya ha seleccionado. */
     private var loadGeneration = 0
+    /** Tarea en curso de precarga de días vecinos; se cancela al cambiar de día. */
+    private var prefetchJob: Job? = null
     /** Fechas cuya descarga completa (incluida elevación) terminó en esta sesión. */
     private val completeDayDates = mutableSetOf<String>()
 
@@ -305,21 +310,33 @@ class TodayViewModel(
             val yearJob = year?.let {
                 launch { runCatching { repo.refreshRacesYear(it, force = force && !silent) } }
             }
-            val refreshed = runCatching { repo.refreshDay(key) }
-                .getOrElse { t ->
+            val refreshed = try {
+                try {
+                    repo.refreshDay(key)
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (_: Throwable) {
                     if (generation != loadGeneration || _state.value.dateKey != key) return@launch
-                    // Cadena vacía como sentinel: mantiene la rama de error en la
-                    // pantalla activa para que muestre el fallback localizado
-                    // (`R.string.startlist_error_unknown`) en lugar del estado vacío.
-                    _state.value = _state.value.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        resolvingJump = false,
-                        error = t.message ?: "",
-                        data = _state.value.data ?: offlineFallback,
-                    )
-                    return@launch
+                    delay(250L)
+                    if (generation != loadGeneration || _state.value.dateKey != key) return@launch
+                    repo.refreshDay(key)
                 }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                if (generation != loadGeneration || _state.value.dateKey != key) return@launch
+                // Cadena vacía como sentinel: mantiene la rama de error en la
+                // pantalla activa para que muestre el fallback localizado
+                // (`R.string.startlist_error_unknown`) en lugar del estado vacío.
+                _state.value = _state.value.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    resolvingJump = false,
+                    error = t.message ?: "",
+                    data = _state.value.data ?: offlineFallback,
+                )
+                return@launch
+            }
             completeDayDates += key
             lastNetworkLoad = key to networkLoadStartedAt
             // 3. Carreras del año cacheadas para la navegación filter-aware
@@ -487,8 +504,10 @@ class TodayViewModel(
             previousDayMatchingFilter(anchor, filter) ?: DateFormatting.previousDay(anchor),
             nextDayMatchingFilter(anchor, filter) ?: DateFormatting.nextDay(anchor),
         ).distinct()
+        prefetchJob?.cancel()
         if (neighbors.isEmpty()) return
-        viewModelScope.launch {
+        prefetchJob = viewModelScope.launch {
+            delay(500L)
             for (neighbor in neighbors) {
                 // La caché amplia puede contener jornadas sin elevación.
                 if (neighbor in completeDayDates) continue

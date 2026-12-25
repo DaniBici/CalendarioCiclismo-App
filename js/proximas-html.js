@@ -26,6 +26,7 @@ const MATERIAL_ICONS={
   tv:tvIconHtml,
   videos:icon('<rect x="1" y="5" width="15" height="14" rx="2"/><path d="M23 7l-7 5 7 5z"/>'),
   results:resultsTrophyHtml,
+  startOrder:icon('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M12 5V3"/><path d="M10 2h4"/>'),
 };
 
 /** Campeonatos agrupados desplegados (id del grupo): sobreviven a repintar la página. */
@@ -97,7 +98,9 @@ const part=({html,cls=''})=>`<span class="cx-card-meta-text${cls?` ${cls}`:''}">
  *  eventName(member,group) (opcional, solo si hay grupos) prueba de un campeonato agrupado sin el nombre del campeonato
  *  materials(race)     [{key, href, label}] en el orden de la página
  *  resultsHref(race)
+ *  resultsLabel(race)  (opcional) texto del trofeo de una prueba en marcha; si falta, «Resultados»
  *  hasResults(race)    (opcional) resultados publicados; si falta, `race.hasResults`
+ *  hasPage(race)       (opcional) la prueba tiene ficha propia; si falta, que tenga enlace (`url`)
  *  nationalLabel(n)    texto de la línea de pruebas agrupadas
  *  dayUrl(date)        Hoy en ese día (enlace del recuento de pruebas agrupadas)
  */
@@ -108,7 +111,7 @@ const phAttrs=(race,adapter,todayKey)=>{
   return ` data-ph-tooltip="${esc(msg)}" data-ph-name="${esc(adapter.name(race))}"`;
 };
 // El Libro de ruta es un documento propio (PDF de assets): en escritorio se abre en el visor modal de
-// js/shared.js (`data-asset-viewer`); en móvil y con tecla modificadora, el enlace normal en pestaña nueva.
+// js/shared/asset-viewer.js (`data-asset-viewer`); en móvil y con tecla modificadora, el enlace normal en pestaña nueva.
 const viewerAttrs=m=>m.key==='guide'&&/^https:\/\/assets\.calendariociclismo\.app\//.test(m.href||'')?' data-asset-viewer target="_blank" rel="noopener"':'';
 const cardMatHtml=m=>m.href
   ?`<a class="badge badge--asset prox-mat" data-k="${m.key}" href="${esc(m.href)}"${viewerAttrs(m)}>${MATERIAL_ICONS[m.key]}<span>${esc(m.label)}</span></a>`
@@ -122,9 +125,11 @@ function cardHtml(race,adapter,{when='',todayKey='',underway=false,date='',span=
   if(when)parts.push(part({html:`<span class="prox-when" data-prox-when="${esc(adapter.span(race).start)}">${esc(when)}</span>`}));
   const group=!!race.isGroup;
   // «Resultados» como icono hacia su página de resultados (sin contenido): con la prueba en marcha y ficha abierta, o si ya
-  // tiene resultados publicados (`hasResults`, de roadWithResults en services/proximas-road.js).
+  // tiene resultados publicados (`hasResults`, de roadWithResults en services/proximas-road.js). El enlace a la lista de
+  // inscritos de una prueba sin jornadas no es ficha: su página de resultados no existe.
   const results=adapter.resultsHref(race);
-  const extra=!group&&results&&((adapter.hasResults?adapter.hasResults(race):race.hasResults)||(underway&&adapter.url(race)))?[{key:'results',href:results,label:t('next.mat.results')}]:[];
+  const hasPage=adapter.hasPage?adapter.hasPage(race):!!adapter.url(race);
+  const extra=!group&&results&&((adapter.hasResults?adapter.hasResults(race):race.hasResults)||(underway&&hasPage))?[{key:'results',href:results,label:adapter.resultsLabel?adapter.resultsLabel(race):t('next.mat.results')}]:[];
   const materials=group?[]:[...adapter.materials(race),...extra];
   const url=group?null:adapter.url(race);
   return `<article class="race-card race-card--cx race-card--next${group?' race-card--group':''}${url?' race-card--link':''}"${url||group?'':phAttrs(race,adapter,todayKey)}>

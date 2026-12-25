@@ -75,6 +75,38 @@ class FeedsTest(unittest.TestCase):
             finally:
                 os.chdir(cwd)
 
+    def test_previous_year_urls_serve_current_year_calendar(self):
+        now = datetime(2027, 1, 1, 0, 30, tzinfo=timezone.utc)
+        old = {"id": "old", "year": 2026, "name": "Vieja", "nameEn": "Old", "slug": "vieja",
+               "slugEn": "old", "startDate": "2026-10-04", "raceFormat": "one_day",
+               "gender": "male", "uciCategory": "1.UWT"}
+        new = {**old, "id": "new", "year": 2027, "name": "Nueva", "nameEn": "New",
+               "slug": "nueva", "slugEn": "new", "startDate": "2027-01-19"}
+        cwd = Path.cwd()
+        with tempfile.TemporaryDirectory() as temporary:
+            try:
+                os.chdir(temporary)
+                with patch.object(feeds, "supabase_get", return_value=[{"year": 2026}, {"year": 2027}]), patch.object(
+                    feeds, "fetch_year", side_effect=lambda year: ([old], []) if year == 2026 else ([new], [])
+                ):
+                    feeds.generate_feeds(now)
+                for base in ("feed", "en/feed"):
+                    for key in ("", "-pro", "-wt", "-wwt", "-masc", "-fem"):
+                        current = Path(f"{base}/2027{key}.ics").read_bytes()
+                        self.assertEqual(Path(f"{base}/2026{key}.ics").read_bytes(), current)
+                self.assertIn("Nueva", Path("feed/2026.ics").read_text())
+                self.assertNotIn("Vieja", Path("feed/2026.ics").read_text())
+                self.assertFalse(Path("feed/2025.ics").exists())
+                # Un año anterior a FIRST_FEED_YEAR nunca se publica; 2028 alias 2026 y 2027.
+                with patch.object(feeds, "supabase_get", return_value=[{"year": 2027}, {"year": 2028}]), patch.object(
+                    feeds, "fetch_year", side_effect=lambda year: ([new], []) if year == 2027 else ([], [])
+                ):
+                    feeds.generate_feeds(datetime(2028, 1, 1, 0, 30, tzinfo=timezone.utc))
+                self.assertEqual(Path("feed/2026.ics").read_bytes(), Path("feed/2028.ics").read_bytes())
+                self.assertEqual(Path("feed/2027-wt.ics").read_bytes(), Path("feed/2028-wt.ics").read_bytes())
+            finally:
+                os.chdir(cwd)
+
 
 if __name__ == "__main__":
     unittest.main()

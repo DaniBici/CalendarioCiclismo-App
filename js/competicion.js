@@ -6,13 +6,19 @@ import { LOGO_ONERROR, logoPlaceholderHtml } from './components/logo-placeholder
 //  (tools/site/prerender-competicion.mjs), que escribe la página.
 // ─────────────────────────────────────────────────────────────────
 
-import { supabase, stageLabel, countryFlag,
-         setMeta, setMetaProperty, initPhTooltip,
-         jornadaUrl, raceName as getRaceName, rdLocation, filterBroadcastsByRegion, enBase,
-         seoLongDate, seoDayMonth,
-         articuloNombre, conArticulo, originalNameDistinto, raceSearchName, femaleMark, needsFemaleMark, setRaceRobots, setHreflangPair,
-         embeddedId, orEqFilter, pickByPreference, SEP, mountMobileTopbar }
-         from './shared.js';
+import { SEP } from './shared/html.js';
+import { supabase } from './shared/supabase.js';
+import { embeddedId, orEqFilter, pickByPreference } from './shared/identifiers.js';
+import { seoLongDate, seoDayMonth } from './shared/dates.js';
+import { raceName as getRaceName, femaleMark, needsFemaleMark } from './shared/race-name.js';
+import { articuloNombre, conArticulo, originalNameDistinto, raceSearchName } from './shared/seo-names.js';
+import { stageLabel, rdLocation } from './shared/stage-labels.js';
+import { countryFlag } from './shared/countries.js';
+import { filterBroadcastsByRegion } from './shared/broadcast-region.js';
+import { jornadaUrl, enBase } from './shared/urls.js';
+import { setMeta, setMetaProperty, setRaceRobots, setHreflangPair } from './shared/page-meta.js';
+import { mountMobileTopbar } from './shared/mobile-topbar.js';
+import { initPhTooltip } from './ph-tooltip.js';
 import { t, getLang, initI18n } from './i18n.js';
 import { writeCalendarParams } from './calendario-query.js';
 import { enableGcFinalRow } from './race-gc-final.js';
@@ -279,11 +285,11 @@ async function init() {
 }
 
 // ── SEO dinámico — competición ────────────────────────────────────
-// articuloNombre vive ahora en shared.js (compartida con perfil-pub.js).
+// articuloNombre: js/shared/seo-names.js, compartida con perfil-pub.js.
 
 // Solo lo usa updateSeoCompeticion: fecha embebida en title/description/og (Spanish-only),
 // que Googlebot indexa. Formato fijo sin ICU — toLocaleDateString cae a inglés en su
-// renderer. Ver shared.js / docs/memory/seo-og-pages.md.
+// renderer. Ver js/shared/dates.js / docs/memory/seo-og-pages.md.
 function formatDayMonth(dateKey, includeMonth) {
   return includeMonth ? seoDayMonth(dateKey, 'es') : String(dateKey.split('-').map(Number)[2]);
 }
