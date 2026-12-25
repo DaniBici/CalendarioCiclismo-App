@@ -23,7 +23,8 @@ Las apps móviles son **nativas puras**, sin WebView ni shell híbrida, y consum
 - **Hoy** — carreras de cada día con horas de salida y meta, estado de TV y accesos a resultados o repeticiones al terminar
 - **Calendario** — vistas mensual y de temporada, con filtros por categoría, género y país
 - **Competición y jornada** — recorrido, perfil interactivo y oficial, puertos y puntos clave, mapas, rutómetro, libro de ruta y canales de TV/streaming
-- **Resultados** — clasificaciones de etapa, general, puntos, montaña, jóvenes y equipos, importadas desde UCI DataRide y desde una treintena de fuentes de cronometraje; incluye el ránking UCI de equipos masculino y femenino
+- **Resultados** — clasificaciones de etapa, general, puntos, montaña, jóvenes y equipos, importadas desde UCI DataRide y desde una treintena de fuentes de cronometraje; incluye la pestaña **Victorias** (ránking de corredores y equipos por género y temporada) y el ránking UCI de equipos masculino y femenino (**Anual | Trienio**, con el criterio deportivo de licencias e invitaciones obligatorias)
+- **Equipos y Corredores** — portada por divisiones, fichas de equipo (colores, plantilla, próximas pruebas, victorias y acceso a Altas y bajas) y fichas de corredor (trayectoria UCI, datos físicos, calendario previsto, victorias y resultados por temporada)
 - **Ciclocross** — calendario UCI de la temporada (agosto a febrero) por torneo y manga, con las seis categorías individuales (Elite, Sub23 y Júnior, masculino y femenino), emisiones, inscritos, resultados oficiales y generales de torneo
 - **Mercado de fichajes** — confirmaciones, rumores, renovaciones, contratos y movimientos por equipo y temporada
 - **Dorsales y orden de salida** — listas curadas, abandonos y horarios de CRI/CRE
@@ -39,9 +40,9 @@ Las apps móviles son **nativas puras**, sin WebView ni shell híbrida, y consum
 | iOS | Swift 6, SwiftUI, MapKit, WidgetKit, Swift Concurrency, StoreKit 2 |
 | Android | Kotlin 2.2, Jetpack Compose, Room, WorkManager, Glance, Coil 3, MapLibre |
 | Datos y API | [Supabase](https://supabase.com) (PostgreSQL, PostgREST, Auth y Edge Functions en Deno) |
-| Hosting web | [GitHub Pages](https://pages.github.com) por artefacto + CDN de Cloudflare |
+| Hosting web | VPS (`nginx` + `cc-publicador`), DNS en Cloudflare (sin proxy) y [GitHub Pages](https://pages.github.com) como reserva manual |
 | Assets | [Cloudflare R2](https://developers.cloudflare.com/r2/) |
-| Automatización | Scripts Node.js en un VPS para resultados, ránking UCI y emisiones; GitHub Actions para CI y generación del sitio |
+| Automatización | Scripts Node.js en un VPS para publicación web (`cc-publicador`), resultados, ránking UCI, tiempo y emisiones; GitHub Actions para CI, releases y reserva manual de Pages |
 | Cartografía | MapKit en iOS; [OpenFreeMap](https://openfreemap.org) + MapLibre en web y Android |
 | Push | APNs HTTP/2 + FCM HTTP v1 (edge function `send-push`) |
 | Apoyo voluntario | StoreKit 2 / Google Play Billing para Amigo y aportaciones puntuales, sin funciones exclusivas |
@@ -72,7 +73,7 @@ Las apps móviles son **nativas puras**, sin WebView ni shell híbrida, y consum
 └── docs/                           # Arquitectura y memorias técnicas
 ```
 
-Las páginas generadas por competición y jornada —incluidos sus resultados—, el sitemap y los feeds iCal no se versionan. En producción, un workflow privado los regenera desde Supabase, compone el sitio completo y publica un único artefacto de GitHub Pages. Los workflows operativos se excluyen del espejo público para evitar que sus procesos se ejecuten por duplicado.
+Las páginas generadas por competición, jornada, equipo y corredor —incluidos sus resultados—, el sitemap y los feeds iCal no se versionan. En producción, el publicador del VPS (`cc-publicador` + `nginx`) los regenera desde Supabase y sirve el sitio completo; GitHub Pages queda como reserva manual. Los workflows operativos se excluyen del espejo público para evitar que sus procesos se ejecuten por duplicado.
 
 ## Desarrollo y comprobaciones
 
