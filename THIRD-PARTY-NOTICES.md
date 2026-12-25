@@ -16,6 +16,7 @@ obra del autor y la AGPL no puede relicenciarlo:
 | Qué | Dónde está ahora |
 |---|---|
 | **Logos de carreras** (~509) — organizadores, federaciones, patrocinadores | Fuera del repo. `scripts/fetch-logos.mjs` los descarga de sus URLs de origen para el bundle offline de las apps. |
+| **Fotografías de corredores** — autores, equipos, organizadores y titulares de derechos | Fuera del repo. |
 | **Libros de resultados en PDF** — organizadores y cronometradores | Fuera del repo. |
 | **Capturas de App Store** — contienen logos de carreras | Fuera del repo. |
 
