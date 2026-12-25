@@ -24,7 +24,7 @@ Las apps móviles son **nativas puras**, sin WebView ni shell híbrida, y consum
 - **Calendario** — vistas mensual y de temporada, con filtros por categoría, género y país
 - **Competición y jornada** — recorrido, perfil interactivo y oficial, puertos y puntos clave, mapas, rutómetro, libro de ruta y canales de TV/streaming
 - **Resultados** — clasificaciones de etapa, general, puntos, montaña, jóvenes y equipos, importadas desde UCI DataRide y desde una treintena de fuentes de cronometraje; incluye la pestaña **Victorias** (ránking de corredores y equipos por género y temporada) y el ránking UCI de equipos masculino y femenino (**Anual | Trienio**, con el criterio deportivo de licencias e invitaciones obligatorias)
-- **Equipos y Corredores** — portada por divisiones, fichas de equipo (colores, plantilla, próximas pruebas, victorias y acceso a Altas y bajas) y fichas de corredor (trayectoria UCI, datos físicos, calendario previsto, victorias y resultados por temporada)
+- **Equipos y Corredores** — portada por divisiones, fichas de equipo (colores, plantilla, próximas pruebas, victorias y acceso a Altas y bajas) y fichas de corredor (trayectoria UCI, datos físicos, fotografía, calendario previsto, victorias y resultados por temporada)
 - **Ciclocross** — calendario UCI de la temporada (agosto a febrero) por torneo y manga, con las seis categorías individuales (Elite, Sub23 y Júnior, masculino y femenino), emisiones, inscritos, resultados oficiales y generales de torneo
 - **Mercado de fichajes** — confirmaciones, rumores, renovaciones, contratos y movimientos por equipo y temporada
 - **Dorsales y orden de salida** — listas curadas, abandonos y horarios de CRI/CRE
@@ -109,6 +109,7 @@ Puedes usar, estudiar, modificar y redistribuir este código bajo los términos 
 La AGPL cubre **el código de este repositorio**. No cubre — ni podría, por no ser obra del autor:
 
 - **Marcas, logotipos y nombres de carreras, equipos, organizadores y patrocinadores.** No se distribuyen aquí, y aparecen en la app a título descriptivo. Ninguna licencia de marca se concede ni se implica.
+- **Fotografías de corredores.** No se distribuyen aquí; pertenecen a sus respectivos autores, equipos o titulares de derechos.
 - **Datos deportivos** (resultados, startlists, recorridos, horarios) obtenidos de organizadores, cronometradores y federaciones. Los hechos no son propiedad de nadie, pero su compilación puede estar protegida en algunas jurisdicciones.
 - **Cartografía y elevación** — ver [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - **Iconos de banderas** ([flag-icons](https://github.com/lipis/flag-icons), MIT) — compatibles con AGPL, atribuidos en el mismo fichero.
