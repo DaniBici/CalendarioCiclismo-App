@@ -1,6 +1,6 @@
 # Calendario Ciclismo
 
-Guía editorial del ciclismo profesional en ruta, masculino y femenino, y del ciclocross internacional. Reúne el calendario, horarios, recorridos, perfiles, televisión y streaming, inscritos, resultados y mercado de fichajes.
+Guía editorial del ciclismo profesional en ruta, masculino y femenino, y del ciclocross internacional. Reúne el calendario, horarios, recorridos, perfiles, televisión y streaming, inscritos, resultados, victorias, equipos, corredores y mercado de fichajes.
 
 - **Web:** [calendariociclismo.app](https://calendariociclismo.app)
 - **iOS:** [App Store](https://apps.apple.com/app/id6761902611)
