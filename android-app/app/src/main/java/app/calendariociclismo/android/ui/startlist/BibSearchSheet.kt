@@ -212,7 +212,7 @@ private fun Hit(race: Race, data: StartlistData, rider: StartlistRider) {
                     Text(
                         TeamNames.localizedName(globalTeam?.name ?: team.displayName, globalTeam, LocaleHolder.shouldShowEnglishContent),
                         modifier = Modifier.rowTeamLink(team.teamId, split),
-                        style = CCText.S13,
+                        style = CCText.S12,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -226,7 +226,7 @@ private fun Hit(race: Race, data: StartlistData, rider: StartlistRider) {
                     out.stageNumber == 0 -> stringResource(R.string.startlist_dnf_reason_prologue, label)
                     else -> stringResource(R.string.startlist_dnf_reason_stage, label, out.stageNumber)
                 }
-                MetaText(reason, style = CCText.S13, color = MaterialTheme.colorScheme.error)
+                MetaText(reason, style = CCText.S12, color = MaterialTheme.colorScheme.error)
             }
         }
     }

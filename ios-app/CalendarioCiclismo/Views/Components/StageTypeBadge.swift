@@ -13,7 +13,7 @@ struct StageTypeText: View {
     var body: some View {
         if let text = Self.text(primaryType: primaryType, secondaryType: secondaryType, countryCode: countryCode, highContrast: highContrast) {
             text
-                .ccFont(.s13, weight: .semibold)
+                .ccFont(.s12, weight: .semibold)
                 .accessibilityLabel(AccessibilityStageType.description(primary: primaryType, secondary: secondaryType) ?? "")
         }
     }

@@ -372,11 +372,29 @@ function fakeDb({ raceRows, broadcastRows, conflictOnUpdate = false }) {
         if (conflictOnUpdate) return { rows: [], rowCount: 0 };
         const idParam = Number(text.match(/WHERE id = \$(\d+)/)[1]);
         const row = state.broadcasts.find((item) => item.id === params[idParam - 1]);
+        // Simula la política RLS cx_broadcasts_worker_update.
+        if (!row || !['Eurosport (HBO Max)', 'TNT Sports (HBO Max)', 'Sporza'].includes(row.channel)) {
+          return { rows: [], rowCount: 0 };
+        }
         for (const [, column, index] of text.split(' WHERE ')[0].matchAll(/"(\w+)" = \$(\d+)/g)) {
           row[column] = params[Number(index) - 1];
         }
         state.writes += 1;
         return { rows: [], rowCount: 1 };
+      }
+      if (/^SELECT private\.cx_broadcasts_set_sort_order\(\$1, \$2::text\[\]\)$/.test(text)) {
+        const [raceId, ids] = params;
+        const raceRows = state.broadcasts.filter((item) => item.raceId === raceId);
+        if (raceRows.length !== ids.length || new Set(ids).size !== ids.length) {
+          throw new Error(`El orden no coincide con las emisiones actuales de la carrera ${raceId}`);
+        }
+        ids.forEach((id, index) => {
+          const row = raceRows.find((item) => item.id === id);
+          if (!row) throw new Error(`Algún ID no pertenece a la carrera ${raceId}`);
+          row.sortOrder = index;
+        });
+        state.writes += 1;
+        return { rows: [{ cx_broadcasts_set_sort_order: ids.length }], rowCount: 1 };
       }
       if (/^UPDATE public\.cx_races SET "tvStatus" = 'confirmed_time'/.test(text)) {
         state.tvStatus[params[0]] = 'confirmed_time';
@@ -503,5 +521,118 @@ describe('pasada completa del sincronizador de ciclocross', () => {
     expect(result.report).toContainEqual(expect.objectContaining({ source: HBO_CX_SOURCE, action: 'source_failure' }));
     expect(db.state.broadcasts.find((row) => row.id === 'we-sporza').startTimeUtc).toBe('2026-10-11T11:30:00.000Z');
     expect(summarizeCxSource(HBO_CX_SOURCE, result.report).status).toBe('error');
+  });
+});
+
+describe('emparejamiento de Copa del Mundo y renumeración con filas externas', () => {
+  it('empareja Wereldbeker (livestream) con Wereldbeker veldrijden y (vrouwen) (schedule)', () => {
+    const html = `<table>
+      <tr data-custom-row><td>Za. 3 jan</td></tr>
+      <tr><td><a href="https://sporza.be/nl/matches/veldrijden/wereldbeker-veldrijden-vrouwen/2027/wb-zonhoven~1/">
+        <p>13:35</p><span>Zonhoven</span><span>Veldrijden</span><span>Wereldbeker vrouwen</span>
+      </a></td></tr>
+      <tr><td><a href="https://sporza.be/nl/matches/veldrijden/wereldbeker-veldrijden/2027/wb-zonhoven~2/">
+        <p>14:40</p><span>Zonhoven</span><span>Veldrijden</span><span>Wereldbeker mannen</span>
+      </a></td></tr>
+    </table>`;
+    const { events: livestreams } = parseSporzaCxLivestreams(html, { todayKey: '2026-12-30' });
+    const schedule = parseSporzaCxSchedule({
+      items: [
+        { componentProps: { sport: 'cycling', type: 'Veldrijden', matchId: 3305712, competition: 'Wereldbeker veldrijden (vrouwen)', competitionName: 'Wereldbeker veldrijden (vrouwen)', displayName: 'WB Zonhoven (vrouwen)', startLabel: '13:40 Zonhoven' } },
+        { componentProps: { sport: 'cycling', type: 'Veldrijden', matchId: 3305700, competition: 'Wereldbeker veldrijden', competitionName: 'Wereldbeker veldrijden', displayName: 'WB Zonhoven', startLabel: '15:10 Zonhoven' } },
+      ],
+    });
+    const joined = joinSporzaCx(livestreams, new Map([['2027-01-03', schedule]]));
+    expect(joined.diagnostics).toEqual([]);
+    expect(joined.events.map((event) => [event.category, event.externalEventId, event.startTimeUtc])).toEqual([
+      ['WE', '3305712', '2027-01-03T12:35:00.000Z'],
+      ['ME', '3305700', '2027-01-03T13:40:00.000Z'],
+    ]);
+  });
+
+  it('inserta Sporza antes de FloBikes delegando la renumeración de filas ajenas al RPC', async () => {
+    const baalRace = {
+      id: 'baal', name: 'GP Sven Nys', nameEn: null, venue: 'Baal', dateKey: '2027-01-01',
+      endDateKey: null, isCancelled: false, tournamentName: 'X2O Badkamers Trofee', tournamentNameEn: null,
+      categories: [
+        { category: 'WE', dateKey: '2027-01-01', isCancelled: false },
+        { category: 'ME', dateKey: '2027-01-01', isCancelled: false },
+      ],
+    };
+    const initial = [
+      { id: 'we-euro', raceId: 'baal', category: 'WE', channel: 'Eurosport (HBO Max)', country: 'EUROPA',
+        startTimeUtc: '2027-01-01T12:42:00.000Z', url: 'https://play.hbomax.com/sport/1aed88a3-fd56-5fe7-896b-154e6b151eed',
+        note: null, sortOrder: 0, showInRevive: false, isSporza: false },
+      { id: 'we-tnt', raceId: 'baal', category: 'WE', channel: 'TNT Sports (HBO Max)', country: 'UK_IE',
+        startTimeUtc: '2027-01-01T12:42:00.000Z', url: TNT_URL,
+        note: null, sortOrder: 1, showInRevive: false, isSporza: false },
+      { id: 'me-euro', raceId: 'baal', category: 'ME', channel: 'Eurosport (HBO Max)', country: 'EUROPA',
+        startTimeUtc: '2027-01-01T13:57:00.000Z', url: 'https://play.hbomax.com/sport/831fba60-0414-5b1b-b79c-53c9b12e0460',
+        note: null, sortOrder: 2, showInRevive: false, isSporza: false },
+      { id: 'me-tnt', raceId: 'baal', category: 'ME', channel: 'TNT Sports (HBO Max)', country: 'UK_IE',
+        startTimeUtc: '2027-01-01T13:57:00.000Z', url: TNT_URL,
+        note: null, sortOrder: 3, showInRevive: false, isSporza: false },
+      { id: 'flobikes', raceId: 'baal', category: null, channel: 'FloBikes', country: 'NORTEAM',
+        startTimeUtc: '2027-01-01T12:40:00.000Z', url: 'https://www.flobikes.com/events/2HUeZkcQPI0XaUnO',
+        note: 'Editorial', sortOrder: 4, showInRevive: true, isSporza: false },
+    ];
+    const db = fakeDb({ raceRows: [baalRace], broadcastRows: initial });
+    const result = await runCxBroadcasts({
+      client: db,
+      applySources: new Set([SPORZA_CX_SOURCE]),
+      sources: [SPORZA_CX_SOURCE],
+      now: new Date('2026-12-30T10:00:00Z'),
+      collectors: {
+        [SPORZA_CX_SOURCE]: async () => ({
+          events: [
+            { source: SPORZA_CX_SOURCE, externalEventId: '3305689', dateKey: '2027-01-01', startTimeUtc: '2027-01-01T12:35:00.000Z', venueLabel: 'GP Sven Nys', competition: 'X²O-Trofee vrouwen', tournamentLabel: 'X²O-Trofee', category: 'WE', broadcastUrl: 'https://sporza.be/nl/sport/wielrennen/~3305689/', sourceUrl: 'https://sporza.be/nl/livestream/' },
+            { source: SPORZA_CX_SOURCE, externalEventId: '3305681', dateKey: '2027-01-01', startTimeUtc: '2027-01-01T13:40:00.000Z', venueLabel: 'GP Sven Nys', competition: 'X²O-Trofee mannen', tournamentLabel: 'X²O-Trofee', category: 'ME', broadcastUrl: 'https://sporza.be/nl/sport/wielrennen/~3305681/', sourceUrl: 'https://sporza.be/nl/livestream/' },
+          ],
+          diagnostics: [],
+        }),
+      },
+    });
+    expect(result.degraded).toBe(false);
+    const ordered = db.state.broadcasts.slice().sort((a, b) => a.sortOrder - b.sortOrder);
+    expect(ordered.map((row) => [row.sortOrder, row.category, row.channel])).toEqual([
+      [0, 'WE', 'Eurosport (HBO Max)'],
+      [1, 'WE', 'TNT Sports (HBO Max)'],
+      [2, 'WE', 'Sporza'],
+      [3, 'ME', 'Eurosport (HBO Max)'],
+      [4, 'ME', 'TNT Sports (HBO Max)'],
+      [5, 'ME', 'Sporza'],
+      [6, null, 'FloBikes'],
+    ]);
+    const flo = ordered.find((row) => row.id === 'flobikes');
+    expect(flo).toMatchObject({ url: 'https://www.flobikes.com/events/2HUeZkcQPI0XaUnO', note: 'Editorial', startTimeUtc: '2027-01-01T12:40:00.000Z' });
+    expect(db.state.logs).toHaveLength(1);
+    expect(JSON.parse(db.state.logs[0][1])).toContainEqual({ id: 'flobikes', sortOrder: 4 });
+    expect(JSON.parse(db.state.logs[0][2])).toContainEqual({ id: 'flobikes', sortOrder: 6 });
+  });
+
+  it('desempata dos carreras con la misma sede por torneo (Wereldbeker ↔ World Cup) y categoría', () => {
+    const zonhovenWc = {
+      id: 'kuilcross', name: 'Kuilcross', nameEn: null, venue: 'Zonhoven', venueEn: null,
+      dateKey: '2027-01-03', endDateKey: null, isCancelled: false,
+      tournamentName: 'Copa del Mundo UCI', tournamentNameEn: 'UCI Cyclocross World Cup',
+      categories: [
+        { category: 'WE', dateKey: '2027-01-03', isCancelled: false },
+        { category: 'ME', dateKey: '2027-01-03', isCancelled: false },
+      ],
+    };
+    const zonhovenJr = {
+      id: 'zonhoven-jr', name: 'Cyclo-cross Zonhoven', nameEn: null, venue: 'Zonhoven', venueEn: null,
+      dateKey: '2027-01-03', endDateKey: null, isCancelled: false,
+      tournamentName: null, tournamentNameEn: null,
+      categories: [
+        { category: 'MJ', dateKey: '2027-01-03', isCancelled: false },
+        { category: 'WJ', dateKey: '2027-01-03', isCancelled: false },
+      ],
+    };
+    const match = matchCxRace(
+      { source: SPORZA_CX_SOURCE, venueLabel: 'Zonhoven', tournamentLabel: 'Wereldbeker', dateKey: '2027-01-03', category: 'WE' },
+      [zonhovenWc, zonhovenJr],
+    );
+    expect(match).toEqual({ status: 'matched', race: zonhovenWc, basis: 'venue+tournament' });
   });
 });

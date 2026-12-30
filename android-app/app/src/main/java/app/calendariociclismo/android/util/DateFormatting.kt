@@ -139,9 +139,9 @@ object DateFormatting {
         } catch (_: DateTimeParseException) {
             parseIso(isoString)
         } ?: return null
-        val formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy, HH:mm", if (isEnglish) LOCALE_EN else LOCALE_ES)
+        val formatter = DateTimeFormatter.ofPattern("dd/MM HH:mm", if (isEnglish) LOCALE_EN else LOCALE_ES)
             .withZone(zone)
-        return "${if (isEnglish) "Updated" else "Actualizado"}: ${formatter.format(instant)}"
+        return "${if (isEnglish) "Upd." else "Act."}: ${formatter.format(instant)}"
     }
 
     /** Fecha larga del ránking UCI («martes, 24 de noviembre de 2026»). */

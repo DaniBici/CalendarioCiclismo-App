@@ -1,12 +1,12 @@
 // Isla de Equipos y Corredores: la página ya está completa. Selector de división de la portada,
 // pestañas de temporada, botones «Ver todas», iniciales si falla una foto y avisos de los maillots.
-import { avisosCorredor, cabeceraFija, volver, volverMovil, vistaDePagina } from './comun.js';
+import { avisosCorredor, cabeceraFija, volver, vistaDePagina } from './comun.js';
 import { initFlippableJersey } from '../../../js/jersey-flip.js';
 
 cabeceraFija();
 const main = document.querySelector('main[data-clave]');
-if (main.dataset.volver) volver(main.dataset.volver, main.dataset.volverEtiqueta);
-else volverMovil(/^\/(?:en\/)?(?:equipos|corredores|teams|riders)\//);
+const esCx = /^\/(?:en\/)?(?:ciclocross|cyclocross)\//.test(location.pathname);
+if (main.dataset.volver) volver(main.dataset.volver, main.dataset.volverEtiqueta, null, { evitarCx: !esCx });
 
 // Navegación por teclado (flechas, Inicio y Fin) para barras role="tablist".
 const teclasTablist = (barra, selector) => {
@@ -26,7 +26,7 @@ const teclasTablist = (barra, selector) => {
   });
 };
 
-// Selector de división (portada, móvil y tableta): un bloque a la vista.
+// Selector de división (portada, solo móvil ≤ 600 px): un bloque a la vista.
 const divisiones = document.getElementById('trDivBtns');
 teclasTablist(divisiones, 'button[data-div]');
 divisiones?.addEventListener('click', evento => {
@@ -71,7 +71,7 @@ main.addEventListener('click', evento => {
     return;
   }
   const bloque = caja.previousElementSibling;
-  const ocultos = [...(bloque?.querySelectorAll('[hidden]') || [])];
+  const ocultos = [...(bloque?.querySelectorAll('[hidden]:not(.eq-lineup)') || [])];
   for (const oculto of ocultos) oculto.hidden = false;
   const destino = ocultos.map(el => (el.matches('a, button') ? el : el.querySelector('a, button'))).find(Boolean);
   caja.remove();
@@ -89,6 +89,20 @@ for (const boton of main.querySelectorAll('[data-proximas-toggle]')) {
     for (const fila of extras) fila.hidden = !abrir;
   });
 }
+
+// Alineación de cada carrera en Calendario previsto (ficha de equipo).
+main.addEventListener('click', evento => {
+  const boton = evento.target.closest('[data-lineup-toggle]');
+  if (!boton) return;
+  const panel = document.getElementById(boton.getAttribute('aria-controls'));
+  if (!panel) return;
+  const abrir = boton.getAttribute('aria-expanded') !== 'true';
+  boton.setAttribute('aria-expanded', String(abrir));
+  const etiqueta = abrir ? boton.dataset.cerrar : boton.dataset.abrir;
+  if (etiqueta) { boton.title = etiqueta; boton.setAttribute('aria-label', etiqueta); }
+  panel.hidden = !abrir;
+  boton.closest('.eq-line-wrap')?.classList.toggle('is-open', abrir);
+});
 
 // Trayectoria: en móvil, plegada tras el botón de la cabecera del corredor.
 const trayectoria = main.querySelector('[data-career-toggle]');

@@ -337,7 +337,7 @@ private fun ClimbSheetContent(
                     val honor = !summit.honor.isNullOrBlank()
                     Text(
                         text = categoryText,
-                        style = CCText.S13,
+                        style = CCText.S12,
                         fontWeight = if (honor) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (honor) scheme.accentText else scheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -352,7 +352,7 @@ private fun ClimbSheetContent(
                             cursor?.let { c ->
                                 Text(
                                     text = cursorReading(c, footKm, stats, points, english),
-                                    style = CCText.S13.copy(fontFeatureSettings = "tnum"),
+                                    style = CCText.S12.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     modifier = Modifier.padding(end = 8.dp),

@@ -230,12 +230,14 @@ export async function maillotsResultados(client, tablas) {
  */
 export async function maillotsOrden(client, tablas, solo = null) {
   const ids = [...new Set((tablas.days || []).filter(dia => dia.startOrderImportedAt && dia.raceId && (!solo || solo.has(dia.raceId))).map(dia => dia.raceId))];
-  const { jerseys, designs } = await leerMaillots(client, ids, 'orden');
-  if (!jerseys.length) return { orden_jerseys: [], orden_rider_ids: [], orden_jersey_designs: [] };
-  const conMaillot = new Set(jerseys.map(fila => `${fila.raceId}|${fila.globalRiderId}`));
-  const { rows } = await client.query(`select id, "raceId", "globalRiderId" from startlist_riders_resolved
-    where "globalRiderId" is not null and "raceId" = any($1::text[]) order by id`, [[...new Set(jerseys.map(fila => fila.raceId))]]);
-  return { orden_jerseys: jerseys, orden_rider_ids: rows.filter(fila => conMaillot.has(`${fila.raceId}|${fila.globalRiderId}`)), orden_jersey_designs: designs };
+  const [{ jerseys, designs }, riderIdsResult] = await Promise.all([
+    leerMaillots(client, ids, 'orden'),
+    ids.length
+      ? client.query(`select id, "raceId", "globalRiderId" from startlist_riders_resolved
+          where "globalRiderId" is not null and "raceId" = any($1::text[]) order by id`, [ids])
+      : Promise.resolve({ rows: [] }),
+  ]);
+  return { orden_jerseys: jerseys, orden_rider_ids: riderIdsResult.rows, orden_jersey_designs: designs };
 }
 
 const planes = new Map();
@@ -402,6 +404,8 @@ const TABLAS = {
   cx_startlist_riders: { raza: 'null', cx: 'd."raceId"', de: 'cx_startlist_riders d' },
   // Sin ficha: repintan la temporada CX entera.
   cx_teams: { raza: 'null', de: 'cx_teams d' },
+  cx_riders_men: { raza: 'null', de: 'cx_riders_men d' },
+  cx_riders_women: { raza: 'null', de: 'cx_riders_women d' },
   cx_standings_state: { raza: 'null', de: 'cx_standings_state d', id: 'd.ctid::text' },
   cx_tournament_standings: { raza: 'null', de: 'cx_tournament_standings d' },
   // Portada: cualquier cambio la vuelve a leer entera, sin carrera.

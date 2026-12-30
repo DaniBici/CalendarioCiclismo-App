@@ -32,8 +32,10 @@ import re
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
+from datetime import datetime
 from functools import partial
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 EXTENSIONS = (".html", ".js", ".mjs", ".css")
 ASSET_EXTENSIONS = (".js", ".mjs", ".css")
@@ -83,6 +85,23 @@ VIEW_TRANSITION_STYLE = b"<style>@media(prefers-reduced-motion:no-preference){" 
 # HTML, sin ejecutar nada. Misma regla que REGLAS_PRECARGA de tools/publicacion/publicador.mjs. El panel
 # queda fuera.
 SPECULATION_RULES = b'<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/panel/*","/rest/*","/functions/*","/a/*","/d/*","/v/*","/flags/*","/*.ics","/*.xml","/*.json","/*.pdf","/*.txt"]}},{"not":{"selector_matches":"[download],[target=_blank]"}}]},"eagerness":"moderate"}]}</script>'
+FOOTER_START = b'<footer class="site-footer"'
+FOOTER_COPYRIGHT = re.compile(rb'((?:&copy;|\xc2\xa9)\s*)\d{4}(\s+Calendario Ciclismo)')
+
+
+def current_copyright_year():
+    """Año civil en Europe/Madrid (coincide con el cambio de día del publicador)."""
+    return datetime.now(ZoneInfo("Europe/Madrid")).year
+
+
+def update_footer_copyright_year(content, year=None):
+    """Pone el año en curso en el copyright del pie común del sitio."""
+    pos = content.rfind(FOOTER_START)
+    if pos < 0:
+        return content
+    target = str(current_copyright_year() if year is None else year).encode("ascii")
+    tail = FOOTER_COPYRIGHT.sub(rb"\g<1>" + target + rb"\g<2>", content[pos:], count=1)
+    return content[:pos] + tail if tail != content[pos:] else content
 
 
 def references(content, suffix):
@@ -217,12 +236,13 @@ def site_version(site, names=None):
     return result.hexdigest()[:12]
 
 
-def version_files(site, names, version, preloads=None):
+def version_files(site, names, version, preloads=None, copyright_year=None):
     """Reescribe `names` dentro de `site`; devuelve cuántos cambiaron.
 
     Con `preloads` (mapa entrada → módulos) inyecta las precargas en el HTML.
     La salida no se vuelve a recorrer: toda referencia que `references`
     encuentra recibe la versión (test_rewrite_versions_every_reference)."""
+    year = current_copyright_year() if copyright_year is None else copyright_year
     changed = 0
     for name in names:
         if not rewritable(name):
@@ -236,6 +256,7 @@ def version_files(site, names, version, preloads=None):
             updated = inject_view_transition(updated)
             if not name.startswith("panel/"):
                 updated = inject_speculation_rules(updated)
+            updated = update_footer_copyright_year(updated, year)
         if preloads is not None and suffix == ".html":
             updated = inject_preloads(updated, name, preloads)
         updated = rewrite(updated, suffix, version)
@@ -246,13 +267,14 @@ def version_files(site, names, version, preloads=None):
     return changed
 
 
-def version_site_files(site, names, version, preloads=None):
+def version_site_files(site, names, version, preloads=None, copyright_year=None):
     """`version_files` repartido entre los procesadores: cada fichero se
     reescribe por separado, así que el resultado no depende del reparto."""
+    year = current_copyright_year() if copyright_year is None else copyright_year
     workers = min(os.cpu_count() or 1, len(names) // PARALLEL_FILES)
     if workers < 2:
-        return version_files(site, names, version, preloads)
-    task = partial(version_files, site, version=version, preloads=preloads)
+        return version_files(site, names, version, preloads, year)
+    task = partial(version_files, site, version=version, preloads=preloads, copyright_year=year)
     with ProcessPoolExecutor(workers) as pool:
         return sum(pool.map(task, [names[at::workers] for at in range(workers)]))
 

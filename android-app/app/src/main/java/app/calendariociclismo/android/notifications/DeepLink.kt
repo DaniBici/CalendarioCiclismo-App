@@ -32,6 +32,7 @@ sealed class DeepLink {
     data class TeamSlug(val slug: String) : DeepLink()
     /** Ficha de corredor por id global (`rider/<riderId>`, `/corredores/<riderId>/`). */
     data class Rider(val id: String) : DeepLink()
+    data class CxRider(val id: String) : DeepLink()
     data class CxRace(val id: String, val anchor: String? = null) : DeepLink()
     data class CxRaceSlug(val slug: String, val anchor: String? = null) : DeepLink()
 
@@ -157,6 +158,11 @@ sealed class DeepLink {
                 if (id.isEmpty() || !VALID_ID_REGEX.matches(id)) return null
                 return Rider(id)
             }
+            if (value.startsWith("cxRider/")) {
+                val id = value.removePrefix("cxRider/")
+                if (id.isEmpty() || !VALID_ID_REGEX.matches(id)) return null
+                return CxRider(id)
+            }
             if (value == "upcoming") return Upcoming(null)
             if (value == "upcoming/cx" || value == "upcoming/cyclocross") return Upcoming("cx")
             if (value == "upcoming/road") return Upcoming("road")
@@ -206,7 +212,7 @@ sealed class DeepLink {
 
             return when (host) {
                 "teams" -> if (firstSegment.isEmpty()) Teams else parse("teams/$firstSegment")
-                "race", "stage", "startlist", "startOrder", "perfil", "team", "rider" -> {
+                "race", "stage", "startlist", "startOrder", "perfil", "team", "rider", "cxRider" -> {
                     if (firstSegment.isEmpty()) null
                     else parse("$host/$firstSegment")
                 }
@@ -284,6 +290,10 @@ sealed class DeepLink {
             val expected = if (english) "cyclocross" else "ciclocross"
             if (path.firstOrNull() != expected || path.size !in 1..3) return null
             if (path.size == 1) return Tab("cyclocross")
+            if (path.size == 3 && path[1] == if (english) "rider" else "corredor") {
+                val id = path[2]
+                return if (VALID_ID_REGEX.matches(id)) CxRider(id) else null
+            }
             if (path.size == 3 && path[1] == if (english) "series" else "torneos") {
                 // Página de serie: torneos/ en ES, series/ en EN.
                 val tournamentSlug = path[2]

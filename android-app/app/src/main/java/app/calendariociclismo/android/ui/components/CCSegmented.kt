@@ -1,63 +1,101 @@
 package app.calendariociclismo.android.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonColors
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SingleChoiceSegmentedButtonRowScope
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.calendariociclismo.android.ui.theme.CCRadius
+import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.accentText
+import app.calendariociclismo.android.ui.theme.brandSoft
 import app.calendariociclismo.android.ui.theme.neutralFill
 import app.calendariociclismo.android.ui.theme.scaledByFont
 
 /**
- * Selector de opciones con el aspecto del control segmentado de iOS, común a
- * las dos apps y a la web móvil: pista gris en cápsula y la opción activa como
- * una pastilla clara dentro de ella, con el texto en el color principal. Sin
- * bordes ni tinte de acento.
+ * Selector segmentado unificado (6.2): pista neutra con radio de control (`4 dp`),
+ * relleno uniforme de `2 dp` y opción activa en `brandSoft` + `accentText`
+ * llenando por completo su hueco vertical y horizontal (sin el recorte 40/48 dp
+ * de `SegmentedButton` de Material 3). Espejo exacto de `CCSegmentedControl` en iOS.
  */
 @Composable
 fun CCSegmentedRow(
     modifier: Modifier = Modifier,
-    content: @Composable SingleChoiceSegmentedButtonRowScope.() -> Unit,
+    content: @Composable RowScope.() -> Unit,
 ) {
-    SingleChoiceSegmentedButtonRow(
+    Row(
         modifier = modifier
-            .heightIn(min = CCSegmentedHeight.scaledByFont(1.8f))
-            .background(neutralFill, CircleShape)
-            .padding(3.dp),
-        space = 0.dp,
+            .clip(CCSegmentedShape)
+            .background(neutralFill)
+            .padding(2.dp)
+            .height(IntrinsicSize.Min)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
 }
 
-/** Alto de la pista: 3 dp de margen y una pastilla de 32 dp. */
-private val CCSegmentedHeight = 38.dp
-
-/** Forma de cada opción: cápsula, igual en todas las posiciones. */
-val CCSegmentedShape: Shape = CircleShape
-
-/** Pastilla clara para la opción activa; el resto, transparente sobre la pista. */
+/** Opción individual dentro de [CCSegmentedRow]. */
 @Composable
-fun ccSegmentedColors(): SegmentedButtonColors {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val content = MaterialTheme.colorScheme.onSurface
-    return SegmentedButtonDefaults.colors(
-        activeContainerColor = if (dark) Color(0xFF5A5E66) else Color.White,
-        activeContentColor = content,
-        activeBorderColor = Color.Transparent,
-        inactiveContainerColor = Color.Transparent,
-        inactiveContentColor = content,
-        inactiveBorderColor = Color.Transparent,
-        disabledActiveBorderColor = Color.Transparent,
-        disabledInactiveBorderColor = Color.Transparent,
-    )
+fun CCSegment(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: (@Composable () -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+    label: @Composable () -> Unit,
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.brandSoft else Color.Transparent
+    val fg = if (selected) MaterialTheme.colorScheme.accentText else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = modifier
+            .fillMaxHeight()
+            .heightIn(min = CCSegmentMinHeight.scaledByFont(1.8f))
+            .clip(CCSegmentedShape)
+            .background(bg)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(contentPadding),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides fg) {
+            if (icon != null) icon()
+            ProvideTextStyle(
+                CCText.S14.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = fg,
+                ),
+            ) {
+                label()
+            }
+        }
+    }
 }
+
+/** Alto interno de cada pastilla: 32 dp + 2 dp arriba y abajo = 36 dp totales. */
+private val CCSegmentMinHeight = 32.dp
+
+/** Forma de cada opción y de la pista: radio de control (`4 dp`, escala `4 / 8`). */
+val CCSegmentedShape: Shape = RoundedCornerShape(CCRadius.Control)

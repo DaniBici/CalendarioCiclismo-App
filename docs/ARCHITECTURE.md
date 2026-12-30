@@ -6,7 +6,7 @@
 graph TB
     subgraph Clientes
         WEB[Web\nNetcup VPS · nginx + cc-publicador]
-        IOS[iOS\nSwiftUI / Xcode Cloud]
+        IOS[iOS\nSwiftUI / App Store Connect]
         AND[Android\nJetpack Compose / Play Console]
     end
 
@@ -56,7 +56,7 @@ graph TB
 | Firebase | Analytics + Cloud Messaging (FCM) | SDK en apps nativas |
 | APNs | Push notifications iOS | Via Supabase Edge Function |
 | GitHub Actions | CI/CD, pre-render OG, feeds iCal, sitemap, releases y fallback manual de resultados | `.github/workflows/` |
-| Xcode Cloud | Build + distribución iOS | App Store Connect |
+| App Store Connect | Distribución iOS (compilación local en Mac) | App Store Connect / TestFlight |
 
 ## Flujo de datos
 
@@ -136,7 +136,7 @@ calendario-ciclismo/
 │   ├── results/                                  Módulos de resultados (DOM, tiempos, IRM, ranking UCI)
 │   ├── stage/                                    Módulos de jornada y perfil (elevación, puertos, digitalizador)
 │   ├── startlist/                                Módulos de inscritos (datos, importación, contrato de fuente)
-│   └── panel/                                    Panel de administración: Métricas, Fichajes, Notificaciones y Resultados (entrada: main.js)
+│   └── panel/                                    Panel de administración: Métricas y Notificaciones (entrada: main.js)
 ├── css/app.css                                   Estilos públicos comunes (índice y puntos de corte en su cabecera)
 ├── css/resultados.css                            Resultados, ciclocross y orden de salida (tras app.css)
 ├── css/calendario.css                            Calendario: Temporada y Mes (tras app.css)
@@ -182,7 +182,7 @@ calendario-ciclismo/
 | `CRON_SECRET` | GitHub Actions (ejecución manual de `scheduled-push.yml`) | GitHub Secrets + secretos de la Edge Function |
 | Keystore Android + passwords | Build local (Mac dev) | `~/Library/CloudStorage/GoogleDrive-<cuenta-google>/Mi unidad/Claves y ENVs/CalendarioCiclismo.jks` (Google Drive for Desktop, sincronizado) + `android-app/secrets.properties` (`.gitignore`) |
 | `google-services.json` Android | Build local (Mac dev) | `~/Library/CloudStorage/GoogleDrive-<cuenta-google>/Mi unidad/Claves y ENVs/google-services.json` (Google Drive, `.gitignore` en repo) |
-| `GOOGLE_SERVICE_INFO_PLIST_B64` | Xcode Cloud | App Store Connect env vars |
+| `GoogleService-Info.plist` iOS | Build local (Mac dev) | `ios-app/CalendarioCiclismo/GoogleService-Info.plist` (`.gitignore` en repo) |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Supabase Edge Function `send-push` | Supabase Dashboard → Edge Functions → Secrets |
 | APNs key | Supabase Edge Function `send-push` | Supabase Dashboard → Edge Functions → Secrets |
 | R2 API keys | Supabase Edge Function `r2-upload` | Supabase Dashboard → Edge Functions → Secrets |

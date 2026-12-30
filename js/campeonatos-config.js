@@ -56,6 +56,18 @@ export const CAMP = {
     'KE', 'CI', 'SX', 'CW', 'GY', 'TZ', 'BH', 'SY', 'CD', 'IQ', 'SA',
   ],
 
+  // Orden de países para Campeonatos Nacionales de ciclocross (Próximas y
+  // agenda de Hoy/Calendario CX): España primero y el resto según el Men Elite
+  // Nation Cyclo-cross UCI Ranking vigente (22-dic-2026). Los ausentes van al
+  // final por orden alfabético/código.
+  CX_COUNTRY_ORDER: [
+    'ES',
+    'BE', 'NL', 'FR', 'IT', 'GB', 'CZ', 'CH', 'US', 'PL', 'CA',
+    'DK', 'HU', 'SK', 'DE', 'JP', 'SE', 'LU', 'PT', 'ET', 'NZ',
+    'IE', 'LT', 'NO', 'RO', 'AU', 'AT', 'EE', 'SI', 'LV', 'AL',
+    'FI', 'GR', 'CL', 'IS', 'HR', 'CR', 'UA',
+  ],
+
   // Orden fijo de columnas (slots). 8 eventos.
   // Por pares (línea, CRI) de cada categoría: masc, fem, sub23 masc, sub23 fem.
   SLOT_ORDER: ['linea_masc','cri_masc','linea_fem','cri_fem','linea_sub23_m','cri_sub23_m','linea_sub23_f','cri_sub23_f'],
@@ -165,10 +177,17 @@ export function isOnChampionshipsPage(race) {
 // Índice de país: posición en COUNTRY_ORDER; los ausentes van al final
 // ordenados por código (mismo criterio que la rejilla de la página).
 const _COUNTRY_INDEX = new Map(CAMP.COUNTRY_ORDER.map((cc, i) => [cc, i]));
-function championshipCountryIndex(countryCode) {
-  const cc = (countryCode || '').toUpperCase();
+export function championshipCountryIndex(countryCode) {
+  const cc = String(countryCode || '').split('-')[0].toUpperCase();
   const i = _COUNTRY_INDEX.get(cc);
   return i != null ? i : CAMP.COUNTRY_ORDER.length;
+}
+
+const _CX_COUNTRY_INDEX = new Map(CAMP.CX_COUNTRY_ORDER.map((cc, i) => [cc, i]));
+export function cxChampionshipCountryIndex(countryCode) {
+  const cc = String(countryCode || '').split('-')[0].toUpperCase();
+  const i = _CX_COUNTRY_INDEX.get(cc);
+  return i != null ? i : CAMP.CX_COUNTRY_ORDER.length;
 }
 
 // Prioridad de slot dentro de un país: línea primero (todas), luego CRI;
@@ -193,4 +212,15 @@ export function compareChampionships(rA, rdA, rB, rdB) {
   const ci = championshipCountryIndex(rA?.countryCode) - championshipCountryIndex(rB?.countryCode);
   if (ci !== 0) return ci;
   return championshipSlotRank(rA, rdA) - championshipSlotRank(rB, rdB);
+}
+
+// Nombre del campeonato sin la prueba: «Campeonato de Asia CRI femenino» →
+// «Campeonato de Asia»; «Asian Championships - Women's Elite ITT» → «Asian Championships».
+export const championshipBaseName = name => (name || '').replace(/\s+(?:-\s|(?:CRI|CRE|línea|[Mm]en's|[Ww]omen's)\b).*$/, '');
+
+// Identificador estable del grupo de campeonato en /calendario/ (usado por
+// temporada-html.js en data-cgid/id y por familia-calendario.mjs en grandes citas).
+export function championshipGroupId(year, uciCategory, name, afterPage = false) {
+  const key = `${year}-${uciCategory}-${championshipBaseName(name)}${afterPage ? '-2' : ''}`;
+  return key.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase();
 }

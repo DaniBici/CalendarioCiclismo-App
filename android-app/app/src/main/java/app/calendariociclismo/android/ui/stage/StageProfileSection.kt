@@ -1,11 +1,11 @@
 package app.calendariociclismo.android.ui.stage
 
+import androidx.compose.ui.text.font.FontWeight
+
+import app.calendariociclismo.android.ui.components.CCSegment
 import app.calendariociclismo.android.ui.components.CCSegmentedRow
-import app.calendariociclismo.android.ui.components.CCSegmentedShape
-import app.calendariociclismo.android.ui.components.ccSegmentedColors
 import app.calendariociclismo.android.ui.theme.CCRadius
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.SegmentedButton
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
@@ -131,15 +131,18 @@ internal fun StageProfileSection(
                                     contentDescription = LocaleHolder.t("Tipo de perfil", "Profile format")
                                 },
                             ) {
-                                modes.forEachIndexed { index, (official, label) ->
-                                    SegmentedButton(
-                                        colors = ccSegmentedColors(),
-                                        selected = showOfficial == official,
+                                modes.forEach { (official, label) ->
+                                    val isSelected = showOfficial == official
+                                    CCSegment(
+                                        selected = isSelected,
                                         onClick = { selection.official = official },
-                                        shape = CCSegmentedShape,
-                                        icon = {},
                                     ) {
-                                        Text(label, style = CCText.S13, maxLines = 1)
+                                        Text(
+                                            label,
+                                            style = CCText.S12,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1,
+                                        )
                                     }
                                 }
                             }

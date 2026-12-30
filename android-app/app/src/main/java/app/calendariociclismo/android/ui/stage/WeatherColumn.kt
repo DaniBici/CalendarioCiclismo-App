@@ -131,7 +131,7 @@ internal fun WeatherColumnBody(rd: RaceDay, w: RaceWeatherDisplay, onOpenMap: ((
             }
             Text(
                 text = "$letters ${w.windKmh} km/h",
-                style = CCText.S13.copy(fontFeatureSettings = "tnum"),
+                style = CCText.S12.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -144,7 +144,7 @@ internal fun WeatherColumnBody(rd: RaceDay, w: RaceWeatherDisplay, onOpenMap: ((
                 Icon(CCIcons.Map, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                 Text(
                     text = stringResource(R.string.stage_weather_map_link),
-                    style = CCText.S13,
+                    style = CCText.S12,
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                 )

@@ -146,6 +146,12 @@ enum CyclocrossLogic {
 
     static let publishedResultsStatuses: Set<String> = ["official", "provisional"]
 
+    /// Manga en modo live de meta (clasificación parcial en curso).
+    /// Espejo de `cxCategoryIsUpdating` (web) y `CyclocrossLogic.categoryIsUpdating` (Android).
+    static func categoryIsUpdating(_ category: CxCategory) -> Bool {
+        category.resultsStatus == "provisional" && category.resultsEvidence?.partial == true
+    }
+
     /// Pruebas del día en el orden de la agenda. Las destacadas (`featured`,
     /// corona del panel en `cx_race_featured`) encabezan el día; el resto, y
     /// las destacadas entre sí, siguen el orden canónico: clase, hora de la
@@ -157,6 +163,11 @@ enum CyclocrossLogic {
             let lClass = classRank(lhs)
             let rClass = classRank(rhs)
             if lClass != rClass { return lClass < rClass }
+            if lhs.raceClass == "CN" && rhs.raceClass == "CN" {
+                let lCountry = ChampionshipsConfig.cxCountryIndex(lhs.countryCode)
+                let rCountry = ChampionshipsConfig.cxCountryIndex(rhs.countryCode)
+                if lCountry != rCountry { return lCountry < rCountry }
+            }
             let lTime = agendaTime(on: date, race: lhs)
             let rTime = agendaTime(on: date, race: rhs)
             if lTime != rTime { return lTime < rTime }

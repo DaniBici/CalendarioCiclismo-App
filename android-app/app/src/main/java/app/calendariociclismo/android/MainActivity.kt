@@ -442,6 +442,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             is DeepLink.Rider -> openTeams(navController, Routes.rider(link.id))
+            is DeepLink.CxRider -> navController.navigate(Routes.cxRider(link.id))
             is DeepLink.TeamSlug -> {
                 val app = application as CalendarioCiclismoApp
                 lifecycleScope.launch {

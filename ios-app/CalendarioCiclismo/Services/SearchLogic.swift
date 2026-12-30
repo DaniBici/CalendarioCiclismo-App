@@ -119,6 +119,7 @@ enum SearchLogic {
         var initials: String = ""
         var backgroundHex: String? = nil
         var textHex: String? = nil
+        var isCx: Bool = false
     }
 
     /// Equipo del mercado con su nombre anterior y la temporada de la que salen sus colores.

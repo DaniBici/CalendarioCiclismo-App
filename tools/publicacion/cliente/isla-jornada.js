@@ -3,14 +3,12 @@
 // Pantalla de carga de marca si la jornada tarda en cargar: la página publicada
 // no lleva marcador, así que se retira al terminar la carga completa (css,
 // fuentes e imágenes) y solo aparece en cargas lentas.
-import '../../../js/page-loading.js';
 import { patchHtml } from '../../../js/dom-patch.js';
-import { bindSearch } from '../../../js/header-search.js';
 import { getBroadcastEmbed } from '../../../js/broadcast-embed.js';
 import { isNearToday } from '../../../js/services/refresh-window.js';
-import { writeCalendarParams } from '../../../js/calendario-query.js';
+import { bindRoadBack } from '../../../js/shared/road-back.js';
 import { bindStageVideos } from '../../../js/stage/videos-panel.js';
-import { visorDocumentos } from './comun.js';
+import { cabeceraFija, visorDocumentos } from './comun.js';
 
 const doc = document;
 const raiz = doc.documentElement;
@@ -27,44 +25,15 @@ const datosPagina = (refrescar = false) => {
 };
 
 // ── Cabecera ─────────────────────────────────────────────────────
-const cabecera = doc.getElementById('siteHeader');
-new ResizeObserver(() => {
-  const fija = getComputedStyle(cabecera).position === 'sticky';
-  raiz.style.setProperty('--site-header-h', `${fija ? cabecera.getBoundingClientRect().height : 0}px`);
-}).observe(cabecera);
-doc.getElementById('navAppsBtn')?.addEventListener('click', event => window.openAppsModal?.(event));
-bindSearch(cabecera);
+cabeceraFija();
 visorDocumentos();
 
-// Enlace «volver», como render() de js/jornada.js.
-function enlaceVolver() {
-  const boton = doc.getElementById('backBtn');
-  if (!boton) return;
-  let estado = {};
-  try { estado = JSON.parse(sessionStorage.getItem('cc_nav') || '{}'); } catch { /* Sin estado guardado. */ }
-  const origen = parametros.get('from') || estado.from;
-  const base = en ? '/en' : '';
-  const calendario = en ? '/calendar/' : '/calendario/';
-  const lang = en ? 'en' : 'es';
-  if (origen === 'temporada') {
-    const qs = new URLSearchParams();
-    writeCalendarParams(qs, lang, { view: 'temporada' });
-    const year = parametros.get('year') || estado.year || '';
-    const cat = parametros.get('cat') || estado.cat || '';
-    if (year) qs.set('year', year);
-    if (cat) qs.set('cat', cat);
-    boton.href = `${base}${calendario}?${qs}`;
-  } else if (origen === 'mes') {
-    const mesCrudo = parametros.get('month') || estado.month;
-    const añoCrudo = parametros.get('year') || estado.year;
-    const month = mesCrudo != null && añoCrudo != null ? `${Number(añoCrudo)}-${String(Number(mesCrudo) + 1).padStart(2, '0')}` : null;
-    boton.href = `${base}${calendario}?${writeCalendarParams(new URLSearchParams(), lang, { view: 'mes', month })}`;
-  } else {
-    const fecha = main.dataset.dateKey;
-    boton.href = fecha ? `${base}/?date=${fecha}` : `${base}/`;
-  }
-}
-enlaceVolver();
+// Enlace «volver», evitando siempre Próximas o Hoy de ciclocross.
+bindRoadBack(doc.getElementById('backBtn'), {
+  lang: en ? 'en' : 'es',
+  urlParams: parametros,
+  dateKey: main.dataset.dateKey || '',
+});
 
 // ── Televisión, notas y sugerencias, delegados ───────────────────
 // Filas a la vista con «Mi región» y con «Todas» (`.tv-panel--all`): la hoja de

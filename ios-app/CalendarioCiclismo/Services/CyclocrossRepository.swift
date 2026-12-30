@@ -100,6 +100,7 @@ final class CyclocrossRepository {
         let dateKey: String?
         let isCancelled: Bool
         let resultsStatus: String
+        let resultsPartial: Bool
         let winnerName: String?
         let winnerTie: String?
         let startlistImportedAt: String?
@@ -124,6 +125,7 @@ final class CyclocrossRepository {
                 dateKey: $0.dateKey,
                 isCancelled: $0.isCancelled,
                 resultsStatus: $0.resultsStatus,
+                resultsPartial: $0.resultsEvidence?.partial == true,
                 winnerName: $0.winnerName,
                 winnerTie: $0.winnerTie,
                 startlistImportedAt: $0.startlistImportedAt

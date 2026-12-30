@@ -9,13 +9,15 @@ export function raceName(race) {
   return race.name || '';
 }
 
-// El símbolo ♀ solo: un lector lo lee «signo femenino» o lo calla del todo.
-// El texto oculto lo dice; el glifo queda decorativo (WCAG 1.1.1 y 1.4.1).
-export function femaleMark({ style = '', cls = '' } = {}) {
+const FEMALE_BADGE_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><line x1="12" y1="13" x2="12" y2="21"/><line x1="9" y1="18" x2="15" y2="18"/></svg>';
+
+// Distintivo pasivo único de género femenino (pastilla neutra, igual en todas
+// las vistas y plataformas). El SVG es decorativo y el texto oculto lo anuncia
+// a lectores de pantalla (WCAG 1.1.1 y 1.4.1).
+export function femaleMark({ cls = '' } = {}) {
   const label = getLang() === 'en' ? 'Women' : 'Femenino';
-  const attrs = (cls ? ` class="${cls}"` : '') + (style ? ` style="${style}"` : '');
-  return ` <span${attrs} aria-hidden="true">♀</span>` +
-         `<span class="sr-only">${label}</span>`;
+  const classes = cls ? `badge badge--female ${cls}` : 'badge badge--female';
+  return `<span class="${classes}" title="${label}">${FEMALE_BADGE_SVG}<span class="sr-only">${label}</span></span>`;
 }
 
 // ── Detecta si el nombre de la carrera ya implica género femenino ─

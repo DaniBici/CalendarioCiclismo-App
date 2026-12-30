@@ -21,6 +21,7 @@ select
             'cx_race_categories', coalesce((select jsonb_agg(jsonb_build_object('category', c.category,
                                         'startTimeUtc', c."startTimeUtc", 'dateKey', c."dateKey", 'sortOrder', c."sortOrder",
                                         'isCancelled', c."isCancelled", 'resultsStatus', c."resultsStatus",
+                                        'resultsEvidence', c."resultsEvidence",
                                         'winnerName', c."winnerName", 'durationFormat', c."durationFormat",
                                         'durationRuleVersion', c."durationRuleVersion", 'durationMinutes', c."durationMinutes",
                                         'durationRuleSourceUrl', c."durationRuleSourceUrl",
@@ -117,6 +118,7 @@ select
                         'hasResults', exists (select 1 from race_uci_stages s
                                               where s."raceId" = r.id and s."keepForWeb" and s."rowCount" > 0
                                                 and (s."raceDayId" = d.id or (s."raceDayId" is null and s."stageNumber" is not distinct from d."stageNumber"))),
+                        'hasVideos', exists (select 1 from race_day_videos v where v."raceDayId" = d.id),
                         'finishLocation', d."finishLocation", 'finishLocationEn', d."finishLocationEn") order by d."dateKey", d.id)
                       from race_days d where d."raceId" = r.id and d."editorialStatus" = 'published'), '[]'::jsonb)
               when r."raceFormat" = 'one_day' then coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'slug', d.slug, 'slugEn', d."slugEn",

@@ -1,13 +1,15 @@
 // ─────────────────────────────────────────────────────────────────
 //  Orden de la agenda de Hoy. Un único criterio para web, iOS y
 //  Android (RaceLogic.sortTodayAgenda):
-//    1. Destacadas primero (solo en los órdenes por nivel y por categoría).
-//    2. Carreras sin jornada publicada y canceladas al final.
-//    3. Modo: nivel de la lista (races.levelSortIndex, de mayor a menor),
+//    1. Carreras sin jornada publicada y canceladas al final.
+//    2. Modo: nivel de la lista (races.levelSortIndex, de mayor a menor),
 //       categoría, primera hora de TV u hora de meta.
-//    4. Desempate: campeonatos nacionales, gran vuelta, categoría,
+//    3. Desempate: campeonatos nacionales, gran vuelta, categoría,
 //       sexo, hora de salida, sector A/B y nombre.
-//  El miniperfil no interviene en el orden.
+//  El miniperfil no interviene en el orden. El antiguo marcador de
+//  destacada de carretera tampoco altera el orden (las clasificaciones
+//  complementarias en Resultados se deciden por regla de sistema en
+//  `showsComplementaryInResults`).
 // ─────────────────────────────────────────────────────────────────
 
 import { compareChampionships } from '../campeonatos-config.js';
@@ -93,10 +95,8 @@ const COMPARATORS = {
   finishtime: compareAgendaByFinishTime,
 };
 
-/** Devuelve una copia ordenada. Las destacadas encabezan solo en los órdenes
- *  por nivel y por categoría y nunca adelantan a las carreras de la cola. */
+/** Devuelve una copia ordenada según el modo elegido (sin prioridad por destacada). */
 export function sortAgenda(items, mode = 'category') {
   const compare = COMPARATORS[mode] || compareAgendaByCategory;
-  const featured = item => (mode === 'category' || mode === 'level') && item._featured === true && !isAgendaTail(item);
-  return [...items].sort((a, b) => (Number(featured(b)) - Number(featured(a))) || compare(a, b));
+  return [...items].sort(compare);
 }

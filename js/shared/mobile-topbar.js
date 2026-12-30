@@ -25,9 +25,10 @@ const TOPBAR_ACTION_ICONS = {
 // HTML del título y de las acciones derechas (solo el acceso a la
 // competición): lo escriben también el build y el publicador en la cabecera,
 // para que la barra exista sin el JS de la página; mountMobileTopbar la rehace.
-export function mobileTopbarHtml({ title = '', competitionHref = '' } = {}) {
+export function mobileTopbarHtml({ title = '', competitionHref = '', trailingHtml = '' } = {}) {
+  const trailing = trailingHtml || competitionLinkHtml(competitionHref, 'site-header__competition');
   return `<span class="site-header__title">${sepHtml(title)}</span>`
-    + `<span class="site-header__trailing"${competitionHref ? '' : ' aria-hidden="true"'}>${competitionLinkHtml(competitionHref, 'site-header__competition')}</span>`;
+    + `<span class="site-header__trailing"${trailing ? '' : ' aria-hidden="true"'}>${trailing}</span>`;
 }
 
 /**

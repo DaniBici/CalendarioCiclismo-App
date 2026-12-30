@@ -15,6 +15,8 @@ final class StartOrderViewModel {
     /// Maillots que se llevan en la jornada, por `riderId` de la fila
     /// (filas 'day:<raceDayId>' de race_jerseys).
     var jerseys: [String: JerseyMark] = [:]
+    /// Ficha global (`riders_*`) por `riderId` de la fila de inscritos, para enlazar corredores.
+    var globalRiderIds: [String: String] = [:]
     /// Verdadero hasta la primera carga: la pantalla no se pinta vacía antes.
     var isLoading = true
     var error: String?
@@ -159,9 +161,15 @@ final class StartOrderViewModel {
                 let jerseyRows = await jerseyRowsReq
                 let marks = RaceJerseys(rows: jerseyRows, designs: await service.championJerseyDesigns(for: jerseyRows),
                                         gender: self.race?.gender, classLabels: [:]).marks(stageRef: "day:\(raceDayId)")
+                let riderRefs = await riderIdsReq
                 var byRiderId: [String: JerseyMark] = [:]
-                for row in await riderIdsReq { if let mark = marks[row.globalRiderId] { byRiderId[row.id] = mark } }
+                var globalById: [String: String] = [:]
+                for row in riderRefs {
+                    globalById[row.id] = row.globalRiderId
+                    if let mark = marks[row.globalRiderId] { byRiderId[row.id] = mark }
+                }
                 self.jerseys = byRiderId
+                self.globalRiderIds = globalById
                 if let year = self.race?.year {
                     self.teams = await Self.teams(year: year, startlistTeamIds: await startlistTeamIdsReq)
                 } else {
@@ -171,6 +179,7 @@ final class StartOrderViewModel {
                 self.race = nil
                 self.teams = []
                 self.jerseys = [:]
+                self.globalRiderIds = [:]
             }
 
             self.entries = try await entriesReq

@@ -1,5 +1,6 @@
-export function agendaCardIsFeatured(sortMode, isFeatured) {
-  return (sortMode === 'category' || sortMode === 'level') && isFeatured === true;
+// El antiguo marcador de destacada de carretera ya no altera el aspecto ni el orden en Hoy.
+export function agendaCardIsFeatured() {
+  return false;
 }
 
 export function agendaMetaState(state, { start = null, finish = null, lang = 'es', isTimeTrial = false } = {}) {

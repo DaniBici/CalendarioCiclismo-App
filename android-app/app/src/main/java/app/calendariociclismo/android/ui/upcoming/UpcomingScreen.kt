@@ -54,7 +54,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -75,11 +77,13 @@ import app.calendariociclismo.android.util.SeasonChallengeLogic
 import app.calendariociclismo.android.data.model.CxRace
 import app.calendariociclismo.android.data.model.CxRound
 import app.calendariociclismo.android.ui.adaptive.AdaptiveWidthClass
+import app.calendariociclismo.android.ui.adaptive.StrictAdaptiveGridRow
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.components.CalendarDateButton
 import app.calendariociclismo.android.ui.components.CCCard
 import app.calendariociclismo.android.ui.components.CCHeaderBrand
 import app.calendariociclismo.android.ui.components.CategoryBadge
+import app.calendariociclismo.android.ui.components.FemaleBadge
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.CxFiltersMenu
 import app.calendariociclismo.android.ui.components.CxPlaceholderModal
@@ -141,7 +145,7 @@ fun UpcomingScreen(
     onToggleRoadPin: () -> Unit,
     onSelectToday: (dateKey: String?) -> Unit,
     onOpenCalendar: () -> Unit,
-    onOpenResults: () -> Unit,
+    onOpenResults: (HomeDiscipline) -> Unit,
     highlights: HighlightsBannerState? = null,
 ) {
     val app = rememberApp()
@@ -364,7 +368,7 @@ fun UpcomingScreen(
                             media = media,
                             isWide = isWide,
                             onOpenToday = onSelectToday,
-                            onOpenResults = onOpenResults,
+                            onOpenResults = { onOpenResults(HomeDiscipline.CYCLOCROSS) },
                             onOpenCxRace = { race, anchor ->
                                 if (!UpcomingLogic.cxHasInfo(race)) {
                                     placeholderCxRace = race
@@ -386,7 +390,7 @@ fun UpcomingScreen(
                             isWide = isWide,
                             onOpenToday = onSelectToday,
                             onOpenCalendar = onOpenCalendar,
-                            onOpenResults = onOpenResults,
+                            onOpenResults = { onOpenResults(HomeDiscipline.ROAD) },
                             onShowPlaceholder = { event ->
                                 placeholderItem = PlaceholderItem(event.race, null, event.race.websiteUrl)
                             },
@@ -439,7 +443,7 @@ private fun UpcomingCxBody(
         contentPadding = PaddingValues(
             start = CCLayout.PageSide,
             end = CCLayout.PageSide,
-            top = 16.dp,
+            top = CCLayout.PageTop,
             bottom = 28.dp,
         ),
     ) {
@@ -454,33 +458,28 @@ private fun UpcomingCxBody(
                     isFirst = true,
                 )
             }
-            sections.week.forEachIndexed { dayIndex, day ->
-                item(key = "cx_day_hdr_${day.date}") {
-                    DayHeader(dateKey = day.date, todayKey = todayKey, isFirstDay = dayIndex == 0)
-                }
-                item(key = "cx_day_cards_${day.date}") {
-                    CardsGrid(items = day.cards, isWide = isWide) { race, cardModifier ->
-                        CxUpcomingCard(
-                            modifier = cardModifier,
-                            race = race,
-                            round = rounds[race.id],
-                            countdown = UpcomingLogic.underwayText(UpcomingLogic.cxSpan(race).first, todayKey),
-                            underway = UpcomingLogic.isUnderway(UpcomingLogic.cxSpan(race).first, todayKey),
-                            abbreviated = !isWide,
-                            media = media,
-                            onOpenRace = { onOpenCxRace(race, "programme") },
-                            onOpenMaterial = { kind -> openCxMaterial(context, race, kind, onOpenCxRace) },
-                        )
-                    }
-                }
-                if (day.grouped.isNotEmpty()) {
-                    item(key = "cx_day_grouped_${day.date}") {
+            upcomingWeekItems(
+                keyPrefix = "cx",
+                days = sections.week,
+                todayKey = todayKey,
+                isWide = isWide,
+                cardContent = { _, race, cardModifier ->
+                    CxUpcomingCard(
+                        modifier = cardModifier,
+                        race = race,
+                        round = rounds[race.id],
+                        countdown = UpcomingLogic.underwayText(UpcomingLogic.cxSpan(race).first, todayKey),
+                        underway = UpcomingLogic.isUnderway(UpcomingLogic.cxSpan(race).first, todayKey),
+                        abbreviated = !isWide,
+                        media = media,
+                        onOpenRace = { onOpenCxRace(race, "programme") },
+                        onOpenMaterial = { kind -> openCxMaterial(context, race, kind, onOpenCxRace) },
+                    )
+                },
+                groupedContent = { day ->
+                    if (day.grouped.isNotEmpty()) {
                         GroupedRacesLine(
-                            countLabel = if (day.grouped.size == 1) {
-                                LocaleHolder.t("1 prueba nacional más", "1 more national race")
-                            } else {
-                                LocaleHolder.t("${day.grouped.size} pruebas nacionales más", "${day.grouped.size} more national races")
-                            },
+                            countLabel = UpcomingLogic.cxGroupedLabel(day.grouped),
                             items = day.grouped.map { GroupedRaceItem(it.id, cxRaceName(it), UpcomingLogic.cxHasInfo(it)) },
                             onTapCount = { onOpenToday(day.date) },
                             onTapRace = { id ->
@@ -489,8 +488,8 @@ private fun UpcomingCxBody(
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
-                }
-            }
+                },
+            )
         }
 
         if (hasLater) {
@@ -516,6 +515,17 @@ private fun UpcomingCxBody(
                                 media = media,
                                 onOpenRace = { onOpenCxRace(race, "programme") },
                                 onOpenMaterial = { kind -> openCxMaterial(context, race, kind, onOpenCxRace) },
+                            )
+                        }
+                        if (sections.later.featureGrouped.isNotEmpty()) {
+                            GroupedRacesLine(
+                                countLabel = UpcomingLogic.cxGroupedLabel(sections.later.featureGrouped),
+                                items = sections.later.featureGrouped.map { GroupedRaceItem(it.id, cxRaceName(it), UpcomingLogic.cxHasInfo(it)) },
+                                onTapCount = { onOpenToday(cxFeatureSpan.start) },
+                                onTapRace = { id ->
+                                    sections.later.featureGrouped.firstOrNull { it.id == id }?.let { onOpenCxRace(it, "programme") }
+                                },
+                                modifier = Modifier.padding(top = 8.dp),
                             )
                         }
                     }
@@ -670,18 +680,10 @@ private fun UpcomingRoadBody(
                 }
                 navController.navigate(Routes.startlist(listRace.id))
             }
-            UpcomingMaterialKind.ROUTE -> {
-                val single = event.singleDay
-                val day = UpcomingLogic.roadMaterialDay(event, UpcomingMaterialKind.ROUTE, todayKey)
-                when {
-                    day != null -> navController.navigate(Routes.stage(day.id, raceId = target.id, title = event.localizedName))
-                    single != null -> navController.navigate(Routes.stage(single.id, raceId = target.id, title = event.localizedName))
-                    else -> navController.navigate(Routes.race(target.id))
-                }
-            }
+            UpcomingMaterialKind.ROUTE -> navController.navigate(Routes.race(target.id))
             UpcomingMaterialKind.PROFILE -> {
                 val single = event.singleDay
-                val day = UpcomingLogic.roadMaterialDay(event, UpcomingMaterialKind.PROFILE, todayKey)
+                val day = UpcomingLogic.roadMaterialDay(event, UpcomingMaterialKind.PROFILE, todayKey, resultDayIds)
                 when {
                     day != null -> navController.navigate(Routes.elevationProfile(day.id))
                     single != null -> navController.navigate(Routes.elevationProfile(single.id))
@@ -690,24 +692,24 @@ private fun UpcomingRoadBody(
             }
             UpcomingMaterialKind.TV -> {
                 val single = event.singleDay
-                val day = UpcomingLogic.roadMaterialDay(event, UpcomingMaterialKind.TV, todayKey)
-                when {
-                    day != null -> navController.navigate(
+                val day = UpcomingLogic.roadMaterialDay(event, UpcomingMaterialKind.TV, todayKey, resultDayIds)
+                    ?: single
+                    ?: event.liveDays.minWithOrNull(compareBy({ it.dateKey }, { it.stageNumber ?: 0 }))
+                if (day != null) {
+                    navController.navigate(
                         Routes.stage(day.id, raceId = target.id, title = event.localizedName, section = "tv"),
                     )
-                    single != null -> navController.navigate(
-                        Routes.stage(single.id, raceId = target.id, title = event.localizedName, section = "tv"),
-                    )
-                    else -> navController.navigate(Routes.race(target.id))
+                } else {
+                    navController.navigate(Routes.race(target.id))
                 }
             }
             UpcomingMaterialKind.VIDEOS -> {
-                val single = event.singleDay
-                if (single != null) navController.navigate(Routes.stage(single.id, raceId = target.id, title = event.localizedName, section = "videos"))
+                val day = UpcomingLogic.roadVideoDay(event, media, todayKey)
+                if (day != null) navController.navigate(Routes.stage(day.id, raceId = target.id, title = event.localizedName, section = "videos"))
                 else navController.navigate(Routes.race(target.id))
             }
             UpcomingMaterialKind.START_ORDER -> {
-                val day = UpcomingLogic.roadStartOrderDay(event, todayKey)
+                val day = UpcomingLogic.roadStartOrderDay(event, todayKey, resultDayIds)
                 if (day != null) navController.navigate(Routes.startOrder(day.id))
                 else navController.navigate(Routes.race(target.id))
             }
@@ -725,7 +727,7 @@ private fun UpcomingRoadBody(
         contentPadding = PaddingValues(
             start = CCLayout.PageSide,
             end = CCLayout.PageSide,
-            top = 16.dp,
+            top = CCLayout.PageTop,
             bottom = 28.dp,
         ),
     ) {
@@ -740,38 +742,33 @@ private fun UpcomingRoadBody(
                     isFirst = true,
                 )
             }
-            sections.week.forEachIndexed { dayIndex, day ->
-                item(key = "road_day_hdr_${day.date}") {
-                    DayHeader(dateKey = day.date, todayKey = todayKey, isFirstDay = dayIndex == 0)
-                }
-                item(key = "road_day_cards_${day.date}") {
-                    CardsGrid(items = day.cards, isWide = isWide) { event, cardModifier ->
-                        RoadUpcomingCard(
-                            modifier = cardModifier,
-                            event = event,
-                            todayKey = todayKey,
-                            countdown = null,
-                            underway = UpcomingLogic.isUnderway(event.startDate, todayKey),
-                            dateKey = day.date,
-                            resultRaceIds = resultRaceIds,
-                            resultDayIds = resultDayIds,
-                            media = media,
-                            femaleOnlyFilter = femaleOnlyFilter,
-                            onOpenRace = { openRoadRace(event) },
-                            onOpenMaterial = { kind -> openRoadMaterial(event, kind) },
-                            onOpenMember = ::openRoadRace,
-                            onOpenMemberMaterial = ::openRoadMaterial,
-                        )
-                    }
-                }
-                if (day.grouped.isNotEmpty()) {
-                    item(key = "road_day_grouped_${day.date}") {
+            upcomingWeekItems(
+                keyPrefix = "road",
+                days = sections.week,
+                todayKey = todayKey,
+                isWide = isWide,
+                cardContent = { day, event, cardModifier ->
+                    RoadUpcomingCard(
+                        modifier = cardModifier,
+                        event = event,
+                        todayKey = todayKey,
+                        countdown = null,
+                        underway = UpcomingLogic.isUnderway(event.startDate, todayKey),
+                        dateKey = day.date,
+                        resultRaceIds = resultRaceIds,
+                        resultDayIds = resultDayIds,
+                        media = media,
+                        femaleOnlyFilter = femaleOnlyFilter,
+                        onOpenRace = { openRoadRace(event) },
+                        onOpenMaterial = { kind -> openRoadMaterial(event, kind) },
+                        onOpenMember = ::openRoadRace,
+                        onOpenMemberMaterial = ::openRoadMaterial,
+                    )
+                },
+                groupedContent = { day ->
+                    if (day.grouped.isNotEmpty()) {
                         GroupedRacesLine(
-                            countLabel = if (day.grouped.size == 1) {
-                                LocaleHolder.t("1 prueba más", "1 more race")
-                            } else {
-                                LocaleHolder.t("${day.grouped.size} pruebas más", "${day.grouped.size} more races")
-                            },
+                            countLabel = UpcomingLogic.roadGroupedLabel(day.grouped),
                             items = day.grouped.map { GroupedRaceItem(it.id, it.localizedName, it.isGroup || UpcomingLogic.roadHasInfo(it)) },
                             onTapCount = { onOpenToday(day.date) },
                             onTapRace = { id ->
@@ -781,8 +778,8 @@ private fun UpcomingRoadBody(
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
-                }
-            }
+                },
+            )
         }
 
         if (hasLater) {
@@ -812,6 +809,17 @@ private fun UpcomingRoadBody(
                                 onOpenMaterial = { kind -> openRoadMaterial(event, kind) },
                                 onOpenMember = ::openRoadRace,
                                 onOpenMemberMaterial = ::openRoadMaterial,
+                            )
+                        }
+                        if (sections.later.featureGrouped.isNotEmpty()) {
+                            GroupedRacesLine(
+                                countLabel = UpcomingLogic.roadGroupedLabel(sections.later.featureGrouped),
+                                items = sections.later.featureGrouped.map { GroupedRaceItem(it.id, it.localizedName, it.isGroup || UpcomingLogic.roadHasInfo(it)) },
+                                onTapCount = { onOpenToday(roadFeatureSpan.start) },
+                                onTapRace = { id ->
+                                    sections.later.featureGrouped.firstOrNull { it.id == id }?.let { if (it.isGroup) onOpenToday(roadFeatureSpan.start) else openRoadRace(it) }
+                                },
+                                modifier = Modifier.padding(top = 8.dp),
                             )
                         }
                     }
@@ -895,7 +903,7 @@ private fun BandHeader(title: String, isFirst: Boolean) {
         Text(
             text = title,
             style = CCText.S20,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .padding(bottom = 6.dp)
@@ -905,7 +913,12 @@ private fun BandHeader(title: String, isFirst: Boolean) {
 }
 
 @Composable
-private fun DayHeader(dateKey: String, todayKey: String, isFirstDay: Boolean) {
+private fun DayHeader(
+    dateKey: String,
+    todayKey: String,
+    isFirstDay: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val isToday = dateKey == todayKey
     val primary = if (isToday) LocaleHolder.t("Hoy", "Today") else UpcomingLogic.weekdayDay(dateKey)
     val secondary = if (isToday) UpcomingLogic.weekdayDay(dateKey) else UpcomingLogic.whenText(dateKey, todayKey)
@@ -913,7 +926,7 @@ private fun DayHeader(dateKey: String, todayKey: String, isFirstDay: Boolean) {
     val accentColor = if (isDark) CCColors.DarkAccent else CCColors.LightAccentText
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(top = if (isFirstDay) 4.dp else 18.dp, bottom = 6.dp)
             .semantics(mergeDescendants = true) { heading() },
@@ -922,16 +935,20 @@ private fun DayHeader(dateKey: String, todayKey: String, isFirstDay: Boolean) {
     ) {
         Text(
             text = primary,
-            style = CCText.S13,
+            style = CCText.S14,
             fontWeight = FontWeight.SemiBold,
             color = if (isToday) accentColor else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        MetaSeparator(style = CCText.S13)
+        MetaSeparator(style = CCText.S14)
         Text(
             text = secondary,
-            style = CCText.S13,
+            style = CCText.S14,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -949,18 +966,116 @@ private fun FeatureHeader(span: UpcomingLogic.FeatureSpan, todayKey: String) {
     ) {
         Text(
             text = UpcomingLogic.featureDate(span.start, span.end),
-            style = CCText.S13,
+            style = CCText.S14,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        MetaSeparator(style = CCText.S13)
+        MetaSeparator(style = CCText.S14)
         Text(
             text = UpcomingLogic.whenText(span.start, todayKey),
-            style = CCText.S13,
+            style = CCText.S14,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/**
+ * En tablet/ancho (`isWide`), fluye las pruebas de «Esta semana» en una
+ * rejilla continua de 2 columnas rellenando huecos libres con el día
+ * siguiente, con cabeceras alineadas, la misma altura por fila y tope
+ * estricto del 50 % si queda una tarjeta impar (espejo exacto de Web e iOS).
+ */
+private data class WeekGridSlot<T>(
+    val day: app.calendariociclismo.android.util.UpcomingDaySection<T>,
+    val item: T,
+    val indexInDay: Int,
+    val isFirstInDay: Boolean,
+)
+
+private fun <T> androidx.compose.foundation.lazy.LazyListScope.upcomingWeekItems(
+    keyPrefix: String,
+    days: List<app.calendariociclismo.android.util.UpcomingDaySection<T>>,
+    todayKey: String,
+    isWide: Boolean,
+    cardContent: @Composable (app.calendariociclismo.android.util.UpcomingDaySection<T>, T, Modifier) -> Unit,
+    groupedContent: @Composable (app.calendariociclismo.android.util.UpcomingDaySection<T>) -> Unit,
+) {
+    if (!isWide) {
+        days.forEachIndexed { dayIndex, day ->
+            item(key = "${keyPrefix}_day_hdr_${day.date}") {
+                DayHeader(dateKey = day.date, todayKey = todayKey, isFirstDay = dayIndex == 0)
+            }
+            item(key = "${keyPrefix}_day_cards_${day.date}") {
+                CardsGrid(items = day.cards, isWide = false) { entry, cardModifier ->
+                    cardContent(day, entry, cardModifier)
+                }
+            }
+            if (day.grouped.isNotEmpty()) {
+                item(key = "${keyPrefix}_day_grouped_${day.date}") { groupedContent(day) }
+            }
+        }
+        return
+    }
+
+    var rowOrdinal = 0
+    val pending = mutableListOf<WeekGridSlot<T>>()
+
+    fun flushRow(groupedDay: app.calendariociclismo.android.util.UpcomingDaySection<T>? = null) {
+        if (pending.isNotEmpty()) {
+            val rowSlots = pending.toList()
+            pending.clear()
+            val isFirstRow = rowOrdinal == 0
+            rowOrdinal++
+            val rowKey = "${keyPrefix}_week_row_${rowSlots.joinToString("_") { "${it.day.date}_${it.indexInDay}" }}"
+            item(key = rowKey) {
+                StrictAdaptiveGridRow(
+                    items = rowSlots.withIndex().toList(),
+                    columns = 2,
+                    horizontalSpacing = 12.dp,
+                    modifier = Modifier.padding(top = if (isFirstRow) 0.dp else 14.dp),
+                ) { indexed, slotModifier ->
+                    val slot = indexed.value
+                    val showHeader = slot.isFirstInDay || indexed.index == 0
+                    Column(modifier = slotModifier) {
+                        DayHeader(
+                            dateKey = slot.day.date,
+                            todayKey = todayKey,
+                            isFirstDay = true,
+                            modifier = if (showHeader) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+                        )
+                        cardContent(slot.day, slot.item, Modifier.fillMaxWidth().weight(1f))
+                    }
+                }
+            }
+        }
+        if (groupedDay != null) {
+            item(key = "${keyPrefix}_day_grouped_${groupedDay.date}") { groupedContent(groupedDay) }
+        }
+    }
+
+    days.forEach { day ->
+        if (day.cards.isEmpty()) {
+            flushRow()
+            if (day.grouped.isNotEmpty()) {
+                val isFirst = rowOrdinal == 0
+                rowOrdinal++
+                item(key = "${keyPrefix}_day_hdr_${day.date}") {
+                    DayHeader(dateKey = day.date, todayKey = todayKey, isFirstDay = isFirst)
+                }
+                item(key = "${keyPrefix}_day_grouped_${day.date}") { groupedContent(day) }
+            }
+        } else {
+            day.cards.forEachIndexed { idx, entry ->
+                pending.add(WeekGridSlot(day = day, item = entry, indexInDay = idx, isFirstInDay = idx == 0))
+                val isLastWithGrouped = idx == day.cards.lastIndex && day.grouped.isNotEmpty()
+                if (pending.size == 2 || isLastWithGrouped) {
+                    flushRow(groupedDay = if (isLastWithGrouped) day else null)
+                }
+            }
+        }
+    }
+    flushRow()
 }
 
 @Composable
@@ -970,22 +1085,16 @@ private fun <T> CardsGrid(
     modifier: Modifier = Modifier,
     content: @Composable (T, Modifier) -> Unit,
 ) {
-    // En ancho, dos columnas con la misma altura por fila: la fila toma el alto
-    // de la tarjeta más alta, como en Hoy.
-    if (isWide && items.size > 1) {
+    // En ancho, dos columnas estrictas (tope 50 % incluso con 1 tarjeta impar + misma altura por fila).
+    if (isWide) {
         Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items.chunked(2).forEach { pair ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Box(Modifier.weight(1f).fillMaxHeight()) { content(pair[0], Modifier.fillMaxHeight()) }
-                    if (pair.size > 1) {
-                        Box(Modifier.weight(1f).fillMaxHeight()) { content(pair[1], Modifier.fillMaxHeight()) }
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
+                StrictAdaptiveGridRow(
+                    items = pair,
+                    columns = 2,
+                    horizontalSpacing = 12.dp,
+                ) { item, itemModifier ->
+                    content(item, itemModifier)
                 }
             }
         }
@@ -1060,22 +1169,30 @@ private fun CxUpcomingCard(
     }
     val subText = buildCxSubLine(race, round, countdown, abbreviated, underway, showSpan)
 
+    val adaptiveInfo = rememberAdaptiveLayoutInfo()
+    val isPhone = adaptiveInfo.widthClass == AdaptiveWidthClass.Compact
+    val horizontalPad = if (isPhone) 16.dp else 20.dp
+    val verticalPad = if (isPhone) 12.dp else 16.dp
+
     CCCard(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPad, vertical = verticalPad),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CardLogoBlock(
-                logoUrl = logoUrl,
-                countryCode = race.countryCode,
-                flagIsLogo = flagIsLogo,
-                showsFlag = !race.countryCode.isNullOrBlank(),
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CardLogoBlock(
+                    logoUrl = logoUrl,
+                    countryCode = race.countryCode,
+                    flagIsLogo = flagIsLogo,
+                    showsFlag = !race.countryCode.isNullOrBlank(),
+                )
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .then(
                             if (clickable) {
                                 Modifier.clickable(role = Role.Button) {
@@ -1102,27 +1219,29 @@ private fun CxUpcomingCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
+                        if (!flagIsLogo && !race.countryCode.isNullOrBlank()) {
+                            CountryFlag(countryCode = race.countryCode, height = 12.dp, outlined = true)
+                        }
                         CategoryBadge(category = badge, height = 20.dp)
                     }
                     if (subText.isNotEmpty()) {
                         Text(
                             text = subText,
-                            style = CCText.S13,
+                            style = CCText.S14,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             inlineContent = metaSeparatorContent(),
                         )
                     }
                 }
-                if (materials.isNotEmpty()) {
-                    FlowRow(
-                        modifier = Modifier.padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        materials.forEach { mat ->
-                            MaterialChipButton(mat, clickable = clickable) { onOpenMaterial(mat.kind) }
-                        }
+            }
+            if (materials.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    materials.forEach { mat ->
+                        MaterialChipButton(mat, clickable = clickable) { onOpenMaterial(mat.kind) }
                     }
                 }
             }
@@ -1210,9 +1329,11 @@ private fun buildCxSubLine(
             withStyle(SpanStyle(color = textPrimary, fontWeight = FontWeight.SemiBold)) {
                 append(tName)
             }
-            if (rLabel != null) {
-                withStyle(SpanStyle(color = textMuted, fontWeight = FontWeight.Normal)) {
-                    append(" ($rLabel)")
+        }
+        if (rLabel != null) {
+            parts.add {
+                withStyle(SpanStyle(color = textMuted, fontWeight = FontWeight.SemiBold)) {
+                    append(rLabel)
                 }
             }
         }
@@ -1264,7 +1385,6 @@ private fun RoadUpcomingCard(
     val flagIsLogo = UpcomingLogic.roadFlagIsLogo(event)
     val showsFlag = UpcomingLogic.roadShowsFlag(event)
     val femaleMark = UpcomingLogic.roadNeedsFemaleMark(event, femaleOnlyFilter)
-    val badgeLabel = event.uciCategory?.let { if (femaleMark) "$it ♀" else it }
     // Un campeonato agrupado se despliega con sus pruebas, como en Temporada, en lugar de abrir una cualquiera.
     val isGroup = event.isGroup
     var expanded by rememberSaveable(event.id) { mutableStateOf(false) }
@@ -1280,25 +1400,33 @@ private fun RoadUpcomingCard(
             standings = UpcomingLogic.roadStandings(event, resultDayIds, todayKey),
         )
     }
-    val subText = buildRoadSubLine(event, countdown, dateKey, showSpan)
+    val subText = buildRoadSubLine(event, countdown, dateKey, todayKey, showSpan)
+
+    val adaptiveInfo = rememberAdaptiveLayoutInfo()
+    val isPhone = adaptiveInfo.widthClass == AdaptiveWidthClass.Compact
+    val horizontalPad = if (isPhone) 16.dp else 20.dp
+    val verticalPad = if (isPhone) 12.dp else 16.dp
 
     CCCard(modifier = modifier.fillMaxWidth()) {
       Column {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPad, vertical = verticalPad),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CardLogoBlock(
-                logoUrl = event.logoUrl,
-                countryCode = event.countryCode,
-                flagIsLogo = flagIsLogo,
-                showsFlag = showsFlag,
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CardLogoBlock(
+                    logoUrl = event.logoUrl,
+                    countryCode = event.countryCode,
+                    flagIsLogo = flagIsLogo,
+                    showsFlag = showsFlag,
+                )
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .clickable(role = Role.Button) {
                             haptic(if (clickable) Haptics.Event.Navigation else Haptics.Event.Selection)
                             onOpenRace()
@@ -1319,28 +1447,31 @@ private fun RoadUpcomingCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        CategoryBadge(category = badgeLabel, height = 20.dp)
+                        if (!flagIsLogo && showsFlag && !event.countryCode.isNullOrBlank()) {
+                            CountryFlag(countryCode = event.countryCode, height = 12.dp, outlined = true)
+                        }
+                        CategoryBadge(category = event.uciCategory, height = 20.dp)
+                        if (femaleMark) FemaleBadge(height = 20.dp)
                         if (isGroup) GroupChevron(expanded)
                     }
                     if (subText.isNotEmpty()) {
                         Text(
                             text = subText,
-                            style = CCText.S13,
+                            style = CCText.S14,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             inlineContent = metaSeparatorContent(),
                         )
                     }
                 }
-                if (materials.isNotEmpty()) {
-                    FlowRow(
-                        modifier = Modifier.padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        materials.forEach { mat ->
-                            MaterialChipButton(mat, clickable = clickable) { onOpenMaterial(mat.kind) }
-                        }
+            }
+            if (materials.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    materials.forEach { mat ->
+                        MaterialChipButton(mat, clickable = clickable) { onOpenMaterial(mat.kind) }
                     }
                 }
             }
@@ -1350,11 +1481,17 @@ private fun RoadUpcomingCard(
 }
 
 /**
- * Bajo la cabecera de un día (`dateKey`), la etapa de ese día («Etapa 3», «Etapa 3A/3B», «Prólogo», «Descanso»);
- * sin día (la destacada de «Más adelante») o sin jornada numerada ese día, el recuento de etapas.
+ * Bajo la cabecera de hoy (`dateKey == todayKey`), la etapa de ese día («Etapa 3», «Etapa 3A/3B», «Prólogo», «Descanso»);
+ * en días futuros, sin día (la destacada de «Más adelante») o sin jornada numerada ese día, el recuento de etapas.
  */
 @Composable
-private fun buildRoadSubLine(event: UpcomingRoadEvent, countdown: String?, dateKey: String? = null, showSpan: Boolean = true): AnnotatedString {
+private fun buildRoadSubLine(
+    event: UpcomingRoadEvent,
+    countdown: String?,
+    dateKey: String? = null,
+    todayKey: String = "",
+    showSpan: Boolean = true,
+): AnnotatedString {
     val textPrimary = MaterialTheme.colorScheme.onSurface
     val textMuted = MaterialTheme.colorScheme.onSurfaceVariant
     val spanLabel = if (showSpan) UpcomingLogic.spanText(event.startDate, event.endDate) else ""
@@ -1365,7 +1502,9 @@ private fun buildRoadSubLine(event: UpcomingRoadEvent, countdown: String?, dateK
         parts.add { withStyle(SpanStyle(color = textPrimary, fontWeight = FontWeight.Bold)) { append(spanLabel) } }
     }
     if (event.isStageRace && stages > 0) {
-        val onDate = dateKey?.let { UpcomingLogic.roadStagesOnDate(event, it) }
+        val onDate = if (dateKey != null && dateKey == todayKey) {
+            UpcomingLogic.roadStagesOnDate(event, dateKey)
+        } else null
         val label = when (onDate) {
             UpcomingLogic.RoadDayStages.Rest -> LocaleHolder.t("Descanso", "Rest day")
             is UpcomingLogic.RoadDayStages.Stages -> UpcomingLogic.roadStagesText(
@@ -1423,7 +1562,7 @@ private fun CxCompactRow(
         ) {
             Text(
                 text = UpcomingLogic.rowDate(start, end),
-                style = CCText.S13,
+                style = CCText.S14,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -1452,7 +1591,7 @@ private fun CxCompactRow(
                 if (placeText.isNotEmpty()) {
                     Text(
                         text = placeText,
-                        style = CCText.S13,
+                        style = CCText.S12,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         inlineContent = metaSeparatorContent(),
@@ -1471,7 +1610,7 @@ private fun CxCompactRow(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    modifier = Modifier.width(82.dp),
+                    modifier = Modifier.width(96.dp),
                 )
             }
         }
@@ -1486,7 +1625,7 @@ private fun CxCompactRow(
             Column(modifier = Modifier.width(76.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = UpcomingLogic.rowDateShort(start, end),
-                    style = CCText.S13,
+                    style = CCText.S12,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -1497,7 +1636,7 @@ private fun CxCompactRow(
                         style = CCText.S12,
                         fontWeight = FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                     )
                 }
             }
@@ -1569,7 +1708,13 @@ private fun buildCxRowPlace(race: CxRace, round: CxRound?, abbreviated: Boolean)
         parts.add {
             withStyle(SpanStyle(color = textMuted)) {
                 append(tName)
-                if (rLabel != null) append(" ($rLabel)")
+            }
+        }
+        if (rLabel != null) {
+            parts.add {
+                withStyle(SpanStyle(color = textMuted, fontWeight = FontWeight.SemiBold)) {
+                    append(rLabel)
+                }
             }
         }
     }
@@ -1609,7 +1754,6 @@ private fun RoadCompactRow(
     val flagIsLogo = UpcomingLogic.roadFlagIsLogo(event)
     val showsFlag = UpcomingLogic.roadShowsFlag(event)
     val femaleMark = UpcomingLogic.roadNeedsFemaleMark(event, femaleOnlyFilter)
-    val badgeLabel = event.uciCategory?.let { if (femaleMark) "$it ♀" else it }
     val clickable = isGroup || UpcomingLogic.roadHasInfo(event, recent = recent)
     val underway = UpcomingLogic.isUnderway(event.startDate, todayKey)
     val materials = if (isGroup) {
@@ -1617,7 +1761,14 @@ private fun RoadCompactRow(
     } else if (recent) {
         listOf(UpcomingMaterial(UpcomingMaterialKind.RESULTS, LocaleHolder.t("Resultados", "Results")))
     } else {
-        remember(event, LocaleHolder.currentState, media, todayKey) { UpcomingLogic.roadMaterials(event, media, todayKey) }
+        remember(event, LocaleHolder.currentState, resultRaceIds, media, todayKey) {
+            UpcomingLogic.withResults(
+                UpcomingLogic.roadMaterials(event, media, todayKey),
+                underway = false,
+                hasInfo = event.liveDays.isNotEmpty(),
+                hasResults = UpcomingLogic.roadHasResults(event, resultRaceIds),
+            )
+        }
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1629,7 +1780,7 @@ private fun RoadCompactRow(
         ) {
             Text(
                 text = UpcomingLogic.rowDate(event.startDate, event.endDate),
-                style = CCText.S13,
+                style = CCText.S14,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -1656,7 +1807,8 @@ private fun RoadCompactRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (memberName == null) CategoryBadge(category = badgeLabel, height = 18.dp)
+                if (memberName == null) CategoryBadge(category = event.uciCategory, height = 18.dp)
+                if (memberName == null && femaleMark) FemaleBadge(height = 18.dp)
                 if (!flagIsLogo && showsFlag && memberName == null) {
                     CountryFlag(countryCode = event.countryCode, height = 12.dp, outlined = true)
                 }
@@ -1670,7 +1822,7 @@ private fun RoadCompactRow(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    modifier = Modifier.width(82.dp),
+                    modifier = Modifier.width(96.dp),
                 )
             }
         }
@@ -1683,7 +1835,7 @@ private fun RoadCompactRow(
             Column(modifier = Modifier.width(76.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = UpcomingLogic.rowDateShort(event.startDate, event.endDate),
-                    style = CCText.S13,
+                    style = CCText.S12,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -1694,7 +1846,7 @@ private fun RoadCompactRow(
                         style = CCText.S12,
                         fontWeight = FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                     )
                 }
             }
@@ -1720,7 +1872,8 @@ private fun RoadCompactRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (memberName == null) CategoryBadge(category = badgeLabel, height = 18.dp)
+                if (memberName == null) CategoryBadge(category = event.uciCategory, height = 18.dp)
+                if (memberName == null && femaleMark) FemaleBadge(height = 18.dp)
                 if (!flagIsLogo && showsFlag && memberName == null) {
                     CountryFlag(countryCode = event.countryCode, height = 12.dp, outlined = true)
                 }
@@ -1739,18 +1892,15 @@ private fun RoadCompactRow(
 
 @Composable
 private fun CardLogoBlock(logoUrl: String?, countryCode: String?, flagIsLogo: Boolean, showsFlag: Boolean) {
-    Column(
-        modifier = Modifier.width(36.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    // Logotipo 40 dp centrado verticalmente (bandera en línea junto al nombre); en CN sin logo, bandera 28×21.
+    Box(
+        modifier = Modifier.size(40.dp),
+        contentAlignment = Alignment.Center,
     ) {
         if (flagIsLogo && showsFlag) {
             CountryFlag(countryCode = countryCode, height = 21.dp, outlined = true)
         } else {
-            RaceLogo(url = logoUrl, size = 32.dp, placeholder = true)
-            if (showsFlag) {
-                CountryFlag(countryCode = countryCode, height = 13.dp, outlined = true)
-            }
+            RaceLogo(url = logoUrl, size = 40.dp, placeholder = true)
         }
     }
 }
@@ -1776,14 +1926,14 @@ private fun MaterialChipButton(
     val shape = RoundedCornerShape(CCRadius.Control)
     Row(
         modifier = Modifier
-            .heightIn(min = 22.dp)
+            .heightIn(min = 26.dp)
             .clip(shape)
             .background(neutralFill)
             .clickable(role = Role.Button) {
                 haptic(if (clickable) Haptics.Event.Navigation else Haptics.Event.Selection)
                 onClick()
             }
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -1791,7 +1941,7 @@ private fun MaterialChipButton(
             imageVector = materialIcon(material.kind),
             contentDescription = null,
             tint = materialColor(material.kind),
-            modifier = Modifier.size(13.dp),
+            modifier = Modifier.size(12.dp),
         )
         Text(
             text = material.label,
@@ -1855,17 +2005,8 @@ private fun materialIcon(kind: UpcomingMaterialKind): ImageVector = when (kind) 
 }
 
 @Composable
-private fun materialColor(kind: UpcomingMaterialKind): Color {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    return when (kind) {
-        UpcomingMaterialKind.LIST -> if (isDark) CCColors.DarkMatList else CCColors.LightMatList
-        UpcomingMaterialKind.SCHEDULE, UpcomingMaterialKind.START_ORDER -> if (isDark) CCColors.DarkMatSchedule else CCColors.LightMatSchedule
-        UpcomingMaterialKind.MAP, UpcomingMaterialKind.ROUTE -> if (isDark) CCColors.DarkGreen else CCColors.LightGreen
-        UpcomingMaterialKind.GUIDE, UpcomingMaterialKind.PROFILE -> if (isDark) CCColors.DarkOrange else CCColors.LightOrange
-        UpcomingMaterialKind.TV, UpcomingMaterialKind.VIDEOS -> if (isDark) CCColors.DarkMatTv else CCColors.LightMatTv
-        UpcomingMaterialKind.RESULTS -> if (isDark) CCColors.DarkMatResults else CCColors.LightMatResults
-    }
-}
+private fun materialColor(@Suppress("UNUSED_PARAMETER") kind: UpcomingMaterialKind): Color =
+    MaterialTheme.colorScheme.onSurfaceVariant
 
 // MARK: - Línea de pruebas agrupadas (máximo 2 líneas, espejo de js/prox-more-fit.js)
 
@@ -1897,7 +2038,7 @@ private fun GroupedRacesLine(
             // Índice 0: recuento
             Text(
                 text = countLabel,
-                style = CCText.S13,
+                style = CCText.S12,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -1907,13 +2048,13 @@ private fun GroupedRacesLine(
                 },
             )
             // Índice 1: separador vertical 1 px
-            MetaSeparator(style = CCText.S13, modifier = Modifier.padding(horizontal = 2.dp))
+            MetaSeparator(style = CCText.S12, modifier = Modifier.padding(horizontal = 2.dp))
             // Índices 2 .. 2+items.size-1: pruebas enteras (tocables solo si tienen ficha abierta)
             items.forEachIndexed { idx, item ->
                 val text = if (idx < items.lastIndex) "${item.name}," else item.name
                 Text(
                     text = text,
-                    style = CCText.S13,
+                    style = CCText.S12,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1926,7 +2067,7 @@ private fun GroupedRacesLine(
             // Último índice: «…» tocable
             Text(
                 text = "…",
-                style = CCText.S13,
+                style = CCText.S12,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

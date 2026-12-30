@@ -6,7 +6,7 @@ import { loadFeaturedRaces, todayRaceState, agendaTimeSignature } from './servic
 
 import { supabase } from './shared/supabase.js';
 import { toDateKey } from './shared/dates.js';
-import { paintAgendaDate } from './shared/agenda-date.js';
+import { agendaTodayButtonHtml, paintAgendaDate } from './shared/agenda-date.js';
 import { filterBroadcastsByRegion } from './shared/broadcast-region.js';
 import { setMeta, setMetaProperty } from './shared/page-meta.js';
 import { announce } from './shared/a11y.js';
@@ -66,9 +66,26 @@ let today = toDateKey(new Date());
 function todayKeyNow() { return toDateKey(new Date()); }
 let currentDateKey = (_urlDate && /^\d{4}-\d{2}-\d{2}$/.test(_urlDate)) ? _urlDate : today;
 
+function syncMobileTodayButton() {
+  const dateEl = document.getElementById('agendaDate');
+  if (!dateEl) return;
+  let btn = document.getElementById('agendaTodayBtn');
+  if (!btn) {
+    dateEl.insertAdjacentHTML('afterend', agendaTodayButtonHtml(t('today.todayBtn'), currentDateKey !== today, { id: 'agendaTodayBtn' }));
+    btn = document.getElementById('agendaTodayBtn');
+  }
+  if (btn) {
+    const label = t('today.todayBtn');
+    btn.textContent = label;
+    btn.setAttribute('aria-label', label);
+    btn.classList.toggle('agenda-today-btn--visible', currentDateKey !== today);
+  }
+}
+
 function buildDateBar() {
   const bar = document.getElementById('dateBar');
   paintAgendaDate(document.getElementById('agendaDate'), currentDateKey);
+  syncMobileTodayButton();
   bar.innerHTML = dateBarHtml(currentDateKey, today);
 
   // Centrar el día activo en el scroll
@@ -85,6 +102,12 @@ function buildDateBar() {
 
 // Botones de la barra, delegados: la barra se repinta en cada cambio de día.
 function initDateBarEvents() {
+  document.getElementById('agendaFilters')?.addEventListener('click', e => {
+    if (!e.target.closest('.agenda-today-btn')) return;
+    currentDateKey = today;
+    buildDateBar();
+    loadDay(today);
+  });
   document.getElementById('dateBar').addEventListener('click', e => {
     const button = e.target.closest('button');
     if (!button) return;
@@ -291,7 +314,7 @@ function updateSeoDay(dateKey, raceDays) {
   // Valores evergreen — espejo exacto del HTML estático (`index.html` / `en/index.html`).
   // Se reescriben explícitamente por si una navegación previa en la misma sesión los tocó.
   // Título EN propio: con el mismo título que la home ES, Google agrupaba /en/ con /.
-  const title = isEn ? 'Pro Cycling Races Today: Schedule, TV and Streaming - Calendario Ciclismo App' : 'Calendario Ciclismo App: calendario ciclista con horarios, TV y recorridos';
+  const title = isEn ? 'Pro Cycling Races Today: Schedule, TV and Streaming - Calendario Ciclismo' : 'Calendario Ciclismo: calendario ciclista con horarios, TV y recorridos';
   const description = isEn
     ? 'All professional cycling races with schedule, route, profile, standings and how to watch on TV and streaming.'
     : 'Calendario de ciclismo profesional: todas las carreras con horarios, recorrido, perfil, clasificaciones y cómo ver por TV y streaming. Una idea de Dani Sánchez.';

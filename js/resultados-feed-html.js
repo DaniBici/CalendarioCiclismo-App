@@ -1,16 +1,18 @@
 // HTML de Últimos resultados: filas de carretera y de ciclocross, ránking y
 // pestañas. Sin DOM: lo usan el navegador y el servidor que publica la página.
 import { esc, SEP } from './shared/html.js';
-import { raceName as getRaceName, nameImpliesFemale, femaleMark } from './shared/race-name.js';
+import { raceName as getRaceName, needsFemaleMark, femaleMark } from './shared/race-name.js';
 import { stageTypesHtml } from './shared/stage-labels.js';
 import { countryFlag, effectiveCountryCode } from './shared/countries.js';
+import { flagIconUrl } from './flag-url.js';
 import { teamLinkUrl } from './shared/urls.js';
 import { t } from './i18n.js';
 import { roadRaceLevel, roadRaceGenders } from './category-filter.js';
 import { cxRaceLevel } from './race-filters.js';
 import { classificationLabel, classificationColor } from './services/race-presentation.js';
 import { roadPinButtonHtml } from './components/discipline-switch.js';
-import { cxRaceName, cxVenueLabel, cxRacePageUrl, cxRoundBadge } from './cx/presentation.js';
+import { cxRaceName, cxVenueLabel, cxRacePageUrl, cxRoundBadge, cxClassLabel } from './cx/presentation.js';
+import { categoryBadge } from './shared/uci-category.js';
 import { decorateUciRanking, formatUciRankingUpdated, formatUciRankingUpdatedAt, UciRankingTier, uciRankingInvitationYear, uciRankingRuleText, uciRankingUpdatedAt } from './results/uci-team-ranking.js';
 import { LOGO_ONERROR, logoPlaceholderHtml } from './components/logo-placeholder.js';
 import { feedPagePath, viewPage } from './results/feed-pages.js';
@@ -20,7 +22,7 @@ import { tieLabel, tieFeedLabel } from './results/rank-tie.js';
 // aplica los filtros recordados sobre las filas ya pintadas (tools/publicacion).
 const filterAttrs = race => race ? ` data-level="${esc(roadRaceLevel(race) || '')}" data-genders="${esc(roadRaceGenders(race).join(' '))}"` : '';
 
-const TROPHY_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.12em"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>';
+const TROPHY_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>';
 
 // Color del tinte de la card (espejo de safeCardColor en app.js): oscurece los
 // colores demasiado claros para que el tinte/borde sea visible en ambos temas.
@@ -45,6 +47,14 @@ function stageLabel(sn, isEn, suffix = '') {
   return '';   // pruebas de un día: sin etiqueta (decisión 2026-06-11)
 }
 
+// Bandera sola en la columna del logo (Campeonatos Nacionales sin logo):
+// mismo tamaño (28 × 21 px) y sin style en línea, como en Próximas.
+function soloFlagHtml(code) {
+  const c = String(code || '').toLowerCase();
+  if (!/^[a-z]{2}(-[a-z0-9]+)?$/.test(c)) return '';
+  return `<img class="flag-img--outlined" width="28" height="21" src="${esc(flagIconUrl(c))}" alt="" loading="lazy" decoding="async">`;
+}
+
 // ── Piezas de una fila de carretera ────────────────────────────────
 // Las comparte la sección Vídeos (js/videos-feed-html.js).
 /** Columna izquierda (logo y bandera), nombre con el símbolo femenino y color de la fila. */
@@ -52,19 +62,21 @@ export function roadRowHead(race, rd) {
   // País efectivo: la jornada puede transcurrir en un país distinto al de la
   // carrera (etapa que sale de otro país) → prevalece el de la jornada.
   const flagCc = effectiveCountryCode(rd, race);
-  const flag = flagCc ? `<span class="feed-row__flag">${countryFlag(flagCc, { outline: true })}</span>` : '';
   // Todas las filas reservan la misma columna para el logo y la bandera.
   // Sin logo (o si no carga), el hueco de la marca; nunca en los Nacionales.
   const national = race.uciCategory === 'CN';
+  const flagSolo = national && !race.logoUrl;
+  const flagImg = flagCc ? (flagSolo ? soloFlagHtml(flagCc) : countryFlag(flagCc, { outline: true })) : '';
+  const flag = flagImg && !flagSolo ? `<span class="feed-row__flag">${flagImg}</span>` : '';
   const logo = race.logoUrl
     ? `<img class="race-logo-img" src="${esc(race.logoUrl)}" alt="" loading="lazy" ${national ? `onerror="this.style.display='none'"` : LOGO_ONERROR}>`
     : (national ? '' : logoPlaceholderHtml('race-logo-img'));
-  const fem = (race.gender === 'female' && !nameImpliesFemale(race.name || ''))
-    ? femaleMark({ cls: 'feed-row__fem' }) : '';
-  // Nombre en una línea con puntos suspensivos; el símbolo femenino, visible.
+  const logoCol = flagSolo ? `<span class="feed-row__flag">${flagImg}</span>` : logo;
+  const fem = needsFemaleMark(race) ? femaleMark() : '';
+  // Logo 36×36 a la izquierda y bandera en línea junto al nombre (CN sin logo: bandera 28×21 en el hueco).
   return {
-    leftCol: `<span class="feed-row__logo">${logo}${flag}</span>`,
-    name: `<span class="feed-row__race-name">${esc(getRaceName(race))}</span>${fem}`,
+    leftCol: `<span class="feed-row__logo">${logoCol}</span>`,
+    name: `<span class="feed-row__race-name">${esc(getRaceName(race))}</span>${flag}${fem}`,
     color: safeCardColor(race.colorHex),
   };
 }
@@ -107,9 +119,8 @@ function entryRowHtml(e, isEn, locale, hidden = false) {
     ? `<span class="feed-row__gclabel">${esc(gcFinalLabel)}</span>`
     : roadRowSubHtml(e.rd, e.race, { sn: e.sn, suffix: e.suffix, isEn, locale });
 
-  // Equipo entre paréntesis y en peso normal tras el nombre (solo corredores).
-  // La tarjeta completa enlaza a los resultados (sin enlaces internos a fichas).
-  const teamHtml = team => team ? ` <span class="feed-row__team" translate="no">(${esc(team)})</span>` : '';
+  // Equipo sin paréntesis, separado por filete fino tras el nombre.
+  const teamHtml = team => team ? `<span class="feed-row__team" translate="no">${esc(team)}</span>` : '';
   const winnerHtml = e.winner
     ? `<span class="feed-row__winner">${TROPHY_SVG} <strong>${esc(e.winner)}</strong>${teamHtml(e.winnerTeam)}${tieHtml(e.winnerTie, isEn)}</span>` : '';
 
@@ -149,31 +160,33 @@ export function cxRowHead(race, isEn, rounds, strong = false) {
   const tournament = race.cx_tournaments;
   const logoUrl = race.logoUrl || tournament?.logoUrl;
   const national = race.class === 'CN';
+  const flagSolo = national && !logoUrl;
   const logo = logoUrl
     ? `<img class="race-logo-img" src="${esc(logoUrl)}" alt="" loading="lazy" ${national ? `onerror="this.style.display='none'"` : LOGO_ONERROR}>`
     : (national ? '' : logoPlaceholderHtml('race-logo-img'));
-  const flag = race.countryCode ? `<span class="feed-row__flag">${countryFlag(race.countryCode, { outline: true })}</span>` : '';
+  const flagImg = race.countryCode ? (flagSolo ? soloFlagHtml(race.countryCode) : countryFlag(race.countryCode, { outline: true })) : '';
+  const flag = flagImg ? `<span class="feed-row__flag">${flagImg}</span>` : '';
   const name = cxRaceName(race, lang);
   const tournamentName = tournament ? esc(cxRaceName(tournament, lang)) : '';
   const sub = [strong && tournamentName ? `<span class="feed-row__tournament">${tournamentName}</span>` : tournamentName, cxRoundBadge(rounds?.get(race.id), strong), esc(cxVenueLabel(race, lang))].filter(Boolean).join(SEP);
-  return { logo, flag, name, sub };
+  return { logo, flag, flagSolo, name, sub };
 }
 
 function cxEntryRowHtml(e, isEn, rounds, teams, hidden = false) {
   const lang = isEn ? 'en' : 'es';
   const race = e.race;
-  const { logo, flag, name, sub } = cxRowHead(race, isEn, rounds, true);
-  // Ganador de cada categoría con el marcado del ganador de carretera (trofeo,
-  // nombre en negrita y equipo entre paréntesis, si ya se conoce: cx_results,
-  // por lotes) y el código de categoría en texto, como en las apps.
+  const { logo, flag, flagSolo, name, sub } = cxRowHead(race, isEn, rounds, true);
+  // Ganador de cada categoría con columna tabular fija (ME/WE/MU/MJ/WJ),
+  // nombre en negrita (14 px) y equipo sin paréntesis con separador fino.
   const winners = e.categories.map(c => {
     const team = c.winnerTie ? '' : teams?.get(`${race.id}:${c.category}`);
-    return `<span class="feed-row__winner"><span class="feed-row__cat" title="${esc(t(`cx.category.${c.category}`))}">${esc(c.category)}</span> <strong>${esc(c.winnerName)}</strong>${team ? ` <span class="feed-row__team" translate="no">(${esc(team)})</span>` : ''}${tieHtml(c.winnerTie, isEn)}</span>`;
+    return `<span class="feed-row__winner"><span class="feed-row__cat" title="${esc(t(`cx.category.${c.category}`))}">${esc(c.category)}</span><strong>${esc(c.winnerName)}</strong>${team ? `<span class="feed-row__team" translate="no">${esc(team)}</span>` : ''}${tieHtml(c.winnerTie, isEn)}</span>`;
   }).join('');
+  const classBadge = categoryBadge(cxClassLabel(race.class, lang));
   return `
       <a class="feed-row feed-row--featured feed-row--cx" href="${esc(cxRacePageUrl(race, lang, 'results', e.categories[0].category))}" data-level="${cxRaceLevel(race)}"${hidden ? ' hidden' : ''}>
-        <span class="feed-row__logo">${logo}${flag}</span>
-        <span class="feed-row__main"><span class="feed-row__race"><span class="feed-row__race-name">${esc(name)}</span></span>
+        <span class="feed-row__logo">${flagSolo ? flag : logo}</span>
+        <span class="feed-row__main"><span class="feed-row__race"><span class="feed-row__race-name">${esc(name)}</span>${flagSolo ? '' : flag}${classBadge}</span>
           ${sub ? `<span class="feed-row__sub">${sub}</span>` : ''}
           ${winners}</span>
         <span class="feed-row__chevron" aria-hidden="true">›</span>

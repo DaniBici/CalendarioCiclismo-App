@@ -138,6 +138,14 @@ struct TeamsDirectory: Sendable {
     func hasRider(_ id: String?) -> Bool { id.map { entryByRiderId[$0] != nil } ?? false }
     func hasTeam(_ id: String?) -> Bool { id.map { teamsById[$0] != nil } ?? false }
 
+    /// Equipo con ficha por slug web (`/equipos/<slug>-2027/`, sin año o con el antiguo `-me`).
+    func teamId(forSlug slug: String) -> String? {
+        for candidate in TeamsLogic.teamSlugCandidates(slug) {
+            if let id = teamIdBySlug[candidate] { return id }
+        }
+        return nil
+    }
+
     /// Corredor con ficha por nombre completo (ganadores que llegan sin id).
     func riderId(forName name: String?) -> String? {
         guard let name, !name.isEmpty else { return nil }

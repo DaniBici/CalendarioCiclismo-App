@@ -88,6 +88,11 @@ object CyclocrossLogic {
 
     val publishedResultsStatuses = setOf("official", "provisional")
 
+    /** Manga en modo live de meta (clasificación parcial en curso).
+     *  Espejo de `cxCategoryIsUpdating` (web) y `CyclocrossLogic.categoryIsUpdating` (iOS). */
+    fun categoryIsUpdating(category: CxCategory): Boolean =
+        category.resultsStatus == "provisional" && category.resultsEvidence?.partial == true
+
     fun categoriesOn(race: CxRace, date: String): List<CxCategory> =
         race.categories.filter { it.category in categories && date.take(7) in months(race.seasonKey).map(YearMonth::toString) && (it.dateKey ?: race.dateKey) == date }
             .sortedBy { categories.indexOf(it.category) }
@@ -167,6 +172,7 @@ object CyclocrossLogic {
     fun racesOn(races: List<CxRace>, date: String, featured: Set<String> = emptySet()): List<CxRace> = races.filter { date in dates(it) }
         .sortedWith(compareBy<CxRace> { if (it.id in featured) 0 else 1 }
             .thenBy { classRank(it) }
+            .thenBy { if (it.raceClass == "CN") ChampionshipsConfig.cxCountryIndex(it.countryCode) else 0 }
             .thenBy { race -> agendaTime(race, date) }
             .thenBy { it.name.lowercase(Locale.ROOT) })
 

@@ -1,5 +1,6 @@
 // @ts-check
 import { getLang } from '../i18n.js';
+import { femaleMark } from './race-name.js';
 
 // ── Badge de categoría UCI (color por tier) ──────────────────────
 /**
@@ -19,7 +20,7 @@ export function categoryBadge(uci, isFemale) {
             : '1';
   const uciBadge  = cls ? `<span class="badge badge--${cls}">${uci}</span>` : '';
   // La categoría WWT ya indica que la prueba es femenina.
-  const genBadge  = isFemale && !/WWT$/.test(uci || '') ? `<span class="badge badge--female" title="Femenino"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><line x1="12" y1="13" x2="12" y2="21"/><line x1="9" y1="18" x2="15" y2="18"/></svg></span>` : '';
+  const genBadge  = isFemale && !/WWT$/.test(uci || '') ? femaleMark() : '';
   return uciBadge + genBadge;
 }
 

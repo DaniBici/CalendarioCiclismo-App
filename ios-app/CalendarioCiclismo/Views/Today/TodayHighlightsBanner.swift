@@ -60,7 +60,7 @@ struct TodayHighlightsBanner: View {
 
     private let cardCornerRadius: CGFloat = AppTheme.Radius.surface
     private let cardHorizontalMargin: CGFloat = 16
-    private let logoSide: CGFloat = 34
+    private let logoSide: CGFloat = 32
 
     var body: some View {
         VStack(spacing: 0) {
@@ -90,10 +90,11 @@ struct TodayHighlightsBanner: View {
             slideRow
             if viewModel.items.count > 1 {
                 HStack(spacing: 0) {
-                    bannerArrow(forward: false)
                     Spacer(minLength: 0)
+                    bannerArrow(forward: false)
                     bannerArrow(forward: true)
                 }
+                .padding(.trailing, 4)
             }
         }
         // Sin esto, `maxHeight: .infinity` ocuparía el alto que ofrezca el padre.
@@ -101,11 +102,15 @@ struct TodayHighlightsBanner: View {
         .background(cardSurface)
         .clipShape(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous))
         .ccCardShadow()
-        // En ventanas anchas, centrado y con ancho máximo.
+        // Medir el ancho real de la tarjeta (antes del margen lateral) para que
+        // en iPhone (<= 400 pt) «Equipos y corredores 2027» use 3 caras y quepa
+        // en 1 línea sin inflar el alto del resto de diapositivas.
+        .onGeometryChange(for: Bool.self) { $0.size.width < 400 } action: { isNarrow = $0 }
+        // En iPad/ventanas anchas queda centrado con el ancho del selector de
+        // días (`headerStripMaxWidth`, 640 pt), como en web y Android.
         .frame(maxWidth: AdaptiveLayoutPolicy.headerStripMaxWidth)
-        .frame(maxWidth: .infinity)
         .padding(.horizontal, cardHorizontalMargin)
-        .onGeometryChange(for: Bool.self) { $0.size.width < 380 } action: { isNarrow = $0 }
+        .frame(maxWidth: .infinity)
         // Swipe horizontal manual para cambiar de slide. `highPriorityGesture`
         // garantiza que SwiftUI atienda primero el swipe antes que cualquier
         // tap interno o scroll vertical del padre.
@@ -182,9 +187,10 @@ struct TodayHighlightsBanner: View {
             advance(forward: forward)
         } label: {
             Image(ccSymbol: forward ? "chevron.right" : "chevron.left")
-                .font(.cc(14, weight: .semibold))
+                .font(.cc(12, weight: .semibold))
                 .foregroundStyle(AppTheme.textMuted)
-                .frame(width: 44, height: 44)
+                .frame(width: 26, height: 44)
+                .contentShape(Rectangle())
                 // La flecha forma parte de la superficie del cintillo.
                 .background(cardSurface)
         }
@@ -213,8 +219,9 @@ struct TodayHighlightsBanner: View {
                     onOpenTarget?(.rider(riderId: riderId))
                 }
             )
-                .padding(.horizontal, viewModel.items.count > 1 ? 44 : 14)
-                .padding(.vertical, 14)
+                .padding(.leading, 12)
+                .padding(.trailing, viewModel.items.count > 1 ? 58 : 12)
+                .padding(.vertical, 10)
                 .contentShape(Rectangle())
         } else {
             standardSlideLabel(item: item)
@@ -222,7 +229,7 @@ struct TodayHighlightsBanner: View {
     }
 
     private func standardSlideLabel(item: TodayHighlightView) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             // Slot de logo de tamaño fijo: reserva el espacio aunque el
             // AsyncImage aún no haya cargado, evitando saltos de layout. Cuando
             // NO hay logo (ni icono de campeonatos), no se emite nada: el slot
@@ -250,7 +257,7 @@ struct TodayHighlightsBanner: View {
                     .frame(width: logoSide, height: logoSide)
             } else if item.isFeaturedTeams {
                 FeaturedTeamsIcon()
-                    .frame(width: 40, height: 40)
+                    .frame(width: 36, height: 36)
             } else if item.isSeason {
                 // Mismo icono que la pestaña Calendario.
                 Image(ccSymbol: "calendar")
@@ -260,12 +267,12 @@ struct TodayHighlightsBanner: View {
                     .foregroundStyle(AppTheme.accent)
                     .frame(width: logoSide, height: logoSide)
             } else if item.isTeam, let team = item.team {
-                if let thumb = team.jerseyThumbUrl {
-                    TeamJerseyImage(urlString: thumb, height: logoSide)
-                } else if let stripes = team.stripesTeam {
-                    TeamColorBands(team: stripes)
-                        .frame(width: logoSide, height: logoSide)
-                }
+                ResultTeamMark(
+                    jerseyThumbUrl: team.jerseyThumbUrl,
+                    fallbackTeam: team.stripesTeam,
+                    size: .custom(logoSide)
+                )
+                .frame(width: logoSide, height: logoSide)
             } else if item.isRider, let rider = item.rider {
                 RiderFace(
                     photo: rider.photoThumbUrl,
@@ -297,7 +304,7 @@ struct TodayHighlightsBanner: View {
                 // por espacio con el título.
                 HStack(spacing: 5) {
                     Text(item.detail)
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .foregroundStyle(AppTheme.textMuted)
                         .lineLimit(typeSize.stacksTeamsRows ? nil : 1)
                     Image(ccSymbol: "chevron.right")
@@ -307,10 +314,11 @@ struct TodayHighlightsBanner: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        // Padding interno generoso y simétrico en los lados.
-        .padding(.horizontal, viewModel.items.count > 1 ? 44 : 14)
-        .padding(.top, 14)
-        .padding(.bottom, 14)
+        // Margen izquierdo limpio y hueco a la derecha para el par de flechas
+        // (`‹ ›`), igual que en web y Android.
+        .padding(.leading, 12)
+        .padding(.trailing, viewModel.items.count > 1 ? 58 : 12)
+        .padding(.vertical, 10)
         .contentShape(Rectangle())
     }
 

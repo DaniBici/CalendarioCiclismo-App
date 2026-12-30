@@ -159,6 +159,66 @@ export function parseAcnTable(table) {
   return rows;
 }
 
+const ACN_LAP_MIN_SECONDS = 60;
+const ACN_LAP_MAX_SECONDS = 1800;
+
+function acnWinnerProgress(table) {
+  const columns = table?.TableDefinition?.Columns;
+  const source = table?.Groups?.[0]?.SlaveRows;
+  if (!Array.isArray(columns) || !Array.isArray(source)) return { winnerLaps: null, winnerLapSeconds: [] };
+  const posCol = columns.find(item => item.Name === 'sR_Pos')?.FieldIdx;
+  const lapsCol = columns.find(item => item.Name === 'sC_Laps')?.FieldIdx;
+  if (posCol == null || lapsCol == null) return { winnerLaps: null, winnerLapSeconds: [] };
+  const winner = source.find(raw => /^1\.?$/.test(clean(raw[posCol])));
+  if (!winner) return { winnerLaps: null, winnerLapSeconds: [] };
+  const winnerLaps = Number(clean(winner[lapsCol]));
+  if (!Number.isInteger(winnerLaps) || winnerLaps <= 0) return { winnerLaps: null, winnerLapSeconds: [] };
+  const sections = columns
+    .map(item => ({ idx: item.FieldIdx, num: Number(/_gSections_(\d+)$/.exec(String(item.Name || ''))?.[1]) }))
+    .filter(item => Number.isInteger(item.num) && item.num > 0)
+    .sort((a, b) => a.num - b.num);
+  const passes = sections
+    .map(item => acnSeconds(clean(String(winner[item.idx] ?? '').split(/<br\s*\/?>/i)[0]).split(' ')[0]))
+    .filter(value => value != null);
+  const offset = passes.length - winnerLaps;
+  return { winnerLaps, winnerLapSeconds: offset === 0 || offset === 1 ? passes.slice(offset) : [] };
+}
+
+/**
+ * Filas de meta en directo de una manga ACN todavía en actualización.
+ * Aplica el resguardo del reglamento UCI (art. 5.1.048): exige que el ganador
+ * haya completado al menos dos vueltas, alcance `duración prevista - vuelta/2`
+ * y, si la tabla trae los pasos por sección, que sus vueltas alcancen el total
+ * previsto por la media de las dos primeras vueltas completas. Así descarta
+ * pasos intermedios (penúltima vuelta en circuitos rápidos o ralentización por
+ * lluvia/barro) aunque superen el 80 % de la duración prevista. Devuelve solo
+ * las llegadas completas consecutivas (`rank` 1..N, `timeSeconds > 0`, sin IRM),
+ * excluyendo `-n LAP` transitorios y `DNF`/`DNS` prematuros.
+ */
+export function acnLiveFinishRows(manga, durationMinutes) {
+  const planned = Number(durationMinutes) * 60;
+  if (!Number.isFinite(planned) || planned <= 0) return null;
+  const winner = manga?.rows?.find(row => row.rank === 1 && !row.irm);
+  const winnerSeconds = winner?.timeSeconds == null ? null : Number(winner.timeSeconds);
+  const winnerLaps = Number(manga?.winnerLaps);
+  if (!(winnerSeconds > 0) || !Number.isInteger(winnerLaps) || winnerLaps < 2) return null;
+  const lapDurations = Array.isArray(manga.winnerLapSeconds) && manga.winnerLapSeconds.length === winnerLaps
+    ? manga.winnerLapSeconds : [];
+  const avgLap = lapDurations.length
+    ? lapDurations.reduce((sum, value) => sum + value, 0) / lapDurations.length
+    : winnerSeconds / winnerLaps;
+  if (!(avgLap >= ACN_LAP_MIN_SECONDS && avgLap <= ACN_LAP_MAX_SECONDS)) return null;
+  if (winnerSeconds < planned - avgLap / 2) return null;
+  if (lapDurations.length >= 2) {
+    const firstTwoAvg = (lapDurations[0] + lapDurations[1]) / 2;
+    if (!(firstTwoAvg >= ACN_LAP_MIN_SECONDS && firstTwoAvg <= ACN_LAP_MAX_SECONDS)) return null;
+    if (winnerLaps < Math.round(planned / firstTwoAvg)) return null;
+  }
+  const rows = manga.rows.filter(row => row.rank != null && row.irm == null && row.timeSeconds != null && Number(row.timeSeconds) > 0);
+  if (!rows.length || rows.some((row, index) => row.rank !== index + 1)) return null;
+  return rows;
+}
+
 export function buildAcnCxDocument({ event, ctx, tables, raceId, seasonKey, dateKey, sourceUrl, source = 'manual' }) {
   const categories = []; const skipped = [];
   for (const { category, key, groupId, name, table } of tables) {
@@ -168,10 +228,11 @@ export function buildAcnCxDocument({ event, ctx, tables, raceId, seasonKey, date
     let rows;
     try { rows = parseAcnTable(table); } catch (error) { skipped.push({ category, key, reason: error.message }); continue; }
     const viewerUrl = event.EventId == null ? acnViewerUrl({ eventId: null, ctx }) : `${VIEWER}${event.EventId}/ctx/${ctx}/generic/${groupId}/home/${key}`;
+    const { winnerLaps, winnerLapSeconds } = acnWinnerProgress(table);
     categories.push({ category, dateKey, sourceKey: key, sourceGroup: name,
       evidence: { sourceUrl: viewerUrl, sourceVersion: String(table.Version ?? '') || null },
       sourceUpdatedAt: Number.isFinite(acnVersionMs(table.Version)) && table.Version ? new Date(acnVersionMs(table.Version)).toISOString() : null,
-      rows });
+      winnerLaps, winnerLapSeconds, rows });
   }
   const eventId = event.EventId == null ? null : String(event.EventId);
   return { schemaVersion: 1, source, disciplineId: 3, raceId, seasonKey, fetchedAt: new Date().toISOString(),

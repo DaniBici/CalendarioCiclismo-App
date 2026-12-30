@@ -27,6 +27,8 @@ import { aplicarFiltrosGuardados } from './filtros-guardados.js';
   doc.querySelectorAll('.date-pill').forEach(function (p) { p.classList.toggle('is-today', p.dataset.dk === hoy); });
   var boton = doc.querySelector('.date-today-btn');
   if (boton) boton.classList.toggle('date-today-btn--visible', dia !== hoy);
+  var botonMovil = doc.querySelector('.agenda-today-btn');
+  if (botonMovil) botonMovil.classList.toggle('agenda-today-btn--visible', dia !== hoy);
 
   var grupo = _detectUserGroup();
   var clave = grupo.group || (grupo.isEuropean ? '_EU' : '_X');

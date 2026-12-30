@@ -1018,6 +1018,27 @@ enum UciResultsLogic {
         }
     }
 
+    /// m.t. dinámico: el 1.º visible de cada grupo de gap muestra su gap real;
+    /// los siguientes con el mismo gap → m.t. / s.t. (igual que `applyTeamFilter`
+    /// en web y `displayValues` en Android). Compartido por carretera y ciclocross.
+    static func displayRows(
+        _ visible: [ResultRowVM],
+        sameTimeLabel: String
+    ) -> [(vm: ResultRowVM, kind: ValueKind, value: String)] {
+        var prevGap: String?
+        return visible.map { vm in
+            if vm.valueKind == .gap && !vm.rowGap.isEmpty {
+                defer { prevGap = vm.rowGap }
+                if let prev = prevGap, vm.rowGap == prev {
+                    return (vm, .sameTime, sameTimeLabel)
+                }
+                return (vm, .gap, vm.rowGap)
+            }
+            let value = vm.valueKind == .sameTime ? sameTimeLabel : vm.valueText
+            return (vm, vm.valueKind, value)
+        }
+    }
+
     /// Equipos presentes en una clasificación individual (para el filtro),
     /// ordenados alfabéticamente (case-insensitive), como la web. Cae a `byRider`
     /// (globalRiderId) cuando la fila no casa por dorsal (CN sin startlist).

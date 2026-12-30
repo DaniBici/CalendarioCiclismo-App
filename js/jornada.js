@@ -8,7 +8,7 @@ import { esc } from './shared/html.js';
 import { supabase } from './shared/supabase.js';
 import { loadRaceTechnicalGuide, withRaceTechnicalGuide } from './shared/technical-guide.js';
 import { embeddedId, orEqFilter, pickByPreference } from './shared/identifiers.js';
-import { seoLongDateWeekday, visitorTimeZoneLabel } from './shared/dates.js';
+import { seoDayMonth, seoLongDateWeekday, visitorTimeZoneLabel } from './shared/dates.js';
 import { raceName } from './shared/race-name.js';
 import { articuloNombre, conArticulo, deArticulo, originalNameDistinto, raceSearchName } from './shared/seo-names.js';
 import { stageLabel, rdLocation } from './shared/stage-labels.js';
@@ -18,7 +18,7 @@ import { setMeta as setMetaJ, setMetaProperty as setMetaPropJ, setRaceRobots, se
 import { mountMobileTopbar, stageTopbarParts } from './shared/mobile-topbar.js';
 import { isNearToday } from './services/refresh-window.js';
 import { t, getLang, initI18n } from './i18n.js';
-import { writeCalendarParams } from './calendario-query.js';
+import { bindRoadBack } from './shared/road-back.js';
 import { getBroadcastEmbed } from './broadcast-embed.js';
 import { STAGE_SIBLING_COLUMNS, buildInhouseResultsMatcher, stageSiblings } from './services/races.js';
 import { bindIcalButton } from './stage/ical-modal.js';
@@ -26,6 +26,7 @@ import { jornadaHtml } from './jornada-html.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
 import { enableGcFinalRow } from './race-gc-final.js';
 import { RACE_DAY_VIDEO_COLUMNS } from './services/stage-videos.js';
+import { stageDescriptionTail, stageVideoObjects, videosJsonLdPayload } from './shared/video-schema.js';
 import { bindStageVideos, revealStageVideos } from './stage/videos-panel.js';
 import { mountStageWeather } from './stage/weather-mount.js';
 
@@ -34,53 +35,22 @@ function render(rd, race, broadcasts, assets, siblings = [], hasStartlist = fals
   const name   = raceName(race) || t('stage.unknownRace') || 'Carrera desconocida';
   const stage  = stageLabel(rd.stageNumber, rd._stageSuffix);
 
-  document.title = `${name}${stage ? ' – ' + stage : ''} - ${t('seo.siteName')}`;
-  updateSeoJornada(rd, race);
+  const visibleVideos = filterBroadcastsByRegion(allVideos);
+  const timeZoneLabel = visitorTimeZoneLabel();
+  const { html, hasActualResults } = jornadaHtml(rd, race, broadcasts, assets, siblings, hasStartlist, allBroadcasts, inhouseStages,
+    { timeZoneLabel, videos: visibleVideos, allVideos });
 
-  // Enlace "volver": sessionStorage tiene prioridad sobre parámetros URL
-  const backBtn   = document.getElementById('backBtn');
-  const urlParams = new URLSearchParams(location.search);
-  const navState  = JSON.parse(sessionStorage.getItem('cc_nav') || '{}');
-  const fromVal   = urlParams.get('from') || navState.from;
-  const _isEn = getLang() === 'en';
-  const _navBase = _isEn ? '/en' : '';
-  // Mes y Temporada viven fusionadas en /calendario/ (subvistas por
-  // parámetro según idioma: js/calendario-query.js).
-  const _navCalendar = _isEn ? '/calendar/' : '/calendario/';
-  const _navToday  = '/';
-  if (fromVal === 'temporada') {
-    const year = urlParams.get('year') || navState.year || '';
-    const cat  = urlParams.get('cat')  || navState.cat  || '';
-    const qs   = new URLSearchParams();
-    writeCalendarParams(qs, getLang(), { view: 'temporada' });
-    if (year) qs.set('year', year);
-    if (cat) qs.set('cat', cat);
-    backBtn.href = _navBase + _navCalendar + '?' + qs;
-  } else if (fromVal === 'mes') {
-    const monthRaw = urlParams.get('month') || navState.month;
-    const yearRaw  = urlParams.get('year')  || navState.year;
-    let month = null;
-    if (yearRaw !== undefined && yearRaw !== null && monthRaw !== undefined && monthRaw !== null) {
-      // navState stores 0-based month; format as YYYY-MM
-      const y = Number(yearRaw);
-      const m = Number(monthRaw) + 1;
-      month = `${y}-${String(m).padStart(2, '0')}`;
-    }
-    const qs = writeCalendarParams(new URLSearchParams(), getLang(), { view: 'mes', month });
-    backBtn.href = _navBase + _navCalendar + '?' + qs;
-  } else if (rd.dateKey) {
-    backBtn.href = _navBase + _navToday + `?date=${rd.dateKey}`;
-  } else {
-    backBtn.href = _navBase + _navToday;
-  }
+  updateSeoJornada(rd, race, { broadcasts: allBroadcasts, visibleBroadcasts: broadcasts, videos: visibleVideos, hasActualResults });
+
+  // Enlace "volver", evitando siempre Próximas o Hoy de ciclocross.
+  bindRoadBack(document.getElementById('backBtn'), {
+    lang: getLang(),
+    dateKey: rd.dateKey || '',
+  });
 
   const content = document.getElementById('jornadaContent');
   content.querySelector('[data-integrated-profile]')?._profileCleanup?.();
   content.style.setProperty('--card-color', color);
-
-  const timeZoneLabel = visitorTimeZoneLabel();
-  const { html, hasActualResults } = jornadaHtml(rd, race, broadcasts, assets, siblings, hasStartlist, allBroadcasts, inhouseStages,
-    { timeZoneLabel, videos: filterBroadcastsByRegion(allVideos), allVideos });
 
   content.querySelector('[data-integrated-profile]')?._profileCleanup?.();
   // Página generada en el build con el mismo HTML: se conserva el DOM y solo
@@ -174,7 +144,7 @@ function ordinalEtapa(n) {
   return ord[n - 1] || `${n}ª`;
 }
 
-function updateSeoJornada(rd, race) {
+function updateSeoJornada(rd, race, media = {}) {
   const BASE_KW = 'calendario ciclismo, ciclismo donde echan, ciclismo por TV, ciclismo streaming, Danibici, Dani Sánchez, calendario ciclismo app, calendario ciclista, horarios carrera ciclismo';
   const _seoIsEn = getLang() === 'en';
 
@@ -199,61 +169,61 @@ function updateSeoJornada(rd, race) {
   // a inglés aunque se pase 'es-ES'. Ver js/shared/dates.js / docs/memory/seo-og-pages.md.
   const fechaLarga = rd.dateKey ? seoLongDateWeekday(rd.dateKey, _seoIsEn ? 'en' : 'es') : '';
 
-  // ── TÍTULO ──
+  const stageLabelStr = stageNum !== null && stageNum !== undefined ? stageLabel(stageNum, rd._stageSuffix) : '';
+  const route = sameOrOne ? startLoc : `${startLoc} › ${finishLoc}`;
+  const kmTitleTxt = km ? `${_seoIsEn ? String(km) : String(km).replace('.', ',')} km` : '';
+  const detail = [route, kmTitleTxt].filter(Boolean).join(', ');
+  const isRest = !!rd.isRestDay;
+  const fechaCorta = rd.dateKey ? seoDayMonth(rd.dateKey, _seoIsEn ? 'en' : 'es') : '';
+  const fechaPar = fechaCorta ? ` (${fechaCorta})` : '';
+
+  // ── TÍTULO (paridad con gen_og_pages.py y tools/publicacion/head.mjs) ──
   let title;
   if (_seoIsEn) {
-    if (isOneDay) {
-      title = `${raceNameStr}${raceYear ? ' ' + raceYear : ''} - ${t('seo.siteName')}`;
+    const baseEn = `${raceNameStr}${raceYear ? ' ' + raceYear : ''}`.trim();
+    if (isRest) {
+      title = `${baseEn}, ${stageLabelStr || 'Rest day'}: Rest day - ${t('seo.siteName')}`;
+    } else if (isOneDay) {
+      title = `${baseEn}: route, schedule and TV - ${t('seo.siteName')}`;
     } else {
-      const stageLabelStr = stageNum !== null && stageNum !== undefined ? stageLabel(stageNum, rd._stageSuffix) : '';
-      const route = sameOrOne ? startLoc : `${startLoc} › ${finishLoc}`;
-      title = `${raceNameStr}, ${stageLabelStr}: ${route} - ${t('seo.siteName')}`;
+      const headEn = stageLabelStr ? `${baseEn} ${stageLabelStr}`.trim() : baseEn;
+      title = `${headEn}: ${detail || 'route, schedule and TV'} - ${t('seo.siteName')}`;
     }
+  } else if (isRest) {
+    title = `${raceNameStr} ${raceYear}, ${stageLabelStr || 'Descanso'}: jornada de descanso - ${t('seo.siteName')}`;
   } else if (isOneDay) {
-    title = `${raceNameStr}${raceYear ? ' ' + raceYear : ''} - ${t('seo.siteName')}`;
+    title = `${raceNameStr}${raceYear ? ' ' + raceYear : ''}: recorrido, horarios y TV - ${t('seo.siteName')}`;
   } else {
-    const stageLabelStr = stageNum !== null && stageNum !== undefined ? stageLabel(stageNum, rd._stageSuffix) : '';
-    const route = sameOrOne
-      ? startLoc
-      : `${startLoc} › ${finishLoc}`;
     // «Etapa 20 del Tour de Francia 2026: A › B, 172,1 km»: orden y año de la consulta.
     const searchName = raceSearchName(race, raceNameStr);
-    const head = `${stageLabelStr ? stageLabelStr + ' ' + raceDeArt + ' ' : ''}${searchName}${raceYear ? ' ' + raceYear : ''}`;
-    const kmTitle = km ? `, ${String(km).replace('.', ',')} km` : '';
-    title = `${head}${route ? ': ' + route : ''}${kmTitle} - ${t('seo.siteName')}`;
+    const head = `${stageLabelStr ? stageLabelStr + ' ' + deArticulo(searchName) + ' ' : ''}${searchName}${raceYear ? ' ' + raceYear : ''}`.trim();
+    title = `${head}: ${detail || 'recorrido, horarios y TV'} - ${t('seo.siteName')}`;
   }
 
-  // ── DESCRIPCIÓN ──
+  // ── DESCRIPCIÓN (~110–145 car., paridad con gen_og_pages.py y head.mjs) ──
   let description;
   if (_seoIsEn) {
-    const kmStrEn = km ? `, over ${Number(km).toLocaleString('en-GB')}km,` : '';
-    const routeStrEn = sameOrOne
-      ? `starting and finishing in ${startLoc}`
-      : `from ${startLoc} to ${finishLoc}`;
-    if (isOneDay) {
-      description = `${raceNameWithOrig} takes place on ${fechaLarga}${kmStrEn} ${routeStrEn}. Check route, schedule and how to watch on TV and online streaming.`;
-    } else if (stageNum === 0) {
-      description = `The prologue of ${raceNameWithOrig} takes place on ${fechaLarga}${kmStrEn} ${routeStrEn}. Check route, schedule and how to watch on TV and online streaming.`;
+    const baseEn = `${raceNameStr}${raceYear ? ' ' + raceYear : ''}`.trim();
+    const tailEn = stageDescriptionTail({ rd, race, broadcasts: media.broadcasts || [], lang: 'en' });
+    if (isRest) {
+      description = `Rest day of ${baseEn}${fechaLarga ? ` (${fechaLarga})` : ''}.`;
+    } else if (isOneDay) {
+      const headDesc = `${baseEn}${fechaPar}`;
+      description = detail ? `${headDesc}: ${detail}. ${tailEn}` : `${headDesc}. ${tailEn}`;
     } else {
-      const ordEn = stageNum !== null ? `Stage ${stageNum}` : 'Stage';
-      description = `${ordEn} of ${raceNameWithOrig} takes place on ${fechaLarga}${kmStrEn} ${routeStrEn}. Check route, schedule and how to watch on TV and online streaming.`;
+      const headDesc = `${stageLabelStr || 'Stage'} of ${baseEn}${fechaPar}`;
+      description = detail ? `${headDesc}: ${detail}. ${tailEn}` : `${headDesc}. ${tailEn}`;
     }
   } else {
-    const rutaStr = sameOrOne
-      ? `con salida y meta en ${startLoc}`
-      : `con salida en ${startLoc} y meta en ${finishLoc}`;
-    // Con nombre original ya entre paréntesis, la fecha va entre comas (paridad con gen_og_pages.py).
-    const fechaStr = fechaLarga ? (origName ? `, ${fechaLarga},` : ` (${fechaLarga})`) : '';
-    const recorridoStr = km
-      ? `cubre ${Number(km).toLocaleString('es-ES')} km${rutaStr ? ` ${rutaStr}` : ''}`
-      : rutaStr ? `se disputa ${rutaStr}` : 'se disputa';
-    if (isOneDay) {
-      description = `${raceConArtCap}${fechaStr} ${recorridoStr}. Consulta recorrido, horarios y cómo ver por TV y online streaming.`;
-    } else if (stageNum === 0) {
-      description = `El prólogo ${raceDeArt} ${raceNameWithOrig}${fechaStr} ${recorridoStr}. Consulta recorrido, horarios y cómo ver por TV y online streaming.`;
+    const tailEs = stageDescriptionTail({ rd, race, broadcasts: media.broadcasts || [], lang: 'es' });
+    if (isRest) {
+      description = `Jornada de descanso ${raceDeArt} ${raceNameWithOrig} ${raceYear}${fechaLarga ? ` (${fechaLarga})` : ''}.`;
+    } else if (isOneDay) {
+      const headDesc = `${raceConArtCap}${raceYear ? ' ' + raceYear : ''}${fechaPar}`;
+      description = detail ? `${headDesc}: ${detail}. ${tailEs}` : `${headDesc}. ${tailEs}`;
     } else {
-      const ordinal = stageNum !== null ? ordinalEtapa(stageNum) : '';
-      description = `La ${ordinal} etapa ${raceDeArt} ${raceNameWithOrig}${fechaStr} ${recorridoStr}. Consulta recorrido, horarios y cómo ver por TV y online streaming.`;
+      const headDesc = `${stageLabelStr || 'Jornada'} ${raceDeArt} ${raceNameWithOrig}${raceYear ? ' ' + raceYear : ''}${fechaPar}`;
+      description = detail ? `${headDesc}: ${detail}. ${tailEs}` : `${headDesc}. ${tailEs}`;
     }
   }
 
@@ -356,6 +326,14 @@ function updateSeoJornada(rd, race) {
     };
   }
   setJsonLd('jsonld-main', jsonLd);
+  setJsonLd('jsonld-videos', videosJsonLdPayload(stageVideoObjects({
+    rd,
+    race,
+    videos: media.videos || [],
+    broadcasts: media.visibleBroadcasts || media.broadcasts || [],
+    hasResults: Boolean(media.hasActualResults),
+    lang: _seoIsEn ? 'en' : 'es',
+  })));
 
   // ── JSON-LD BreadcrumbList ──
   // Las páginas de carrera ya no muestran migas visibles; este JSON-LD conserva

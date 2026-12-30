@@ -8,6 +8,7 @@ enum TeamsRoute: Hashable, Sendable {
     case teams
     case team(String)
     case rider(String)
+    case cxRider(String)
 }
 
 /// Pantalla de cada destino.
@@ -21,7 +22,36 @@ struct TeamsRouteView: View {
         case .team(let id):
             TeamDetailView(teamId: id)
         case .rider(let id):
-            RiderDetailView(riderId: id)
+            DualRiderHostView(initial: .road(id))
+        case .cxRider(let id):
+            DualRiderHostView(initial: .cx(id))
+        }
+    }
+}
+
+/// Aloja la ficha de corredor permitiendo conmutar «Ruta | CX» sin apilar pantallas.
+private struct DualRiderHostView: View {
+    enum Mode: Equatable {
+        case road(String)
+        case cx(String)
+    }
+
+    @State private var mode: Mode
+
+    init(initial: Mode) {
+        _mode = State(initialValue: initial)
+    }
+
+    var body: some View {
+        switch mode {
+        case .road(let id):
+            RiderDetailView(riderId: id) { cxId in
+                mode = .cx(cxId)
+            }
+        case .cx(let id):
+            CxRiderDetailView(riderId: id) { roadId in
+                mode = .road(roadId)
+            }
         }
     }
 }

@@ -43,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -77,12 +76,13 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import app.calendariociclismo.android.ui.cyclocross.CxMetaLine
 import app.calendariociclismo.android.ui.components.CCHeaderMark
+import app.calendariociclismo.android.ui.components.CategoryBadge
 import app.calendariociclismo.android.ui.components.CountryFlag
+import app.calendariociclismo.android.ui.components.FemaleBadge
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.components.RouteLoadingView
+import app.calendariociclismo.android.ui.components.CCSegment
 import app.calendariociclismo.android.ui.components.CCSegmentedRow
-import app.calendariociclismo.android.ui.components.CCSegmentedShape
-import app.calendariociclismo.android.ui.components.ccSegmentedColors
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.stage.PanelDivider
@@ -91,11 +91,13 @@ import app.calendariociclismo.android.ui.stage.StageVideoList
 import app.calendariociclismo.android.ui.stage.logVideoOpen
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.brandSoft
 import app.calendariociclismo.android.util.CxPresentation
 import app.calendariociclismo.android.util.CyclocrossLogic
 import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.LocaleHolder
+import app.calendariociclismo.android.util.RaceLogic
 import app.calendariociclismo.android.util.RegionDetector
 import app.calendariociclismo.android.util.RoadTodayAvailability
 import app.calendariociclismo.android.util.VideoFeedDay
@@ -160,8 +162,7 @@ fun VideosFeedScreen(navController: NavController) {
     var roadDays by remember { mutableStateOf<List<VideoFeedDay>>(emptyList()) }
     var cxRaces by remember { mutableStateOf<List<CxRace>>(emptyList()) }
     var rounds by remember { mutableStateOf<Map<String, CxRound>>(emptyMap()) }
-    // Destacadas (corona del panel): encabezan su día, como en Hoy. Carretera: `día|carrera`.
-    var roadFeatured by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Destacadas de ciclocross (corona del panel): encabezan su día, como en Hoy.
     var cxFeatured by remember { mutableStateOf<Set<String>>(emptySet()) }
     var roadFrom by remember { mutableStateOf<String?>(null) }
     var cxFrom by remember { mutableStateOf<String?>(null) }
@@ -182,14 +183,7 @@ fun VideosFeedScreen(navController: NavController) {
     val cxFilter by app.preferences.cxRaceFilter.collectAsState(initial = CxRaceFilter())
     val filtersActive = if (discipline == ROAD) roadFilter.isActive else cxFilter.isActive
 
-    val roadEntries = remember(roadDays, roadFeatured) { VideosFeedLogic.roadEntries(roadDays, groups, roadFeatured) }
-
-    suspend fun roadFeaturedFor(rows: List<VideoFeedDay>): Set<String> {
-        val keys = rows.map { it.dateKey }.distinct()
-        if (keys.isEmpty()) return emptySet()
-        return runCatching { app.supabaseService.featuredRaces(keys) }.getOrDefault(emptyList())
-            .map { VideosFeedLogic.featuredKey(it.dateKey, it.raceId) }.toSet()
-    }
+    val roadEntries = remember(roadDays) { VideosFeedLogic.roadEntries(roadDays, groups) }
     val cxEntries = remember(cxRaces, rounds) { VideosFeedLogic.cxEntries(cxRaces, groups, rounds) }
 
     suspend fun loadCx(targetToday: String = today) {
@@ -216,7 +210,6 @@ fun VideosFeedScreen(navController: NavController) {
             roadFrom = road
             cxFrom = cxFrom ?: maxOf(VideosFeedLogic.shift(cxLatest, -(VideosFeedLogic.WINDOW_DAYS - 1)), seasonStart)
             val fetched = app.supabaseService.videoFeedDays(road, targetToday)
-            roadFeatured = roadFeaturedFor(fetched)
             roadDays = fetched
             error = null
             loaded = true
@@ -270,7 +263,6 @@ fun VideosFeedScreen(navController: NavController) {
                 val to = VideosFeedLogic.shift(from, -1)
                 val found = if (current == ROAD) {
                     val rows = app.supabaseService.videoFeedDays(older, to)
-                    roadFeatured = roadFeatured + roadFeaturedFor(rows)
                     roadDays = roadDays + rows
                     VideosFeedLogic.roadEntries(rows, groups).isNotEmpty()
                 } else {
@@ -311,7 +303,6 @@ fun VideosFeedScreen(navController: NavController) {
         try {
             val rows = app.supabaseService.videoFeedDays(start, VideosFeedLogic.shift(from, -1))
             if (roadFrom != from) return false
-            roadFeatured = roadFeatured + roadFeaturedFor(rows)
             roadDays = roadDays + rows
             roadFrom = start
             return true
@@ -453,7 +444,7 @@ fun VideosFeedScreen(navController: NavController) {
                                     item(key = "day-${discipline}-${day.date}") {
                                         Text(
                                             text = DateFormatting.formatDateLongContent(day.date),
-                                            style = CCText.S13,
+                                            style = CCText.S12,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier
@@ -500,6 +491,11 @@ fun VideosFeedScreen(navController: NavController) {
                                                 onClick = { haptic(Haptics.Event.PrimaryAction); loadMore() },
                                                 enabled = !loadingMore,
                                                 shape = RoundedCornerShape(CCRadius.Control),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = MaterialTheme.colorScheme.surface,
+                                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                                ),
                                                 modifier = Modifier.semantics {
                                                     if (loadingMore) contentDescription = LocaleHolder.t("Cargando más carreras", "Loading more races")
                                                 },
@@ -554,21 +550,24 @@ fun VideosFeedScreen(navController: NavController) {
  */
 @Composable
 private fun DisciplineSelector(active: String, roadFirst: Boolean, onSelect: (String) -> Unit) {
-    val cx = CX to LocaleHolder.t("Ciclocross", "Cyclocross")
     val road = ROAD to LocaleHolder.t("Carretera", "Road")
+    val cx = CX to LocaleHolder.t("Ciclocross", "Cyclocross")
     val options = if (roadFirst) listOf(road, cx) else listOf(cx, road)
     CCSegmentedRow(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
     ) {
-        options.forEachIndexed { index, (key, label) ->
-            SegmentedButton(
-                colors = ccSegmentedColors(),
+        options.forEach { (key, label) ->
+            CCSegment(
                 selected = active == key,
                 onClick = { if (active != key) onSelect(key) },
-                shape = CCSegmentedShape,
-                icon = {},
+                modifier = Modifier.weight(1f),
             ) {
-                Text(label, style = CCText.S13, maxLines = 1)
+                Text(
+                    label,
+                    style = CCText.S14,
+                    fontWeight = if (active == key) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -636,20 +635,23 @@ private fun VideoFeedSidebarRow(entry: VideoFeedEntry, isSelected: Boolean, onCl
         VideoFeedEntryLabel(
             entry = entry,
             modifier = Modifier
-                .then(if (isSelected) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)) else Modifier)
+                .then(if (isSelected) Modifier.background(MaterialTheme.colorScheme.brandSoft) else Modifier)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics(mergeDescendants = true) { selected = isSelected },
         ) {}
     }
 }
 
-/** Logo y bandera, carrera y subtítulo de una entrada, con su accesorio a la derecha. */
+/** Logo, carrera con bandera en línea y subtítulo de una entrada, con su accesorio a la derecha. */
 @Composable
 private fun VideoFeedEntryLabel(
     entry: VideoFeedEntry,
     modifier: Modifier = Modifier,
     accessory: @Composable () -> Unit,
 ) {
+    val showsLogo = !entry.logoUrl.isNullOrBlank() || entry.placeholderLogo
+    val showsFlag = !entry.countryCode.isNullOrBlank()
+    val flagIsLogo = !showsLogo && showsFlag
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -658,24 +660,56 @@ private fun VideoFeedEntryLabel(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier.width(36.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+        Box(
+            modifier = Modifier.size(36.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            RaceLogo(url = entry.logoUrl, size = 36.dp, placeholder = entry.placeholderLogo)
-            if (entry.countryCode != null) CountryFlag(countryCode = entry.countryCode)
+            if (flagIsLogo) {
+                CountryFlag(countryCode = entry.countryCode, height = 21.dp, outlined = true)
+            } else {
+                RaceLogo(url = entry.logoUrl, size = 36.dp, placeholder = entry.placeholderLogo)
+            }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(entry.name, style = CCText.S16, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    entry.name,
+                    style = CCText.S16,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (showsFlag && !flagIsLogo) {
+                    CountryFlag(countryCode = entry.countryCode, height = 12.dp, outlined = true)
+                }
+                val cxRace = entry.cxRace
+                val roadRace = entry.roadRace
+                if (cxRace != null) {
+                    val classBadge = CxPresentation.raceClass(cxRace.raceClass, LocaleHolder.current.language == "en")
+                    if (classBadge.isNotEmpty()) {
+                        CategoryBadge(category = classBadge, height = 20.dp)
+                    }
+                } else if (
+                    roadRace != null &&
+                    roadRace.gender == "female" &&
+                    roadRace.uciCategory?.endsWith("WWT") != true &&
+                    !RaceLogic.nameImpliesFemale(roadRace.name)
+                ) {
+                    FemaleBadge()
+                }
+            }
             if (entry.cxRace != null) {
                 // Como en Hoy y Últimos resultados: torneo en negrita y color
                 // principal, manga en negrita y gris, sede normal.
                 if (entry.subtitle.isNotEmpty()) {
-                    CxMetaLine(entry.tournamentName, entry.roundLabel, entry.venue, style = CCText.S13, emphasize = true)
+                    CxMetaLine(entry.tournamentName, entry.roundLabel, entry.venue, style = CCText.S14, emphasize = true)
                 }
             } else if (entry.subtitle.isNotEmpty()) {
-                // Como en Últimos resultados: etapa y distancia en seminegrita.
+                // Como en Últimos resultados: etapa y distancia en seminegrita (14 sp).
                 Text(
                     buildAnnotatedString {
                         listOfNotNull(entry.stageLabel.takeIf { it.isNotEmpty() }, entry.distanceLabel).forEachIndexed { index, part ->
@@ -684,7 +718,7 @@ private fun VideoFeedEntryLabel(
                         }
                     },
                     inlineContent = metaSeparatorContent(),
-                    style = CCText.S13,
+                    style = CCText.S14,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -704,7 +738,7 @@ private fun VideoFeedGoButton(entry: VideoFeedEntry, onGo: () -> Unit) {
         else -> LocaleHolder.t("Ir a la etapa", "Go to stage")
     }
     TextButton(onClick = onGo, modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp)) {
-        Text("$goLabel ›", style = CCText.S13, fontWeight = FontWeight.SemiBold)
+        Text("$goLabel ›", style = CCText.S12, fontWeight = FontWeight.SemiBold)
     }
 }
 

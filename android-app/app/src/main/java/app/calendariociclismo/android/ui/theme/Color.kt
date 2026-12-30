@@ -47,15 +47,19 @@ object CCColors {
     val DarkTextMuted = Color(0xFFA9ADB5)
     // Lima de marca en oscuro (`--brand` de `css/tokens.css`); en claro sigue el azul.
     val DarkAccent = Color(0xFFB7F34A)
+    val DarkBrand = Color(0xFFB7F34A)
+    // Acento suave unificado (`--brand-soft` web / `AppTheme.brandSoft` iOS):
+    // rgba(183, 243, 74, 0.12) y su versión opaca sobre superficie oscura.
+    val DarkBrandSoft = Color(0x1FB7F34A)
+    val DarkBrandSoftSolid = Color(0xFF3A4530)
+    // Superficie neutra tintada (`--bg-tint` web / `AppTheme.surfaceTint` iOS).
+    val DarkSurfaceTint = Color(0xFF2E3036)
     val DarkRed = Color(0xFFFFB4AB)
     val DarkGreen = Color(0xFF6DD58C)
     val DarkBlue = Color(0xFF7FCFFF)
     val DarkOrange = Color(0xFFFFB77C)
-    // Fondo del segmento activo del SegmentedButton (secondaryContainer) — lima
-    // de marca al 15 % horneado sobre la superficie oscura DarkCard (el
-    // `--accent-dim` de la web), para sustituir el morado por defecto de M3.
-    // Texto/icono = DarkAccent.
-    val DarkSegmentedActive = Color(0xFF3A4530)
+    // Alias heredado de Material 3 `secondaryContainer` (= DarkBrandSoftSolid).
+    val DarkSegmentedActive = DarkBrandSoftSolid
 
     // ─── Light ───
     // `--bg` de la web y fondo de iOS: las tarjetas se separan por tono.
@@ -73,8 +77,15 @@ object CCColors {
     val LightText = Color(0xFF1F1F1F)
     val LightTextMuted = Color(0xFF5F6368)
     val LightAccent = Color(0xFF1A73E8)
-    // Texto en acento sobre el tinte de acento (`--accent-text` de la web): el
-    // #1A73E8 se quedaba en ~3,7:1 sobre el tinte del 15 %; este pasa 4,5:1.
+    val LightBrand = Color(0xFF1769E0)
+    // Acento suave unificado (`--brand-soft` web / `AppTheme.brandSoft` iOS):
+    // rgba(23, 105, 224, 0.10) y su versión opaca sobre blanco (`#DFEBFC`).
+    val LightBrandSoft = Color(0x1A1769E0)
+    val LightBrandSoftSolid = Color(0xFFDFEBFC)
+    // Superficie neutra tintada (`--bg-tint` web / `AppTheme.surfaceTint` iOS).
+    val LightSurfaceTint = Color(0xFFF3F5F8)
+    // Texto en acento sobre el tinte de acento (`--accent-text` de la web):
+    // #1560BD pasa 4,5:1 sobre `--brand-soft` y `#DFEBFC`.
     val LightAccentText = Color(0xFF1560BD)
     // Rojo y naranja algo más oscuros que `--red` y `--orange` de la web: se
     // usan como texto sobre su propio tinte y así pasan de 4,5:1.
@@ -82,10 +93,8 @@ object CCColors {
     val LightGreen = Color(0xFF137333)
     val LightBlue = Color(0xFF1A73E8)
     val LightOrange = Color(0xFF954C00)
-    // Fondo del segmento activo del SegmentedButton (secondaryContainer) — azul
-    // de marca al ~14% horneado sobre blanco (el segmento se rellena opaco), para
-    // sustituir el lavanda por defecto de M3. Texto/icono = LightAccent.
-    val LightSegmentedActive = Color(0xFFDFEBFC)
+    // Alias heredado de Material 3 `secondaryContainer` (= LightBrandSoftSolid).
+    val LightSegmentedActive = LightBrandSoftSolid
 
     // ─── Iconos de materiales de Próximas (css/proximas.css + tokens.css) ───
     // Solo el icono lleva color; el texto del botón va en onSurface.

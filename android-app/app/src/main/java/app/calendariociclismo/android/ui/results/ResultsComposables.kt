@@ -4,7 +4,9 @@ import app.calendariociclismo.android.ui.components.LocalRaceAccent
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.components.JerseyIcon
 import app.calendariociclismo.android.ui.components.LocalRiderJerseys
-import app.calendariociclismo.android.ui.teams.TeamJerseyImage
+import app.calendariociclismo.android.ui.components.ResultTeamMark
+import app.calendariociclismo.android.ui.components.ResultTeamMarkSize
+import app.calendariociclismo.android.ui.teams.cxRiderLink
 import app.calendariociclismo.android.ui.teams.riderLink
 import app.calendariociclismo.android.ui.teams.rowTeamLink
 import app.calendariociclismo.android.ui.teams.splitRowLinks
@@ -106,12 +108,14 @@ import app.calendariociclismo.android.ui.components.WholeWordText
 import app.calendariociclismo.android.ui.components.textWidthPx
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.components.MiniElevationProfile
+import app.calendariociclismo.android.ui.stage.ProfileThemes
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.startlist.TeamColorBands
 import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.UciResultsLogic
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.ui.theme.accentText
+import app.calendariociclismo.android.ui.theme.brandSoft
 
 // ── Etiqueta de la pestaña de clasificación ────────────────────────
 @Composable
@@ -212,6 +216,7 @@ private fun ResultsStageDataCard(
                         waypoints = raceDay.profileWaypoints.orEmpty(),
                         primaryType = raceDay.primaryType,
                         forceCompleted = true,
+                        themeName = ProfileThemes.name(race.slug, raceDay.slug),
                     )
                 }
             }
@@ -353,7 +358,7 @@ private fun StageBandCell(
     val race = LocalRaceAccent.current
     Box(
         modifier = modifier
-            .background(if (selected) race?.fill ?: colors.primary.copy(alpha = 0.15f) else Color.Transparent)
+            .background(if (selected) race?.fill ?: colors.brandSoft else Color.Transparent)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = accessibilityLabel },
         contentAlignment = Alignment.Center,
@@ -460,7 +465,7 @@ internal fun ResultsClassTabsBar(
         val tint = UciResultsLogic.classificationColor(config)?.let {
             app.calendariociclismo.android.ui.theme.colorFromHex(it)
         }
-        BandCell(st.classKind, bandCellWidth(measurer, density, label, CCText.S13, 48.dp)) { cellModifier ->
+        BandCell(st.classKind, bandCellWidth(measurer, density, label, CCText.S14, 48.dp)) { cellModifier ->
             ClassBandTab(label, st.classKind == activeClassKind, tint, cellModifier) { onSelectClass(st.classKind) }
         }
     }
@@ -492,7 +497,7 @@ private fun ClassBandTab(
     val race = LocalRaceAccent.current.takeIf { selected }
     Column(
         modifier = modifier
-            .background(race?.fill ?: Color.Transparent)
+            .background(if (selected) race?.fill ?: colors.brandSoft else Color.Transparent)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick),
     ) {
         Box(Modifier.fillMaxWidth().height(3.dp).background(tint ?: Color.Transparent))
@@ -500,16 +505,16 @@ private fun ClassBandTab(
             Text(
                 label,
                 modifier = Modifier.padding(horizontal = 8.dp),
-                style = CCText.S13,
+                style = CCText.S12,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                color = race?.ink ?: if (selected) colors.onSurface else colors.onSurfaceVariant,
+                color = race?.ink ?: if (selected) colors.accentText else colors.onSurfaceVariant,
                 maxLines = 1,
                 // Sin partir el rótulo: la celda mide su ancho natural y, si el
                 // redondeo la dejase un píxel corta, se recorta en vez de cortar letras.
                 softWrap = false,
             )
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected) race?.ink ?: colors.primary else Color.Transparent))
+        Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected && race == null) colors.accentText else Color.Transparent))
     }
 }
 
@@ -651,16 +656,18 @@ internal fun ResultsClassificationTab(
     tint: Color? = null,
     onClick: () -> Unit,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
-    val outline = MaterialTheme.colorScheme.outlineVariant
+    val colors = MaterialTheme.colorScheme
+    val accent = colors.accentText
+    val outline = colors.outlineVariant
     Tab(
         selected = selected,
         onClick = onClick,
-        selectedContentColor = MaterialTheme.colorScheme.onSurface,
-        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContentColor = colors.accentText,
+        unselectedContentColor = colors.onSurfaceVariant,
         modifier = Modifier
             .widthIn(min = 48.dp)
             .height(48.dp)
+            .background(if (selected) colors.brandSoft else Color.Transparent)
             // El filete del maillot y el subrayado de la activa se dibujan
             // sobre el tamaño final de la pestaña (el carril no fija anchos).
             .drawBehind {
@@ -684,7 +691,7 @@ internal fun ResultsClassificationTab(
         Text(
             text = label,
             modifier = Modifier.padding(horizontal = 10.dp),
-            style = CCText.S13,
+            style = CCText.S14,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -702,27 +709,32 @@ internal fun ResultsPublicationStatus(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 4.dp)
+            .heightIn(min = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (showClassificationLabel) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (showClassificationLabel) {
+                Text(
+                    classificationLabel,
+                    style = CCText.S16,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
             Text(
-                classificationLabel,
-                style = CCText.S16,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+                if (official) {
+                    if (LocaleHolder.shouldShowEnglishContent) "Official" else "Oficial"
+                } else {
+                    "Provisional"
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = CCText.S12,
+                modifier = Modifier.alignByBaseline(),
             )
         }
-        Text(
-            if (official) {
-                if (LocaleHolder.shouldShowEnglishContent) "Official" else "Oficial"
-            } else {
-                "Provisional"
-            },
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = CCText.S13,
-        )
         if (!official && UciResultsLogic.classificationIsUpdating(stage)) {
             val updatingLabel = if (LocaleHolder.shouldShowEnglishContent) {
                 "Classification updating"
@@ -767,7 +779,7 @@ internal fun ResultsLastUpdate(stage: RaceUciStage) {
         "$label: $time",
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = CCText.S13,
+        style = CCText.S12,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
@@ -1014,6 +1026,8 @@ internal fun ResultsClassificationTable(
     onColumnsResolved: ((ResultsColumns) -> Unit)? = null,
     /** Enlaza filas y nombres a fichas de Equipos (desactivado en ciclocross). */
     linkEntities: Boolean = true,
+    /** Enlaza filas y nombres de corredores a fichas CX (`CxRiderRepository`). */
+    cxRiderLinks: Boolean = false,
 ) {
     val sameTimeLabel = stringResource(R.string.results_same_time)
     // Saltos entre el aviso de una relegación y la fila del relegado.
@@ -1058,6 +1072,7 @@ internal fun ResultsClassificationTable(
                     displayValue = displayValue,
                     columns = columns,
                     linkEntities = linkEntities,
+                    cxRiderLinks = cxRiderLinks,
                     relegatedFrom = relegationMark?.fromRank,
                     onRelegationTap = relegationMark?.let { mark ->
                         {
@@ -1222,7 +1237,7 @@ private fun CancelledStageNotice() {
             )
             Text(
                 text = stringResource(R.string.race_stage_cancelled),
-                style = CCText.S13,
+                style = CCText.S12,
                 fontWeight = FontWeight.Bold,
                 color = red,
             )
@@ -1254,7 +1269,7 @@ private fun CarriedStandingsNotice(stage: RaceUciStage) {
             )
             Text(
                 text = stringResource(R.string.results_carried_standings, from),
-                style = CCText.S13,
+                style = CCText.S12,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -1322,7 +1337,7 @@ private fun ResultsTableHeaderRow(
 }
 
 private val TabularS14: TextStyle get() = CCText.S14.copy(fontFeatureSettings = "tnum")
-private val TabularS13: TextStyle get() = CCText.S13.copy(fontFeatureSettings = "tnum")
+private val TabularS13: TextStyle get() = CCText.S12.copy(fontFeatureSettings = "tnum")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1339,6 +1354,7 @@ private fun ResultsRow(
     /** Opacidad del resaltado tras un salto (0 sin resaltar). */
     highlight: (() -> Float)? = null,
     linkEntities: Boolean = true,
+    cxRiderLinks: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val teamColumn = columns.teamColumn
@@ -1352,7 +1368,9 @@ private fun ResultsRow(
     // nombre es su enlace. En ciclocross (`linkEntities = false`) no se enlaza.
     val split = splitRowLinks()
     val rowLink = when {
-        !linkEntities || split -> Modifier
+        split -> Modifier
+        cxRiderLinks -> Modifier.cxRiderLink(vm.linkRiderId)
+        !linkEntities -> Modifier
         vm.isTeamRow -> Modifier.teamLink(vm.team?.id)
         else -> Modifier.riderLink(vm.linkRiderId)
     }
@@ -1382,7 +1400,9 @@ private fun ResultsRow(
         val nameColor = if (vm.riderName.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
         // En tableta, el nombre abre la ficha del corredor (o del equipo, en la pestaña Equipos).
         val nameLink = when {
-            !linkEntities || !split -> Modifier
+            !split -> Modifier
+            cxRiderLinks -> Modifier.cxRiderLink(vm.linkRiderId)
+            !linkEntities -> Modifier
             vm.isTeamRow -> Modifier.teamLink(vm.team?.id)
             else -> Modifier.riderLink(vm.linkRiderId)
         }
@@ -1392,7 +1412,7 @@ private fun ResultsRow(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     if (vm.countryCode.isNotEmpty()) CountryFlag(countryCode = vm.countryCode, height = 13.dp)
                     if (!showTeam) {
-                        vm.team?.let { team -> ResultTeamMark(team, mixedTeams, height = 18.dp) }
+                        vm.team?.let { team -> ResultTeamMark(team, mixed = mixedTeams, height = ResultTeamMarkSize.Regular) }
                     }
                     RiderNameText(
                         vm.riderName.ifEmpty { "-" },
@@ -1427,7 +1447,7 @@ private fun ResultsRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (vm.countryCode.isNotEmpty()) CountryFlag(countryCode = vm.countryCode, height = 13.dp)
                 if (!showTeam) {
-                    vm.team?.let { team -> ResultTeamMark(team, mixedTeams, height = 18.dp) }
+                    vm.team?.let { team -> ResultTeamMark(team, mixed = mixedTeams, height = ResultTeamMarkSize.Regular) }
                 }
                 Text(
                     vm.riderName.ifEmpty { "-" },
@@ -1445,7 +1465,11 @@ private fun ResultsRow(
         }
 
         teamColumn?.let { width ->
-            Box(Modifier.width(width)) { if (vm.teamName.isNotEmpty()) ResultsRowTeam(vm, mixedTeams, split && linkEntities) }
+            Box(Modifier.width(width)) {
+                if (vm.teamName.isNotEmpty()) {
+                    ResultsRowTeam(vm, mixedTeams, split && linkEntities, markSize = ResultTeamMarkSize.Regular)
+                }
+            }
         }
 
         // Jerarquía compartida: puesto · identidad · [UCI] · resultado.
@@ -1562,27 +1586,21 @@ private fun RelegatedValueCell(
     }
 }
 
-/** En clasificaciones WT/WWT se muestra el maillot del equipo (con fallback a franjas). */
-internal val LocalUseResultTeamJerseys = compositionLocalOf { false }
-
-@Composable
-private fun ResultTeamMark(team: Team, mixedTeams: Boolean, height: Dp = 18.dp) {
-    val thumb = if (LocalUseResultTeamJerseys.current) team.jerseyThumbUrl else null
-    if (thumb != null) {
-        TeamJerseyImage(url = thumb, height = height)
-    } else if (team.hasResultBadge(mixedTeams)) {
-        TeamColorBands(team)
-    }
-}
+// `ResultTeamMark` es compartido en `ui/components/ResultTeamMark.kt` (global, sin `LocalUseResultTeamJerseys`).
 
 /** Colores y nombre del equipo: bajo el corredor o en su columna. */
 @Composable
-private fun ResultsRowTeam(vm: UciResultsLogic.ResultRowVM, mixedTeams: Boolean, split: Boolean) {
+private fun ResultsRowTeam(
+    vm: UciResultsLogic.ResultRowVM,
+    mixedTeams: Boolean,
+    split: Boolean,
+    markSize: Dp = ResultTeamMarkSize.Compact,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        vm.team?.let { team -> ResultTeamMark(team, mixedTeams, height = 16.dp) }
+        vm.team?.let { team -> ResultTeamMark(team, mixed = mixedTeams, height = markSize) }
         Text(
             vm.teamName,
             modifier = Modifier.rowTeamLink(vm.team?.id, split),
@@ -1610,7 +1628,7 @@ private fun UciPointsCell(points: Double?, modifier: Modifier) {
 @Composable
 private fun ResultValueCell(kind: UciResultsLogic.ValueKind, value: String, modifier: Modifier) {
     val (color, weight) = when (kind) {
-        UciResultsLogic.ValueKind.WINNER_TIME -> MaterialTheme.colorScheme.primary to FontWeight.Bold
+        UciResultsLogic.ValueKind.WINNER_TIME -> MaterialTheme.colorScheme.onSurface to FontWeight.Bold
         UciResultsLogic.ValueKind.POINTS -> MaterialTheme.colorScheme.onSurface to FontWeight.SemiBold
         else -> MaterialTheme.colorScheme.onSurfaceVariant to FontWeight.Normal
     }
@@ -1686,7 +1704,7 @@ private fun ResultsTttTable(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    team.team?.let { teamModel -> ResultTeamMark(teamModel, mixedTeams, height = 18.dp) }
+                    team.team?.let { teamModel -> ResultTeamMark(teamModel, mixed = mixedTeams, height = ResultTeamMarkSize.Regular) }
                     // Hasta dos líneas sin partir palabras: con letra grande el
                     // nombre del equipo no cabe en una.
                     WholeWordText(

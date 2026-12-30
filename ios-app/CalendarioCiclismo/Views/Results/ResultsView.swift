@@ -337,8 +337,7 @@ struct ResultsView: View {
             // contenido como en el resto de secciones; las pestañas de
             // clasificación quedan fijadas al recorrer los resultados.
             if let activeStage {
-                if horizontalSizeClass == .regular,
-                   viewWidth == 0 || viewWidth >= AdaptiveLayoutPolicy.detailThreshold,
+                if AdaptiveLayoutPolicy.usesContextColumn(width: viewWidth, isRegular: horizontalSizeClass == .regular),
                    let rd = headerRaceDay,
                    hasResultsStageContext(rd) {
                     HStack(alignment: .top, spacing: 16) {
@@ -376,8 +375,8 @@ struct ResultsView: View {
                 ScrollView { headerBlock(data) }
             }
         }
-        .environment(\.raceAccent, RaceAccent.forSlug(data.race.slug))
         .background(AppTheme.background)
+        .environment(\.raceAccent, RaceAccent.forSlug(data.race.slug))
     }
 
     /// Ficha general de la carrera, al principio del contenido desplazable,
@@ -483,10 +482,6 @@ struct ResultsView: View {
                                 onTeamsResolved: { teamsAvailable = $0 }
                             )
                             .environment(\.riderJerseys, data.jerseys.marks(stageRef: stage.id))
-                            .environment(\.useResultTeamJerseys, {
-                                let cat = data.race.uciCategory?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                                return cat == "UWT" || cat == "WWT" || cat.hasSuffix(".UWT") || cat.hasSuffix(".WWT")
-                            }())
                             .id(stage.id)
                             .padding(.horizontal)
                             .padding(.bottom, 16)
@@ -566,7 +561,10 @@ struct ResultsView: View {
             ? (data.race.countryCode?.uppercased() == "FR" ? "ribinou" : "sterrato")
             : "ports"
 
-        ResultsFittingRail(height: 60) {
+        Divider()
+            .padding(.horizontal, -16)
+            .padding(.top, 4)
+        ResultsFittingRail(height: 56) {
             NavigationLink(destination: StageDetailView(raceDayId: raceDay.id, raceIdHint: raceDay.raceId, titleHint: StageDetailView.title(raceName: data.race.localizedName, raceDay: raceDay))) {
                 ActionStripTile(
                     icon: "cc.cursor",
@@ -649,6 +647,8 @@ struct ResultsView: View {
                 resultsDocumentTile(ports, type: portsType)
             }
         }
+        .padding(.horizontal, -12)
+        .padding(.bottom, -10)
     }
 
     /// Documento de la tira: se abre en el navegador interno.
@@ -746,6 +746,7 @@ struct ResultsStageContext: View {
                                 summits: raceDay.profileSummits ?? [],
                                 waypoints: raceDay.profileWaypoints ?? [],
                                 tint: race.colorHex.map { Color(hex: $0) } ?? .accentColor,
+                                theme: .of(race: race, raceDay: raceDay),
                                 height: 58,
                                 primaryType: raceDay.primaryType,
                                 forceCompleted: true

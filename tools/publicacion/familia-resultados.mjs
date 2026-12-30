@@ -76,7 +76,7 @@ export async function crearFamiliaResultados({ lang, headerHtml, pie, huella }) 
   const H = await load('js/resultados-feed-html.js');
   const { cyclocrossAvailable, cyclocrossHome, seasonCalendarYear } = await load('js/services/today-season.js');
   const { FEED_PAGES, feedPageMeta, feedPagePath, pageGender, pagePeriod, pageView, viewPage } = await load('js/results/feed-pages.js');
-  const { WINS_FILTER_GROUPS, WINS_SEASONS, compactWinRows, newWinsState, winsBodyHtml } = await load('js/results/wins.js');
+  const { WINS_FILTER_GROUPS, WINS_SEASONS, compactWinRows, defaultWinsSeason, newWinsState, winsBodyHtml } = await load('js/results/wins.js');
   const { riderLinkUrl, teamLinkUrl } = await load('js/shared/urls.js');
   const { uciRankingSeasonYear } = await load('js/results/uci-team-ranking.js');
   const { feedPageHead } = await load('tools/site/results-views.mjs');
@@ -171,9 +171,10 @@ export async function crearFamiliaResultados({ lang, headerHtml, pie, huella }) 
       feed.victorias.filter(fila => fila.season === anio), fila => (fila.entity === 'team' ? teamLinkUrl(fila.id) : riderLinkUrl(fila.id)))]));
     // Victorias y los ránkings pesan más que el resto de la página: fuera de la suya van aparte y se
     // traen sin esperar a usarlos. Cada panel lleva el nombre de su página.
+    const winsSeasonInicial = defaultWinsSeason(victorias);
     const aparte = {};
     for (const genero of ['male', 'female']) {
-      aparte[viewPage('wins', genero)] = winsBodyHtml(victorias[WINS_SEASONS[0]], { gender: genero, state: newWinsState(), isEn });
+      aparte[viewPage('wins', genero)] = winsBodyHtml(victorias[winsSeasonInicial], { gender: genero, state: newWinsState(winsSeasonInicial), isEn });
       aparte[viewPage('ranking', genero)] = H.rankingBodyHtml(feed.uci_team_rankings, genero, isEn);
       aparte[viewPage('ranking', genero, 'triennial')] = H.rankingBodyHtml(feed.uci_team_triennial_rankings, genero, isEn, 'triennial');
     }
@@ -227,7 +228,7 @@ export async function crearFamiliaResultados({ lang, headerHtml, pie, huella }) 
       const clave = `resultados-${lang}/${pagina === 'latest' ? 'feed' : pagina}`;
       const head = feedPageHead(shell.head, pagina, lang, temporadas).replace('</head>', `<style>#resultsContent[data-fijada] #resultsFeedPanel{visibility:hidden}@media(min-width:761px){#resultsContent:not([data-colocado]) #resultsFeedPanel{visibility:hidden}}</style><noscript><style>#resultsContent #resultsFeedPanel{visibility:visible!important}</style></noscript><meta name="cc:clave" content="${clave}"><meta name="cc:v" content="${version}"></head>`);
       const atributos = `id="resultsContent" data-publicada="${version}" data-hoy="${hoy}" data-lang="${lang}" data-pagina="${pagina}"${pagina === 'latest' ? ' data-portada' : ''}`
-        + ` data-desde="${desde}" data-cx-desde="${cxDesde}" data-cx-primera="${attr(entradasCx.at(-1)?.date || '')}"`
+        + ` data-desde="${desde}" data-cx-desde="${cxDesde}" data-cx-primera="${attr(entradasCx.at(-1)?.date || '')}" data-wins-season="${winsSeasonInicial}"`
         + ` data-filtro-vacio="${attr(isEn ? 'No results with these filters in this period.' : 'No hay resultados con estos filtros en este periodo.')}"`
         + ` data-mas="${attr(isEn ? 'Load more results' : 'Cargar más resultados')}" data-cargando="${attr(isEn ? 'Loading…' : 'Cargando…')}"`
         + ` data-error="${attr(isEn ? 'Unable to load more results. Try again.' : 'No se pudieron cargar más resultados. Inténtalo de nuevo.')}"`;

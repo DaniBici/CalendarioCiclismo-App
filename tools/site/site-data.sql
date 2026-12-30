@@ -45,7 +45,8 @@ select
                                 where t.id = c."tournamentId" and t."seasonKey" = c."seasonKey"),
             'cx_race_categories', coalesce((select json_agg(json_build_object('category', k.category,
                                  'dateKey', k."dateKey", 'startTimeUtc', k."startTimeUtc",
-                                 'isCancelled', k."isCancelled", 'resultsStatus', k."resultsStatus"))
+                                 'isCancelled', k."isCancelled", 'resultsStatus', k."resultsStatus",
+                                 'startlistImportedAt', k."startlistImportedAt"))
                                  from cx_race_categories k where k."raceId" = c.id), '[]'),
             'cx_videos', coalesce((select json_agg(json_build_object('id', v.id, 'url', v.url))
                                  from cx_videos v where v."raceId" = c.id), '[]')

@@ -62,18 +62,18 @@ export function viewPage(view, gender = 'male', period = 'annual') {
  */
 export function feedPageMeta(page, lang, { cxSeason, rankingSeason }) {
   const en = lang === 'en';
-  const suffix = en ? ' - Calendario Ciclismo' : ' - Calendario Ciclismo App';
+  const suffix = ' - Calendario Ciclismo';
   const next = Number(rankingSeason) + 1;
   const winsSeason = TEMPORADA_EQUIPOS;
   const texts = {
     latest: en ? {
       h1: 'Latest cycling results',
-      title: 'Latest cycling results: stages and one-day races',
-      description: 'Latest professional cycling results: stages and one-day classics in reverse chronological order, with winners and full classifications.',
+      title: 'Cycling Results Today: Standings and Cyclocross',
+      description: 'Cycling results today and full classifications: stage, classic and cyclocross winners updated daily, plus wins and UCI team rankings.',
     } : {
       h1: 'Últimos resultados de ciclismo',
-      title: 'Últimos resultados de ciclismo: etapas y clásicas',
-      description: 'Últimos resultados del ciclismo profesional: etapas y clásicas en orden cronológico inverso, con ganador y clasificaciones completas.',
+      title: 'Resultados ciclismo hoy: clasificaciones y ciclocross',
+      description: 'Resultados de ciclismo hoy y clasificaciones completas: ganadores de etapas, clásicas y resultados de ciclocross hoy actualizados al instante.',
     },
     cx: en ? {
       h1: `Cyclocross results ${cxSeason}`,

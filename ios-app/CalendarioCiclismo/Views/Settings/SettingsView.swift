@@ -185,7 +185,7 @@ struct SettingsView: View {
     private var notificationCategoriesCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(localeService.t("Tipos de notificación", "Notification types"))
-                .ccFont(.s13, weight: .semibold)
+                .ccFont(.s12, weight: .semibold)
                 .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal, 4)
@@ -273,7 +273,7 @@ struct SettingsView: View {
     private var raceFollowCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(localeService.t("Carreras y jornadas", "Races and stages"))
-                .ccFont(.s13, weight: .semibold)
+                .ccFont(.s12, weight: .semibold)
                 .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(AppTheme.textMuted)
                 .padding(.horizontal, 4)
@@ -281,15 +281,20 @@ struct SettingsView: View {
 
             VStack(spacing: 0) {
                 // Selector de modo
-                Picker(localeService.t("Modo", "Mode"), selection: Binding(
-                    get: { raceFollow.followMode },
-                    set: { raceFollow.setMode($0) }
-                )) {
-                    Text(localeService.t("Todas", "All")).tag(RaceFollowService.FollowMode.followAll)
-                    Text(localeService.t("Seleccionadas", "Selected")).tag(RaceFollowService.FollowMode.followRaces)
-                    Text(localeService.t("Por filtros", "By filters")).tag(RaceFollowService.FollowMode.followFilters)
-                }
-                .pickerStyle(.segmented)
+                CCSegmentedControl(
+                    title: localeService.t("Modo", "Mode"),
+                    options: [
+                        CCSegmentOption(value: RaceFollowService.FollowMode.followAll, label: localeService.t("Todas", "All")),
+                        CCSegmentOption(value: RaceFollowService.FollowMode.followRaces, label: localeService.t("Seleccionadas", "Selected")),
+                        CCSegmentOption(value: RaceFollowService.FollowMode.followFilters, label: localeService.t("Por filtros", "By filters")),
+                    ],
+                    selection: Binding(
+                        get: { raceFollow.followMode },
+                        set: { raceFollow.setMode($0) }
+                    ),
+                    fillWidth: true,
+                    fontScale: .s12
+                )
                 .padding(12)
 
                 Divider()
@@ -639,21 +644,22 @@ struct SettingsView: View {
     }
 
     private var languageSelectorCard: some View {
-        Picker(localeService.t("Idioma", "Language"), selection: Binding(
-            get: { localeService.current },
-            set: { option in
-                guard option != localeService.current else { return }
-                localeService.setLocale(option)
-                Haptics.play(.selection)
-                AccessibilityAnnouncement.announce("\(LocaleService.t("Idioma", "Language")): \(option.label)")
-                Task { await manager.healSubscriptionIfNeeded() }
-            }
-        )) {
-            ForEach(LocaleService.AppLocale.allCases) { option in
-                Text(option.label).tag(option)
-            }
-        }
-        .pickerStyle(.segmented)
+        CCSegmentedControl(
+            title: localeService.t("Idioma", "Language"),
+            options: LocaleService.AppLocale.allCases.map { CCSegmentOption(value: $0, label: $0.label) },
+            selection: Binding(
+                get: { localeService.current },
+                set: { option in
+                    guard option != localeService.current else { return }
+                    localeService.setLocale(option)
+                    Haptics.play(.selection)
+                    AccessibilityAnnouncement.announce("\(LocaleService.t("Idioma", "Language")): \(option.label)")
+                    Task { await manager.healSubscriptionIfNeeded() }
+                }
+            ),
+            fillWidth: true,
+            hapticOnChange: false
+        )
         .accessibilityIdentifier("language_picker")
     }
 
@@ -675,20 +681,21 @@ struct SettingsView: View {
     }
 
     private var themeSelectorCard: some View {
-        Picker(localeService.t("Tema", "Theme"), selection: Binding(
-            get: { themeService.preference },
-            set: { option in
-                guard option != themeService.preference else { return }
-                themeService.setPreference(option)
-                Haptics.play(.selection)
-                AccessibilityAnnouncement.announce("\(LocaleService.t("Tema", "Theme")): \(option.label)")
-            }
-        )) {
-            ForEach(ThemeService.ThemePreference.allCases) { option in
-                Text(option.label).tag(option)
-            }
-        }
-        .pickerStyle(.segmented)
+        CCSegmentedControl(
+            title: localeService.t("Tema", "Theme"),
+            options: ThemeService.ThemePreference.allCases.map { CCSegmentOption(value: $0, label: $0.label) },
+            selection: Binding(
+                get: { themeService.preference },
+                set: { option in
+                    guard option != themeService.preference else { return }
+                    themeService.setPreference(option)
+                    Haptics.play(.selection)
+                    AccessibilityAnnouncement.announce("\(LocaleService.t("Tema", "Theme")): \(option.label)")
+                }
+            ),
+            fillWidth: true,
+            hapticOnChange: false
+        )
         .accessibilityIdentifier("theme_picker")
     }
 

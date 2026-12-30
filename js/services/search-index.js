@@ -20,7 +20,7 @@ import { fetchAllRows, fetchAllRowsParallel } from './paged-query.js';
 import { readCache, writeCache } from './local-cache.js';
 import { annotateDoubleSectors } from './races.js';
 import { categoryRank } from './race-order.js';
-import { cxClassRank } from '../cx/presentation.js';
+import { cxClassRank, cxSeason } from '../cx/presentation.js';
 import { cxIsHidden } from './cx-data.js';
 import { PROFILE_PROBE_COLUMN, hasRenderableElevationProfile } from '../stage/profile-availability.js';
 import { foldName } from '../name-fold.js';
@@ -122,9 +122,31 @@ export function buildRiderIndex(riderRows, teams) {
   });
 }
 
+/** Corredores de ciclocross con ficha propia (evitando duplicar duales ya presentes en carretera). */
+export function buildCxRiderIndex(rows, roadRiders = []) {
+  const roadIds = new Set(roadRiders.map(r => r.riderId));
+  const out = [];
+  for (const r of rows || []) {
+    if (!r?.riderId) continue;
+    if (r.hasRoadPage || (r.roadRiderId && roadIds.has(r.roadRiderId))) continue;
+    const name = `${(r.firstName || '').trim()} ${(r.lastName || '').trim()}`.trim();
+    if (!name) continue;
+    out.push({
+      riderId: r.riderId,
+      name,
+      nationality: r.nationality || '',
+      photoThumbUrl: r.photoThumbUrl || null,
+      teamName: r.teamName || '',
+      teamCategory: r.teamCategory || '',
+    });
+  }
+  return out;
+}
+
 async function readIndex(client, todayKey) {
   const [first, , last] = searchYears(todayKey);
-  const [races, days, cx, seasons, prevSeasons, riderRes] = await Promise.all([
+  const cxSeasonKey = cxSeason(new Date(`${todayKey}T12:00:00Z`));
+  const [races, days, cx, seasons, prevSeasons, riderRes, cxRiderRes] = await Promise.all([
     fetchAllRowsParallel(() => client.from('races').select(RACE_COLUMNS).in('year', searchYears(todayKey)).order('id')),
     fetchAllRowsParallel(() => client.from('race_days').select(DAY_COLUMNS)
       .eq('editorialStatus', 'published').gte('dateKey', `${first}-01-01`).lte('dateKey', `${last}-12-31`).order('id')),
@@ -134,12 +156,17 @@ async function readIndex(client, todayKey) {
     typeof client.rpc === 'function'
       ? fetchAllRows(() => client.rpc('season_team_riders', { p_season: SEASON }).order('riderId'), 1000).then(data => ({ data })).catch(() => ({ data: [] }))
       : Promise.resolve({ data: [] }),
+    typeof client.rpc === 'function'
+      ? fetchAllRows(() => client.rpc('cx_season_riders', { p_season_key: cxSeasonKey }).order('riderId'), 1000).then(data => ({ data })).catch(() => ({ data: [] }))
+      : Promise.resolve({ data: [] }),
   ]);
   const teams = buildTeamIndex(seasons, prevSeasons);
-  return { ...buildRoadIndex(races, days), cx: buildCxIndex(cx), teams, riders: buildRiderIndex(riderRes?.data || [], teams) };
+  const riders = buildRiderIndex(riderRes?.data || [], teams);
+  const cxRiders = buildCxRiderIndex(cxRiderRes?.data || [], riders);
+  return { ...buildRoadIndex(races, days), cx: buildCxIndex(cx), teams, riders, cxRiders };
 }
 
-const CACHE_KEY = todayKey => `buscador:v3:${todayKey.slice(0, 4)}`;
+const CACHE_KEY = todayKey => `buscador:v4:${todayKey.slice(0, 4)}`;
 
 /** Índice del buscador: de la copia local si es reciente; si no, de la red (con la copia como respaldo). */
 export async function loadSearchIndex(client, todayKey) {
@@ -149,7 +176,7 @@ export async function loadSearchIndex(client, todayKey) {
   try {
     const index = await readIndex(client, todayKey);
     // Nunca cachear un índice completamente vacío (ej. respuesta anómala o cliente sin datos).
-    if (index.road.length || index.cx.length || index.teams.length || (index.riders?.length || 0)) writeCache(key, index);
+    if (index.road.length || index.cx.length || index.teams.length || (index.riders?.length || 0) || (index.cxRiders?.length || 0)) writeCache(key, index);
     return index;
   } catch (error) {
     if (cached) return cached.data;
@@ -209,6 +236,14 @@ export function prepareEntries(index, lang) {
       rank: (DIVISIONS.indexOf(rider.teamCategory) * 10000) + (rider.uciRank ?? 9999),
     });
   }
+  for (const rider of (index.cxRiders || [])) {
+    entries.push({
+      kind: 'cx-rider', rider,
+      main: fold(rider.name), extra: fold(rider.teamName),
+      start: '', end: '',
+      rank: 50000 + (rider.teamCategory === 'UCI' ? 0 : 1000),
+    });
+  }
   return entries;
 }
 
@@ -224,7 +259,7 @@ function textScore(entry, words, joined) {
 }
 
 // Equipos y corredores antes que pruebas (-1); después, lo que está en curso o por venir (0) y lo disputado (1).
-const band = (entry, todayKey) => (entry.kind === 'team' || entry.kind === 'rider') ? -1 : (entry.end >= todayKey ? 0 : 1);
+const band = (entry, todayKey) => (entry.kind === 'team' || entry.kind === 'rider' || entry.kind === 'cx-rider') ? -1 : (entry.end >= todayKey ? 0 : 1);
 
 function compareResults(a, b, todayKey) {
   if (b.score !== a.score) return b.score - a.score;

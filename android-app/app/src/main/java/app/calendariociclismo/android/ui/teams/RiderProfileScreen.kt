@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -56,8 +57,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import app.calendariociclismo.android.data.model.TeamsRiderProfile
 import app.calendariociclismo.android.data.model.TeamsRiderResult
@@ -70,11 +73,14 @@ import app.calendariociclismo.android.ui.components.DetailTopBar
 import app.calendariociclismo.android.ui.components.MetaSeparator
 import app.calendariociclismo.android.ui.components.MetaSeparatorGap
 import app.calendariociclismo.android.ui.components.metaSeparated
+import app.calendariociclismo.android.ui.components.ResultTeamMark
+import app.calendariociclismo.android.ui.components.ResultTeamMarkSize
 import app.calendariociclismo.android.ui.components.metaSeparatorContent
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.navigation.selectTab
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.startlist.TeamColorBands
+import app.calendariociclismo.android.ui.theme.accentText
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
@@ -95,6 +101,9 @@ fun RiderProfileScreen(navController: NavController, riderId: String) {
     val openRace = rememberRaceOpener(navController)
     val repository = app.teamsRepository
     val directory by repository.directory.collectAsState()
+    val cxDirectory by app.cxRiderRepository.directory.collectAsState()
+    LaunchedEffect(riderId) { runCatching { app.cxRiderRepository.loadDirectory() } }
+    val dualCxRiderId = cxDirectory?.cxRiderIdForRoad(riderId)
     var directoryLoaded by remember { mutableStateOf(directory != null) }
     var attempt by remember { mutableIntStateOf(0) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -155,6 +164,22 @@ fun RiderProfileScreen(navController: NavController, riderId: String) {
                 onBack = { navController.popBackStack() },
                 title = name,
                 modifier = Modifier.statusBarsPadding(),
+                titleHorizontalPadding = if (dualCxRiderId != null) 108.dp else 96.dp,
+                actions = {
+                    if (dualCxRiderId != null) {
+                        RiderDisciplineSwitch(
+                            active = RiderProfileDiscipline.ROAD,
+                            onSelect = {
+                                if (it == RiderProfileDiscipline.CX) {
+                                    navController.navigate(Routes.cxRider(dualCxRiderId)) {
+                                        popUpTo(Routes.RIDER) { inclusive = true }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
+                },
             )
         },
     ) { padding ->
@@ -293,16 +318,34 @@ private fun RiderContent(
                     }
                 }
 
-                val resultsTopGap = if (includeHeader || upcoming.isNotEmpty() || profile.wins.isNotEmpty()) 20.dp else 0.dp
+                if (profile.results.isNotEmpty()) {
+                    val activeSeason = when (mode) {
+                        is TeamsLogic.ResultsMode.Tabs -> season ?: mode.seasons.first()
+                        is TeamsLogic.ResultsMode.Single -> mode.season ?: profile.results.maxOfOrNull { it.season }
+                        is TeamsLogic.ResultsMode.Stacked -> profile.results.maxOfOrNull { it.season }
+                    }
+                    if (activeSeason != null) {
+                        val seasonResults = profile.results.filter { it.season == activeSeason }
+                        item(key = "season-stats-$activeSeason") {
+                            RiderSeasonStatsCard(
+                                season = activeSeason,
+                                results = seasonResults,
+                                topPadding = if (includeHeader || upcoming.isNotEmpty() || profile.wins.isNotEmpty()) 20.dp else 0.dp,
+                            )
+                        }
+                    }
+                }
+
+                val resultsTopGap = if (includeHeader || upcoming.isNotEmpty() || profile.wins.isNotEmpty() || profile.results.isNotEmpty()) 20.dp else 0.dp
                 if (profile.results.isEmpty()) {
                     item(key = "results-title") {
                         TeamsSectionTitle(
                             LocaleHolder.t("Resultados", "Results"),
-                            modifier = Modifier.padding(top = resultsTopGap),
+                            topPadding = resultsTopGap,
                         )
                     }
                     item(key = "results-empty") {
-                        TeamsEmptyLine(LocaleHolder.t("Sin resultados en ${TeamsLogic.SEASON - 1} ni ${TeamsLogic.SEASON}.", "No results in ${TeamsLogic.SEASON - 1} or ${TeamsLogic.SEASON}."))
+                        TeamsEmptyLine(LocaleHolder.t("Todavía sin resultados.", "No results yet."))
                     }
                     return@LazyColumn
                 }
@@ -311,9 +354,8 @@ private fun RiderContent(
                     is TeamsLogic.ResultsMode.Single -> {
                         results = profile.results
                         item(key = "results-title") {
-                            ResultsTitleBar(
-                                title = LocaleHolder.t("Resultados", "Results") + (mode.season?.let { " $it" }.orEmpty()),
-                                summary = TeamsLogic.summary(profile.results),
+                            TeamsSectionTitle(
+                                LocaleHolder.t("Resultados", "Results") + (mode.season?.let { " $it" }.orEmpty()),
                                 topPadding = resultsTopGap,
                             )
                         }
@@ -323,7 +365,7 @@ private fun RiderContent(
                         item(key = "results-title") {
                             TeamsSectionTitle(
                                 LocaleHolder.t("Resultados", "Results"),
-                                modifier = Modifier.padding(top = resultsTopGap),
+                                topPadding = resultsTopGap,
                             )
                         }
                     }
@@ -333,7 +375,7 @@ private fun RiderContent(
                         item(key = "results-title") {
                             TeamsSectionTitle(
                                 LocaleHolder.t("Resultados", "Results"),
-                                modifier = Modifier.padding(top = resultsTopGap),
+                                topPadding = resultsTopGap,
                             )
                         }
                         item(key = "results-tabs") {
@@ -442,7 +484,7 @@ private fun RiderCompactHeader(
                     .fillMaxWidth()
                     .background(teamColors?.first ?: MaterialTheme.colorScheme.surface)
                     .padding(12.dp),
-                verticalAlignment = if (extraLargeFont) Alignment.Top else Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 RiderAvatar(
@@ -450,13 +492,13 @@ private fun RiderCompactHeader(
                     initials = TeamsLogic.initials(rider),
                     colors = teamColors,
                     size = 88.dp,
-                    modifier = if (teamColors != null) {
-                        Modifier.border(1.dp, teamColors.second.copy(alpha = 0.22f), RoundedCornerShape(CCRadius.Control))
-                    } else {
-                        Modifier
-                    },
+                    modifier = Modifier.border(
+                        1.dp,
+                        teamColors?.second?.copy(alpha = 0.22f) ?: MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(CCRadius.Control),
+                    ),
                 )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (extraLargeFont) 6.dp else 3.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (extraLargeFont) 6.dp else 2.dp)) {
                     // Línea 1: bandera + nombre (crece en alto con letra grande).
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -469,7 +511,7 @@ private fun RiderCompactHeader(
                         )
                         Text(
                             text = rider.name,
-                            style = CCText.S20,
+                            style = CCText.S20.copy(lineHeight = if (largeFont) 26.sp else 24.sp),
                             fontWeight = FontWeight.Bold,
                             color = primaryText,
                             maxLines = if (extraLargeFont) 3 else if (largeFont) 2 else 1,
@@ -495,7 +537,7 @@ private fun RiderCompactHeader(
                                 (rider.age?.let { LocaleHolder.t(", $it años", ", $it years old") }.orEmpty())
                             Text(
                                 birthText,
-                                style = CCText.S13,
+                                style = CCText.S12,
                                 color = muted,
                                 maxLines = 2,
                                 modifier = Modifier.semantics { contentDescription = birthSpoken },
@@ -511,7 +553,7 @@ private fun RiderCompactHeader(
                                     Text(
                                         metaSeparated(it),
                                         inlineContent = metaSeparatorContent(sepColor),
-                                        style = CCText.S13,
+                                        style = CCText.S12,
                                         fontWeight = FontWeight.Bold,
                                         color = primaryText,
                                         maxLines = 2,
@@ -519,7 +561,7 @@ private fun RiderCompactHeader(
                                 }
                                 rider.birthPlace?.let { place ->
                                     if (body != null) {
-                                        MetaSeparator(style = CCText.S13, color = sepColor)
+                                        MetaSeparator(style = CCText.S12, color = sepColor)
                                     }
                                     val placeSpoken = LocaleHolder.t("Lugar de nacimiento: ", "Place of birth: ") + place +
                                         (birthCountry?.let { " (${countryName(it)})" }.orEmpty())
@@ -531,7 +573,7 @@ private fun RiderCompactHeader(
                                         if (foreignBirth) CountryFlag(countryCode = birthCountry, height = 11.dp)
                                         Text(
                                             place,
-                                            style = CCText.S13,
+                                            style = CCText.S12,
                                             color = muted,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
@@ -560,7 +602,7 @@ private fun RiderCompactHeader(
                                     (rider.age?.let { LocaleHolder.t(", $it años", ", $it years old") }.orEmpty())
                                 Text(
                                     birthText,
-                                    style = CCText.S13,
+                                    style = CCText.S12,
                                     color = muted,
                                     maxLines = 1,
                                     softWrap = false,
@@ -575,7 +617,7 @@ private fun RiderCompactHeader(
                                     Text(
                                         metaSeparated(it),
                                         inlineContent = metaSeparatorContent(sepColor),
-                                        style = CCText.S13,
+                                        style = CCText.S12,
                                         fontWeight = FontWeight.Bold,
                                         color = primaryText,
                                         maxLines = 1,
@@ -598,7 +640,7 @@ private fun RiderCompactHeader(
                                         if (foreignBirth) CountryFlag(countryCode = birthCountry, height = 11.dp)
                                         Text(
                                             place,
-                                            style = CCText.S13,
+                                            style = CCText.S12,
                                             color = muted,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -640,15 +682,17 @@ private fun CareerToggle(expanded: Boolean, color: Color, onToggle: () -> Unit) 
     val state = if (expanded) LocaleHolder.t("Desplegado", "Expanded") else LocaleHolder.t("Plegado", "Collapsed")
     Row(
         modifier = Modifier
+            .heightIn(min = 20.dp)
             .clip(RoundedCornerShape(CCRadius.Control))
             .clickable(role = Role.Button, onClick = onToggle)
+            .padding(end = 4.dp)
             .semantics { stateDescription = state },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
             LocaleHolder.t("Trayectoria", "Team history"),
-            style = CCText.S13,
+            style = CCText.S12,
             color = color,
             maxLines = 1,
         )
@@ -676,7 +720,10 @@ private fun RiderDesktopCard(
         TeamsLogic.countryBase(birthCountry) != rider.countryCode?.let(TeamsLogic::countryBase)
     val heightText = TeamsLogic.heightText(rider.heightCm)
     val weightText = TeamsLogic.weightText(rider.weightKg)
-    CCCard(modifier = modifier) {
+    CCCard(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -688,6 +735,7 @@ private fun RiderDesktopCard(
                     initials = TeamsLogic.initials(rider),
                     colors = teamColors,
                     size = 96.dp,
+                    modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(CCRadius.Control)),
                 )
                 Row(
                     modifier = Modifier.weight(1f),
@@ -723,7 +771,7 @@ private fun RiderDesktopCard(
                 FactRow(label = LocaleHolder.t("Fecha", "Date")) {
                     Text(
                         birthText,
-                        style = CCText.S13,
+                        style = CCText.S12,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -744,7 +792,7 @@ private fun RiderDesktopCard(
                         if (foreignBirth) CountryFlag(countryCode = birthCountry, height = 12.dp)
                         Text(
                             place,
-                            style = CCText.S13,
+                            style = CCText.S12,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -758,7 +806,7 @@ private fun RiderDesktopCard(
                 FactRow(label = LocaleHolder.t("Altura", "Height")) {
                     Text(
                         it,
-                        style = CCText.S13,
+                        style = CCText.S12,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -770,7 +818,7 @@ private fun RiderDesktopCard(
                 FactRow(label = LocaleHolder.t("Peso", "Weight")) {
                     Text(
                         it,
-                        style = CCText.S13,
+                        style = CCText.S12,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -782,7 +830,7 @@ private fun RiderDesktopCard(
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text(
                         LocaleHolder.t("Trayectoria", "Team history"),
-                        style = CCText.S13,
+                        style = CCText.S12,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
                     )
@@ -803,7 +851,7 @@ private fun FactRow(label: String, value: @Composable () -> Unit) {
     ) {
         Text(
             text = label,
-            style = CCText.S13,
+            style = CCText.S12,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             modifier = Modifier.padding(end = 12.dp),
@@ -818,7 +866,10 @@ private fun HeaderLine(
     separatorColor: Color = MaterialTheme.colorScheme.outline,
     content: @Composable HeaderLineScope.() -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         HeaderLineScope(this, separatorColor).content()
     }
 }
@@ -831,7 +882,7 @@ private class HeaderLineScope(
     fun separator() {
         MetaSeparator(
             modifier = Modifier.padding(horizontal = MetaSeparatorGap),
-            style = CCText.S13,
+            style = CCText.S12,
             color = separatorColor,
         )
     }
@@ -849,6 +900,7 @@ private fun TeamLink(
 ) {
     Row(
         modifier = modifier
+            .heightIn(min = 20.dp)
             .clip(RoundedCornerShape(CCRadius.Control))
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
@@ -856,13 +908,17 @@ private fun TeamLink(
     ) {
         val thumb = team.jerseyThumbUrl
         if (thumb != null) {
-            TeamJerseyImage(url = thumb, height = if (compact) 16.dp else 20.dp)
+            ResultTeamMark(
+                jerseyThumbUrl = thumb,
+                fallbackTeam = null,
+                height = ResultTeamMarkSize.Regular,
+            )
         } else if (team.hasStripes) {
             TeamColorBands(true, team.badgeTorsoSides!!, team.badgeTorsoCenter!!, team.badgeShorts!!)
         }
         Text(
             text = team.name,
-            style = CCText.S13,
+            style = CCText.S12,
             fontWeight = FontWeight.Bold,
             color = textColor,
             maxLines = maxLines,
@@ -914,7 +970,100 @@ private fun SeasonTabs(
             onSelect = onSelect,
             modifier = Modifier.widthIn(max = tabWidth).fillMaxWidth(),
         )
-        SeasonSummaryText(summary)
+    }
+}
+
+/** Tarjeta «Temporada YYYY» con tres métricas neutras tabulares (Días de carrera | Puntos UCI | Victorias). */
+@Composable
+private fun RiderSeasonStatsCard(
+    season: Int,
+    results: List<TeamsRiderResult>,
+    topPadding: androidx.compose.ui.unit.Dp = 20.dp,
+) {
+    val summary = remember(results) { TeamsLogic.summary(results) }
+    val daysCount = remember(results) {
+        results.sumOf { result ->
+            val stages = result.rows.count { it.isStage && it.irm != "DNS" }
+            if (stages > 0) stages else if (result.irm != "DNS") 1 else 0
+        }
+    }
+    val winsCount = remember(results) {
+        results.sumOf { result ->
+            val rowWins = result.rows.count { it.isStage && it.position == 1 && it.irm.isNullOrBlank() }
+            val raceWin = if (result.position == 1 && result.irm.isNullOrBlank()) 1 else 0
+            raceWin + rowWins
+        }
+    }
+    val pointsVal = remember(summary) {
+        val raw = summary.pointsText.substringBefore(' ').ifBlank { "0" }
+        raw
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(top = topPadding)) {
+        Text(
+            text = LocaleHolder.t("Temporada $season", "$season Season"),
+            style = CCText.S16,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
+        )
+        SeasonStatsTripleCard(
+            items = listOf(
+                daysCount.toString() to LocaleHolder.t("Días de carrera", "Race days"),
+                pointsVal to LocaleHolder.t("Puntos UCI", "UCI points"),
+                winsCount.toString() to LocaleHolder.t("Victorias", "Wins"),
+            ),
+        )
+    }
+}
+
+/** Superficie neutra compartida de 3 métricas tabulares (usada por Ruta y CX). */
+@Composable
+internal fun SeasonStatsTripleCard(
+    items: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+) {
+    CCCard(
+        modifier = modifier.fillMaxWidth(),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEachIndexed { index, (value, label) ->
+                if (index > 0) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .heightIn(min = 32.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
+                        .semantics(mergeDescendants = true) {},
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = value,
+                        style = CCText.S20.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = label,
+                        style = CCText.S12,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -928,8 +1077,8 @@ internal fun SeasonSummaryText(summary: TeamsLogic.SeasonSummary, modifier: Modi
         verticalArrangement = Arrangement.spacedBy(2.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(summary.daysText, style = CCText.S13, fontWeight = FontWeight.Bold, color = muted, maxLines = 1)
-        MetaSeparator(modifier = Modifier.padding(horizontal = MetaSeparatorGap), style = CCText.S13)
-        Text(summary.pointsText, style = CCText.S13, fontWeight = FontWeight.Bold, color = muted, maxLines = 1)
+        Text(summary.daysText, style = CCText.S12, fontWeight = FontWeight.Bold, color = muted, maxLines = 1)
+        MetaSeparator(modifier = Modifier.padding(horizontal = MetaSeparatorGap), style = CCText.S12)
+        Text(summary.pointsText, style = CCText.S12, fontWeight = FontWeight.Bold, color = muted, maxLines = 1)
     }
 }

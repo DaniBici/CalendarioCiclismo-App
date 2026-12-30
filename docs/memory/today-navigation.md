@@ -77,22 +77,28 @@ CDM, Europeo, C1, C2, otros Continentales, CN y NAC (`cxClassRank` en la web,
 
 Tarjetas web: una sola estructura (logo | datos | horario, miniperfil en banda
 inferior) para carreras, carreras sin jornada, canceladas y descansos. Desde
-761 px la lista es una rejilla de dos columnas en la que todas las tarjetas
-reservan la banda del perfil y alinean su contenido arriba; la destacada ocupa
-la fila y lleva el perfil a una columna central. El DOM no cambia con el ancho.
-El ♀ junto a la categoría se omite si el nombre, la categoría WWT o el filtro
-femenino ya lo indican.
+761 px la lista es una rejilla de dos columnas donde cada pareja de la misma
+fila iguala su altura automáticamente. El DOM no cambia con el ancho. El ♀ junto
+a la categoría se omite si el nombre, la categoría WWT o el filtro femenino ya
+lo indican.
 
-Altura única de las tarjetas de carretera en las tres plataformas: todas miden
-lo que una tarjeta completa (relleno, nombre, cifras, una fila de etiquetas y
-banda del miniperfil), con o sin perfil, cifras, etiquetas o botón ☰. Web:
-`--road-card-h` en `css/app.css`. Apps: una plantilla invisible de la tarjeta
-completa, medida con las mismas tipografías (`heightTemplate` y
-`RaceCardMinHeightLayout` en iOS; `RaceCardHeightTemplate` y `RaceCardColumn` en
-Android), fija el alto mínimo y el perfil queda anclado al pie. Nombre, cifras y
-etiquetas ocupan una línea y las etiquetas que no caben se omiten. Al cambiar el
-relleno, las separaciones o las tipografías de la tarjeta, cambiar también la
-plantilla.
+Tarjetas de carretera en Hoy (6.1.2 y web de 2026-12-27): el nombre admite
+hasta dos líneas (16 medio en todos los anchos), con la
+categoría, el acceso a la competición y ♀ fluyendo en línea tras el texto o
+cayendo a la segunda línea cuando no caben en la primera. Las tarjetas con
+miniperfil comparten el alto mínimo de una tarjeta completa (banda de 40 en
+móvil y 58 en tableta/escritorio, con la escala Y común de
+`sparklineYBounds` / `MiniElevationProfile`: `padding = max(100, 300 - range·0,1)`,
+`yMin = max(0, minAlt - padding)`, `yMax = maxAlt + padding`): `--road-card-h` en `css/app.css` y
+plantilla invisible en apps (`heightTemplate` y `RaceCardMinHeightLayout` en
+iOS; `RaceCardHeightTemplate` y `RaceCardColumn` en Android), con el perfil
+anclado al pie. Las tarjetas sin perfil quedan compactas en una columna sin
+reservar el hueco de la banda, y en dos columnas igualan a su pareja de fila.
+Cifras y etiquetas ocupan una línea (las cifras usan todo el ancho cuando el
+título de dos líneas supera al horario; en web móvil, un subtítulo cuya ruta
+oculta no deja cifras se oculta para no abrir hueco bajo el título) y las
+etiquetas que no caben se omiten. Al cambiar el relleno, las separaciones o las
+tipografías de la tarjeta, cambiar también la plantilla.
 
 En web, «Hora Meta» también muestra la llegada prevista en las tarjetas, aunque
 la etapa aún no haya empezado. Al volver a Categoría o Hora TV se recupera la
@@ -355,8 +361,8 @@ Re-descarga sin togglear `isLoading`. Éxito → háptico `.success`.
   en Hoy sigue al día elegido); en ciclocross la fecha es texto (`agendaDateTextHtml`), porque Calendario es solo de carretera. Próximas no
   tenía fecha en la web: lleva la de hoy, como las apps. La pintan `js/app.js`, `js/ciclocross.js`, `js/proximas.js` y, en
   lo publicado, `familia-hoy.mjs`, `familia-portada.mjs` y `familia-proximas.mjs`.
-- En Calendario y Fichajes, hasta 760 px ningún destino de la barra está activo, y en Equipos la barra superior de móvil
-  lleva el título en vez de la marca: las tres llevan flecha de volver (`back-btn--movil`, que `headerHtml` pone sola si la
+- En Calendario y Fichajes, hasta 600 px ningún destino de la barra está activo: ambas llevan flecha de volver
+  (`back-btn--movil`, que `headerHtml` pone sola si la
   sección activa está en `BACK_MOVIL`); desde 761 px es el hueco invisible de siempre. Va a la página de origen si es del
   sitio y, si no, a la portada: `volverMovil` (`tools/publicacion/cliente/volver.js`) en lo publicado, que descarta las
   páginas cuya flecha lleva a la sección (fichas de Equipos, jornadas en Calendario), y `js/header.js` en el resto. Con la

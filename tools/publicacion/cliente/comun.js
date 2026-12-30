@@ -6,6 +6,13 @@ import { bindSearch } from '../../../js/header-search.js';
 
 export { volver, volverMovil } from './volver.js';
 
+function actualizarAnioPie() {
+  const pie = document.querySelector('.site-footer');
+  const linea = pie?.querySelector('.site-footer__legal') || pie?.querySelector(':scope > p');
+  const texto = linea?.firstChild?.nodeType === 3 ? linea.firstChild : null;
+  if (texto) texto.textContent = texto.textContent.replace(/(©\s*)\d{4}/, `$1${new Date().getFullYear()}`);
+}
+
 export function cabeceraFija() {
   const raiz = document.documentElement;
   const cabecera = document.getElementById('siteHeader');
@@ -15,6 +22,7 @@ export function cabeceraFija() {
   }).observe(cabecera);
   document.getElementById('navAppsBtn')?.addEventListener('click', evento => window.openAppsModal?.(evento));
   bindSearch(cabecera);
+  actualizarAnioPie();
 }
 
 /**

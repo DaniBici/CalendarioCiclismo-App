@@ -152,6 +152,22 @@ enum CyclocrossPresentation {
         guard CyclocrossLogic.timing(race: race, category: category, at: at).temporalState == .estimatedFinished else { return .time }
         return awaitsResults(race) ? .awaiting : .time
     }
+    /// Foco de estado en Hoy CX y Torneos: únicamente la manga en marcha (`live`)
+    /// del día actual mientras muestra la hora (nunca mangas futuras, días
+    /// pasados o futuros, ni mangas con resultados o canceladas). Espejo de
+    /// `cxCardFocusState` (`js/cx-agenda-html.js`).
+    static func isCategoryLiveOnCard(
+        race: CxRace,
+        category: CxCategory,
+        date: String,
+        at: Date,
+        todayKey: String? = nil
+    ) -> Bool {
+        let today = todayKey ?? DateFormatting.toDateKey(at)
+        guard date == today else { return false }
+        guard categoryCardState(race: race, category: category, at: at) == .time else { return false }
+        return CyclocrossLogic.timing(race: race, category: category, at: at).temporalState == .live
+    }
     /// Caja y horario de una categoría de la tarjeta (Hoy y torneo) abren sus
     /// dorsales mientras muestra la hora y tiene lista cargada; con copa,
     /// espera, aspa o sin lista conservan su destino (`cxCategoryOpensStartlist`
@@ -195,7 +211,7 @@ enum CyclocrossPresentation {
                 rank: vm.rank, rankBadge: vm.rankBadge, isOut: vm.isOut, riderName: vm.riderName, countryCode: vm.countryCode,
                 teamName: Team.selectionName(vm.countryCode, isEnglish: LocaleService.isEnglish) ?? "", team: nil,
                 uciPoints: vm.uciPoints, valueKind: vm.valueKind, valueText: vm.valueText, rowGap: vm.rowGap,
-                tie: vm.tie
+                globalRiderId: vm.globalRiderId, bib: vm.bib, tie: vm.tie
             )
         }
     }
@@ -386,7 +402,8 @@ enum CyclocrossPresentation {
         let badge = rank == nil ? (irm.map { UciResultsLogic.irmLabel($0, isEn: isEn) } ?? row.rankText ?? "–") : nil
         return UciResultsLogic.ResultRowVM(rank: rank, rankBadge: badge, isOut: rank == nil, riderName: row.riderDisplay,
             countryCode: row.isoCode2 ?? "", teamName: row.teamName ?? "", team: matcher.match(row.teamName), uciPoints: row.points,
-            valueKind: kind, valueText: value, rowGap: kind == .gap && value != "+0\"" ? value : "")
+            valueKind: kind, valueText: value, rowGap: kind == .gap && value != "+0\"" ? value : "",
+            globalRiderId: row.globalRiderId, bib: row.bib)
     }
     /// Bonificaciones concedidas en la ronda (X2O: sprint y vuelta rápida, en
     /// segundos): solo las filas con `bonusSeconds` positivo, que es 0 en las
@@ -407,13 +424,13 @@ enum CyclocrossPresentation {
                 let rank = UciResultsLogic.isAbandonIrm(irm) ? nil : row.rank
                 let badge = rank == nil ? (irm.map { UciResultsLogic.irmLabel($0, isEn: isEn) } ?? row.rankText ?? "–") : nil
                 return classificationRow(rank: rank, badge: badge, rider: row.riderDisplay, country: row.isoCode2, team: row.teamName,
-                                         matcher: matcher, points: nil, kind: .points, value: "\(row.bonusSeconds ?? 0)\"")
+                                         matcher: matcher, points: nil, kind: .points, value: "\(row.bonusSeconds ?? 0)\"", globalRiderId: row.globalRiderId)
             }
     }
     static func standingRow(_ row: CxStanding, mode: String, matcher: UciResultsLogic.TeamMatcher) -> UciResultsLogic.ResultRowVM {
         classificationRow(rank: row.rank, badge: nil, rider: row.riderDisplay, country: row.isoCode2, team: row.teamName, matcher: matcher,
                           points: nil, kind: mode == "points" ? .points : row.rank == 1 ? .winnerTime : .raw,
-                          value: mode == "time" ? CyclocrossLogic.duration(row.timeSeconds) : number(row.points))
+                          value: mode == "time" ? CyclocrossLogic.duration(row.timeSeconds) : number(row.points), globalRiderId: row.globalRiderId)
     }
     // MARK: - Generales de torneo
 
@@ -503,9 +520,10 @@ enum CyclocrossPresentation {
         }.sorted { $0.number < $1.number }
     }
     private static func classificationRow(rank: Int?, badge: String?, rider: String, country: String?, team: String?, matcher: UciResultsLogic.TeamMatcher, points: Double?,
-                                          kind: UciResultsLogic.ValueKind, value: String) -> UciResultsLogic.ResultRowVM {
+                                          kind: UciResultsLogic.ValueKind, value: String, globalRiderId: String? = nil) -> UciResultsLogic.ResultRowVM {
         UciResultsLogic.ResultRowVM(rank: rank, rankBadge: badge, isOut: rank == nil, riderName: rider, countryCode: country ?? "",
-                                   teamName: team ?? "", team: matcher.match(team), uciPoints: points, valueKind: kind, valueText: value, rowGap: "")
+                                   teamName: team ?? "", team: matcher.match(team), uciPoints: points, valueKind: kind, valueText: value, rowGap: "",
+                                   globalRiderId: globalRiderId)
     }
     static func link(_ value: String?) -> URL? {
         guard let value, let url = URL(string: value.trimmingCharacters(in: .whitespacesAndNewlines)), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else { return nil }
@@ -544,6 +562,45 @@ enum CyclocrossPresentation {
         let ownByCategory = byCategory(own) { $0.category }
         let fullRacesByCategory = byCategory(fullRaces) { $0.category }
         return ownByCategory + fullRacesByCategory
+    }
+
+    /// Filas del acordeón de Vídeos de la ficha CX, espejo de `videoMedia`
+    /// (`js/cx-race-html.js`) y `byCxOrder` (`js/services/video-feed-entries.js`):
+    /// vídeos propios por categoría canónica y tipo (completa, resumen, meta,
+    /// resto), emisiones de YouTube convertidas al final y, tras ellas, las
+    /// emisiones de Revive restantes de la región. Sin vídeos propios ni
+    /// convertidos devuelve vacío.
+    static func videoEntries(_ detail: CxDetail, allowedGroups: Set<String>? = nil, at now: Date = Date()) -> [StageVideoLogic.Entry] {
+        let groups = allowedGroups ?? RegionService.shared.allowedBroadcastGroups
+        let list = videos(detail, allowedGroups: groups)
+        guard !list.isEmpty else { return [] }
+        let broadcastIds = Set(detail.broadcasts.map(\.id))
+        let orderedVideos = list.enumerated().map { index, video -> (entry: StageVideoLogic.Entry, converted: Bool, rank: Int, index: Int) in
+            let converted = broadcastIds.contains(video.id)
+            let kind = converted ? "full" : VideosFeedLogic.cxVideoKind(video.title)
+            let titleEn = video.titleEn.flatMap { $0.isEmpty ? nil : $0 }
+            let entry = StageVideoLogic.Entry(
+                id: video.id, kind: kind, title: video.title, titleEn: titleEn,
+                channel: video.channel, url: video.url, embeddable: nil, country: nil,
+                sortOrder: video.sortOrder, converted: false
+            )
+            return (entry: entry, converted: converted, rank: categoryRank(video.category), index: index)
+        }.sorted { a, b in
+            let left = (a.converted ? 1 : 0, a.rank, StageVideoLogic.kindRank[a.entry.kind] ?? 3, a.index)
+            let right = (b.converted ? 1 : 0, b.rank, StageVideoLogic.kindRank[b.entry.kind] ?? 3, b.index)
+            return left < right
+        }.map(\.entry)
+        let revive = programmeMedia(detail, allowedGroups: groups, at: now).revive.map { link in
+            let title = link.category.map {
+                t("Carrera completa " + category($0), category($0) + " full race")
+            } ?? t("Retransmisión completa", "Full broadcast")
+            return StageVideoLogic.Entry(
+                id: "revive-\(link.id)", kind: "full", title: title, titleEn: title,
+                channel: link.title, url: link.url.absoluteString, embeddable: nil,
+                country: nil, sortOrder: 0, converted: false
+            )
+        }
+        return orderedVideos + revive
     }
     /// Rango de una categoría en TV, Revive y vídeos: lo común (sin categoría)
     /// delante (-1), después ME, WE, MU, WU, MJ y WJ, y una categoría

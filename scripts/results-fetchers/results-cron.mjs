@@ -271,6 +271,8 @@ const FICR_FETCH = join(HERE, 'ficr-results-fetch.mjs');
 const LAPCLIP_FETCH = join(HERE, 'lapclip-results-fetch.mjs');
 const ACN_FETCH = join(HERE, 'acn-results-fetch.mjs');
 const MEDIAPISTA_FETCH = join(HERE, 'mediapista-results-fetch.mjs');
+const AUSCYCLING_FETCH = join(HERE, 'auscycling-results-fetch.mjs');
+const CRONOCHIP_FETCH = join(HERE, 'cronochip-results-fetch.mjs');
 const SOUTHBOHEMIA_FETCH = join(HERE, 'southbohemia-results-fetch.mjs');
 const KYUSHU_FETCH = join(HERE, 'kyushu-results-fetch.mjs');
 const UPSERT = join(HERE, 'results-upsert.mjs');
@@ -503,7 +505,7 @@ async function main() {
   try {
     if (ONE_RACE) {
       const { rows } = await client.query(
-        `SELECT l."raceId", l."competitionId", l."uciRaceId", l."source", l."tissotCode", l."tissotEventNumber", l."matsportCode", l."matsportStage", l."raceresultCode", l."stsCode", l."stsArticleUrl", l."stsSkipClaxPoints", l."domtelCode", l."livetimingCode", l."classificacoesCode", l."infocityCode", l."sportsoftCode", l."eqtimingCode", l."asoUrl", l."manual_timingCode", l."colombiaCode", l."chronoraceCode", l."timingCode", l."belgianCyclingCode", l."evodataCode", l."chronoHrCode", l."manefficCode", l."bornanCode", l."atresultsCode", l."mikatimingCode", l."ficrCode", l."lapclipCode", l."acnCode", l."mediapistaCode", l."resultsFetchTopology" AS "fetchTopology", r.gender, r.year, r."raceFormat", r."resultsOnly",
+        `SELECT l."raceId", l."competitionId", l."uciRaceId", l."source", l."tissotCode", l."tissotEventNumber", l."matsportCode", l."matsportStage", l."raceresultCode", l."stsCode", l."stsArticleUrl", l."stsSkipClaxPoints", l."domtelCode", l."livetimingCode", l."classificacoesCode", l."infocityCode", l."sportsoftCode", l."eqtimingCode", l."asoUrl", l."manual_timingCode", l."colombiaCode", l."chronoraceCode", l."timingCode", l."belgianCyclingCode", l."evodataCode", l."chronoHrCode", l."manefficCode", l."bornanCode", l."atresultsCode", l."mikatimingCode", l."ficrCode", l."lapclipCode", l."acnCode", l."mediapistaCode", l."auscyclingCode", l."cronochipCode", l."resultsFetchTopology" AS "fetchTopology", r.gender, r.year, r."raceFormat", r."resultsOnly",
                 (SELECT jsonb_object_agg(x."stageNumber"::text, x."dateKey") FROM race_days x
                   WHERE x."raceId" = r.id AND x."stageNumber" IS NOT NULL AND x."isRestDay" = false) AS "stageDates",
                 (SELECT jsonb_agg(DISTINCT x."stageNumber") FROM race_days x
@@ -600,7 +602,7 @@ async function main() {
       )`;
       const { rows } = await client.query(
         `SELECT DISTINCT ON (l."raceId")
-                l."raceId", l."competitionId", l."uciRaceId", l."source", l."tissotCode", l."tissotEventNumber", l."matsportCode", l."matsportStage", l."raceresultCode", l."stsCode", l."stsArticleUrl", l."stsSkipClaxPoints", l."domtelCode", l."livetimingCode", l."classificacoesCode", l."infocityCode", l."sportsoftCode", l."eqtimingCode", l."asoUrl", l."manual_timingCode", l."colombiaCode", l."chronoraceCode", l."timingCode", l."belgianCyclingCode", l."evodataCode", l."chronoHrCode", l."manefficCode", l."bornanCode", l."atresultsCode", l."mikatimingCode", l."ficrCode", l."lapclipCode", l."acnCode", l."mediapistaCode", l."resultsFetchTopology" AS "fetchTopology", r.gender, r.year, r."raceFormat", r."resultsOnly",
+                l."raceId", l."competitionId", l."uciRaceId", l."source", l."tissotCode", l."tissotEventNumber", l."matsportCode", l."matsportStage", l."raceresultCode", l."stsCode", l."stsArticleUrl", l."stsSkipClaxPoints", l."domtelCode", l."livetimingCode", l."classificacoesCode", l."infocityCode", l."sportsoftCode", l."eqtimingCode", l."asoUrl", l."manual_timingCode", l."colombiaCode", l."chronoraceCode", l."timingCode", l."belgianCyclingCode", l."evodataCode", l."chronoHrCode", l."manefficCode", l."bornanCode", l."atresultsCode", l."mikatimingCode", l."ficrCode", l."lapclipCode", l."acnCode", l."mediapistaCode", l."auscyclingCode", l."cronochipCode", l."resultsFetchTopology" AS "fetchTopology", r.gender, r.year, r."raceFormat", r."resultsOnly",
                 (SELECT jsonb_object_agg(x."stageNumber"::text, x."dateKey") FROM race_days x
                   WHERE x."raceId" = r.id AND x."stageNumber" IS NOT NULL AND x."isRestDay" = false) AS "stageDates",
                 (SELECT jsonb_agg(DISTINCT x."stageNumber") FROM race_days x
@@ -726,7 +728,7 @@ async function main() {
                   : `(${todayPred}) OR (${backlogPred})`;   // all
 
       const { rows } = await client.query(
-        `SELECT l."raceId", l."competitionId", l."uciRaceId", l."source", l."tissotCode", l."tissotEventNumber", l."matsportCode", l."matsportStage", l."raceresultCode", l."stsCode", l."stsArticleUrl", l."stsSkipClaxPoints", l."domtelCode", l."livetimingCode", l."classificacoesCode", l."infocityCode", l."sportsoftCode", l."eqtimingCode", l."asoUrl", l."manual_timingCode", l."colombiaCode", l."chronoraceCode", l."timingCode", l."belgianCyclingCode", l."evodataCode", l."chronoHrCode", l."manefficCode", l."bornanCode", l."atresultsCode", l."mikatimingCode", l."ficrCode", l."lapclipCode", l."acnCode", l."mediapistaCode", l."resultsFetchTopology" AS "fetchTopology", r.gender, r.year, r."raceFormat", r."resultsOnly",
+        `SELECT l."raceId", l."competitionId", l."uciRaceId", l."source", l."tissotCode", l."tissotEventNumber", l."matsportCode", l."matsportStage", l."raceresultCode", l."stsCode", l."stsArticleUrl", l."stsSkipClaxPoints", l."domtelCode", l."livetimingCode", l."classificacoesCode", l."infocityCode", l."sportsoftCode", l."eqtimingCode", l."asoUrl", l."manual_timingCode", l."colombiaCode", l."chronoraceCode", l."timingCode", l."belgianCyclingCode", l."evodataCode", l."chronoHrCode", l."manefficCode", l."bornanCode", l."atresultsCode", l."mikatimingCode", l."ficrCode", l."lapclipCode", l."acnCode", l."mediapistaCode", l."auscyclingCode", l."cronochipCode", l."resultsFetchTopology" AS "fetchTopology", r.gender, r.year, r."raceFormat", r."resultsOnly",
                 (SELECT jsonb_object_agg(x."stageNumber"::text, x."dateKey") FROM race_days x
                   WHERE x."raceId" = r.id AND x."stageNumber" IS NOT NULL AND x."isRestDay" = false) AS "stageDates",
                 (SELECT jsonb_agg(DISTINCT x."stageNumber") FROM race_days x
@@ -801,6 +803,8 @@ async function main() {
         : t.source === 'lapclip' && t.lapclipCode ? `lapclip:${t.lapclipCode}`
         : t.source === 'acn' && t.acnCode ? `acn:${t.acnCode}`
         : t.source === 'mediapista' && t.mediapistaCode ? `mediapista:${t.mediapistaCode}`
+        : t.source === 'auscycling' && t.auscyclingCode ? `auscycling:${t.auscyclingCode}`
+        : t.source === 'cronochip' && t.cronochipCode ? `cronochip:${t.cronochipCode}`
         : t.source === 'istanbul' ? `istanbul:${t.year}`
         : t.source === 'southbohemia' ? `southbohemia:${t.year}`
         : t.source === 'kyushu' ? `kyushu:${t.year}${t.lapclipCode ? ` + lapclip:${t.lapclipCode} (provisional)` : ''}`
@@ -1118,6 +1122,20 @@ async function main() {
         ...(t.totalStages != null ? ['--total-stages', String(t.totalStages)] : []),
         ...(t.stageDates ? ['--stage-dates', JSON.stringify(t.stageDates)] : []),
         ...fetchStageArgs]);
+    } else if (kind === 'auscycling') {
+      // AusCycling publica informes metarace.report JSON (con filtro opcional #CAT).
+      srcLabel = ` ← auscycling:${t.auscyclingCode}`;
+      fc = await run(AUSCYCLING_FETCH, ['--code', String(t.auscyclingCode), '--race-id', String(t.raceId),
+        '--competition-id', String(t.competitionId), '--out', outDir,
+        ...(t.scheduledDate ? ['--date', String(t.scheduledDate)] : [])]);
+    } else if (kind === 'cronochip') {
+      // Cronochip publica tablas HTML estáticas (con filtro opcional #CATEGORIA).
+      srcLabel = ` ← cronochip:${t.cronochipCode}`;
+      const isItt = Array.isArray(t.ittStages) && t.ittStages.length > 0;
+      fc = await run(CRONOCHIP_FETCH, ['--code', String(t.cronochipCode), '--race-id', String(t.raceId),
+        '--competition-id', String(t.competitionId), '--out', outDir,
+        ...(t.scheduledDate ? ['--date', String(t.scheduledDate)] : []),
+        ...(isItt ? ['--race-type', 'ITT'] : [])]);
     } else if (kind === 'kyushu') {
       // Comunicado oficial del organizador por etapa; mientras no aparece, la
       // llegada provisional de LAPCLIP con las mismas claves.
@@ -1269,6 +1287,8 @@ async function main() {
       : t.source === 'lapclip' && t.lapclipCode ? 'lapclip'
       : t.source === 'acn' && t.acnCode ? 'acn'
       : t.source === 'mediapista' && t.mediapistaCode ? 'mediapista'
+      : t.source === 'auscycling' && t.auscyclingCode ? 'auscycling'
+      : t.source === 'cronochip' && t.cronochipCode ? 'cronochip'
       : 'uci';
     const kinds = [primaryKind];
     // HÍBRIDO UCI-preferente: source='uci' (oficial, completo) + domtelCode poblado

@@ -3,8 +3,9 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from urllib.parse import quote
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 import site_data
-from archived_seasons import ROBOTS_INDEX, race_robots
+from archived_seasons import ROBOTS_INDEX, ROBOTS_NOINDEX, race_robots
 from results_routes import (
     result_entry_key,
     result_entry_sort_key,
@@ -222,7 +223,7 @@ SITE_HEADER_HTML = (
     '<script type="module" src="/js/header.js"></script>'
 )
 
-_FOOTER_YEAR = datetime.now(timezone.utc).year
+_FOOTER_YEAR = datetime.now(ZoneInfo("Europe/Madrid")).year
 
 SITE_FOOTER_HTML = (
     '<footer class="site-footer">'
@@ -325,8 +326,15 @@ def og_page(title, description, canonical_url,
         if not isinstance(obj, dict):
             continue
         t = obj.get("@type") if isinstance(obj, dict) else None
+        graph = obj.get("@graph") if isinstance(obj, dict) else None
+        is_videos = (
+            t == "VideoObject"
+            or (isinstance(graph, list) and graph
+                and all(isinstance(n, dict) and n.get("@type") == "VideoObject" for n in graph))
+        )
         if   t == "SportsEvent":    sid = ' id="jsonld-main"'
         elif t == "BreadcrumbList": sid = ' id="jsonld-breadcrumbs"'
+        elif is_videos:             sid = ' id="jsonld-videos"'
         else:                       sid = ""
         ld_tags += f'\n<script type="application/ld+json"{sid}>{json_ld_script(obj)}</script>'
 
@@ -334,7 +342,8 @@ def og_page(title, description, canonical_url,
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<script>!function(){{var t;try{{t=localStorage.getItem("cc-theme")}}catch(e){{}}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}}()</script>
+<meta name="color-scheme" content="light dark">
+<script>!function(){{var t;try{{t=localStorage.getItem("cc-theme")}}catch(e){{}}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme="light"===t?"light only":"dark"===t?"dark":"light dark"}}()</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -345,7 +354,7 @@ def og_page(title, description, canonical_url,
 <link rel="canonical" href="{esc(canonical_url)}">
 <link rel="alternate" hreflang="es" href="{esc(canonical_url)}">{hreflang_en}
 <link rel="alternate" hreflang="x-default" href="{esc(canonical_url)}">
-<link rel="alternate" type="application/atom+xml" title="Calendario Ciclismo App - Próximas jornadas" href="{BASE_URL}/atom.xml">
+<link rel="alternate" type="application/atom+xml" title="Calendario Ciclismo - Próximas jornadas" href="{BASE_URL}/atom.xml">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="{BASE_URL}/llms.txt">
 <link rel="preconnect" href="https://bcecwlkynpgovnzhbpah.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -359,7 +368,7 @@ def og_page(title, description, canonical_url,
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{esc(img_alt)}">
-<meta property="og:site_name" content="Calendario Ciclismo App">
+<meta property="og:site_name" content="Calendario Ciclismo">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{esc(title)}">
 <meta name="twitter:description" content="{esc(description)}">
@@ -684,17 +693,23 @@ def format_full_date_en(date_key):
     except Exception:
         return date_key
 
-def race_description_en(title_en, start, end, one_day):
+def race_description_en(title_en, start, end, one_day, stages_count=0, total_km=0):
     """Descripción EN de una competición. Paridad: updateSeoCompeticion (EN) en js/competicion.js."""
-    if one_day and end:
-        return (f"{title_en} takes place on {format_full_date_en(end)}. "
-                "See the route and how to watch on TV and online streaming.")
-    if start and end:
+    if one_day and (end or start):
+        return (f"{title_en} takes place on {format_full_date_en(end or start)}. "
+                "Route, profile, schedule and how to watch on TV and streaming.")
+    if start and end and start != end:
         same_month = start[:7] == end[:7]
         start_txt = str(int(start[8:10])) if same_month else f"{int(start[8:10])} {MONTHS_EN[int(start[5:7]) - 1]}"
+        if stages_count > 1 and total_km > 0:
+            return (f"{title_en} runs from {start_txt} to {format_full_date_en(end)}: "
+                    f"{stages_count} stages and {total_km} km. Route, profiles, schedule and TV.")
         return (f"{title_en} runs from {start_txt} to {format_full_date_en(end)}. "
-                "See the route, stages and how to watch on TV and online streaming.")
-    return f"Route, stages and how to watch {title_en} on TV and online streaming."
+                "Stages, route, schedule and how to watch on TV and streaming.")
+    if start or end:
+        return (f"{title_en} takes place on {format_full_date_en(start or end)}. "
+                "Route, profile, schedule and how to watch on TV and streaming.")
+    return f"{title_en}: stages, route, schedule and how to watch on TV and streaming."
 
 def ordinal_etapa(n):
     if n == 0: return "prólogo"
@@ -796,8 +811,15 @@ def og_page_en(title, description, canonical_url,
         if not isinstance(obj, dict):
             continue
         t = obj.get("@type") if isinstance(obj, dict) else None
+        graph = obj.get("@graph") if isinstance(obj, dict) else None
+        is_videos = (
+            t == "VideoObject"
+            or (isinstance(graph, list) and graph
+                and all(isinstance(n, dict) and n.get("@type") == "VideoObject" for n in graph))
+        )
         if   t == "SportsEvent":    sid = ' id="jsonld-main"'
         elif t == "BreadcrumbList": sid = ' id="jsonld-breadcrumbs"'
+        elif is_videos:             sid = ' id="jsonld-videos"'
         else:                       sid = ""
         ld_tags += f'\n<script type="application/ld+json"{sid}>{json_ld_script(obj)}</script>'
 
@@ -808,7 +830,8 @@ def og_page_en(title, description, canonical_url,
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script>!function(){{var t;try{{t=localStorage.getItem("cc-theme")}}catch(e){{}}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}}()</script>
+<meta name="color-scheme" content="light dark">
+<script>!function(){{var t;try{{t=localStorage.getItem("cc-theme")}}catch(e){{}}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme="light"===t?"light only":"dark"===t?"dark":"light dark"}}()</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -979,7 +1002,7 @@ if SELECTED_STAGE_SLUGS or SELECTED_RACE_SLUGS:
 CX_RACES_QUERY = (
     "cx_races?select=id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,"
     "countryCode,venue,venueEn,websiteUrl,logoUrl,isCancelled,createdAt,updatedAt,cx_tournaments(id,name,nameEn,slug,seasonKey,logoUrl,updatedAt),"
-    "cx_race_categories(category,dateKey,startTimeUtc,isCancelled,resultsStatus),cx_videos(id,url)"
+    "cx_race_categories(category,dateKey,startTimeUtc,isCancelled,resultsStatus,startlistImportedAt),cx_videos(id,url)"
     "&editorialStatus=eq.published&order=dateKey,id"
 )
 _cx_prefetched = None
@@ -1124,10 +1147,10 @@ for race in emit_rows(races, "races"):
     # updateSeoCompeticion de js/competicion.js).
     _comp_days = [d for d in stages_by_race.get(race.get("id"), []) if not d.get("isRestDay")]
     _comp_km = round(sum(float(d.get("distanceKm") or 0) for d in _comp_days))
-    # «Vuelta a España 2026: etapas y recorrido»: nombre de la consulta, como
+    # «Vuelta a España 2026: etapas, recorrido y TV»: nombre de la consulta, como
     # en jornadas e inscritos. Espejo en updateSeoCompeticion.
-    title = (f"{name} {year} - Calendario Ciclismo App" if is_one_day_comp
-             else f"{race_search_name(race)} {year}: etapas y recorrido - Calendario Ciclismo App")
+    title = (f"{name} {year}: recorrido, horarios y TV - Calendario Ciclismo" if is_one_day_comp
+             else f"{race_search_name(race)} {year}: etapas, recorrido y TV - Calendario Ciclismo")
     art_name = con_articulo(name, name_with_orig, art)
     art_name = art_name[0].upper() + art_name[1:]
     start = race.get("startDate", "")
@@ -1139,13 +1162,13 @@ for race in emit_rows(races, "races"):
         fecha_inicio = format_day_month(start, multi_month)
         fecha_fin = format_full_date(end)
         if len(_comp_days) > 1 and _comp_km > 0:
-            description = f"{art_name} se disputa del {fecha_inicio} al {fecha_fin}. Consulta las {len(_comp_days)} etapas y {_comp_km} km de recorrido, sus perfiles y cómo ver por TV y online streaming."
+            description = f"{art_name} se disputa del {fecha_inicio} al {fecha_fin}: {len(_comp_days)} etapas y {_comp_km} km. Recorrido, perfiles, horarios y TV."
         else:
-            description = f"{art_name} se disputa del {fecha_inicio} al {fecha_fin}. Consulta el recorrido, etapas y cómo ver por TV y online streaming."
+            description = f"{art_name} se disputa del {fecha_inicio} al {fecha_fin}. Etapas, recorrido, horarios y cómo ver por TV y streaming."
     elif start or end:
-        description = f"{art_name} se disputa el {format_full_date(start or end)}. Consulta el recorrido y cómo ver por TV y online streaming."
+        description = f"{art_name} se disputa el {format_full_date(start or end)}. Recorrido, perfil, horarios y cómo ver por TV y streaming."
     else:
-        description = f"{art_name} {year}. Consulta el recorrido, etapas y cómo ver por TV y online streaming."
+        description = f"{art_name} {year}: etapas, recorrido, horarios y cómo ver por TV y streaming."
 
     og_image = DEFAULT_OG_IMAGE
     # Carrera de un día: /competicion/ y /jornada/ comparten keyword y
@@ -1296,6 +1319,211 @@ _STAGE_TYPE_ES = {
     "chrono_climb": "Cronoescalada", "monopuerto": "Monopuerto", "ribinou": "Ribinou",
 }
 
+# Respuesta directa (horarios y TV reales) y VideoObject para jornadas.
+# Paridad con js/shared/video-schema.js (tools/publicacion/head.mjs y js/jornada.js).
+_ES_TV_COUNTRIES = {"ALL", "ES", "EUROPA"}
+_EN_VIDEO_COUNTRIES = {"ALL", "UK_IE"}
+_MADRID_TZ = ZoneInfo("Europe/Madrid")
+_VIDEO_KIND_RANK = {"full": 0, "summary": 1, "last_km": 2, "other": 3}
+_YT_ID_RE = re.compile(
+    r"(?:youtube\.com/(?:watch\?[^#\s]*v=|live/|shorts/|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})"
+)
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+def _format_utc_hhmm(iso_str, tz):
+    if not iso_str or not isinstance(iso_str, str):
+        return ""
+    try:
+        dt = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(tz).strftime("%H:%M")
+    except Exception:
+        return ""
+
+def _spain_tv_channels(broadcasts, limit=3):
+    if not broadcasts:
+        return []
+    visible = [
+        b for b in broadcasts
+        if b and b.get("channel")
+        and (not b.get("country") or str(b["country"]).upper() in _ES_TV_COUNTRIES)
+    ]
+    visible.sort(key=lambda b: (
+        int(b["sortOrder"]) if b.get("sortOrder") is not None else 9999,
+        str(b.get("id") or ""),
+    ))
+    seen = set()
+    out = []
+    for b in visible:
+        label = str(b["channel"]).strip()
+        key = label.lower()
+        if not label or key in seen:
+            continue
+        seen.add(key)
+        out.append(label)
+        if len(out) >= limit:
+            break
+    return out
+
+def stage_description_tail(rd, race, broadcasts=(), lang="es"):
+    is_en = lang == "en"
+    fallback = ("Schedule, route, profile and how to watch on TV." if is_en
+                else "Horarios, recorrido, perfil y dónde ver por TV.")
+    if not rd or rd.get("isRestDay") or rd.get("isCancelledDay") or race.get("isCancelled"):
+        return fallback
+    if is_en:
+        start = _format_utc_hhmm(rd.get("neutralStartTimeUtc"), timezone.utc)
+        finish = _format_utc_hhmm(rd.get("estimatedFinishTimeUtc"), timezone.utc)
+        if start and finish:
+            return f"Start {start} GMT, finish ~{finish} GMT. Route, profile and TV."
+        if start:
+            return f"Start {start} GMT. Route, profile and TV."
+        if finish:
+            return f"Finish ~{finish} GMT. Route, profile and TV."
+        return fallback
+    start = _format_utc_hhmm(rd.get("neutralStartTimeUtc"), _MADRID_TZ)
+    finish = _format_utc_hhmm(rd.get("estimatedFinishTimeUtc"), _MADRID_TZ)
+    horario = ""
+    if start and finish:
+        horario = f"Salida {start}, meta ~{finish} (hora peninsular)."
+    elif start:
+        horario = f"Salida {start} (hora peninsular)."
+    elif finish:
+        horario = f"Meta ~{finish} (hora peninsular)."
+    channels = _spain_tv_channels(broadcasts, 3)
+    tv = f"TV en España: {', '.join(channels)}." if channels else ""
+    if horario and tv:
+        return f"{horario} {tv}"
+    if horario:
+        return f"{horario} Recorrido, perfil y TV."
+    if tv:
+        return f"{tv} Horarios, recorrido y perfil."
+    return fallback
+
+def _extract_youtube_id(url):
+    if not url or not isinstance(url, str):
+        return None
+    m = _YT_ID_RE.search(url)
+    return m.group(1) if m else None
+
+def _video_key(url):
+    if not url or not isinstance(url, str):
+        return ""
+    yt = _extract_youtube_id(url)
+    if yt:
+        return f"yt:{yt}"
+    return re.sub(r"^https?://(www\.)?", "", url.strip(), flags=re.I).rstrip("/")
+
+def _normalize_video_upload_date(upload_date, fallback_date_key=""):
+    raw = upload_date.strip() if isinstance(upload_date, str) else ""
+    if raw and "T" in raw and len(raw) >= 19:
+        try:
+            datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            return raw
+        except Exception:
+            pass
+    key = raw if _ISO_DATE_RE.match(raw) else (
+        fallback_date_key.strip() if isinstance(fallback_date_key, str) and _ISO_DATE_RE.match(fallback_date_key.strip()) else ""
+    )
+    return f"{key}T12:00:00Z" if key else None
+
+def stage_videos_jsonld(rd, race, videos=(), lang="es"):
+    if not rd or rd.get("isRestDay") or rd.get("isCancelledDay") or race.get("isCancelled") or not videos:
+        return None
+    is_en = lang == "en"
+    allowed_countries = _EN_VIDEO_COUNTRIES if is_en else _ES_TV_COUNTRIES
+    is_one_day = race.get("raceFormat") == "one_day"
+    rname = (race.get("nameEn") or race.get("name") or "") if is_en else (race.get("name") or "")
+    ryear = f" {race['year']}" if race.get("year") else ""
+    base = f"{rname}{ryear}".strip()
+    sn = rd.get("stageNumber")
+    if is_one_day or sn is None:
+        heading = base
+    else:
+        lbl = ("Prologue" if is_en else "Prólogo") if sn == 0 else (f"Stage {sn}" if is_en else f"Etapa {sn}")
+        heading = f"{base} - {lbl}" if base else lbl
+
+    visible = [
+        v for v in videos
+        if v and isinstance(v.get("url"), str) and re.match(r"^https?://", v["url"].strip(), re.I)
+        and (not v.get("country") or str(v["country"]).upper() in allowed_countries)
+    ]
+    visible.sort(key=lambda v: (
+        _VIDEO_KIND_RANK.get(v.get("kind"), 3),
+        int(v["sortOrder"]) if v.get("sortOrder") is not None else 0,
+        str(v.get("id") or ""),
+    ))
+
+    seen = set()
+    nodes = []
+    for v in visible:
+        url = v["url"].strip()
+        key = _video_key(url)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        kind = v.get("kind")
+        if kind == "full":
+            kind_lbl = ("Full race" if is_one_day else "Full stage") if is_en else ("Carrera completa" if is_one_day else "Etapa completa")
+        elif kind == "summary":
+            kind_lbl = "Highlights" if is_en else "Resumen"
+        elif kind == "last_km":
+            kind_lbl = "Final kilometres" if is_en else "Último kilómetro"
+        else:
+            kind_lbl = "Video" if is_en else "Vídeo"
+        raw_title = ((v.get("titleEn") or v.get("title")) if is_en else v.get("title")) or kind_lbl
+        full_name = f"{heading}: {raw_title}" if heading else raw_title
+        channel = (v.get("channel") or "").strip()
+        desc = f"{full_name} ({channel})." if channel else full_name
+        yt = _extract_youtube_id(url)
+        thumb = f"https://i.ytimg.com/vi/{yt}/hqdefault.jpg" if yt else DEFAULT_OG_IMAGE
+        node = {
+            "@type": "VideoObject",
+            "name": full_name,
+            "description": desc,
+            "thumbnailUrl": thumb,
+            "contentUrl": url,
+        }
+        if yt and v.get("embeddable") is not False:
+            node["embedUrl"] = f"https://www.youtube.com/embed/{yt}"
+        iso_upload = _normalize_video_upload_date(v.get("updatedAt"), rd.get("dateKey") or "")
+        if iso_upload:
+            node["uploadDate"] = iso_upload
+        if channel:
+            node["publisher"] = {"@type": "Organization", "name": channel}
+        nodes.append(node)
+
+    if not nodes:
+        return None
+    if len(nodes) == 1:
+        return {"@context": "https://schema.org", **nodes[0]}
+    return {"@context": "https://schema.org", "@graph": nodes}
+
+# Precarga de emisiones y vídeos de jornadas (para descripciones con TV y JSON-LD VideoObject).
+broadcasts_by_day = {}
+videos_by_day = {}
+if generation_enabled("stages") and day_by_id:
+    _day_media_filter = f"&raceDayId={in_filter(day_by_id.keys())}" if SELECTIVE else ""
+    try:
+        for _b in family_get("stages", "broadcasts?select=id,raceDayId,channel,country,sortOrder" + _day_media_filter) or []:
+            _did = _b.get("raceDayId")
+            if _did:
+                broadcasts_by_day.setdefault(_did, []).append(_b)
+    except Exception as _e:
+        print(f"  AVISO broadcasts: {_e}", file=sys.stderr)
+    try:
+        for _v in family_get(
+            "stages",
+            "race_day_videos?select=id,raceDayId,kind,title,titleEn,channel,url,embeddable,country,sortOrder,updatedAt"
+            + _day_media_filter,
+        ) or []:
+            _did = _v.get("raceDayId")
+            if _did:
+                videos_by_day.setdefault(_did, []).append(_v)
+    except Exception as _e:
+        print(f"  AVISO race_day_videos: {_e}", file=sys.stderr)
+
 # Mapa raceId -> race para enriquecer jornadas
 race_map = {r["id"]: r for r in races}
 
@@ -1342,52 +1570,46 @@ for rd in emit_rows(racedays, "stages"):
     km_txt = str(km).replace('.', ',') + " km" if km else ""
     route = start_loc if same_or_one else f"{start_loc} › {finish_loc}"
 
-    # Título: route + km en clásicas (nuevas keywords); solo route en etapas (ya existía)
+    # Título: clásicas con «recorrido, horarios y TV»; etapas con ruta y km (o horarios y TV si faltan)
     if is_one_day:
-        tail = ", ".join([x for x in [route if route else "", km_txt] if x])
-        title = f"{race_name}{(' ' + str(race_year)) if race_year else ''}" + (f": {tail}" if tail else "") + " - Calendario Ciclismo App"
+        title = f"{race_name}{(' ' + str(race_year)) if race_year else ''}: recorrido, horarios y TV - Calendario Ciclismo"
         display_title = f"{race_name}{(' ' + str(race_year)) if race_year else ''}"
     elif is_rest:
-        title = f"{race_name} {race_year}, {sl or 'Descanso'}: Jornada de descanso - Calendario Ciclismo App"
+        title = f"{race_name} {race_year}, {sl or 'Descanso'}: jornada de descanso - Calendario Ciclismo"
         display_title = f"{race_name} {race_year} - {sl or 'Descanso'}"
     else:
         # «Etapa 20 del Tour de Francia 2026: A › B, 172,1 km»: orden y año de la consulta.
         _t_name = race_search_name(race)
         _t_head = f"{sl} {de_articulo(_t_name)} {_t_name} {race_year}".strip() if sl else f"{_t_name} {race_year}".strip()
-        title = (f"{_t_head}: {route}" if route else _t_head) + (f", {km_txt}" if km_txt else "") + " - Calendario Ciclismo App"
+        _t_tail = ", ".join(p for p in (route, km_txt) if p)
+        title = f"{_t_head}: {_t_tail or 'recorrido, horarios y TV'} - Calendario Ciclismo"
         display_title = f"{race_name} {race_year} - {sl}" if sl else f"{race_name} {race_year}"
         if route:
             display_title = f"{display_title} - {route}" if sl else display_title
 
-    # Descripción
-    ruta_str = (f"con salida y meta en {start_loc}" if same_or_one and start_loc
-                else f"con salida en {start_loc} y meta en {finish_loc}" if finish_loc
-                else "")
-    # Fecha entre paréntesis tras el nombre; conserva minúscula el día de semana.
-    # Con nombre original ya entre paréntesis, la fecha va entre comas («… (Vuelta
-    # Ciclista a España), miércoles 9 de septiembre de 2026, cubre …»).
-    fecha_parentesis = (f", {fecha_larga}," if orig_name else f" ({fecha_larga})") if fecha_larga else ""
-    fecha_cap = (fecha_larga[0].upper() + fecha_larga[1:]) if fecha_larga else ""
+    # Descripción concisa (~110–145 car.) para que horarios y TV no se corten en Google.
+    # Paridad con camposEs (tools/publicacion/head.mjs) y updateSeoJornada (js/jornada.js).
+    fecha_corta = format_day_month(date_key, True) if date_key else ""
+    fecha_par = f" ({fecha_corta})" if fecha_corta else ""
     art = articulo_nombre(race_name)
     race_con_art = con_articulo(race_name, race_name_with_orig, art)
     race_de_art = de_articulo(race_name, art)
-    cuerpo = (f"cubre {str(km).replace('.', ',')} km" + (f" {ruta_str}" if ruta_str else "")
-              if km else f"se disputa {ruta_str}" if ruta_str else "se disputa")
+    detalle = ", ".join(p for p in (route, km_txt) if p)
+    cola_desc = stage_description_tail(rd, race, broadcasts_by_day.get(rd.get("id"), ()), lang="es")
 
     if is_rest:
         description = (f"Jornada de descanso {race_de_art} {race_name_with_orig} {race_year}"
-                       f"{' - ' + fecha_cap if fecha_cap else ''}.")
+                       f"{f' ({fecha_larga})' if fecha_larga else ''}.")
     elif is_one_day:
         art_cap = race_con_art[0].upper() + race_con_art[1:]
-        description = (f"{art_cap}{fecha_parentesis} {cuerpo}. "
-                       f"Consulta recorrido, horarios y cómo ver por TV y online streaming.")
+        head_desc = f"{art_cap}{(' ' + str(race_year)) if race_year else ''}{fecha_par}"
+        description = f"{head_desc}: {detalle}. {cola_desc}" if detalle else f"{head_desc}. {cola_desc}"
     else:
-        ord_str = ordinal_etapa(int(stage_num)) if stage_num is not None else ""
-        prefix_art = "El" if ord_str == "prólogo" else "La"
-        description = (f"{prefix_art} {ord_str} {race_de_art} {race_name_with_orig}{fecha_parentesis} {cuerpo}. "
-                       f"Consulta recorrido, horarios y cómo ver por TV y online streaming.")
+        sl_desc = sl or "Jornada"
+        head_desc = f"{sl_desc} {race_de_art} {race_name_with_orig}{(' ' + str(race_year)) if race_year else ''}{fecha_par}"
+        description = f"{head_desc}: {detalle}. {cola_desc}" if detalle else f"{head_desc}. {cola_desc}"
 
-    og_title = f"{race_name} {race_year}" if is_one_day else title.replace(" - Calendario Ciclismo App", "")
+    og_title = f"{race_name} {race_year}" if is_one_day else title.replace(" - Calendario Ciclismo", "")
     og_image = DEFAULT_OG_IMAGE
     canonical_slug = canonical_slug_by_slug.get(slug, slug)
     canonical = f"{BASE_URL}/jornada/{quote(canonical_slug)}/"
@@ -1456,8 +1678,9 @@ for rd in emit_rows(racedays, "stages"):
         if about and stage_event:
             stage_event["about"] = about
     json_ld_list.append(breadcrumb_list(crumbs))
-
-    # Body — enlaces a perfil, mapa, resultados e inscritos publicados
+    stage_videos_es = stage_videos_jsonld(rd, race, videos_by_day.get(rd.get("id"), ()), lang="es")
+    if stage_videos_es:
+        json_ld_list.append(stage_videos_es)
     body = jornada_body(display_title, fecha_larga, description, km,
                         start_loc, finish_loc, same_or_one, crumbs,
                         links_paragraph=page_links_html(rd, race))
@@ -1514,7 +1737,7 @@ for race in emit_rows(races, "extras"):
     # «Vuelta a España 2026: dorsales y corredores inscritos»: nombre y palabras de la consulta.
     insc_search_name = race_search_name(race)
     insc_title_tail = "lista provisional de inscritos" if provisional else f"dorsales y {rider_phrase}"
-    title = f"{insc_search_name} {year}: {insc_title_tail} - Calendario Ciclismo App"
+    title = f"{insc_search_name} {year}: {insc_title_tail} - Calendario Ciclismo"
     display_title = f"{inscritos_label} - {name} {year}"
 
     og_image = DEFAULT_OG_IMAGE
@@ -1545,7 +1768,7 @@ for race in emit_rows(races, "extras"):
                         container_id="inscritosContent",
                         spa_script="/js/inscritos.js",
                         page_ids={"race-id": race.get("id")},
-                        robots=race_robots(race),
+                        robots=race_robots(race) if n_teams > 0 else ROBOTS_NOINDEX,
                         en_url=en_url))
     inscritos_count += 1
 
@@ -1612,7 +1835,9 @@ for rd in emit_rows(so_rds_raw, "extras"):
         so_detail = ""
     description = (f"Horarios y orden de salida de la {so_type_name}{so_stage_par} "
                    f"{so_de_art} {hero_title}{so_detail}.")
-    title = f"{display_title} - Calendario Ciclismo App"
+    so_stage_lower = "prólogo" if stage_num == 0 else (f"etapa {stage_num}" if stage_num is not None else "")
+    title = (f"Orden de salida {hero_title} {so_stage_lower} ({type_label}) - Calendario Ciclismo"
+             if so_stage_lower else f"Orden de salida {hero_title} - Calendario Ciclismo")
     og_image = DEFAULT_OG_IMAGE
     canonical = f"{BASE_URL}/orden-salida/{quote(slug)}/"
     race_slug = race.get("slug", "")
@@ -1698,7 +1923,9 @@ for rd in emit_rows(so_rds_raw, "extras"):
         so_detail_en = ""
     desc_en = (f"Schedule and start order for the {type_label_en}{so_stage_par_en} "
                f"of the {hero_title_en}{so_detail_en}.")
-    title_en = f"{display_title_en} - Calendario Ciclismo"
+    so_stage_lower_en = "prologue" if stage_num == 0 else (f"stage {stage_num}" if stage_num is not None else "")
+    title_en = (f"{hero_title_en} {so_stage_lower_en} ({type_label_en}) start order - Calendario Ciclismo"
+                if so_stage_lower_en else f"{hero_title_en} start order - Calendario Ciclismo")
     og_img_en = DEFAULT_OG_IMAGE
     canonical_en = f"{BASE_URL_EN}/start-order/{quote(slug_en)}/"
     canonical_es = f"{BASE_URL}/orden-salida/{quote(slug_es)}/" if slug_es else None
@@ -1865,6 +2092,9 @@ for race_id, stage_set in _res_rows:
         # Etapa CANCELADA: no habrá clasificación oficial nunca. Su página
         # existe (aviso + generales arrastradas de la etapa anterior).
         res_cancelled = bool(res_rd and res_rd.get("isCancelledDay"))
+        res_has_data = (stage_entry in res_real_by_race.get(race_id, set())
+                        or (res_cancelled and not is_one_day_res and bool(res_real_by_race.get(race_id))))
+        res_robots = race_robots(race) if res_has_data else ROBOTS_NOINDEX
         # Prólogo/etapa Nª (con y sin artículo) — una sola vez para las
         # combinaciones ES/EN que lo usan más abajo.
         et_ord_bare = "prólogo" if stage_num == 0 else ((f"etapa {stage_num}{stage_suffix}" if stage_suffix else f"{stage_num}ª etapa") if stage_num is not None else None)
@@ -1948,7 +2178,7 @@ for race_id, stage_set in _res_rows:
                                 container_id="resultsContent",
                                 spa_script="/js/resultados.js",
                                 page_ids={"race-id": race_id},
-                                robots=race_robots(race),
+                                robots=res_robots,
                                 en_url=en_url)
                 f.write(source)
             res_count += 1
@@ -2028,7 +2258,7 @@ for race_id, stage_set in _res_rows:
                     container_id="resultsContent",
                     spa_script="/js/resultados.js",
                     page_ids={"race-id": race_id},
-                    robots=race_robots(race)))
+                    robots=res_robots))
             res_en_count += 1
 print(f"  → {res_count} resultados ES · {res_en_count} resultados EN")
 
@@ -2080,7 +2310,11 @@ for rd in emit_rows(perfil_rds, "extras"):
     else:
         display_title = f"{race_name} {race_year}" if race_year else race_name
 
-    title = f"Perfil - {display_title} - Calendario Ciclismo App"
+    perfil_race_title = f"{race_name} {race_year}".strip() if race_year else race_name
+    perfil_stage_lower = ("" if (is_one_day or is_rest or stage_num is None)
+                          else ("prólogo" if stage_num == 0 else f"etapa {stage_num}"))
+    title = (f"Perfil {perfil_race_title} {perfil_stage_lower} - Calendario Ciclismo"
+             if perfil_stage_lower else f"Perfil {perfil_race_title} - Calendario Ciclismo")
     annot_str = f"{n_summits} puertos" if n_summits else ""
     if n_waypoints_sp:
         annot_str = (annot_str + f", {n_waypoints_sp} sprints") if annot_str else f"{n_waypoints_sp} sprints"
@@ -2130,7 +2364,7 @@ for rd in emit_rows(perfil_rds, "extras"):
     if km:        parts.append(f'<p class="static-meta"><strong>Distancia:</strong> {esc(str(km).replace(".", ","))} km</p>')
     if annot_str: parts.append(f'<p class="static-meta">{esc(annot_str)}</p>')
     parts.append(page_links_html(day_by_id.get(rd.get("id"), rd), race, skip=("perfil",)))
-    body = breadcrumb_html(crumbs) + f'<h1>{esc(title.replace(" - Calendario Ciclismo App", ""))}</h1>' + ''.join(parts)
+    body = breadcrumb_html(crumbs) + f'<h1>{esc(title.replace(" - Calendario Ciclismo", ""))}</h1>' + ''.join(parts)
 
     json_ld_list = [breadcrumb_list(crumbs)]
     slug_en = rd.get("slugEn") or slug
@@ -2193,7 +2427,11 @@ for rd in emit_rows(mapa_rds, "extras"):
     else:
         display_title = f"{race_name} {race_year}" if race_year else race_name
 
-    title = f"Mapa del recorrido - {display_title} - Calendario Ciclismo App"
+    mapa_race_title = f"{race_name} {race_year}".strip() if race_year else race_name
+    mapa_stage_lower = ("" if (is_one_day or is_rest or stage_num is None)
+                        else ("prólogo" if stage_num == 0 else f"etapa {stage_num}"))
+    title = (f"Mapa del recorrido {mapa_race_title} {mapa_stage_lower} - Calendario Ciclismo"
+             if mapa_stage_lower else f"Mapa del recorrido {mapa_race_title} - Calendario Ciclismo")
 
     # «Mapa del recorrido de [la Nª etapa del] X 2026: NNN km con salida
     # en A y meta en B. D de mes de YYYY.» — espejo en js/mapa-pub.js.
@@ -2237,7 +2475,7 @@ for rd in emit_rows(mapa_rds, "extras"):
     if route_str: parts.append(f'<p class="static-meta"><strong>Recorrido:</strong> {esc(route_str)}</p>')
     if km_txt:    parts.append(f'<p class="static-meta"><strong>Distancia:</strong> {esc(km_txt)}</p>')
     parts.append(page_links_html(day_by_id.get(rd.get("id"), rd), race, skip=("mapa",)))
-    body = breadcrumb_html(crumbs) + f'<h1>{esc(title.replace(" - Calendario Ciclismo App", ""))}</h1>' + ''.join(parts)
+    body = breadcrumb_html(crumbs) + f'<h1>{esc(title.replace(" - Calendario Ciclismo", ""))}</h1>' + ''.join(parts)
 
     slug_en = rd.get("slugEn") or slug
     en_url = (f"{BASE_URL_EN}/route-map/{quote(slug_en)}/"
@@ -2290,7 +2528,10 @@ for rd in emit_rows(mapa_rds, "extras"):
             desc_en += f" {format_full_date_en(date_key)}."
         canonical_en = f"{BASE_URL_EN}/route-map/{quote(slug_en)}/"
         canonical_es = f"{BASE_URL}/mapa/{quote(slug)}/"
-        title_en = f"Route map - {display_title_en} - Calendario Ciclismo"
+        mapa_stage_lower_en = ("" if (is_one_day or is_rest or sn is None)
+                               else ("prologue" if sn == 0 else f"stage {sn}"))
+        title_en = (f"{title_en_base} {mapa_stage_lower_en} route map - Calendario Ciclismo"
+                    if mapa_stage_lower_en else f"{title_en_base} route map - Calendario Ciclismo")
         crumbs_en = [("Home", f"{BASE_URL_EN}/")]
         if year:
             crumbs_en.append((f"{year} season", f"{BASE_URL_EN}/calendar/?year={year}"))
@@ -2356,9 +2597,16 @@ for race in emit_rows(races, "races"):
         canonical_es = f"{BASE_URL}/jornada/{quote(_oneday_rd_en['slug'])}/"
     start = race.get("startDate") or ""
     end   = race.get("endDate") or ""
+    is_one_day_en = race.get("raceFormat") == "one_day"
     title_en = f"{name_en} {year}".strip() if year else name_en
+    page_title_en = (f"{title_en}: route, schedule and TV - Calendario Ciclismo" if is_one_day_en
+                     else f"{title_en}: stages, route and TV - Calendario Ciclismo")
     cancelled_en = bool(race.get("isCancelled"))
-    desc_en = race_description_en(title_en, start, end, race.get("raceFormat") == "one_day")
+    race_stages_en = stages_by_race.get(race.get("id"), [])
+    _comp_days_en = [d for d in race_stages_en if not d.get("isRestDay")]
+    _comp_km_en = round(sum(float(d.get("distanceKm") or 0) for d in _comp_days_en))
+    desc_en = race_description_en(title_en, start, end, is_one_day_en,
+                                  stages_count=len(_comp_days_en), total_km=_comp_km_en)
     og_img_en = DEFAULT_OG_IMAGE
     country_en = (race.get("countryCode") or "").upper() or None
     race_updated_en = (race.get("updatedAt") or "")[:10] or None
@@ -2368,8 +2616,6 @@ for race in emit_rows(races, "races"):
         (f"{year} season" if year else "Season", f"{BASE_URL_EN}/season/"),
         (title_en, None),
     ]
-
-    race_stages_en = stages_by_race.get(race.get("id"), [])
     representative_stage_en = next(
         (s for s in race_stages_en
          if not s.get("isRestDay") and s.get("dateKey")
@@ -2460,7 +2706,7 @@ for race in emit_rows(races, "races"):
     os.makedirs(dir_path, exist_ok=True)
     with output_open(f"{dir_path}/index.html", "w", encoding="utf-8") as f:
         f.write(og_page_en(
-            title_en,
+            page_title_en,
             desc_en,
             canonical_en,
             es_url=canonical_es,
@@ -2511,40 +2757,36 @@ for rd in emit_rows(racedays, "stages"):
     km_txt_en = str(km_en) + " km" if km_en else ""
     route_en = start_en if same_en else f"{start_en} › {finish_en}"
 
-    # Build title
+    # Build title (paridad con camposEn en tools/publicacion/head.mjs y js/jornada.js)
     base_title_en = f"{name_en} {year_en}".strip() if year_en else name_en
+    detail_en = ", ".join(p for p in (route_en, km_txt_en) if p)
     if is_rest_en:
-        title_en = f"{base_title_en}, {stage_label_en or 'Rest day'}: Rest day"
+        title_en = f"{base_title_en}, {stage_label_en or 'Rest day'}: Rest day - Calendario Ciclismo"
     elif is_one_day_en:
-        tail_en = ", ".join([x for x in [route_en if route_en else "", km_txt_en] if x])
-        title_en = f"{base_title_en}" + (f": {tail_en}" if tail_en else "")
+        title_en = f"{base_title_en}: route, schedule and TV - Calendario Ciclismo"
     else:
-        title_en = f"{name_en} - {stage_label_en}".rstrip("- ").strip() if stage_label_en else name_en
-        if start_en and finish_en and start_en != finish_en:
-            title_en += f": {start_en} › {finish_en}"
-        elif finish_en or start_en:
-            # Meta NULL = salida y llegada en la misma localidad.
-            title_en += f": {finish_en or start_en}"
+        head_en = f"{base_title_en} {stage_label_en}".strip() if stage_label_en else base_title_en
+        title_en = f"{head_en}: {detail_en or 'route, schedule and TV'} - Calendario Ciclismo"
 
-    # Build description
+    # Build description (~110–145 car., paridad con ES)
+    short_date_en = ""
+    if date_key_en:
+        try:
+            _p_en = date_key_en.split("-")
+            short_date_en = f"{int(_p_en[2])} {MONTHS_EN[int(_p_en[1]) - 1]}"
+        except Exception:
+            short_date_en = ""
+    date_par_en = f" ({short_date_en})" if short_date_en else ""
+    tail_desc_en = stage_description_tail(rd, race, (), lang="en")
     if is_rest_en:
-        desc_en = f"Rest day of {name_en} {year_en}.".strip()
+        _wd_en = format_weekday_full_date_en(date_key_en) if date_key_en else ""
+        desc_en = f"Rest day of {base_title_en}{f' ({_wd_en})' if _wd_en else ''}."
     elif is_one_day_en:
-        route_part = f", from {start_en} to {finish_en}" if start_en and finish_en and start_en != finish_en else (f", finishing in {finish_en}" if finish_en else "")
-        km_part = f", {km_txt_en}" if km_txt_en else ""
-        desc_en = desc_en_val or f"{name_en} {year_en}{route_part}{km_part}. Schedule, broadcast info and route details.".strip()
+        head_desc_en = f"{base_title_en}{date_par_en}"
+        desc_en = desc_en_val or (f"{head_desc_en}: {detail_en}. {tail_desc_en}" if detail_en else f"{head_desc_en}. {tail_desc_en}")
     else:
-        route_part = f" from {start_en} to {finish_en}" if start_en and finish_en and start_en != finish_en else ""
-        km_part = f" ({km_txt_en})" if km_txt_en else ""
-        desc_en = desc_en_val or f"{stage_label_en or 'Stage'} of {name_en}{route_part}{km_part}. Schedule, broadcast info and route details."
-
-    # Fecha al final con día de la semana en mayúscula (paridad con ES).
-    # Solo en descripciones auto-generadas (no si hay override de traducción)
-    # ni en jornadas de descanso (que ya nombran la fecha si procede).
-    if not is_rest_en and not desc_en_val and date_key_en:
-        _wd_en = format_weekday_full_date_en(date_key_en)
-        if _wd_en:
-            desc_en += f" {_wd_en}."
+        head_desc_en = f"{stage_label_en or 'Stage'} of {base_title_en}{date_par_en}"
+        desc_en = desc_en_val or (f"{head_desc_en}: {detail_en}. {tail_desc_en}" if detail_en else f"{head_desc_en}. {tail_desc_en}")
 
     og_img_en = DEFAULT_OG_IMAGE
 
@@ -2556,7 +2798,7 @@ for rd in emit_rows(racedays, "stages"):
         comp_name_en = f"{name_en} {year_en}".strip() if year_en else name_en
         crumbs_en.append((comp_name_en, f"{BASE_URL_EN}/race/{quote(slug_en_race)}/"))
     if is_one_day_en:
-        crumbs_en.append((title_en.split(":")[0].strip(), None))
+        crumbs_en.append((base_title_en, None))
     else:
         crumbs_en.append((stage_label_en or title_en, None))
 
@@ -2571,7 +2813,7 @@ for rd in emit_rows(racedays, "stages"):
         elif start_en:
             location_name_en = start_en
         rd_country_en = (rd.get("countryCode") or race.get("countryCode") or "").upper() or None
-        og_title_en = f"{name_en} {year_en}".strip() if is_one_day_en and year_en else title_en
+        og_title_en = base_title_en if is_one_day_en else title_en.replace(" - Calendario Ciclismo", "")
         stage_start_en, stage_end_en = stage_event_bounds(rd, date_key_en)
         stage_event_en = sports_event(
             name=og_title_en,
@@ -2590,6 +2832,9 @@ for rd in emit_rows(racedays, "stages"):
         if stage_event_en:
             json_ld_list_en.append(stage_event_en)
     json_ld_list_en.append(breadcrumb_list(crumbs_en))
+    stage_videos_en = stage_videos_jsonld(rd, race, videos_by_day.get(rd.get("id"), ()), lang="en")
+    if stage_videos_en:
+        json_ld_list_en.append(stage_videos_en)
 
     # Body HTML EN (pre-render with H1 and breadcrumbs)
     parts_en = []
@@ -2629,21 +2874,35 @@ for race in emit_rows(races, "extras"):
         continue
     slug_es = race.get("slug", "")
     year = race.get("year") or ""
+    race_id_en = race.get("id")
+    hero_en = f"{name_en} {year}".strip() if year else name_en
+    provisional_en = bool(race.get("startlistProvisional"))
+    sl_label_en = "Provisional startlist" if provisional_en else "Startlist"
+    provisional_note_en = " (provisional, subject to change)" if provisional_en else ""
+    n_teams_en = sl_team_counts.get(race_id_en, 0)
+    n_riders_en = sl_rider_counts.get(race_id_en, 0)
     canonical_en = f"{BASE_URL_EN}/startlist/{quote(slug_en)}/"
     canonical_es = f"{BASE_URL}/inscritos/{quote(slug_es)}/" if slug_es else None
-    title_en = f"{name_en} {year} - Startlist".strip()
-    desc_en  = f"Full startlist for {name_en} {year}.".strip()
+    title_tail_en = "provisional startlist" if provisional_en else "startlist and race numbers"
+    title_en = f"{hero_en}: {title_tail_en} - Calendario Ciclismo"
+    display_title_sl_en = f"{sl_label_en} - {hero_en}"
+    if n_teams_en > 0 and n_riders_en > 0:
+        desc_en = f"Startlist of {n_teams_en} teams and {n_riders_en} riders for {hero_en}{provisional_note_en}. Race numbers and participants."
+    elif n_teams_en > 0:
+        desc_en = f"Startlist of {n_teams_en} teams for {hero_en}{provisional_note_en}. Race numbers and participants."
+    else:
+        desc_en = f"Startlist of teams and riders for {hero_en}{provisional_note_en}. Race numbers and participants."
     og_img_sl = DEFAULT_OG_IMAGE
     # Sin jornadas publicadas, sin miga de la carrera (camposInscritosEn).
     crumbs_sl = [
         ("Home", f"{BASE_URL_EN}/"),
         (f"{year} season" if year else "Season", f"{BASE_URL_EN}/season/"),
-        *([(f"{name_en} {year}".strip(), f"{BASE_URL_EN}/race/{quote(slug_en)}/")]
-          if stages_by_race.get(race.get("id")) else []),
-        ("Startlist", None),
+        *([(hero_en, f"{BASE_URL_EN}/race/{quote(slug_en)}/")]
+          if stages_by_race.get(race_id_en) else []),
+        (sl_label_en, None),
     ]
     date_sl = date_range_en(race.get("startDate"), race.get("endDate"))
-    body_sl = (breadcrumb_html(crumbs_sl) + f'<h1>{esc(title_en)}</h1>'
+    body_sl = (breadcrumb_html(crumbs_sl) + f'<h1>{esc(display_title_sl_en)}</h1>'
                + (f'<p class="static-date">{esc(date_sl)}</p>' if date_sl else "")
                + f'<p>{esc(desc_en)}</p>' + inscritos_context_html(race, "en"))
     dir_path = f"en/startlist/{slug_en}"
@@ -2658,9 +2917,9 @@ for race in emit_rows(races, "extras"):
             body_html=body_sl,
             json_ld_objs=[breadcrumb_list(crumbs_sl)],
             spa_script="/js/inscritos.js",
-            page_ids={"race-id": race.get("id")},
+            page_ids={"race-id": race_id_en},
             container_id="startlistContent",
-            robots=race_robots(race),
+            robots=race_robots(race) if n_teams_en > 0 else ROBOTS_NOINDEX,
         ))
     en_count += 1
 
@@ -2734,9 +2993,13 @@ for rd in emit_rows(perfil_rds, "extras"):
 
     dir_path = f"en/profile/{slug_en}"
     os.makedirs(dir_path, exist_ok=True)
+    perfil_stage_lower_en = ("" if (is_one_day or rd.get("isRestDay") or sn is None)
+                             else ("prologue" if sn == 0 else f"stage {sn}"))
+    perfil_title_en = (f"{title_en} {perfil_stage_lower_en} profile - Calendario Ciclismo"
+                       if perfil_stage_lower_en else f"{title_en} elevation profile - Calendario Ciclismo")
     with output_open(f"{dir_path}/index.html", "w", encoding="utf-8") as f:
         f.write(og_page_en(
-            f"Profile - {display_title_en} - Calendario Ciclismo",
+            perfil_title_en,
             desc_en,
             canonical_en,
             es_url=canonical_es,
@@ -2799,13 +3062,73 @@ def cx_round_badge(round_number, lang="es"):
             f'<span class="sr-only">{esc(aria)}</span></span>')
 
 
+def _cx_fold(value):
+    import unicodedata
+    return "".join(
+        ch for ch in unicodedata.normalize("NFD", str(value or ""))
+        if unicodedata.category(ch) != "Mn"
+    ).lower().strip()
+
+
+def _cx_has_cx(value):
+    import re
+    return bool(re.search(r"(?:ciclocross|ciclocrós|cyclo-?cross|\bcx\b)", str(value or ""), re.I))
+
+
+def _cx_city_of(venue):
+    import re
+    return re.sub(r"\s*\([^)]*\)\s*$", "", str(venue or "")).split(",")[0].strip()
+
+
+def _cx_short_tournament(tournament, lang="es"):
+    raw = ((tournament.get("nameEn") if lang == "en" else None) or tournament.get("name") or "").strip()
+    if not raw:
+        return ""
+    low = _cx_fold(raw)
+    if lang == "en":
+        if low == "uci cyclocross world cup":
+            return "Cyclocross World Cup"
+        if low == "telenet superprestige":
+            return "Superprestige"
+        if low == "x2o badkamers trofee":
+            return "X2O Trofee"
+        if low == "coupe de france de cyclo-cross":
+            return "Coupe de France Cyclocross"
+        return raw
+    if low == "copa del mundo uci":
+        return "Copa del Mundo"
+    if low == "telenet superprestige":
+        return "Superprestige"
+    if low == "x2o badkamers trofee":
+        return "X2O"
+    return raw
+
+
+def cx_tournament_seo_name(tournament, lang="es"):
+    """Paridad con cxTournamentSeoName de js/cx/tournament-seo.js."""
+    season = tournament.get("seasonKey") or ""
+    if lang == "en":
+        raw = (tournament.get("nameEn") or tournament.get("name") or "").strip()
+        base = raw if _cx_has_cx(raw) else f"{raw} Cyclocross"
+        return f"{base} {season}" if season and season not in base else base
+    raw = (tournament.get("name") or "").strip()
+    clean = "Copa del Mundo" if raw.lower() == "copa del mundo uci" else raw
+    base = clean if _cx_has_cx(clean) else f"{clean} de ciclocross"
+    return f"{base} {season}" if season and season not in raw else base
+
+
+def cx_tournament_title(tournament, lang="es"):
+    """Paridad con cxTournamentTitle de js/cx/tournament-seo.js."""
+    seo_name = cx_tournament_seo_name(tournament, lang)
+    if lang == "en":
+        return f"{seo_name}: calendar and standings - Calendario Ciclismo"
+    return f"{seo_name}: calendario y clasificación - Calendario Ciclismo"
+
+
 def cx_tournament_description(tournament, races, lang="es"):
     """Paridad con js/cx/tournament-seo.js."""
-    import re
     from cx_calendar import cx_date_in_season
-    name = tournament["name"].strip()
-    article = "La" if re.search(r"\b(copa|coupe|cup|taça|taca|serie|liga|challenge)\b", name, re.I) else "El"
-    subject = name if re.match(r"^(el|la)\s", name, re.I) else f"{article} {name}"
+    seo_name = cx_tournament_seo_name(tournament, lang)
     season = tournament["seasonKey"]
     own = {race["id"]: race for race in races
            if (race.get("tournamentId") or (race.get("cx_tournaments") or {}).get("id")) == tournament["id"]
@@ -2817,18 +3140,16 @@ def cx_tournament_description(tournament, races, lang="es"):
                    if cx_date_in_season(value, season))
     count = len(own)
     if lang == "en":
-        name_en = (tournament.get("nameEn") or name).strip()
-        subject_en = name_en if re.match(r"^the\s", name_en, re.I) else f"The {name_en}"
         def date_label_en(value):
             return f"{int(value[8:10])} {MONTHS_EN[int(value[5:7]) - 1]}"
         range_en = f" from {date_label_en(dates[0])} to {date_label_en(dates[-1])}" if dates else ""
-        return (f"{subject_en} comprises {count} {'round' if count == 1 else 'rounds'}{range_en}. "
-                "See dates, schedules, results and how to watch on TV and online streaming.")
+        return (f"{seo_name} ({count} {'round' if count == 1 else 'rounds'}{range_en}): "
+                "calendar, schedule, overall standings, results and how to watch on TV.")
     def date_label(value):
         return f"{int(value[8:10])} de {MESES[int(value[5:7]) - 1]}"
     date_range = f" del {date_label(dates[0])} al {date_label(dates[-1])}" if dates else ""
-    return (f"{subject} abarca {count} {'prueba' if count == 1 else 'pruebas'}{date_range}. "
-            "Consulta fechas, horarios, resultados y cómo ver por TV y online streaming.")
+    return (f"{seo_name} ({count} {'prueba' if count == 1 else 'pruebas'}{date_range}): "
+            "calendario, horarios, clasificación general, resultados y TV.")
 
 
 def cx_spanish_audience_body(es_url):
@@ -2874,7 +3195,7 @@ def generate_cx_tournament_pages(races, only_ids=None):
                          + ''.join(f'<li><a href="{esc(agenda + quote((race.get("slugEn") if lang == "en" else None) or race["slug"]) + "/")}">{esc((race.get("nameEn") if lang == "en" else None) or race["name"])}</a> {cx_round_badge(rounds.get(race["id"]),lang)}</li>' for race in entries)
                          + '</ul></section>')
             body += '</div>'
-            kwargs = dict(title=f"{name} {season} - Calendario Ciclismo",
+            kwargs = dict(title=cx_tournament_title(tournament, lang),
                 description=cx_tournament_description(tournament,races,lang),
                 canonical_url=canonical,og_image=DEFAULT_OG_IMAGE,body_html=body,
                 json_ld_objs=[breadcrumb_list(crumbs)],container_id="cxAgendaContent",
@@ -2895,47 +3216,140 @@ def generate_cx_tournament_pages(races, only_ids=None):
                 file.write(source)
     return len(tournaments)
 
+def _cx_short_dates(start, end=None, lang="es"):
+    months = MONTHS_EN if lang == "en" else MESES
+    def parse(key):
+        parts = str(key or "").split("-")
+        if len(parts) == 3 and all(p.isdigit() for p in parts):
+            return int(parts[0]), int(parts[1]), int(parts[2])
+        return None
+    a = parse(start)
+    b = parse(end) if end and end != start else None
+    if not a:
+        return str(start or "")
+    if not b:
+        return f"{a[2]} {months[a[1] - 1]} {a[0]}" if lang == "en" else f"{a[2]} de {months[a[1] - 1]} de {a[0]}"
+    if a[0] == b[0] and a[1] == b[1]:
+        return f"{a[2]}–{b[2]} {months[a[1] - 1]} {a[0]}" if lang == "en" else f"{a[2]}–{b[2]} de {months[a[1] - 1]} de {a[0]}"
+    if a[0] == b[0]:
+        return (f"{a[2]} {months[a[1] - 1]} – {b[2]} {months[b[1] - 1]} {a[0]}" if lang == "en"
+                else f"{a[2]} de {months[a[1] - 1]} – {b[2]} de {months[b[1] - 1]} de {a[0]}")
+    return (f"{a[2]} {months[a[1] - 1]} {a[0]} – {b[2]} {months[b[1] - 1]} {b[0]}" if lang == "en"
+            else f"{a[2]} de {months[a[1] - 1]} de {a[0]} – {b[2]} de {months[b[1] - 1]} de {b[0]}")
+
+
+def cx_race_seo_name(race, lang="es"):
+    """Paridad con cxRaceSeoName de js/cx/race-seo.js."""
+    import re
+    name = ((race.get("nameEn") if lang == "en" else None) or race.get("name") or "").strip()
+    venue = ((race.get("venueEn") if lang == "en" else None) or race.get("venue") or "").strip()
+    city = _cx_city_of(venue)
+    year = str(race.get("dateKey") or "")[:4]
+    year_suffix = f" {year}" if year and year not in name else ""
+    tournament = race.get("cx_tournaments") or None
+    race_class = race.get("class") or ""
+    name_fold, city_fold = _cx_fold(name), _cx_fold(city)
+
+    if race_class == "CDM":
+        prefix = "Cyclocross World Cup" if lang == "en" else "Copa del Mundo ciclocross"
+        if city and (name_fold == city_fold or city_fold in name_fold):
+            return f"{prefix} {city}{year_suffix}"
+        if city:
+            return f"{prefix} {city}{year_suffix} ({name})"
+        return f"{prefix} {name}{year_suffix}"
+
+    if race_class in ("CM", "CC", "CN"):
+        base = name
+        if not _cx_has_cx(base):
+            if lang == "en":
+                if re.search(r"\bNational Championships\b", base, re.I):
+                    base = re.sub(r"\bNational Championships\b", "Cyclocross National Championships", base, count=1, flags=re.I)
+                else:
+                    base = f"{base} Cyclocross"
+            else:
+                base = f"{base} de ciclocross"
+        place = f" ({city})" if city and city_fold not in name_fold else ""
+        return f"{base}{year_suffix}{place}"
+
+    if tournament:
+        t_short = _cx_short_tournament(tournament, lang)
+        cx_tag = "" if (_cx_has_cx(name) or _cx_has_cx(t_short)) else (" cyclocross" if lang == "en" else " ciclocross")
+        if city and name_fold == city_fold:
+            return f"{t_short}{cx_tag} {name}{year_suffix}"
+        return f"{name}{year_suffix} ({t_short}{cx_tag})"
+
+    cx_tag = "" if _cx_has_cx(name) else (" cyclocross" if lang == "en" else " ciclocross")
+    return f"{name}{cx_tag}{year_suffix}"
+
+
+def _cx_append_country(subject, country):
+    if not country or _cx_fold(country) in _cx_fold(subject):
+        return subject
+    if subject.endswith(")"):
+        return f"{subject[:-1]}, {country})"
+    return f"{subject} ({country})"
+
+
+_CX_REGIONS_ES = {
+    "ES-CT": "Cataluña", "ES-GA": "Galicia", "ES-PV": "País Vasco",
+    "ES-AN": "Andalucía", "ES-AR": "Aragón", "ES-AS": "Asturias",
+    "ES-CB": "Cantabria", "ES-CE": "Ceuta", "ES-CL": "Castilla y León",
+    "ES-CM": "Castilla-La Mancha", "ES-CN": "Canarias", "ES-EX": "Extremadura",
+    "ES-IB": "Islas Baleares", "ES-MC": "Murcia", "ES-MD": "Madrid",
+    "ES-ML": "Melilla", "ES-NC": "Navarra", "ES-RI": "La Rioja",
+    "ES-VC": "Comunidad Valenciana",
+}
+
+
 def cx_race_seo(race, page="race", lang="es"):
     """Paridad con js/cx/race-seo.js."""
-    dates = [race["dateKey"]]
-    if race.get("endDateKey") and race["endDateKey"] != race["dateKey"]:
-        dates.append(race["endDateKey"])
-    tournament = race.get("cx_tournaments") or {}
-    season = f" {race['seasonKey']}" if race.get("seasonKey") and race['seasonKey'] not in tournament.get('name', '') else ""
-    if lang == "en":
-        name = race.get("nameEn") or race["name"]
-        date_text = " – ".join(format_weekday_full_date_en(value) for value in dates)
-        category = ("national" if race.get("class") == "NAC" else
-                    f"UCI {race['class']}" if race.get("class") else "")
-        code = (race.get("countryCode") or "").upper()
-        # COUNTRY_EN directo: `country_en` se reasigna como variable global en
-        # los bucles de carretera.
-        country = COUNTRY_EN.get(code.lower(), "") or code
-        # Sede en inglés ("venueEn": Amberes → Antwerpen); sin ella, venue.
-        venue = race.get("venueEn") or race.get("venue")
-        location = (f" in {venue}" + (f" ({country})" if country else "")
-                    if venue else f" in {country}" if country else "")
-        membership = (f" It is part of the {tournament.get('nameEn') or tournament['name']}{season}."
-                      if tournament else "")
-        description = (f"{name} ({date_text}) is a {category + ' ' if category else ''}cyclocross race"
-                       + f"{location}.{membership} "
-                       + "See the programme, startlist and results, how to watch the race on TV and online streaming, and race videos.")
-        prefix = "Startlist - " if page == "startlist" else "Results - " if page == "results" else ""
-        return f"{prefix}{name} - Calendario Ciclismo App", description
-    date_text = " – ".join(format_weekday_full_date(value).replace(", ", " ", 1) for value in dates)
-    category = ("de categoría nacional" if race.get("class") == "NAC" else
-                f"de categoría UCI {race['class']}" if race.get("class") else "")
+    seo_name = cx_race_seo_name(race, lang)
+    date_short = _cx_short_dates(race.get("dateKey"), race.get("endDateKey"), lang)
+    venue = ((race.get("venueEn") if lang == "en" else None) or race.get("venue") or "").strip()
+    city = _cx_city_of(venue)
     code = (race.get("countryCode") or "").upper()
-    country = pais_es(code) or code
-    location = (f" en {race['venue']}" + (f" ({country})" if country else "")
-                if race.get("venue") else f" en {country}" if country else "")
-    membership = f" Pertenece a {tournament['name']}{season}." if tournament else ""
-    description = (f"{race['name']} ({date_text}) es una prueba de ciclocross"
-                   + (f" {category}" if category else "") + f"{location}.{membership} "
-                   + "Consulta el programa, los dorsales y resultados, cómo ver la carrera por TV y online streaming y vídeos de las carreras.")
-    prefix = "Dorsales - " if page == "startlist" else "Resultados - " if page == "results" else ""
-    title = f"{prefix}{race['name']} - Calendario Ciclismo App"
-    return title, description
+    country = (COUNTRY_EN.get(code.lower(), "") if lang == "en" else (_CX_REGIONS_ES.get(code) or pais_es(code))) or code
+
+    desc_subject = seo_name
+    if city and _cx_fold(city) not in _cx_fold(seo_name):
+        prep = "in" if lang == "en" else "en"
+        ctry = f" ({country})" if country and _cx_fold(country) not in _cx_fold(seo_name) else ""
+        desc_subject = f"{seo_name} {prep} {city}{ctry}"
+    else:
+        desc_subject = _cx_append_country(seo_name, country)
+
+    if lang == "en":
+        if page == "startlist":
+            return (
+                f"Startlist: {seo_name} - Calendario Ciclismo",
+                f"Startlist and race numbers for {desc_subject}, {date_short}: riders by category, teams and start order.",
+            )
+        if page == "results":
+            return (
+                f"Results and standings: {seo_name} - Calendario Ciclismo",
+                f"Full results and standings for {desc_subject}, {date_short}: winners, times and classifications by category.",
+            )
+        tail = "schedule, TV and results" if len(seo_name) <= 44 else "schedule and TV"
+        return (
+            f"{seo_name}: {tail} - Calendario Ciclismo",
+            f"{desc_subject}, {date_short}: category schedules, how to watch on TV and streaming, startlist and results.",
+        )
+
+    if page == "startlist":
+        return (
+            f"Dorsales e inscritos {seo_name} - Calendario Ciclismo",
+            f"Dorsales y lista de inscritos de {desc_subject}, {date_short}: corredores por categoría, equipos y orden de salida.",
+        )
+    if page == "results":
+        return (
+            f"Resultados y clasificaciones {seo_name} - Calendario Ciclismo",
+            f"Resultados y clasificaciones de {desc_subject}, {date_short}: ganadores, tiempos y clasificación por categoría.",
+        )
+    tail = "horarios, TV y resultados" if len(seo_name) <= 44 else "horarios y TV"
+    return (
+        f"{seo_name}: {tail} - Calendario Ciclismo",
+        f"{desc_subject}, {date_short}: horarios por categoría, dónde ver en TV y streaming, dorsales y resultados.",
+    )
 
 def generate_cx_pages(cx_races):
     import re
@@ -2966,12 +3380,13 @@ def generate_cx_pages(cx_races):
         for lang, slug, canonical in [("es",slug_es,canonical_es),("en",slug_en,canonical_en)]:
             name = (race.get("nameEn") if lang == "en" else None) or race["name"]
             season = race["seasonKey"]
+            seo_name = cx_race_seo_name(race, lang=lang)
             title, description = cx_race_seo(race, lang=lang)
             venue = (race.get("venueEn") if lang == "en" else None) or race.get("venue")
             dates = [race["dateKey"]]
             if race.get("endDateKey") and race["endDateKey"] != race["dateKey"]:
                 dates.append(race["endDateKey"])
-            event = sports_event(name,race["dateKey"],race.get("endDateKey") or race["dateKey"],canonical,description,
+            event = sports_event(seo_name,race["dateKey"],race.get("endDateKey") or race["dateKey"],canonical,description,
                                  image=DEFAULT_OG_IMAGE,location_name=venue,
                                  location_country=race.get("countryCode"),cancelled=race.get("isCancelled",False),
                                  organizer_url=race.get("websiteUrl"),organizer_name=name,same_as=race.get("websiteUrl"),
@@ -3052,6 +3467,8 @@ def generate_cx_pages(cx_races):
             os.makedirs(path,exist_ok=True)
             with output_open(f"{path}/index.html","w",encoding="utf-8") as f:
                 f.write(source)
+            has_startlist = any(not c.get("isCancelled") and c.get("startlistImportedAt") for c in categories)
+            has_results = any(not c.get("isCancelled") and c.get("resultsStatus") in ("provisional", "official") for c in categories)
             for page, suffix_es, suffix_en, label_es, label_en in [
                 ("startlist","inscritos","startlist","Dorsales","Startlist"),
                 ("results","resultados","results","Resultados","Results"),
@@ -3062,10 +3479,16 @@ def generate_cx_pages(cx_races):
                 page_url = page_en if lang == "en" else page_es
                 page_crumbs = crumbs[:-1] + [(name,canonical),(label,None)]
                 page_body = body.replace('data-cx-page="race"',f'data-cx-page="{page}"')
-                page_kwargs = {**kwargs,"title":cx_race_seo(race,page,lang)[0],"canonical_url":page_url,
-                               "body_html":page_body,"json_ld_objs":[breadcrumb_list(page_crumbs)]}
+                page_title, page_desc = cx_race_seo(race, page, lang)
+                page_has_data = has_startlist if page == "startlist" else has_results
+                page_robots = ROBOTS_INDEX if page_has_data else "noindex, follow"
+                page_kwargs = {**kwargs,"title":page_title,"description":page_desc,"canonical_url":page_url,
+                               "body_html":page_body,"json_ld_objs":[breadcrumb_list(page_crumbs)],
+                               "robots":page_robots}
                 if lang == "en" and not has_english:
-                    page_kwargs.update(title=kwargs["title"], body_html=cx_spanish_audience_body(page_es), json_ld_objs=[])
+                    page_kwargs.update(title=kwargs["title"], description=kwargs["description"],
+                                       body_html=cx_spanish_audience_body(page_es), json_ld_objs=[],
+                                       robots="noindex, follow")
                 if lang == "en":
                     page_source = og_page_en(es_url=page_es,**page_kwargs)
                 elif has_english:

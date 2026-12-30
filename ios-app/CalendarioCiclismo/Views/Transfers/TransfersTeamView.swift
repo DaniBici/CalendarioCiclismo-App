@@ -137,12 +137,7 @@ struct TransfersTeamView: View {
 
                 marketSections(detail: detail, data: data, unknownTeam: unknownTeam)
 
-                // Leyenda de los tintes bajo todas las listas, si alguna fila
-                // de la plantilla lleva tinte.
-                if detail.squad.contains(where: { TransfersLogic.contractTint($0.contractUntil) != nil }) {
-                    ContractLegend()
-                        .padding(.top, 20)
-                }
+                // Filas neutras sin semáforo de contrato (6.2): sin leyenda de tintes.
 
                 // Equipo sin ningún movimiento anunciado: aviso único.
                 if detail.squad.isEmpty && detail.doubtful.isEmpty && detail.contractEnds.isEmpty
@@ -259,7 +254,7 @@ struct TransfersTeamView: View {
                             detail: nil,
                             contractUntil: row.contractUntil,
                             isRumor: row.isRumor,
-                            tint: ContractTintColor.color(TransfersLogic.contractTint(row.contractUntil), strong: row.isArrival),
+                            tint: nil,
                             // El color no es la única señal de una llegada.
                             accessibilityNote: row.isArrival ? localeService.t("Llega", "Arrival") : nil
                         )
@@ -410,7 +405,7 @@ struct TransfersTeamView: View {
     /// Aviso de continuidad del equipo en duda — espejo de `.tr-team-notice`.
     private func teamDoubtNotice(_ text: String) -> some View {
         Text(text)
-        .ccFont(.s13)
+        .ccFont(.s12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -512,6 +507,10 @@ private struct TeamHeader: View {
         colors.map { AnyShapeStyle($0.text) } ?? AnyShapeStyle(AppTheme.textMuted)
     }
 
+    private var separatorColor: Color {
+        colors.map { $0.text.opacity(0.65) } ?? AppTheme.textDim
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             ViewThatFits(in: .horizontal) {
@@ -578,16 +577,16 @@ private struct TeamHeader: View {
     }
 
     private var separator: some View {
-        MetaSeparatorView()
+        MetaSeparatorView(color: separatorColor)
     }
 
     @ViewBuilder private var country: some View {
         if let code = countryCode {
             HStack(spacing: 6) {
-                CountryFlag(countryCode: code, width: 16)
+                CountryFlag(countryCode: code, width: 16, outlined: true)
                 Text(Locale(identifier: LocaleService.shouldShowEnglishContent ? "en" : "es")
                     .localizedString(forRegionCode: code.uppercased()) ?? code.uppercased())
-                    .ccFont(.s13)
+                    .ccFont(.s12)
                     .foregroundStyle(detailStyle)
             }
         }
@@ -605,18 +604,22 @@ private struct TeamHeader: View {
                 n == 1 ? " rider confirmed" : " riders confirmed"
             )
             (Text("\(n)").fontWeight(.bold) + Text(tail))
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .foregroundStyle(detailStyle)
         }
     }
 
     private var category: some View {
-        MetaSeparator.text([season.category, String(TransfersLogic.marketSeason)]
-            .compactMap { $0?.isEmpty == false ? $0 : nil }
-            .joined(separator: " · "))
-            .ccFont(.s13, weight: .semibold)
-            .foregroundStyle(detailStyle)
-            .fixedSize()
+        HStack(spacing: 6) {
+            if let cat = season.category, !cat.isEmpty {
+                Text(cat)
+                MetaSeparatorView(color: separatorColor)
+            }
+            Text(String(TransfersLogic.marketSeason))
+        }
+        .ccFont(.s12, weight: .semibold)
+        .foregroundStyle(detailStyle)
+        .fixedSize()
     }
 }
 
@@ -663,7 +666,7 @@ private struct ContractLegend: View {
 
     private var label: some View {
         Text(localeService.t("Fin de contrato", "Contract until"))
-            .ccFont(.s13, weight: .semibold)
+            .ccFont(.s12, weight: .semibold)
             .foregroundStyle(AppTheme.textMuted)
     }
 
@@ -693,7 +696,7 @@ private struct ContractLegend: View {
                 .overlay(Rectangle().stroke(Color(.separator), lineWidth: 1))
                 .accessibilityHidden(true)
             Text(text)
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .foregroundStyle(AppTheme.textMuted)
         }
     }

@@ -109,6 +109,24 @@ object CxPresentation {
         CyclocrossLogic.timing(race, category, at).temporalState == CxTemporalState.ESTIMATED_FINISHED && awaitsResults(race) -> CxCategoryCardState.AWAITING
         else -> CxCategoryCardState.TIME
     }
+
+    /**
+     * Foco de estado en Hoy CX y Torneos: únicamente la manga en marcha (`LIVE`)
+     * del día actual cuando todavía muestra horario (sin resultados publicados ni
+     * cancelada). Nunca resalta mangas futuras ni jornadas pasadas o futuras.
+     * Espejo de `cxCardFocusState` en `js/cx-agenda-html.js`.
+     */
+    fun isCategoryLiveFocus(
+        race: CxRace,
+        category: CxCategory,
+        date: String,
+        at: Instant,
+        todayKey: String = LocalDate.now().toString(),
+    ): Boolean {
+        if (date != todayKey) return false
+        if (categoryCardState(race, category, at) != CxCategoryCardState.TIME) return false
+        return CyclocrossLogic.timing(race, category, at).temporalState == CxTemporalState.LIVE
+    }
     /**
      * La espera de resultados solo se muestra en pruebas con servidor de
      * resultados inmediato: Mundiales (CM), Continentales (CC) y Copa del Mundo
@@ -219,6 +237,68 @@ object CxPresentation {
         // (decisión de Dani, 2026-11-14, que sustituye a la de 2026-11-11:
         // carrera completa delante). Espejo de `cxRaceMedia` (web).
         return own.sortedBy { categoryRank(it.category) } + fullRaces.sortedBy { categoryRank(it.category) }
+    }
+
+    /**
+     * Filas del acordeón de Vídeos de la ficha CX, espejo de `videoMedia`
+     * (`js/cx-race-html.js`), `byCxOrder` (`js/services/video-feed-entries.js`)
+     * y `CyclocrossPresentation.videoEntries` (iOS): vídeos propios por
+     * categoría canónica y tipo (completa, resumen, meta, resto), emisiones de
+     * YouTube convertidas al final y, tras ellas, las emisiones de Revive
+     * restantes de la región. Sin vídeos propios ni convertidos devuelve vacío.
+     */
+    fun videoEntries(
+        detail: CxDetail,
+        allowedGroups: Set<String> = RegionDetector.allowedBroadcastGroups(),
+        now: Instant = Instant.now(),
+    ): List<StageVideoLogic.Entry> {
+        val list = videos(detail, allowedGroups)
+        if (list.isEmpty()) return emptyList()
+        val broadcastIds = detail.broadcasts.mapTo(mutableSetOf()) { it.id }
+        data class Ranked(val entry: StageVideoLogic.Entry, val converted: Boolean, val categoryRank: Int)
+        val orderedVideos = list.map { video ->
+            val converted = video.id in broadcastIds
+            val kind = if (converted) "full" else VideosFeedLogic.cxVideoKind(video.title)
+            Ranked(
+                entry = StageVideoLogic.Entry(
+                    id = video.id,
+                    kind = kind,
+                    title = video.title,
+                    titleEn = video.titleEn?.takeIf { it.isNotBlank() },
+                    channel = video.channel,
+                    url = video.url,
+                    embeddable = null,
+                    country = null,
+                    sortOrder = video.sortOrder,
+                    converted = false,
+                ),
+                converted = converted,
+                categoryRank = categoryRank(video.category),
+            )
+        }.withIndex().sortedWith(
+            compareBy<IndexedValue<Ranked>>(
+                { it.value.converted },
+                { it.value.categoryRank },
+                { StageVideoLogic.kindRank(it.value.entry.kind) },
+                { it.index },
+            ),
+        ).map { it.value.entry }
+        val revive = programmeMedia(detail, allowedGroups, at = now).revive.map { link ->
+            val (es, en) = fullRaceTitle(link.category)
+            StageVideoLogic.Entry(
+                id = "revive-${link.url}-${link.category.orEmpty()}",
+                kind = "full",
+                title = es,
+                titleEn = en,
+                channel = link.title,
+                url = link.url,
+                embeddable = null,
+                country = null,
+                sortOrder = 0,
+                converted = false,
+            )
+        }
+        return orderedVideos + revive
     }
     /** Emisiones que la ficha muestra en Vídeos y no en Revive, espejo de
      *  `cxRaceMedia` (web): de la región del usuario, de YouTube con vídeo fijo
@@ -439,7 +519,7 @@ object CxPresentation {
                 val rank = row.rank.takeUnless { UciResultsLogic.isAbandonIrm(irm) }
                 val badge = if (rank != null) null else irm?.let { UciResultsLogic.irmLabel(it, locale.language == "en") } ?: row.rankText ?: "–"
                 classificationRow(rank, badge, row.riderDisplay, row.isoCode2, row.teamName, matcher, null,
-                    UciResultsLogic.ValueKind.POINTS, "${row.bonusSeconds}\"")
+                    UciResultsLogic.ValueKind.POINTS, "${row.bonusSeconds}\"", row.globalRiderId)
             }
     fun resultRow(row: CxResult, locale: Locale, winnerSeconds: Double? = null, head: Boolean = true, teams: List<Team> = emptyList()): UciResultsLogic.ResultRowVM =
         resultRow(row, locale, winnerSeconds, head, UciResultsLogic.TeamMatcher(teams))
@@ -471,7 +551,7 @@ object CxPresentation {
         }
         val rank = row.rank.takeUnless { UciResultsLogic.isAbandonIrm(irm) }
         val badge = if (rank != null) null else irm?.let { UciResultsLogic.irmLabel(it, isEn) } ?: row.rankText ?: "–"
-        return classificationRow(rank, badge, row.riderDisplay, row.isoCode2, row.teamName, matcher, row.points, kind, value)
+        return classificationRow(rank, badge, row.riderDisplay, row.isoCode2, row.teamName, matcher, row.points, kind, value, row.globalRiderId)
             .copy(rowGap = if (kind == UciResultsLogic.ValueKind.GAP && value != "+0\"") value else "")
     }
     /**
@@ -496,11 +576,12 @@ object CxPresentation {
     fun standingRow(row: CxStanding, mode: String?, locale: Locale, matcher: UciResultsLogic.TeamMatcher): UciResultsLogic.ResultRowVM = classificationRow(
         row.rank, null, row.riderDisplay, row.isoCode2, row.teamName, matcher, null,
         if (mode == "points") UciResultsLogic.ValueKind.POINTS else if (row.rank == 1) UciResultsLogic.ValueKind.WINNER_TIME else UciResultsLogic.ValueKind.RAW,
-        standingValue(row, mode, locale))
+        standingValue(row, mode, locale), row.globalRiderId)
     private fun classificationRow(rank: Int?, badge: String?, rider: String, country: String?, team: String?, matcher: UciResultsLogic.TeamMatcher, points: Double?,
-                                  kind: UciResultsLogic.ValueKind, value: String) = UciResultsLogic.ResultRowVM(
+                                  kind: UciResultsLogic.ValueKind, value: String, globalRiderId: String? = null) = UciResultsLogic.ResultRowVM(
         rank = rank, rankBadge = badge, isOut = rank == null, riderName = rider, countryCode = country.orEmpty(),
-        teamName = team.orEmpty(), team = matcher.match(team), uciPoints = points, valueKind = kind, valueText = value, rowGap = "")
+        teamName = team.orEmpty(), team = matcher.match(team), uciPoints = points, valueKind = kind, valueText = value, rowGap = "",
+        globalRiderId = globalRiderId, linkRiderId = globalRiderId)
 
     /**
      * Momento en que una categoría sin resultados deja de emitirse en directo:

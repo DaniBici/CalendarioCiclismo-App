@@ -83,7 +83,10 @@ import app.calendariociclismo.android.R
 import app.calendariociclismo.android.data.model.Race
 import app.calendariociclismo.android.data.model.RaceDay
 import app.calendariociclismo.android.ui.components.CCCard
+import androidx.compose.foundation.text.appendInlineContent
 import app.calendariociclismo.android.ui.components.CategoryBadge
+import app.calendariociclismo.android.ui.components.FEMALE_BADGE_INLINE_ID
+import app.calendariociclismo.android.ui.components.femaleBadgeInlineContent
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.PlaceholderItem
 import app.calendariociclismo.android.ui.components.PlaceholderModalOverlay
@@ -562,7 +565,7 @@ private fun DaySection(
             }
             Text(
                 text = weekdayName,
-                style = CCText.S13,
+                style = CCText.S12,
                 fontWeight = FontWeight.SemiBold,
                 color = muted,
             )
@@ -651,14 +654,16 @@ private fun MonthScheduleRaceRow(
     val restLabel = stringResource(R.string.today_subtitle_rest)
     val cancelledLabel = stringResource(R.string.today_subtitle_cancelled)
     val showFemale = !isFemaleFilterActive && RaceLogic.shouldShowFemaleIndicator(race)
-    val femaleColor = MaterialTheme.colorScheme.tertiary
     val errorColor = MaterialTheme.colorScheme.error
     val nameColor = if (raceDay.isRestDay) muted else MaterialTheme.colorScheme.onSurface
-    // Nombre completo (pasa a otra línea en lugar de cortarse), con el símbolo
+    // Nombre completo (pasa a otra línea en lugar de cortarse), con el distintivo
     // femenino y el aviso de descanso o cancelación a continuación.
     val nameText = buildAnnotatedString {
         withStyle(SpanStyle(color = nameColor)) { append(displayName) }
-        if (showFemale) withStyle(SpanStyle(color = femaleColor)) { append(" \u2640") }
+        if (showFemale) {
+            append(" ")
+            appendInlineContent(FEMALE_BADGE_INLINE_ID, "♀")
+        }
         when {
             raceDay.isRestDay -> withStyle(SpanStyle(color = muted)) { append("  \u00b7 $restLabel") }
             raceDay.isCancelledDay -> withStyle(SpanStyle(color = errorColor)) { append("  \u00b7 $cancelledLabel") }
@@ -680,7 +685,10 @@ private fun MonthScheduleRaceRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
                 if (race?.hideFlag != true || raceDay.countryCode != null) {
                     // Bandera alineada con la primera línea del nombre.
                     Box(Modifier.padding(top = 3.dp).alpha(decorationAlpha)) {
@@ -689,43 +697,38 @@ private fun MonthScheduleRaceRow(
                 }
                 Text(
                     text = nameText,
+                    inlineContent = if (showFemale) femaleBadgeInlineContent() else emptyMap(),
                     style = CCText.S14,
                     fontWeight = FontWeight.Medium,
                 )
             }
 
             if (!raceDay.isRestDay && !raceDay.isCancelledDay) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    CategoryBadge(category = race?.uciCategory)
-                    // Etapa (seminegrita), tipo CRI/CRE (texto de color) y
-                    // recorrido, unidos por el filete, como Mes en la web.
-                    val type = timeTrialType?.let { stageTypeAnnotated(it, null, null) }
-                    val route = raceDay.routeDescription?.takeIf { it.isNotEmpty() && race?.isOneDay != true }
-                    val data = buildAnnotatedString {
-                        var first = true
-                        fun sep() { if (!first) appendMetaSeparator(); first = false }
-                        if (raceDay.stageLabelShort.isNotEmpty()) {
-                            sep(); withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(raceDay.stageLabelShort) }
-                        }
-                        type?.let { sep(); append(it) }
-                        route?.let { sep(); append(it) }
+                // 2.ª línea reservada exclusivamente a subtítulo de etapa/CRI/recorrido (lámina 07).
+                val type = timeTrialType?.let { stageTypeAnnotated(it, null, null) }
+                val route = raceDay.routeDescription?.takeIf { it.isNotEmpty() && race?.isOneDay != true }
+                val data = buildAnnotatedString {
+                    var first = true
+                    fun sep() { if (!first) appendMetaSeparator(); first = false }
+                    if (raceDay.stageLabelShort.isNotEmpty()) {
+                        sep(); withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(raceDay.stageLabelShort) }
                     }
-                    if (data.isNotEmpty()) {
-                        Text(
-                            text = data,
-                            inlineContent = metaSeparatorContent(),
-                            style = CCText.S12,
-                            color = muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    type?.let { sep(); append(it) }
+                    route?.let { sep(); append(it) }
+                }
+                if (data.isNotEmpty()) {
+                    Text(
+                        text = data,
+                        inlineContent = metaSeparatorContent(),
+                        style = CCText.S12,
+                        color = muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
+        CategoryBadge(category = race?.uciCategory)
         Icon(
             imageVector = CCIcons.ChevronRight,
             contentDescription = null,
@@ -753,14 +756,16 @@ private fun MonthChampionshipsRow(onClick: () -> Unit, modifier: Modifier = Modi
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             CalendarChampionshipsMark()
-            Column(
+            Row(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = stringResource(R.string.champ_title),
                     style = CCText.S14,
                     fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
                 )
                 CategoryBadge(category = "CN")
             }

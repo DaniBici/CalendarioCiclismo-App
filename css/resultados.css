@@ -80,7 +80,7 @@
   transition: color var(--transition), background var(--transition);
 }
 .res-stage-btn:hover { color: var(--text); background: var(--hover-bg); }
-.res-stage-btn--active, .res-stage-btn--active:hover { color: var(--text); font-weight: 700; box-shadow: inset 0 -2px 0 var(--text); }
+.res-stage-btn--active, .res-stage-btn--active:hover { background: var(--brand-soft); color: var(--accent-text); font-weight: 700; border-left: 0; box-shadow: none; }
 /* Celdas que se reparten el ancho en móvil y en tableta, como en las apps. */
 @media (max-width: 760px), (min-width: 601px) and (max-width: 1439px) and (pointer: coarse) {
   .res-stage-btn { flex: 1 0 36px; min-width: max-content; min-height: 48px; padding: 0 8px; }
@@ -133,7 +133,7 @@ html:not(.light) .res-tabs__scroll { border-radius: 0; border-bottom: 1px solid 
 /* Carreras de un día: sin pestañas, el estado ocupa el lado izquierdo de la
    fila del filtro. */
 .res-tabs__scroll:not(:has(.res-tab)) { display: none; }
-.res-tabs__status { flex: 1 1 auto; min-width: 0; font-size: var(--fs-2); color: var(--text-muted); }
+.res-tabs__status { flex: 1 1 auto; min-width: 0; font-size: var(--fs-1); color: var(--text-muted); }
 .res-tabs__status:empty { display: none; }
 .res-tab {
   position: relative;
@@ -144,7 +144,7 @@ html:not(.light) .res-tabs__scroll { border-radius: 0; border-bottom: 1px solid 
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font-body);
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -162,10 +162,12 @@ html:not(.light) .res-tabs__scroll { border-radius: 0; border-bottom: 1px solid 
   background: var(--class-color);
   box-shadow: 0 0 0 1px var(--border);
 }
-/* Activa como el menú principal: texto y subrayado de acento, sin fondo. */
+/* Activa: fondo brandSoft + texto accentText, sin border-left ni relleno sólido de raceAccent. */
 .res-tab--active {
-  color: var(--text);
-  border-bottom: 2px solid var(--text);
+  background: var(--brand-soft);
+  color: var(--accent-text);
+  border-bottom: 2px solid var(--accent-text);
+  border-left: 0;
   font-weight: 700;
 }
 /* Clasificaciones de la carrera (#resTabs; las secciones de ciclocross conservan
@@ -198,7 +200,7 @@ html:not(.light) .res-tabs__scroll { border-radius: 0; border-bottom: 1px solid 
 #resTabs .res-tab[style*="--class-color"]::before { top: 0; left: 0; right: 0; box-shadow: none; }
 #resTabs .res-tabs__status { flex: 1 1 0; min-width: 0; }
 #resTabs .res-tabs__filter { flex: 0 1 auto; min-width: 0; max-width: 60%; min-height: 32px; margin-left: auto; }
-#resTabs .res-publication-line { align-items: baseline; gap: 2px 8px; }
+#resTabs .res-publication-line { align-items: center; gap: 2px 8px; }
 #resTabs .res-publication-line strong { font-size: var(--fs-3); }
 @media (max-width: 760px) {
   #resTabs .res-tabs__scroll { min-height: 48px; }
@@ -281,7 +283,7 @@ html:not(.light) .res-tabs__scroll { border-radius: 0; border-bottom: 1px solid 
   border-radius: var(--radius);
   color: var(--red);
   font-family: var(--font-display);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
@@ -297,17 +299,18 @@ html:not(.light) .res-tabs__scroll { border-radius: 0; border-bottom: 1px solid 
   box-shadow: var(--card-shadow);
   border-radius: var(--radius);
   color: var(--text-muted);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   line-height: 1.35;
 }
 .res-carried-note svg { flex-shrink: 0; color: var(--text-dim); }
-.res-publication { margin: 10px 0; font-size: var(--fs-2); color: var(--text-muted); }
+.res-publication { margin: 10px 0; font-size: var(--fs-1); color: var(--text-muted); }
 /* Sin estado de publicación el bloque no deja el margen entre la barra y la tabla. */
 .res-publication:empty { margin: 0; }
 .res-publication-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  min-height: 28px;
   gap: 6px 12px;
 }
 .res-publication-line strong { color: var(--text); font-size: var(--fs-4); }
@@ -407,14 +410,14 @@ html.light .res-table thead .so-th { background: #fff; }
 .res-rider-line > .res-rider-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* El equipo va en su propia columna en escritorio: el subtítulo se oculta. */
 .res-rider-team { display: none; font-weight: 400; color: var(--text-muted); }
-.res-td--team { font-size: var(--fs-2); color: var(--text-muted); }
+.res-td--team { font-size: var(--fs-1); color: var(--text-muted); }
 .res-table .res-td--uci { padding-right: 0.3rem; }
 .res-table .res-td--result { padding-left: 0.3rem; }
 .res-td--uci {
   text-align: right;
   white-space: nowrap;
   font-family: var(--font-display);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -424,7 +427,7 @@ html.light .res-table thead .so-th { background: #fff; }
   font-family: var(--font-display);
   font-size: var(--fs-3);
 }
-.res-table .res-time { font-weight: 700; color: var(--accent-text); letter-spacing: 0.02em; }
+.res-table .res-time { font-weight: 700; color: var(--text); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
 .res-table .res-gap { color: var(--text-muted); }
 /* Vueltas perdidas en CX («-2 vueltas»): atenuadas como el hueco, en cursiva. */
 .res-table .res-lap { color: var(--text-muted); font-style: italic; }
@@ -462,7 +465,7 @@ html.light .res-table thead .so-th { background: #fff; }
   align-items: center;
   gap: 1px;
   color: var(--red);
-  font-size: 11.5px;
+  font-size: var(--fs-1);
   font-weight: 700;
   line-height: 14px;
   text-decoration: none;
@@ -482,14 +485,17 @@ html.light .res-table thead .so-th { background: #fff; }
   min-width: 0;
 }
 .res-team-jersey {
-  height: 18px;
+  height: 20px;
   width: auto;
+  aspect-ratio: 797 / 1024;
   object-fit: contain;
   flex: none;
-  vertical-align: -3px;
+  vertical-align: -4px;
 }
-.res-rider-team .res-team-jersey {
-  height: 15px;
+.res-rider-team .res-team-jersey,
+.so-rider-team .res-team-jersey,
+.so-rider-team .team-mark-jersey {
+  height: 16px;
   margin-right: 4px;
   vertical-align: -3px;
 }
@@ -519,7 +525,7 @@ html.light .res-table thead .so-th { background: #fff; }
 .res-ttt-rider { background: color-mix(in srgb, var(--text) 4%, transparent); }
 .res-ttt-rider .res-td--rider { font-weight: 400; font-size: var(--fs-3); }
 .res-ttt-rider-cell { padding-left: 1.4rem !important; }
-.res-ttt-rider .res-gap { color: var(--text-muted); font-size: var(--fs-2); }
+.res-ttt-rider .res-gap { color: var(--text-muted); font-size: var(--fs-1); }
 
 /* Columna lateral: perfil y datos de la jornada en una sola tarjeta, como
    «Perfil y datos» en las apps; cada pieza pierde su superficie propia. */
@@ -564,16 +570,31 @@ html.light .res-table thead .so-th { background: #fff; }
 .video-card > summary { list-style: none; cursor: pointer; margin: 0; background: none; box-shadow: none; border-radius: 0; }
 .video-card > summary::-webkit-details-marker { display: none; }
 .video-card > summary:hover { background: var(--bg-card-hover); }
-.video-card__chevron { width: 1.1rem; height: 1.1rem; flex-shrink: 0; align-self: center; color: var(--text-dim); }
-.video-card--static > .feed-row { margin: 0; background: none; box-shadow: none; border-radius: 0; }
-.video-card--static > .feed-row:hover { background: none; }
+.video-card__chevron {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--text-dim);
+  transition: transform var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.video-card[open] > summary .video-card__chevron { transform: rotate(180deg); color: var(--text); }
+@media (prefers-reduced-motion: reduce) {
+  .video-card__chevron { transition: none; }
+}
 .video-card__full { flex-shrink: 0; align-self: center; white-space: nowrap; }
+@media (max-width: 760px) {
+  .video-card--single > summary { cursor: default; pointer-events: none; }
+  .video-card--single > summary:hover { background: none; }
+  .video-card--single .video-card__full { pointer-events: auto; }
+  .video-card--single > .video-card__body { display: none; }
+}
 .video-card__body { border-top: 1px solid var(--border); }
 .video-card__body .video-list { margin-bottom: 0; }
 .video-card__go {
   display: block;
   padding: 10px 12px;
-  font: 600 var(--fs-2) var(--font-body);
+  font: 600 var(--fs-1) var(--font-body);
   color: var(--text);
   text-decoration: none;
 }
@@ -581,23 +602,34 @@ html.light .res-table thead .so-th { background: #fff; }
 /* Una sola columna, sin la rejilla de dos columnas de .feed-day. En móvil, la
    tarjeta se despliega hacia abajo; la cabecera repetida del panel no se ve. */
 .feed-day.feed-day--videos { display: block; max-width: 760px; }
+.feed-day.feed-day--videos > .feed-day__hdr { line-height: 1.35; }
 #videosContent > .feed-hero { max-width: 760px; }
 .video-card__head { display: none; }
 /* Desde 761 px, lista y panel como en el iPad: las carreras a la izquierda y
    el cuerpo de la abierta, con la cabecera de su carrera, en un panel fijo a la
-   derecha. El cuerpo se coloca sobre el contenedor de la lista y el panel se
-   queda fijo bajo la barra al desplazar. */
+   derecha, ambos acotados a un ancho equilibrado y alineados arriba. */
 @media (min-width: 761px) {
-  #videosContent > .feed-hero { max-width: none; }
-  #videosFeedPanel { --videos-list-w: 42%; position: relative; width: var(--page-width); max-width: var(--content-max); margin: 0 auto; }
+  #videosContent > .feed-hero { max-width: 1040px; }
+  #videosFeedPanel {
+    --videos-list-w: clamp(320px, 37%, 380px);
+    --videos-body-top: calc(var(--fs-1) * 1.35 + 0.35rem);
+    position: relative;
+    width: var(--page-width);
+    max-width: 1040px;
+    margin: 0 auto;
+  }
+  #videosFeedPanel:has(details.video-card[open]) {
+    min-height: var(--videos-open-h, min(40rem, calc(100svh - var(--site-header-h, 56px) - 5rem)));
+  }
+  #videosFeedPanel:not(:has(.feed-more-wrap)) { padding-bottom: 2rem; }
   #videosFeedPanel > :is(.feed-day.feed-day--videos, .feed-more-wrap) { width: var(--videos-list-w); max-width: none; margin-inline: 0; }
   #videosFeedPanel details.video-card { overflow: visible; }
   #videosFeedPanel details.video-card > summary { border-radius: var(--radius-lg); }
-  #videosFeedPanel details.video-card[open] > summary { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, var(--bg-card)); }
-  #videosFeedPanel .video-card__chevron { display: none; }
+  #videosFeedPanel details.video-card[open] > summary { color: var(--text); background: var(--brand-soft); }
+  #videosFeedPanel :is(.video-card__chevron, .video-card__full) { display: none; }
   #videosFeedPanel details.video-card[open] > .video-card__body {
     position: absolute;
-    top: 0;
+    top: var(--videos-body-top);
     right: 0;
     bottom: 0;
     left: calc(var(--videos-list-w) + var(--gap-block));
@@ -650,13 +682,13 @@ html.light .res-table thead .so-th { background: #fff; }
 .feed-day__hdr {
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   color: var(--text-muted);
   margin: 1.1rem 0 0.3rem;
 }
 /* Bajo las pestañas-título, el primer día queda a la misma distancia que los
    botones de género del ránking. */
-#resultsFeedPanel > .feed-day:first-child > .feed-day__hdr { margin-top: 0.35rem; }
+:is(#resultsFeedPanel, #videosFeedPanel) > .feed-day:first-child > .feed-day__hdr { margin-top: 0.35rem; }
 /* Filas con la superficie neutra de las tarjetas de Hoy. */
 .feed-row {
   display: flex;
@@ -688,43 +720,96 @@ button.feed-row {
 }
 .feed-row__gclabel { font-weight: 600; color: var(--text); }
 .feed-row__winner {
-  display: block;
-  font-size: var(--fs-2);
+  display: flex;
+  align-items: center;
+  gap: 0;
+  font-size: var(--fs-3);
+  line-height: 1.35;
   color: var(--text);
-  margin-top: 0.1rem;
+  margin-top: 0.15rem;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.feed-row__winner > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-right: 0.35rem;
+  color: var(--text-muted);
+}
+.feed-row__winner strong {
+  font-size: var(--fs-3);
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+/* Código de categoría de ciclocross en columna tabular fija (12 px, sin raya vertical a la derecha). */
+.feed-row__cat {
+  display: inline-block;
+  flex: 0 0 1.85rem;
+  min-width: 1.85rem;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  margin-right: 0.35rem;
+  padding-right: 0;
+  border-right: 0;
+}
+/* Equipo del ganador o del líder: mismo tamaño que el corredor (`inherit`:
+   14 px en ganador y 12 px en clasificaciones complementarias), sin paréntesis
+   y separado por filete fino con recorte limpio con «…». */
+.feed-row__team {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 0.45rem;
+  padding-left: 0.45rem;
+  border-left: 1px solid var(--border);
 }
-.feed-row__winner strong { font-weight: 650; }
-/* Código de categoría de ciclocross junto al ganador, en texto como en las
-   apps; ancho mínimo para que los nombres queden alineados (MU es más ancho que ME). */
-.feed-row__cat {
-  display: inline-block;
-  min-width: 1.5rem;
+:is(.feed-row--cx, .video-card--cx) .feed-row__race .badge {
+  flex: none;
+  background: var(--badge-neutral-bg);
+  color: var(--text-muted);
   font-size: var(--fs-1);
   font-weight: 600;
-  color: var(--text-muted);
 }
-/* Equipo del ganador o del líder, entre paréntesis y en peso normal. */
-.feed-row__team { font-weight: 400; color: var(--text-muted); }
-.feed-row__flag { display: inline-flex; flex-shrink: 0; width: 1.4em; }
+.feed-row__flag { display: inline-flex; flex-shrink: 0; align-items: center; }
 .feed-row__flag img {
-  width: 1.25em;
-  height: 0.95em;
+  width: 16px;
+  height: 12px;
+  object-fit: cover;
   display: block;
-  border-radius: var(--radius-sm);
+  border-radius: 2px;
 }
-/* Columna de 32px aunque no haya logo; la bandera, centrada debajo. */
+/* Columna fija de 36 px (logo 36×36); en CN sin logo, la bandera 28×21 ocupa el hueco. */
 .feed-row__logo {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0.2rem;
-  width: 32px;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
 }
+.feed-row__logo .race-logo-img {
+  width: 36px;
+  height: 36px;
+}
 .feed-row__logo .feed-row__flag { width: auto; }
+.feed-row__logo > .feed-row__flag:only-child img,
+.feed-row__logo > img[style*="display: none"] + .feed-row__flag img,
+.feed-row__logo > img[style*="display:none"] + .feed-row__flag img {
+  width: 28px !important;
+  height: 21px !important;
+  display: block !important;
+  object-fit: cover;
+  border-radius: 2px;
+}
 .feed-row__main {
   display: flex;
   flex-direction: column;
@@ -737,9 +822,10 @@ button.feed-row {
    femenino queda visible a continuación. */
 .feed-row__race {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  gap: 0.375rem;
   min-width: 0;
-  font-weight: 500;
+  font-weight: 600;
   font-size: var(--fs-4);
   line-height: 1.3;
 }
@@ -750,9 +836,8 @@ button.feed-row {
   white-space: nowrap;
 }
 .feed-day>.feed-row .feed-row__race { position: relative; }
-.feed-row__fem { font-size: 0.75em; opacity: 0.7; font-weight: 400; }
 .feed-row__sub {
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   color: var(--text-muted);
   margin-top: 0.05rem;
   overflow: hidden;
@@ -761,8 +846,8 @@ button.feed-row {
 }
 /* «Etapa X» en negrita dentro de la línea de recorrido. */
 .feed-row__sub strong { font-weight: 650; color: var(--text); }
-/* Ronda de ciclocross («2/8») en la línea secundaria del feed; también la usa la agenda de ciclocross. */
-.cx-round-badge { font-size: var(--fs-1); font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Ronda de ciclocross («2/8») en la línea secundaria del feed; hereda el tamaño de la sublínea (14 px). */
+.cx-round-badge { font-size: inherit; font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Hoy y Últimos resultados: número de manga en negrita y gris, torneo en negrita y color de texto. */
 .cx-round-badge--strong { font-weight: 700; }
 .feed-row__tournament { font-weight: 700; color: var(--text); }
@@ -813,16 +898,16 @@ button.feed-row {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--fs-3);
-  color: var(--accent-text);
-  background: var(--accent-dim);
-  border: none;
-  border-radius: var(--radius-pill);
+  color: var(--text);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   min-height: var(--control-h-lg);
-  padding: 0 1.4rem;
+  padding: 0 1.2rem;
   cursor: pointer;
   transition: background var(--transition);
 }
-.feed-more:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.feed-more:hover { background: var(--bg-card-hover); }
 .feed-more:disabled { cursor: progress; opacity: 0.7; }
 
 /* Ránking UCI de equipos: lista sobre superficie de tarjeta, sin filetes ni
@@ -848,7 +933,7 @@ button.feed-row {
 }
 .uci-ranking-key__title { margin: 0 0 10px; font: 600 var(--fs-4) var(--font-display); }
 .uci-ranking-key__item + .uci-ranking-key__item { margin-top: 10px; }
-.uci-ranking-key__item p { margin: 4px 0 0; font-size: var(--fs-2); line-height: 1.4; color: var(--text-muted); }
+.uci-ranking-key__item p { margin: 4px 0 0; font-size: var(--fs-1); line-height: 1.4; color: var(--text-muted); }
 @media (min-width: 761px) {
   .uci-ranking-layout { grid-template-columns: 18rem minmax(0,1fr); gap: 24px; }
   .uci-ranking-key { position: sticky; top: calc(var(--site-header-h, 56px) + 16px); }
@@ -950,7 +1035,7 @@ html.light .uci-ranking-table { background: #fff; }
   background: var(--bg-card);
   box-shadow: 0 6px 18px rgb(0 0 0 / 22%);
   color: var(--text);
-  font: 400 var(--fs-2)/1.4 var(--font-body);
+  font: 400 var(--fs-1)/1.4 var(--font-body);
   pointer-events: none;
   opacity: 0;
   transform: translateY(0.2rem);
@@ -993,7 +1078,7 @@ html.light .uci-ranking-table { background: #fff; }
 @media (min-width: 761px) {
   .wins-table > .uci-ranking-table__head, .wins-table > .wins-row { grid-template-columns: 2.4rem 1.55rem minmax(0, 1fr) repeat(3, 5rem) 5rem; }
   .wins-table--rider .wins-row__who { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: baseline; column-gap: 1rem; }
-  .wins-row .wins-row__team { font-size: var(--fs-2); }
+  .wins-row .wins-row__team { font-size: var(--fs-1); }
   .uci-ranking-table__head .wins-row__team { font: inherit; }
 }
 
@@ -1038,7 +1123,7 @@ html.light .uci-ranking-table { background: #fff; }
     display: block;
     white-space: normal;
     overflow: visible;
-    font-size: var(--fs-2);
+    font-size: var(--fs-1);
     line-height: 1.3;
     margin-top: 3px;
   }
@@ -1086,7 +1171,7 @@ html.light .uci-ranking-table { background: #fff; }
   /* Todas las filas miden lo mismo, tengan o no equipo: la altura de dos líneas. */
   .res-table:not(.res-table--ttt) .res-td--rider { height: 49px; }
   .res-td--uci { font-size: var(--fs-1); }
-  .res-td--result { font-size: var(--fs-2); }
+  .res-td--result { font-size: var(--fs-1); }
   .res-team-cell, .res-ttt-team { max-width: 100%; }
   .res-team-cell .so-link, .res-ttt-team-name { text-overflow: ellipsis; }
 }
@@ -1096,7 +1181,7 @@ html.light .uci-ranking-table { background: #fff; }
     grid-template-columns: 2rem 1.35rem minmax(0, 1fr) 2.25rem 2.75rem;
     column-gap: 0.3rem;
   }
-  .uci-ranking-row { min-height: 2.05rem; padding: 4px 10px; font-size: var(--fs-2); }
+  .uci-ranking-row { min-height: 2.05rem; padding: 4px 10px; font-size: var(--fs-1); }
   .uci-ranking-row__category { font-size: var(--fs-1); }
   .uci-ranking-row__points { font-size: var(--fs-1); }
 }
@@ -1161,6 +1246,28 @@ html.light .uci-ranking-table { background: #fff; }
   }
 }
 
+/* Orden de salida: horas en neutro Bold (cero cifras en lima), filtros en brandSoft + accentText. */
+#startOrderContent .so-td--time { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+#startOrderContent .so-rider-team { display: none; color: var(--text-muted); }
+#startOrderContent .so-rider-main { display: inline; min-width: 0; }
+
+@media (max-width: 600px) {
+  #startOrderContent .so-table:not(.so-table--teams) .so-th--team,
+  #startOrderContent .so-table:not(.so-table--teams) .so-td--team { display: none; }
+  #startOrderContent .so-table:not(.so-table--teams) .so-th--dorsal,
+  #startOrderContent .so-table:not(.so-table--teams) .so-td--dorsal { display: table-cell; width: 2.5rem; }
+  #startOrderContent .so-table:not(.so-table--teams) .so-rider-main { display: inline; min-width: 0; }
+  #startOrderContent .so-table:not(.so-table--teams) .so-rider-team {
+    display: block;
+    font-size: var(--fs-1);
+    line-height: 1.3;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 @media (min-width: 761px) and (max-width: 899px) {
   /* Junto a la columna lateral, la clasificación (409-547px) no tiene sitio
      para la columna Equipo: el equipo pasa a subtítulo bajo el corredor, como
@@ -1172,16 +1279,13 @@ html.light .uci-ranking-table { background: #fff; }
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: var(--fs-2);
+    font-size: var(--fs-1);
     line-height: 1.3;
     margin-top: 2px;
   }
   .res-layout--context .res-table:not(.res-table--ttt) .res-td--rider { height: 49px; }
-  /* Orden de salida junto a la lateral (416-547px): sin dorsal, como en
-     móvil; horario estrecho, corredor en una línea con puntos suspensivos y
-     el equipo con el 40 % del ancho. La CRE conserva su columna de equipo. */
-  #startOrderContent .so-th--dorsal,
-  #startOrderContent .so-td--dorsal { display: none; }
+  /* Orden de salida junto a la lateral (416-547px): equipo como subtítulo
+     bajo el corredor recuperando la columna Dor.; tabla completa desde >= 900px. */
   #startOrderContent .so-table { table-layout: fixed; }
   #startOrderContent .so-th,
   #startOrderContent .so-td { padding-inline: 0.5rem; }
@@ -1189,9 +1293,22 @@ html.light .uci-ranking-table { background: #fff; }
   #startOrderContent .so-table--secs .so-th--time { width: 5.25rem; }
   #startOrderContent .so-table--shift .so-th--time { width: 6rem; }
   #startOrderContent .so-table--secs.so-table--shift .so-th--time { width: 7.25rem; }
+  #startOrderContent .so-table:not(.so-table--teams) .so-th--dorsal,
+  #startOrderContent .so-table:not(.so-table--teams) .so-td--dorsal { display: table-cell; width: 2.75rem; }
+  #startOrderContent .so-table:not(.so-table--teams) .so-th--team,
+  #startOrderContent .so-table:not(.so-table--teams) .so-td--team { display: none; }
   #startOrderContent .so-th--rider { min-width: 0; }
-  #startOrderContent .so-table:not(.so-table--teams) .so-th--team { min-width: 0; width: 40%; }
   #startOrderContent .so-td--rider { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #startOrderContent .so-table:not(.so-table--teams) .so-rider-main { display: inline; min-width: 0; }
+  #startOrderContent .so-table:not(.so-table--teams) .so-rider-team {
+    display: block;
+    font-size: var(--fs-1);
+    line-height: 1.3;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 @media (min-width: 761px) and (max-width: 1099px) {

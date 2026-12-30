@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { winRanking } from '../results/wins.js';
+import { WINS_SEASONS, defaultWinsSeason, fallbackWinsSeason, winRanking } from '../results/wins.js';
 
 const row = (name, wins, extra = {}) => ({ gender: 'male', entity: 'rider', name, wins, ...extra });
 const resumen = rows => rows.map(({ rank, name, gc, stages, oneDay, total }) => [rank, name, gc, stages, oneDay, total]);
@@ -32,5 +32,21 @@ describe('winRanking', () => {
       [1, 'Bea', 0, 0, 1, 1],
       [1, 'Cruz', 0, 1, 0, 1],
     ]);
+  });
+});
+
+describe('defaultWinsSeason y fallbackWinsSeason', () => {
+  const [actual, anterior] = WINS_SEASONS;
+
+  it('elige el año anterior mientras el año nuevo no tenga victorias', () => {
+    expect(defaultWinsSeason({ [actual]: [], [anterior]: [row('Ana', { '1.UWT': [0, 0, 1] })] })).toBe(anterior);
+    expect(fallbackWinsSeason(actual, [])).toBe(anterior);
+  });
+
+  it('mantiene el año nuevo en cuanto tiene al menos una victoria', () => {
+    const sample = [row('Ana', { '1.UWT': [0, 0, 1] })];
+    expect(defaultWinsSeason({ [actual]: sample, [anterior]: sample })).toBe(actual);
+    expect(fallbackWinsSeason(actual, sample)).toBeNull();
+    expect(fallbackWinsSeason(anterior, [])).toBeNull();
   });
 });

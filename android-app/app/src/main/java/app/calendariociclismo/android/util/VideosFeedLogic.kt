@@ -163,7 +163,7 @@ object VideosFeedLogic {
                 stageLabel = roadStageLabel(day).orEmpty(), categoryName = RaceLogic.uciCategoryName(race.uciCategory),
                 primaryType = if (day.isCancelledDay == true) null else day.primaryType, distanceLabel = roadDistance(day),
             )
-        }.sortedWith { a, b -> compareRoad(a.first, b.first, featured) }.map { it.second }
+        }.sortedWith { a, b -> compareRoad(a.first, b.first) }.map { it.second }
 
     /** Etapa y distancia: «Etapa 5 · 182 km»; un día, solo la distancia. */
     private fun roadSubtitle(day: VideoFeedDay): String =
@@ -184,15 +184,9 @@ object VideosFeedLogic {
         return "${format.format(km)} km"
     }
 
-    /** Clave de una carrera destacada de carretera en un día (`featured_races_for_dates`). */
-    fun featuredKey(dateKey: String, raceId: String?): String = "$dateKey|${raceId.orEmpty()}"
-
-    /** Orden canónico de Hoy: destacadas (corona del panel), gran vuelta, categoría, género,
-     *  salida y nombre. */
-    private fun compareRoad(a: VideoFeedDay, b: VideoFeedDay, featured: Set<String>): Int {
-        val fa = if (featuredKey(a.dateKey, a.race?.id) in featured) 0 else 1
-        val fb = if (featuredKey(b.dateKey, b.race?.id) in featured) 0 else 1
-        if (fa != fb) return fa - fb
+    /** Orden canónico de carretera: gran vuelta, categoría, género, salida y
+     *  nombre (espejo de `compareRoad` en la web, sin destacadas). */
+    private fun compareRoad(a: VideoFeedDay, b: VideoFeedDay): Int {
         val ga = if (a.race?.isGrandTour == true) 0 else 1
         val gb = if (b.race?.isGrandTour == true) 0 else 1
         if (ga != gb) return ga - gb

@@ -30,3 +30,28 @@ struct CategoryBadge: View {
         }
     }
 }
+
+/// Distintivo pasivo único de género femenino (`♀`): pastilla neutra idéntica
+/// a la categoría UCI (alto 20 pt por defecto, radio de control 4 pt, tinta neutra).
+struct FemaleBadge: View {
+    var height: CGFloat = 20
+    @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
+
+    var body: some View {
+        let colors = AppTheme.categoryBadgeColor(for: "", highContrast: showButtonShapes)
+        Text("♀")
+            .ccFont(.s12, weight: .semibold)
+            .foregroundStyle(colors.foreground)
+            .padding(.horizontal, 4)
+            .frame(height: height)
+            .background(colors.background)
+            .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+            .overlay(
+                showButtonShapes
+                    ? RoundedRectangle(cornerRadius: AppTheme.Radius.control).strokeBorder(colors.foreground, lineWidth: 1)
+                    : nil
+            )
+            .fixedSize()
+            .accessibilityLabel(LocaleService.t("Carrera femenina", "Women's race"))
+    }
+}

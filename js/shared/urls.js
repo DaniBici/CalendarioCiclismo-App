@@ -87,6 +87,10 @@ export function riderLinkUrl(riderId, _team) {
   if (!_linkAlcance || !riderId) return null;
   return _linkAlcance.riderPageUrl(riderId, getLang() === 'en');
 }
+export function cxRiderLinkUrl(riderId) {
+  if (!_linkAlcance || !riderId || !_linkAlcance.cxRiderPageUrl) return null;
+  return _linkAlcance.cxRiderPageUrl(riderId, getLang() === 'en');
+}
 
 /** @param {RaceDay|null|undefined} rd */
 export function startOrderUrl(rd) {

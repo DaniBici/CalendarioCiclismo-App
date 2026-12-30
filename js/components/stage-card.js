@@ -12,6 +12,7 @@ import { waitingResultsHtml, resultsTrophyHtml, profileProgress, profileUsesTime
 import { cardVideoActions } from '../services/stage-videos.js';
 import { menuButtonHtml } from './menu-button.js';
 import { buildElevationSparkline } from '../stage/elevation-profile.js';
+import { profileThemeName } from '../stage/profile-theme.js';
 
 const timerIconHtml = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><line x1="10" y1="2" x2="14" y2="2"/><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 15 13"/></svg>';
 
@@ -83,10 +84,10 @@ export function scheduleHtml(metaState, startTU, finishTU) {
 // Miniperfil como banda inferior. Sigue el avance de la carrera, rayado en
 // contrarreloj (tiempo de la sesión); con resultados queda completo. `color`:
 // el de la tarjeta.
-export function elevationProfileHtml(rd, color, now = Date.now()) {
+export function elevationProfileHtml(rd, color, now = Date.now(), theme = profileThemeName(rd)) {
   const sparkline = rd.elevationProfile && !rd.profileNotViewable && !rd.isCancelledDay
     ? buildElevationSparkline(rd.elevationProfile, profileProgress(rd, now), rd.id, color, rd.profileSummits ?? [], rd.profileWaypoints ?? [],
-      { timeHatch: profileUsesTimeHatch(rd) })
+      { timeHatch: profileUsesTimeHatch(rd), theme })
     : null;
   return sparkline ? `<div class="race-card__profile">${sparkline}</div>` : '';
 }

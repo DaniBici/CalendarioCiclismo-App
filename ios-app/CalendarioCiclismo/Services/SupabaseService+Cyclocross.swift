@@ -89,7 +89,7 @@ extension SupabaseService: CxRemote {
         "tvStatus," +
         "assets(type,url)," +
         "cx_tournaments(id,name,nameEn,slug,colorHex,logoUrl)," +
-        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl" +
+        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,resultsEvidence,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl" +
         (winnerTeams ? ",cx_results(riderDisplay,teamName,isoCode2)" : "") + ")," +
         // Badges de TV y de resumen de la tarjeta (`CyclocrossPresentation.agendaBroadcast`
         // y `agendaVideo`, que cuenta las emisiones de YouTube ya terminadas).
@@ -105,7 +105,7 @@ extension SupabaseService: CxRemote {
         "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,venueEn,tournamentId,colorHex,logoUrl,isCancelled,timezone,tvStatus," +
         "assets(type,url)," +
         "cx_tournaments(id,name,nameEn,slug,colorHex,logoUrl)," +
-        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)," +
+        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,resultsEvidence,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)," +
         "cx_broadcasts(id,raceId)"
     }
 

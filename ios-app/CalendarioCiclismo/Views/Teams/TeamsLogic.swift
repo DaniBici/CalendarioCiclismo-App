@@ -211,14 +211,6 @@ enum TeamsLogic {
         }
     }
 
-    /// Edad media con un decimal («27,3»); nil sin fechas de nacimiento.
-    static func averageAge(_ riders: [TeamsRider]) -> String? {
-        let ages = riders.compactMap(\.edad)
-        guard !ages.isEmpty else { return nil }
-        let text = String(format: "%.1f", Double(ages.reduce(0, +)) / Double(ages.count))
-        return LocaleService.isEnglish ? text : text.replacingOccurrences(of: ".", with: ",")
-    }
-
     /// Clasificación final complementaria (points, kom, youth).
     static func classificationTarget(_ race: TeamsRace, kind: String?) -> TeamsResultsTarget {
         TeamsResultsTarget(raceId: race.raceId, stage: nil, classKind: kind)
@@ -378,22 +370,22 @@ enum TeamsLogic {
         return out.isEmpty ? "equipo" : out
     }
 
-    /// Slugs del mercado por equipo (`buildMarket` de `js/fichajes-html.js`):
-    /// los nombres repetidos se distinguen por género con `-me`/`-we`, y un
-    /// resto de colisión con `-N`.
+    /// Slugs base por equipo (`teamSlugMaps` de `js/equipos-alcance.js`):
+    /// el masculino conserva el slug corto; el femenino con mismo nombre que un
+    /// masculino añade `-we`, y un resto de colisión añade `-N`.
     static func teamSlugs(_ teams: [TeamsTeam]) -> [String: String] {
         let genderOfDivision = ["WT": "male", "PT": "male", "WWT": "female", "PRW": "female"]
-        var baseCount: [String: Int] = [:]
-        for team in teams { baseCount[teamSlug(team.nombre), default: 0] += 1 }
+        var basesWithMale = Set<String>()
+        for team in teams {
+            let gender = team.gender ?? genderOfDivision[team.div]
+            if gender == "male" { basesWithMale.insert(teamSlug(team.nombre)) }
+        }
         var used = Set<String>()
         var out: [String: String] = [:]
         for team in teams {
             let base = teamSlug(team.nombre)
-            var slug = base
-            if (baseCount[base] ?? 0) > 1 {
-                let gender = team.gender ?? genderOfDivision[team.div]
-                if let suffix = ["male": "me", "female": "we"][gender ?? ""] { slug = "\(base)-\(suffix)" }
-            }
+            let gender = team.gender ?? genderOfDivision[team.div]
+            let slug = (gender == "female" && basesWithMale.contains(base)) ? "\(base)-we" : base
             var candidate = slug
             var n = 1
             while used.contains(candidate) { n += 1; candidate = "\(slug)-\(n)" }
@@ -401,6 +393,21 @@ enum TeamsLogic {
             out[team.id] = candidate
         }
         return out
+    }
+
+    /// Variantes de un slug web de equipo para enlaces universales: tal cual,
+    /// sin sufijo de temporada (`-2027`) y sin el antiguo sufijo `-me`.
+    static func teamSlugCandidates(_ raw: String) -> [String] {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return [] }
+        var candidates = [trimmed]
+        let withoutYear = trimmed.replacingOccurrences(of: #"-\d{4}$"#, with: "", options: .regularExpression)
+        if withoutYear != trimmed { candidates.append(withoutYear) }
+        for base in candidates where base.hasSuffix("-me") {
+            let clean = String(base.dropLast(3))
+            if !clean.isEmpty, !candidates.contains(clean) { candidates.append(clean) }
+        }
+        return candidates
     }
 
     /// Clave de un nombre para casarlo sin tildes, mayúsculas ni orden de

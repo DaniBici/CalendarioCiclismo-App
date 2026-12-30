@@ -17,7 +17,7 @@ let filtroEquipo = '';
 cabeceraFija();
 visorDocumentos();
 // Vuelta: a la página de procedencia de otro apartado o al índice de resultados.
-volver(isEn ? '/en/results/' : '/resultados/', isEn ? 'All results' : 'Todos los resultados');
+volver(isEn ? '/en/results/' : '/resultados/', isEn ? 'All results' : 'Todos los resultados', null, { evitarCx: true });
 
 function centrarActivas() {
   const etapas = document.getElementById('resStagesInner'), pestanas = document.getElementById('resTabsInner');

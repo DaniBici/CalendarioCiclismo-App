@@ -1,6 +1,8 @@
 package app.calendariociclismo.android.ui.components
 
 import androidx.compose.foundation.Image
+import app.calendariociclismo.android.ui.theme.accentText
+import app.calendariociclismo.android.ui.theme.brandSoft
 import app.calendariociclismo.android.ui.theme.neutralFill
 import app.calendariociclismo.android.ui.theme.CCText
 import androidx.compose.ui.semantics.Role
@@ -21,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -142,12 +143,10 @@ fun HomeDisciplineSwitch(
     // La disciplina inicial va primero: CX en su periodo y Ruta desde el primer
     // lunes del año (5.6), como Resultados y Vídeos.
     val options = if (RoadTodayAvailability.isCyclocrossPeriod()) listOf(cyclocross, road) else listOf(road, cyclocross)
-    // Con el aspecto del selector de idioma de la cabecera de la web («ES» y
-    // «EN»): pieza compacta de radio 4 y la opción activa en selección
-    // inversa. Igual en iOS y en la web móvil.
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val selectedFill = if (isDark) Color(0xFFF2F3F5) else Color(0xFF1F1F1F)
-    val onSelected = if (isDark) Color(0xFF0B0C0F) else Color.White
+    // Estado activo unificado (6.2): brandSoft + accentText (sin selección
+    // inversa blanca/negra). Paridad con iOS `AppTheme.brandSoft` / `accentText`.
+    val selectedFill = MaterialTheme.colorScheme.brandSoft
+    val onSelected = MaterialTheme.colorScheme.accentText
     val shape = RoundedCornerShape(CCRadius.Control)
     Row(
         modifier = modifier

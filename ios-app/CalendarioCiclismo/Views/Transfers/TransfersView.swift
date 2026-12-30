@@ -204,11 +204,16 @@ struct TransfersView: View {
                         }
                     }
                 } else {
-                    Picker(localeService.t("Movimientos", "Moves"), selection: $activeFeed) {
-                        Text(signingsTitle).tag(TransfersFeed.signings)
-                        Text(renewalsTitle).tag(TransfersFeed.renewals)
-                    }
-                    .pickerStyle(.segmented)
+                    CCSegmentedControl(
+                        title: localeService.t("Movimientos", "Moves"),
+                        options: [
+                            CCSegmentOption(value: TransfersFeed.signings, label: signingsTitle),
+                            CCSegmentOption(value: TransfersFeed.renewals, label: renewalsTitle),
+                        ],
+                        selection: $activeFeed,
+                        fillWidth: true,
+                        hapticOnChange: false
+                    )
                     .padding(.bottom, 12)
                     feedPanel(
                         title: nil,
@@ -223,12 +228,13 @@ struct TransfersView: View {
                     "Equipos \(String(TransfersLogic.marketSeason))",
                     "\(String(TransfersLogic.marketSeason)) Teams"
                 ))
-                Picker(localeService.t("División", "Division"), selection: $activeDivision) {
-                    ForEach(TransfersLogic.divisions, id: \.self) { division in
-                        Text(division).tag(division)
-                    }
-                }
-                .pickerStyle(.segmented)
+                CCSegmentedControl(
+                    title: localeService.t("División", "Division"),
+                    options: TransfersLogic.divisions.map { CCSegmentOption(value: $0, label: $0) },
+                    selection: $activeDivision,
+                    fillWidth: true,
+                    hapticOnChange: false
+                )
                 .padding(.bottom, 12)
                 if teams.isEmpty {
                     emptyText(localeService.t("Sin equipos en esta división.", "No teams in this division."))
@@ -299,7 +305,7 @@ struct TransfersView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(TransfersLogic.groupByDay(feed), id: \.day) { group in
                     Text(DateFormatting.formatDateWeekdayNoYear(group.day))
-                        .ccFont(.s13, weight: .semibold)
+                        .ccFont(.s12, weight: .semibold)
                         .accessibilityAddTraits(.isHeader)
                         .foregroundStyle(AppTheme.textMuted)
                         .padding(.horizontal, 12)
@@ -482,7 +488,9 @@ struct TransfersActiveFilters: View {
                 filters = TransfersLogic.FeedFilters()
             }
             .ccFont(.s14, weight: .semibold)
+            .foregroundStyle(AppTheme.textPrimary)
             .buttonStyle(.borderless)
+            .tint(.primary)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -537,8 +545,12 @@ struct TransferFeedRowView: View {
                         // La fila abre el equipo de destino; el nombre, la ficha del corredor.
                         .riderLink(transfer.riderId)
                         .layoutPriority(1)
-                    if let team = destinationBadgeTeam {
-                        TeamColorBands(team: team)
+                    if let mark = destinationTeamMark {
+                        ResultTeamMark(
+                            jerseyThumbUrl: mark.jerseyThumbUrl,
+                            fallbackTeam: mark.team,
+                            size: .regular
+                        )
                     }
                     Text(destinationLabel(unknownTeam: unknownTeam))
                         .ccFont(.s14)
@@ -558,16 +570,17 @@ struct TransferFeedRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Equipo cuyos colores representan al destino en el feed (misma regla
-    /// que `marketStripesHtml` en `js/fichajes-html.js`).
-    private var destinationBadgeTeam: Team? {
+    /// Marca visual del equipo de destino en el feed (maillot mini 20 pt o
+    /// respaldo de tres franjas solo cuando `jerseyThumbUrl == nil`).
+    private var destinationTeamMark: (jerseyThumbUrl: String?, team: Team?)? {
         guard transfer.type != "retirement",
               let teamId = transfer.toTeamId,
-              let season = data.seasons.first(where: { $0.teamId == teamId }),
-              let badgeSeason = TransfersLogic.badgeSeason(for: season, prev: data.prevSeasonsByTeamId),
-              let team = badgeSeason.asTeam(),
-              team.hasVisibleBadge else { return nil }
-        return team
+              let season = data.seasons.first(where: { $0.teamId == teamId }) else { return nil }
+        let badgeSeason = TransfersLogic.badgeSeason(for: season, prev: data.prevSeasonsByTeamId)
+        let thumb = season.jerseyThumbUrl ?? badgeSeason?.jerseyThumbUrl
+        let team = badgeSeason?.asTeam()
+        guard thumb != nil || team?.hasVisibleBadge == true else { return nil }
+        return (thumb, team)
     }
 
     private func leadText(rider: TransferRider?) -> Text {

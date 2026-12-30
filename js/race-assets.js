@@ -175,7 +175,7 @@ window.openDynPerfilModal = function(rdId, externalUrl) {
   const overlay = assetModal();
 
   document.getElementById('assetModalTitle').textContent = t('assets.profile');
-  document.getElementById('assetModalExternal').textContent = getLang() === 'en' ? '↗ New tab' : '↗ Nueva pestaña';
+  document.getElementById('assetModalExternal').textContent = (getLang() === 'en' ? 'New tab' : 'Nueva pestaña') + ' ↗\uFE0E';
   document.getElementById('assetModalExternal').href = externalUrl || '#';
 
   const body  = document.getElementById('assetModalBody');

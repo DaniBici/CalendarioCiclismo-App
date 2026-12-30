@@ -165,7 +165,7 @@ private fun WinsRankingHeader(columns: WinsColumns, isTeam: Boolean, female: Boo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ResultsHeaderCell("#", Modifier.width(columns.rank), align = TextAlign.Center)
-        Spacer(Modifier.width(columns.flag))
+        Spacer(Modifier.width(columns.flag + 6.dp))
         val team = stringResource(R.string.uci_ranking_team)
         ResultsHeaderCell(
             if (isTeam) team else stringResource(if (female) R.string.wins_rider_woman else R.string.wins_rider),
@@ -215,7 +215,7 @@ private fun WinsRankingRow(item: SeasonWinRankingItem, columns: WinsColumns) {
             textAlign = TextAlign.Center,
             maxLines = 1,
         )
-        Box(Modifier.width(columns.flag), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(columns.flag + 6.dp).padding(end = 6.dp), contentAlignment = Alignment.Center) {
             CountryFlag(countryCode = row.countryCode, height = 13.5.dp)
         }
         if (split) {

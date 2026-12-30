@@ -42,7 +42,7 @@ class SitemapTest(unittest.TestCase):
                 patch.object(gen_sitemap, 'today_d', date(2026, 9, 24)), \
                 patch.object(gen_sitemap, 'cx_race_in_season', lambda _: True), \
                 patch.object(gen_sitemap, 'fetch_teams_scope',
-                             lambda: {'teams': [{'slug': 'movistar-team'}], 'riders': ['mas-enric', 'Mal/id']}):
+                             lambda: {'teams': [{'slug': 'movistar-team-2027'}], 'riders': ['mas-enric', 'Mal/id']}):
             old = os.getcwd()
             try:
                 os.chdir(directory)
@@ -61,7 +61,7 @@ class SitemapTest(unittest.TestCase):
                 self.assertEqual([link.attrib['href'] for link in es.findall('x:link', ns)],
                                  [link.attrib['href'] for link in en.findall('x:link', ns)])
                 self.assertEqual([loc for loc in by_loc if '2025' in loc], [])
-                for es_url, en_url in (('equipos/', 'en/teams/'), ('equipos/movistar-team/', 'en/teams/movistar-team/'),
+                for es_url, en_url in (('equipos/', 'en/teams/'), ('equipos/movistar-team-2027/', 'en/teams/movistar-team-2027/'),
                                        ('corredores/mas-enric/', 'en/riders/mas-enric/')):
                     es = by_loc[f'https://calendariociclismo.app/{es_url}']
                     self.assertIn(f'https://calendariociclismo.app/{en_url}',
@@ -70,33 +70,58 @@ class SitemapTest(unittest.TestCase):
             finally:
                 os.chdir(old)
 
-    def test_startlist_is_listed_before_the_list_exists_only_for_upcoming_races(self):
+    def test_startlist_and_results_listed_only_when_populated(self):
         def race(rid, **extra):
-            return {'id': rid, 'slug': rid, 'slugEn': rid + '-en', 'name': rid, 'nameEn': rid, 'year': 2026,
-                    'raceFormat': 'one_day', 'startDate': '2026-10-20', 'endDate': '2026-10-20', **extra}
+            return {'id': rid, 'slug': rid, 'slugEn': rid + '-en', 'name': rid, 'nameEn': rid, 'year': 2027,
+                    'raceFormat': 'one_day', 'startDate': '2027-01-20', 'endDate': '2027-01-20', **extra}
 
-        races = [race('proxima'), race('cancelada', isCancelled=True), race('solo-resultados', resultsOnly=True),
-                 race('terminada', startDate='2026-09-01', endDate='2026-09-01'),
-                 race('descanso'), race('con-lista', startDate='2026-09-01', endDate='2026-09-01', isCancelled=True)]
-        days = [{'id': 'd-' + r['id'], 'raceId': r['id'], 'slug': 'j-' + r['id'], 'slugEn': 'j-' + r['id'] + '-en',
-                 'dateKey': r['startDate'], 'isRestDay': r['id'] == 'descanso'} for r in races]
+        races = [
+            race('proxima'),
+            race('cancelada-sin-res', isCancelled=True),
+            race('solo-resultados', resultsOnly=True),
+            race('con-lista', startDate='2027-01-19', endDate='2027-01-19'),
+            race('vuelta-activa', raceFormat='stage_race', startDate='2027-01-19', endDate='2027-01-21'),
+        ]
+        days = [
+            {'id': 'd-proxima', 'raceId': 'proxima', 'slug': 'j-proxima', 'slugEn': 'j-proxima-en', 'dateKey': '2027-01-20'},
+            {'id': 'd-cancelada', 'raceId': 'cancelada-sin-res', 'slug': 'j-cancelada', 'slugEn': 'j-cancelada-en',
+             'dateKey': '2027-01-20', 'isCancelledDay': True},
+            {'id': 'd-solo', 'raceId': 'solo-resultados', 'slug': 'j-solo', 'slugEn': 'j-solo-en', 'dateKey': '2027-01-20'},
+            {'id': 'd-lista', 'raceId': 'con-lista', 'slug': 'j-lista', 'slugEn': 'j-lista-en', 'dateKey': '2027-01-19'},
+            {'id': 'd-v1', 'raceId': 'vuelta-activa', 'slug': 'v-e1', 'slugEn': 'v-s1', 'stageNumber': 1, 'dateKey': '2027-01-19'},
+            {'id': 'd-v2', 'raceId': 'vuelta-activa', 'slug': 'v-e2', 'slugEn': 'v-s2', 'stageNumber': 2, 'dateKey': '2027-01-20', 'isCancelledDay': True},
+            {'id': 'd-v3', 'raceId': 'vuelta-activa', 'slug': 'v-e3', 'slugEn': 'v-s3', 'stageNumber': 3, 'dateKey': '2027-01-21'},
+        ]
 
         def rows(path):
             if path.startswith('races?'): return races
             if path.startswith('race_days?') and 'startOrderImportedAt' in path: return []
             if path.startswith('race_days?'): return days
             if path.startswith('startlist_teams?'): return [{'raceId': 'con-lista'}]
+            if path.startswith('race_uci_stages?'):
+                return [{'raceId': 'vuelta-activa', 'raceDayId': 'd-v1', 'stageNumber': 1}]
             return []
 
         with patch.object(gen_sitemap, 'supabase_get', rows), \
-                patch.object(gen_sitemap, 'today', '2026-10-14'):
+                patch.object(gen_sitemap, 'today', '2027-01-14'):
             sections, _ = gen_sitemap.road_sections(gen_sitemap.fetch_road())
-        locs = ' '.join(sections['inscritos'])
-        self.assertIn('/inscritos/proxima/', locs)
-        self.assertIn('/en/startlist/proxima-en/', locs)
-        self.assertIn('/inscritos/con-lista/', locs)
-        for excluded in ('cancelada', 'solo-resultados', 'terminada', 'descanso'):
-            self.assertNotIn(f'/inscritos/{excluded}/', locs)
+
+        locs_sl = ' '.join(sections['inscritos'])
+        self.assertIn('/inscritos/con-lista/', locs_sl)
+        self.assertIn('/en/startlist/con-lista-en/', locs_sl)
+        for excluded in ('proxima', 'cancelada-sin-res', 'solo-resultados', 'vuelta-activa'):
+            self.assertNotIn(f'/inscritos/{excluded}/', locs_sl)
+
+        locs_res = ' '.join(sections['resultados'])
+        # Etapa con resultados reales y etapa cancelada de vuelta con resultados: sí entran.
+        self.assertIn('/resultados/vuelta-activa/etapa-1/', locs_res)
+        self.assertIn('/en/results/vuelta-activa-en/stage-1/', locs_res)
+        self.assertIn('/resultados/vuelta-activa/etapa-2/', locs_res)
+        self.assertIn('/en/results/vuelta-activa-en/stage-2/', locs_res)
+        # Etapa futura sin resultados ni carrera de un día vacía/cancelada: fuera del sitemap.
+        self.assertNotIn('/resultados/vuelta-activa/etapa-3/', locs_res)
+        self.assertNotIn('/resultados/proxima/', locs_res)
+        self.assertNotIn('/resultados/cancelada-sin-res/', locs_res)
 
 
 if __name__ == '__main__':

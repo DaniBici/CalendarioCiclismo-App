@@ -47,15 +47,22 @@ import kotlin.math.abs
  * Paneles de la jornada (Perfil, Puntos clave, Televisión, Descripción):
  * superficie de tarjeta, cabecera de altura común con el título a 16
  * seminegrita y acciones de texto a la derecha, separada del contenido por un
- * filete. Espejo de `.stage-profile-heading` en `css/app.css`.
+ * filete. Con `surface = false`, omite la tarjeta cuando el contenedor ya es
+ * una superficie del sistema (hoja inferior del mapa 3D). Espejo de
+ * `.stage-profile-heading` en `css/app.css`.
  */
 @Composable
 internal fun StagePanel(
     modifier: Modifier = Modifier,
+    surface: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    CCCard(modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth(), content = content)
+    if (surface) {
+        CCCard(modifier = modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth(), content = content)
+        }
+    } else {
+        Column(modifier = modifier.fillMaxWidth(), content = content)
     }
 }
 
@@ -120,7 +127,7 @@ internal fun PanelTextAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = MaterialTheme.colorScheme.onSurface,
     leadingIcon: ImageVector? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
 ) {
@@ -149,7 +156,7 @@ internal fun PanelTextAction(
                 Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
             }
-            Text(text = label, style = CCText.S13, fontWeight = weight, maxLines = 1)
+            Text(text = label, style = CCText.S12, fontWeight = weight, maxLines = 1)
         }
     }
 }

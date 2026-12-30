@@ -145,9 +145,11 @@ def build_race_vevent(race, dtstamp, day):
     end_date = race.get("endDate") or race["startDate"]
     uid = f'{race.get("slug") or race["id"]}@calendariociclismo.app'
     if day and day.get("slug"):
-        url = f'https://calendariociclismo.app/jornada.html?slug={url_encode(day["slug"])}'
+        url = f'https://calendariociclismo.app/jornada/{url_encode(day["slug"])}/'
+    elif race.get("slug"):
+        url = f'https://calendariociclismo.app/competicion/{url_encode(race["slug"])}/'
     else:
-        url = f'https://calendariociclismo.app/competicion.html?slug={url_encode(race.get("slug") or race["id"])}'
+        url = f'https://calendariociclismo.app/competicion.html?slug={url_encode(race["id"])}'
 
     year = str(race.get("startDate", ""))[:4]
     year_str = f" {year}" if year else ""
@@ -198,9 +200,11 @@ def build_stage_vevent(race, day, dtstamp):
 
     uid = f'{day.get("slug") or day["id"]}@calendariociclismo.app'
     if day.get("slug"):
-        url = f'https://calendariociclismo.app/jornada.html?slug={url_encode(day["slug"])}'
+        url = f'https://calendariociclismo.app/jornada/{url_encode(day["slug"])}/'
+    elif race.get("slug"):
+        url = f'https://calendariociclismo.app/competicion/{url_encode(race["slug"])}/'
     else:
-        url = f'https://calendariociclismo.app/competicion.html?slug={url_encode(race.get("slug") or race["id"])}'
+        url = f'https://calendariociclismo.app/competicion.html?slug={url_encode(race["id"])}'
 
     sn = day.get("stageNumber")
     if sn == 0:
@@ -548,7 +552,8 @@ def generate_feeds(now=None):
     }))
     years = sorted({row["year"] for row in year_rows
                     if eligible_calendar_year(row.get("year"), now)})
-    years = sorted(set(years) | {now.year})
+    next_season = {now.year + 1} if now.month >= 10 else set()
+    years = sorted(set(years) | {now.year} | next_season)
     print(f"Años iCal elegibles: {years}")
     # Destinos generados exclusivos. No se mezclan con fuentes ni slugs viejos.
     for destination in ("feed", "en/feed"):

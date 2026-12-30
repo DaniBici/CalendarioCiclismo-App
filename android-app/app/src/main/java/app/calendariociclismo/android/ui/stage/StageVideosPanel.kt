@@ -126,7 +126,7 @@ internal fun StageVideoList(
                         if (!isOpen) {
                             Text(
                                 text = watchLabel,
-                                style = CCText.S13,
+                                style = CCText.S12,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -179,7 +179,7 @@ private fun VideoLabels(title: String, channel: String?, isOpen: Boolean, modifi
         if (!channel.isNullOrEmpty()) {
             Text(
                 text = channel,
-                style = CCText.S13,
+                style = CCText.S12,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

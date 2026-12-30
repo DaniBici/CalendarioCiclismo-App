@@ -30,7 +30,46 @@ const LOADING_HTML = `<div class="loading"><div class="loading__icons"><svg aria
 
 let _seasonLoaded = false;
 let _mesLoaded = false;
+let _mesNavMounted = false;
 let _current = null;
+
+// Navegación explícita ‹ › por los 12 meses en Mes (esencial en móvil).
+function mountMesMonthArrows() {
+  if (_mesNavMounted) return;
+  const chips = document.getElementById('mesChips');
+  if (!chips || !chips.parentElement) return;
+  _mesNavMounted = true;
+  const isEn = getLang() === 'en';
+  const wrap = document.createElement('div');
+  wrap.className = 'cal-month-nav';
+  const mkBtn = (dir, label, path) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cal-month-step';
+    btn.dataset.monthStep = String(dir);
+    btn.setAttribute('aria-label', label);
+    btn.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+    btn.addEventListener('click', () => {
+      const list = [...chips.querySelectorAll('.cal-month-chip')];
+      const idx = list.findIndex(el => el.classList.contains('cal-month-chip--active'));
+      const target = list[idx + dir];
+      if (target) target.click();
+    });
+    return btn;
+  };
+  const prev = mkBtn(-1, isEn ? 'Previous month' : 'Mes anterior', 'm15 18-6-6 6-6');
+  const next = mkBtn(1, isEn ? 'Next month' : 'Mes siguiente', 'm9 18 6-6-6-6');
+  const sync = () => {
+    const list = [...chips.querySelectorAll('.cal-month-chip')];
+    const idx = list.findIndex(el => el.classList.contains('cal-month-chip--active'));
+    prev.disabled = idx <= 0;
+    next.disabled = idx < 0 || idx >= list.length - 1;
+  };
+  chips.before(wrap);
+  wrap.append(prev, chips, next);
+  new MutationObserver(sync).observe(chips, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  sync();
+}
 
 function resolveInitialSubview() {
   const p = new URLSearchParams(location.search);
@@ -53,6 +92,10 @@ function setHidden(view, hidden) {
     const el = document.getElementById(id);
     if (el) el.hidden = hidden;
   });
+  if (view === 'temporada') {
+    const intro = document.getElementById('temporadaIntro');
+    if (intro) intro.hidden = hidden;
+  }
 }
 
 function resetCanonical() {
@@ -95,9 +138,11 @@ async function activate(view, { first = false } = {}) {
       removeStaticLoading();
       const mod = await import('./calendario-mes.js');
       await mod.initMesView();
+      mountMesMonthArrows();
     } else {
       const mod = await import('./calendario-mes.js');
       await mod.initMesView(); // re-render (estado conservado en el módulo)
+      mountMesMonthArrows();
     }
   }
 }

@@ -35,8 +35,7 @@ struct StartOrderView: View {
                         StageHeaderCard(viewModel: stage, context: .startOrder, safariURL: $safariURL,
                                         quickLookURL: $quickLookURL, offlineAlert: $offlineAlert)
 
-                        if horizontalSizeClass == .regular,
-                           viewWidth == 0 || viewWidth >= AdaptiveLayoutPolicy.detailThreshold,
+                        if AdaptiveLayoutPolicy.usesContextColumn(width: viewWidth, isRegular: horizontalSizeClass == .regular),
                            let rd = stage.raceDay,
                            let race = stage.race,
                            hasStageContext(rd) {
@@ -127,7 +126,7 @@ struct StartOrderView: View {
                         }
                     }
                     .disabled(isExportingPDF)
-                    .accessibilityLabel(LocaleService.t("Descargar PDF", "Download PDF"))
+                    .accessibilityLabel(LocaleService.t("Lista PDF", "PDF list"))
                 }
             }
         }
@@ -317,7 +316,7 @@ struct StartOrderTimezoneNote: View {
         Text(LocaleService.isEnglish
              ? "Times shown in your local time (\(userOffset)). Tap a time for race-local time in \(location) (\(raceOffset))."
              : "Horarios en tu hora local (\(userOffset)). Toca una hora para ver la oficial en \(location) (\(raceOffset)).")
-            .ccFont(.s13)
+            .ccFont(.s12)
             .foregroundStyle(AppTheme.textMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -445,7 +444,7 @@ struct StartOrderRow: View {
                     Text(timeStr)
                         .ccFont(.s14, weight: .bold)
                         .monospacedDigit()
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
                 }
             }
@@ -468,19 +467,19 @@ struct StartOrderRow: View {
                 )
                 HStack(spacing: 5) {
                     if let matchedTeam {
-                        TeamColorBands(team: matchedTeam)
+                        ResultTeamMark(team: matchedTeam, size: .regular)
                     }
                     Text(teamName.isEmpty ? "-" : teamName)
                         .ccFont(.s14, weight: .medium)
                         .foregroundStyle(teamName.isEmpty ? AppTheme.textMuted : Color.primary)
                         .lineLimit(2)
                 }
-                .teamLink(matchedTeam?.id, name: entry.teamName)
+                .teamLink(matchedTeam?.parentTeamId ?? matchedTeam?.id, name: entry.teamName)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 // Dorsal en recuadro gris (radio de control), como en inscritos.
                 Text("\(entry.dorsal)")
-                    .ccFont(.s13, weight: .semibold)
+                    .ccFont(.s12, weight: .semibold)
                     .monospacedDigit()
                     .frame(width: 28, alignment: .center)
                     .padding(.vertical, 1)
@@ -496,7 +495,7 @@ struct StartOrderRow: View {
                         }
                         RiderNameText(name: entry.riderName?.isEmpty == false ? entry.riderName! : "-", weight: .medium)
                             .foregroundStyle(entry.riderName?.isEmpty == false ? Color.primary : AppTheme.textMuted)
-                            .riderLink(entry.riderId, name: entry.riderName)
+                            .riderLink(entry.riderId.flatMap { viewModel.globalRiderIds[$0] } ?? entry.riderId, name: entry.riderName)
                         if let id = entry.riderId, let mark = viewModel.jerseys[id] {
                             JerseyIcon(mark: mark)
                         }
@@ -505,14 +504,14 @@ struct StartOrderRow: View {
                         let resolved = UciResultsLogic.findMatchingTeam(team, teams: viewModel.teams)
                         HStack(spacing: 5) {
                             if let resolved {
-                                TeamColorBands(team: resolved)
+                                ResultTeamMark(team: resolved, size: .compact)
                             }
                             Text(Team.localizedName(team, team: resolved, isEnglish: LocaleService.shouldShowEnglishContent))
                                 .ccFont(.s12)
                                 .foregroundStyle(AppTheme.textMuted)
                                 .lineLimit(1)
                         }
-                        .teamLink(resolved?.id, name: team)
+                        .teamLink(resolved?.parentTeamId ?? resolved?.id, name: team)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -553,7 +552,7 @@ private struct OfficialTimeTapModifier: ViewModifier {
                             .monospacedDigit()
                         if !location.isEmpty {
                             Text(location)
-                                .ccFont(.s13)
+                                .ccFont(.s12)
                                 .foregroundStyle(AppTheme.textMuted)
                         }
                     }

@@ -11,14 +11,51 @@
 // ─────────────────────────────────────────────────────────────────
 import {cxListedInAgenda} from './cx-data.js';
 import {cxCategoryDate,cxClassRank,cxRaceDates} from '../cx/presentation.js';
+import {cxChampionshipCountryIndex} from '../campeonatos-config.js';
 
-export const PROXIMAS={laterDays:60,recentDays:3,minRows:6,maxRows:10,maxRecent:5};
+export const PROXIMAS={laterDays:60,recentDays:3,minRows:6,maxRows:10,maxRecent:5,maxChampionshipsPerDay:5};
 const DAY=86400000;
 const dayTime=key=>Date.parse(`${key}T12:00:00Z`);
 export const addDays=(key,n)=>new Date(dayTime(key)+n*DAY).toISOString().slice(0,10);
 export const dayDiff=(from,to)=>Math.round((dayTime(to)-dayTime(from))/DAY);
 /** Domingo de la semana de `key`: la semana va de lunes a domingo. */
 export const endOfWeek=key=>addDays(key,(7-new Date(dayTime(key)).getUTCDay())%7);
+
+const CX_CHAMPIONSHIP_CLASSES=new Set(['CM','CC','CN']);
+const isCxChampionship=race=>CX_CHAMPIONSHIP_CLASSES.has(race?.class);
+
+/**
+ * Limita los campeonatos de un mismo día a `max` (por defecto 5), manteniendo el resto
+ * de pruebas sin tope y devolviendo los campeonatos sobrantes en su orden de importancia
+ * para mostrarlos en el aparte compacto.
+ */
+export function capChampionships(list,isChampionship,max=PROXIMAS.maxChampionshipsPerDay) {
+  const kept=[],overflow=[];
+  let champs=0;
+  for(const item of list) {
+    if(isChampionship(item)) {
+      if(champs<max){kept.push(item);champs++;}
+      else overflow.push(item);
+    } else {
+      kept.push(item);
+    }
+  }
+  return {kept,overflow};
+}
+
+/** Limita a `max` campeonatos por fecha de inicio en una lista plana («Más adelante»). */
+export function capRowsChampionships(list,isChampionship,dateOf,max=PROXIMAS.maxChampionshipsPerDay) {
+  const byDate=new Map(),kept=[];
+  for(const item of list) {
+    if(isChampionship(item)) {
+      const key=dateOf(item),count=byDate.get(key)||0;
+      if(count>=max)continue;
+      byDate.set(key,count+1);
+    }
+    kept.push(item);
+  }
+  return kept;
+}
 
 // Nivel de la prueba: 0 Mundial, Copa del Mundo y Europeo; 1 C1; 2 Campeonatos
 // nacionales y otros Continentales; 3 C2; 4 NAC (nunca tarjeta propia: se
@@ -38,7 +75,8 @@ export function raceSpan(race) {
   return {start:dates[0],end:dates[dates.length-1]};
 }
 
-const compare=(a,b)=>cxClassRank(a)-cxClassRank(b)||String(a.dateKey).localeCompare(String(b.dateKey))||String(a.name).localeCompare(String(b.name));
+const cxCnOrder=(a,b)=>a.class==='CN'&&b.class==='CN'?cxChampionshipCountryIndex(a.countryCode)-cxChampionshipCountryIndex(b.countryCode):0;
+const compare=(a,b)=>cxClassRank(a)-cxClassRank(b)||cxCnOrder(a,b)||String(a.dateKey).localeCompare(String(b.dateKey))||String(a.name).localeCompare(String(b.name));
 const byDate=(a,b)=>raceSpan(a).start.localeCompare(raceSpan(b).start)||compare(a,b);
 
 /**
@@ -47,7 +85,7 @@ const byDate=(a,b)=>raceSpan(a).start.localeCompare(raceSpan(b).start)||compare(
  * @param todayKey día local de hoy
  * @param options.filtered hay un filtro de nivel activo: «Esta semana» lleva siempre dos tarjetas por día (las de mayor
  *   nivel que queden)
- * @returns {{week:[{date,cards,national}],weekIsNext,later:{feature,rows},recent}} (`weekIsNext`: sin pruebas de hoy al
+ * @returns {{week:[{date,cards,national}],weekIsNext,later:{feature,featureGrouped,rows},recent}} (`weekIsNext`: sin pruebas de hoy al
  *   domingo, `week` lleva la próxima cita)
  */
 export function proximasCx(rows,todayKey,lang='es',{filtered=false}={}) {
@@ -64,11 +102,11 @@ export function proximasCx(rows,todayKey,lang='es',{filtered=false}={}) {
   }
   let week=[...byDay.keys()].sort().map(date=>{
     const list=byDay.get(date).sort(compare);
+    const {kept}=capChampionships(list.filter(race=>cxTier(race)<4),isCxChampionship);
     // Con un filtro activo hay siempre dos tarjetas por día: las nacionales de mayor nivel suben a tarjeta si faltan.
-    const withCard=list.filter(race=>cxTier(race)<4).length;
-    const promoted=new Set(filtered?list.filter(race=>cxTier(race)===4).slice(0,Math.max(0,2-withCard)):[]);
-    const isCard=race=>cxTier(race)<4||promoted.has(race);
-    return {date,cards:list.filter(isCard),national:list.filter(race=>!isCard(race))};
+    const promoted=filtered?list.filter(race=>cxTier(race)===4).slice(0,Math.max(0,2-kept.length)):[];
+    const cardSet=new Set([...kept,...promoted]);
+    return {date,cards:list.filter(race=>cardSet.has(race)),national:list.filter(race=>!cardSet.has(race))};
   });
 
   // Más adelante: todas las categorías por fecha (las nacionales también); los filtros están para acotar.
@@ -82,12 +120,18 @@ export function proximasCx(rows,todayKey,lang='es',{filtered=false}={}) {
   let feature=pickFeature(eligible),weekIsNext=false;
   // Sin pruebas de hoy al domingo, la destacada de «Más adelante» sube a «Próxima cita» y no se repite abajo.
   if(!week.length&&feature.length) {
-    week=[{date:raceSpan(feature[0]).start,cards:feature,national:[]}];
+    const {kept,overflow}=capChampionships(feature,isCxChampionship);
+    week=[{date:raceSpan(feature[0]).start,cards:kept,national:overflow}];
     weekIsNext=true;
     eligible=eligible.filter(race=>!feature.includes(race));
     feature=pickFeature(eligible);
   }
-  const later={feature,rows:eligible.filter(race=>!feature.includes(race)).slice(0,PROXIMAS.maxRows)};
+  const {kept:featureCards,overflow:featureGrouped}=capChampionships(feature,isCxChampionship);
+  const later={
+    feature:featureCards,
+    featureGrouped,
+    rows:capRowsChampionships(eligible.filter(race=>!feature.includes(race)),isCxChampionship,race=>raceSpan(race).start).slice(0,PROXIMAS.maxRows),
+  };
 
   // Recientes: terminadas en los últimos días, las de más nivel primero.
   let recent=races.filter(({end})=>end<todayKey&&end>=recentStart).map(item=>item.race)
@@ -121,10 +165,11 @@ export function cxHasResults(race) {
   return (race.cx_race_categories||[]).some(c=>CX_RESULTS_STATUSES.includes(c.resultsStatus));
 }
 
-/** Completa: todas sus categorías están canceladas o con resultados (y hay al menos una). */
+/** Completa: no cancelada, con al menos una categoría activa y todas con resultados publicados. */
 function cxRaceComplete(race) {
-  const categories=race.cx_race_categories||[];
-  return categories.length>0&&categories.every(c=>race.isCancelled||c.isCancelled||CX_RESULTS_STATUSES.includes(c.resultsStatus));
+  if(race.isCancelled)return false;
+  const active=(race.cx_race_categories||[]).filter(c=>!c.isCancelled);
+  return active.length>0&&active.every(c=>CX_RESULTS_STATUSES.includes(c.resultsStatus));
 }
 /**
  * Fin de la ventana: inicio más duración de la última categoría no cancelada del último día (la de hora más tardía).
@@ -145,10 +190,13 @@ function cxWindowEnd(race) {
 /**
  * Materiales de una prueba, en el orden de la página: dorsales (si hay lista),
  * horarios, guía técnica, mapa y TV. Un material figura si lo tiene alguna
- * categoría o documento de la prueba. Con la prueba completa y vídeos, «Vídeos»
- * ocupa el lugar de TV; con la ventana cerrada sin completar, no figura TV (finishedMaterial).
+ * categoría o documento de la prueba. Con todas las categorías ya resueltas,
+ * se ocultan todos los materiales salvo Vídeos (y Resultados en la tarjeta);
+ * con la ventana cerrada sin completar, no figura TV (finishedMaterial).
  */
 export function cxMaterials(race,at=new Date()) {
+  const complete=cxRaceComplete(race);
+  if(complete)return (race.cx_videos||[]).length>0?['videos']:[];
   const categories=(race.cx_race_categories||[]).filter(c=>!c.isCancelled);
   const docs=new Set((race.assets||[]).map(asset=>asset.type));
   const found=[];
@@ -157,7 +205,7 @@ export function cxMaterials(race,at=new Date()) {
   if(docs.has('technicalGuide'))found.push('guide');
   if(docs.has('map'))found.push('map');
   const tv=['confirmed_time','confirmed_notime'].includes(race.tvStatus)||(race.cx_broadcasts||[]).length>0;
-  const estado=finishedMaterial({complete:cxRaceComplete(race),hasVideos:(race.cx_videos||[]).length>0,windowEnd:cxWindowEnd(race)},at);
+  const estado=finishedMaterial({complete,hasVideos:(race.cx_videos||[]).length>0,windowEnd:cxWindowEnd(race)},at);
   if(estado==='videos')found.push('videos');
   else if(estado==='tv'&&tv)found.push('tv');
   return found;

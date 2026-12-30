@@ -52,7 +52,7 @@ struct JerseyIcon: View {
         .accessibilityLabel(mark.label)
         .popover(isPresented: $showsLabel) {
             Text(mark.label)
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .padding(12)
                 .presentationCompactAdaptation(.popover)
         }

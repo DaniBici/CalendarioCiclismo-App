@@ -281,23 +281,30 @@ function mergeCoincidentProfileAnnotations(summits = [], waypoints = [], finishK
 
 // ── Sparkline de elevación para race cards ────────────────────────────────────
 // CSS height of the sparkline element — must match .race-card__elevation height.
-const EP_CSS_H      = 58;
+const EP_CSS_H        = 58;
 const EP_MIN_PADDING  = 100;
 const EP_MAX_PADDING  = 300;
 const EP_RANGE_FACTOR = 0.1;
+
+// Escala Y del miniperfil (paridad con MiniElevationProfile en iOS y Android):
+// padding = max(100, 300 - range * 0.1), yMin = max(0, minAlt - padding),
+// yMax = maxAlt + padding.
+export function sparklineYBounds(minElevation, maxElevation) {
+  const range   = maxElevation - minElevation;
+  const padding = Math.max(EP_MIN_PADDING, EP_MAX_PADDING - range * EP_RANGE_FACTOR);
+  const yMin    = Math.max(0, minElevation - padding);
+  const yMax    = maxElevation + padding;
+  return { yMin, yMax, yRange: yMax - yMin };
+}
 
 // Builds the SVG sparkline + indicator badges HTML for a race card.
 // progressFraction ∈ [0,1]: 0 = static (before start), >0 = live progress.
 // Returns null if profile data is insufficient.
 // timeHatch (CRI/CRE en Hoy): el avance es tiempo de la sesión, no distancia;
 // se pinta con rayas diagonales del color de la carrera sobre la silueta gris.
-export function buildElevationSparkline(profile, progressFraction, rdId, fillColor, summits = [], waypoints = [], { timeHatch = false } = {}) {
+export function buildElevationSparkline(profile, progressFraction, rdId, fillColor, summits = [], waypoints = [], { timeHatch = false, theme = 'tour' } = {}) {
   if (!profile || !Array.isArray(profile.points) || profile.points.length < 2 || !profile.distance) return null;
-  const range   = profile.maxElevation - profile.minElevation;
-  const padding = Math.max(EP_MIN_PADDING, EP_MAX_PADDING - range * EP_RANGE_FACTOR);
-  const yMin    = Math.max(0, profile.minElevation - padding);
-  const yMax    = profile.maxElevation + padding;
-  const yRange  = yMax - yMin;
+  const { yMin, yRange } = sparklineYBounds(profile.minElevation, profile.maxElevation);
   if (yRange <= 0) return null;
 
   const yCoord = alt => 28 - ((alt - yMin) / yRange) * 27;
@@ -355,13 +362,13 @@ export function buildElevationSparkline(profile, progressFraction, rdId, fillCol
     if (s?.km == null || s.km < 0 || s.km > dist) continue;
     const x = (s.km / dist * 100).toFixed(1);
     const y = toPercent(s.altitude != null ? s.altitude : interpAlt(s.km));
-    spans += `<span style="left:${x}%;top:${y}%">${indicatorBadgeSVG('summit', s, { size: IND_SIZE })}</span>`;
+    spans += `<span style="left:${x}%;top:${y}%">${indicatorBadgeSVG('summit', s, { size: IND_SIZE, theme })}</span>`;
   }
   for (const w of (waypoints ?? [])) {
     if (w?.km == null || !isIndicatorKind(w.type) || w.km < 0 || w.km > dist) continue;
     const x = (w.km / dist * 100).toFixed(1);
     const y = toPercent(interpAlt(w.km));
-    spans += `<span style="left:${x}%;top:${y}%">${indicatorBadgeSVG(w.type, w, { size: IND_SIZE })}</span>`;
+    spans += `<span style="left:${x}%;top:${y}%">${indicatorBadgeSVG(w.type, w, { size: IND_SIZE, theme })}</span>`;
   }
 
   if (!spans) return svgHtml;

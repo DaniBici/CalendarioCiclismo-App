@@ -1216,25 +1216,11 @@ class CalendarRepository(
             val raceDays = daysDeferred.await()
             val races = racesDeferred.await()
             val entries = ResultsFeedLogic.buildEntries(stages, raceDays, races, fromKey, toKey)
-            val featuredDeferred = async {
-                try {
-                    api.featuredRaces(entries.map { it.date }.distinct())
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    emptyList()
-                }
-            }
-            val featuredKeys = featuredDeferred.await().map { "${it.dateKey}#${it.raceId}" }.toSet()
-            val decorated = ResultsFeedLogic.featuredFirst(
-                decorateFeedEntries(
-                    entries,
-                    featuredKeys,
-                    allStagesDeferred.await(),
-                    configsDeferred.await(),
-                    programDeferred.await(),
-                ),
-                featuredKeys,
+            val decorated = decorateFeedEntries(
+                entries,
+                allStagesDeferred.await(),
+                configsDeferred.await(),
+                programDeferred.await(),
             )
             currentCoroutineContext().ensureActive()
             // Contrato único del repositorio: la UI recibe solo el modelo final,
@@ -1244,7 +1230,6 @@ class CalendarRepository(
 
     private fun decorateFeedEntries(
         entries: List<ResultsFeedLogic.FeedEntry>,
-        featuredKeys: Set<String>,
         allStages: List<RaceUciStage>,
         configs: List<app.calendariociclismo.android.data.model.RaceClassificationConfig>,
         raceDays: List<RaceDay>,
@@ -1258,7 +1243,7 @@ class CalendarRepository(
             .toMap()
         return entries.map { entry ->
             val key = "${entry.date}#${entry.race.id}"
-            val isFeatured = key in featuredKeys && (key !in finalKeys || entry.isGcFinal)
+            val isFeatured = ResultsFeedLogic.showsComplementary(entry.race) && (key !in finalKeys || entry.isGcFinal)
             if (!isFeatured || entry.kind != ResultsFeedLogic.Kind.INHOUSE) {
                 return@map entry.copy(isFeatured = isFeatured)
             }
@@ -1423,10 +1408,17 @@ class CalendarRepository(
         // Empate en la primera plaza: marca explícita o pareja sin marca (más filas
         // rank 1 sin marca son una CRE). Misma regla que la web.
         val tiedRefs = rowsByRef.filter { (_, g) -> g.size > 1 && (g.size == 2 || g.any { it.rankTie != null }) }.keys
+        fun resultFallbackTeam(row: UciRank1Row): FeedRiderTeam? {
+            row.teamId?.let { tid ->
+                canonicalTeamNames[tid]?.takeIf { it.isNotBlank() }?.let { return FeedRiderTeam(it, tid) }
+            }
+            val raw = row.sourceTeamName?.trim().orEmpty()
+            return if (raw.isNotEmpty()) FeedRiderTeam(raw, row.teamId) else null
+        }
         // Corredor → nombre, por clasificación (sin repetir nombre), ordenado.
-        val riderLeaders: (String) -> List<Pair<String, String?>> = { ref ->
+        val riderLeaders: (String) -> List<Triple<String, String?, FeedRiderTeam?>> = { ref ->
             rowsByRef[ref].orEmpty()
-                .mapNotNull { row -> resolvedRiderName(row)?.let { it to resolvedRiderId(row) } }
+                .mapNotNull { row -> resolvedRiderName(row)?.let { Triple(it, resolvedRiderId(row), resultFallbackTeam(row)) } }
                 .distinctBy { it.first }
                 .sortedBy { it.first }
         }
@@ -1469,7 +1461,7 @@ class CalendarRepository(
                     item.copy(winner = teamNames.sorted().joinToString(" / ").ifBlank { item.winner })
                 } else {
                     val classLeaders = riderLeaders(item.stageRef)
-                    if (e.isFeatured) classLeaders.forEach { (_, gid) -> gid?.let { teamPairs += e.race.id to it } }
+                    if (e.isFeatured) classLeaders.forEach { (_, gid, _) -> gid?.let { teamPairs += e.race.id to it } }
                     item.copy(
                         winner = classLeaders.joinToString(" / ") { it.first }.ifBlank { item.winner },
                         leaders = classLeaders.map { ResultsFeedLogic.FeedWinnerName(it.first, riderId = it.second) },
@@ -1479,31 +1471,38 @@ class CalendarRepository(
             updated
         }.toMutableList()
 
-        // Equipo de cada corredor en su carrera, por lotes. Es decoración: si
-        // falla, el feed se queda sin equipos.
-        val teamByRider = feedRiderTeams(teamPairs)
-        if (teamByRider.isNotEmpty()) {
-            for (i in resolved.indices) {
-                val e = resolved[i]
-                if (e.kind != ResultsFeedLogic.Kind.INHOUSE) continue
-                val raceId = e.race.id
-                val winnerTeam = e.stageRefId?.takeIf { e.rd?.primaryType != "ttt" }?.let { ref ->
-                    riderLeaders(ref).singleOrNull()
-                        ?.takeIf { it.first == e.winner }
-                        ?.second?.let { teamByRider["$raceId:$it"] }
-                }
-                resolved[i] = e.copy(
-                    winnerTeam = winnerTeam?.name,
-                    winnerTeamId = winnerTeam?.teamId,
-                    complementary = e.complementary.map { item ->
-                        if (item.classKind == "teams") item
-                        else item.copy(leaders = riderLeaders(item.stageRef).map { (name, gid) ->
-                            val team = gid?.let { teamByRider["$raceId:$it"] }
-                            ResultsFeedLogic.FeedWinnerName(name, team?.name, riderId = gid, teamId = team?.teamId)
-                        })
-                    },
-                )
+        // Equipo de cada corredor en su carrera, por lotes. Si no está en la
+        // startlist (p. ej. provisionales sin dorsales), cae al equipo guardado
+        // en race_uci_results (teamId canónico o sourceTeamName), salvo clave ambigua.
+        val (teamByRider, ambiguousTeams) = feedRiderTeams(teamPairs)
+        fun resolvedTeam(raceId: String, gid: String?, fallback: FeedRiderTeam?): FeedRiderTeam? {
+            if (gid != null) {
+                val key = "$raceId:$gid"
+                teamByRider[key]?.let { return it }
+                if (key in ambiguousTeams) return null
             }
+            return fallback
+        }
+        for (i in resolved.indices) {
+            val e = resolved[i]
+            if (e.kind != ResultsFeedLogic.Kind.INHOUSE) continue
+            val raceId = e.race.id
+            val winnerTeam = e.stageRefId?.takeIf { e.rd?.primaryType != "ttt" }?.let { ref ->
+                riderLeaders(ref).singleOrNull()
+                    ?.takeIf { it.first == e.winner }
+                    ?.let { (_, gid, fallback) -> resolvedTeam(raceId, gid, fallback) }
+            }
+            resolved[i] = e.copy(
+                winnerTeam = winnerTeam?.name,
+                winnerTeamId = winnerTeam?.teamId,
+                complementary = e.complementary.map { item ->
+                    if (item.classKind == "teams") item
+                    else item.copy(leaders = riderLeaders(item.stageRef).map { (name, gid, fallback) ->
+                        val team = resolvedTeam(raceId, gid, fallback)
+                        ResultsFeedLogic.FeedWinnerName(name, team?.name, riderId = gid, teamId = team?.teamId)
+                    })
+                },
+            )
         }
 
         // 2) CRE: el ganador es el EQUIPO, no un corredor. Tres consultas por
@@ -1577,15 +1576,16 @@ class CalendarRepository(
      */
     private data class FeedRiderTeam(val name: String, val teamId: String?)
 
-    private suspend fun feedRiderTeams(pairs: List<Pair<String, String>>): Map<String, FeedRiderTeam> {
+    private suspend fun feedRiderTeams(pairs: List<Pair<String, String>>): Pair<Map<String, FeedRiderTeam>, Set<String>> {
         val wanted = pairs.map { (raceId, gid) -> "$raceId:$gid" }.toSet()
-        if (wanted.isEmpty()) return emptyMap()
+        if (wanted.isEmpty()) return emptyMap<String, FeedRiderTeam>() to emptySet()
         return try {
             val rows = api.startlistRiderTeamRows(pairs.map { it.first }.distinct(), pairs.map { it.second }.distinct())
             val pksByKey = rows
                 .filter { it.globalRiderId != null && it.teamId != null && "${it.raceId}:${it.globalRiderId}" in wanted }
                 .groupBy({ "${it.raceId}:${it.globalRiderId}" }, { it.teamId!! })
                 .mapValues { (_, pks) -> pks.distinct() }
+            val ambiguous = pksByKey.filterValues { it.size > 1 }.keys
             val slTeamByPk = api.startlistTeamsByPks(
                 pksByKey.values.filter { it.size == 1 }.map { it.first() }.distinct(),
             ).associateBy { it.id }
@@ -1602,11 +1602,11 @@ class CalendarRepository(
                 val name = canon?.name?.takeIf { it.isNotEmpty() } ?: slTeam.teamName
                 if (name.isEmpty()) null
                 else key to FeedRiderTeam(TeamNames.localizedName(name, canon, LocaleHolder.shouldShowEnglishContent), slTeam.teamId)
-            }.toMap()
+            }.toMap() to ambiguous
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            emptyMap()
+            emptyMap<String, FeedRiderTeam>() to emptySet()
         }
     }
 

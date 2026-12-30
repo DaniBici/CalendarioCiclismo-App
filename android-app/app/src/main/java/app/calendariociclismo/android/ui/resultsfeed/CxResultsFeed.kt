@@ -1,6 +1,9 @@
 package app.calendariociclismo.android.ui.resultsfeed
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import app.calendariociclismo.android.ui.theme.CCLayout
 import java.time.LocalDate
 import app.calendariociclismo.android.ui.theme.CCRadius
@@ -28,6 +31,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
+import app.calendariociclismo.android.ui.components.CategoryBadge
+import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.RouteLoadingView
 import app.calendariociclismo.android.data.model.CxRound
 import app.calendariociclismo.android.ui.cyclocross.CxMetaLine
@@ -169,7 +175,15 @@ private fun CxFeedList(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        OutlinedButton(onClick = onLoadMore, shape = RoundedCornerShape(CCRadius.Control)) {
+                        OutlinedButton(
+                            onClick = onLoadMore,
+                            shape = RoundedCornerShape(CCRadius.Control),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        ) {
                             Text(
                                 stringResource(R.string.results_feed_load_more),
                                 style = CCText.S14,
@@ -222,35 +236,49 @@ private fun CxFeedEntryRow(
     modifier: Modifier = Modifier,
 ) {
     val race = entry.race
+    val logoUrl = CxPresentation.logo(race)
+    val flagCode = race.countryCode?.takeIf { it.isNotBlank() }
+    val flagIsLogo = logoUrl.isNullOrBlank() && race.raceClass == "CN"
+    val classBadge = CxPresentation.raceClass(race.raceClass, LocaleHolder.current.language == "en")
     FeedRowFrame(
-        logoUrl = CxPresentation.logo(race),
+        logoUrl = logoUrl,
         logoPlaceholder = race.raceClass != "CN",
-        flagCountryCode = race.countryCode?.takeIf { it.isNotBlank() },
+        // En CN sin logo, la bandera ocupa el hueco izquierdo; si hay logo, va en línea junto al nombre.
+        flagCountryCode = if (flagIsLogo) flagCode else null,
         alignTop = true,
         onClick = onClick,
         modifier = modifier,
     ) {
-        // Una línea, con puntos suspensivos si no cabe.
-        Text(
-            text = LocaleHolder.t(race.name, race.nameEn?.takeIf { it.isNotBlank() } ?: race.name),
-            style = CCText.S16,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = LocaleHolder.t(race.name, race.nameEn?.takeIf { it.isNotBlank() } ?: race.name),
+                style = CCText.S16,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (!flagIsLogo && flagCode != null) {
+                CountryFlag(countryCode = flagCode, height = 12.dp, outlined = true)
+            }
+            CategoryBadge(category = classBadge, height = 20.dp)
+        }
         val tournament = race.tournament?.let { LocaleHolder.t(it.name, it.nameEn?.takeIf { name -> name.isNotBlank() } ?: it.name) }
         val venue = CxPresentation.venueLabel(race)
         // Manga n/total como en la tarjeta de Hoy: la sede se recorta antes.
         val roundLabel = CxPresentation.roundLabel(round)
         if (tournament != null || roundLabel != null || venue != null) {
-            CxMetaLine(tournament = tournament, round = roundLabel, venue = venue, style = CCText.S13, emphasize = true)
+            CxMetaLine(tournament = tournament, round = roundLabel, venue = venue, style = CCText.S14, emphasize = true)
         }
         HorizontalDivider(
             modifier = Modifier.padding(vertical = 2.dp),
             color = MaterialTheme.colorScheme.outlineVariant,
         )
-        // Ganador con el marcado del de carretera: nombre en seminegrita y
-        // equipo entre paréntesis (`.feed-row__winner` web).
+        // Ganador con separador fino tras la categoría fija y equipo sin paréntesis (lámina 04).
         val dim = MaterialTheme.colorScheme.onSurfaceVariant
         entry.categories.forEach { category ->
             val team = if (CxPresentation.competesBySelection(race, category.category)) {
@@ -260,32 +288,63 @@ private fun CxFeedEntryRow(
             }
             CxWinnerLine(
                 category = category.category,
-                winner = feedTeamLine(
-                    ResultsFeedLogic.cleanWinner(category.winnerName),
-                    team,
-                    dim,
-                    tie = category.winnerTie,
-                ),
+                winnerName = ResultsFeedLogic.cleanWinner(category.winnerName),
+                winnerTeam = team,
+                winnerTie = category.winnerTie,
+                dimColor = dim,
             )
         }
     }
 }
 
-/** Código de categoría y ganador de una prueba CX en una línea. */
+/** Columna tabular fija (`ME / WE / MU / MJ / WJ`), ganador y separador vertical fino solo antes del equipo (lámina 04). */
 @Composable
-private fun CxWinnerLine(category: String, winner: androidx.compose.ui.text.AnnotatedString) {
+private fun CxWinnerLine(
+    category: String,
+    winnerName: String,
+    winnerTeam: String?,
+    winnerTie: String?,
+    dimColor: androidx.compose.ui.graphics.Color,
+) {
     androidx.compose.foundation.layout.Row(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Ancho mínimo: los nombres quedan alineados aunque MU sea más ancho que ME.
         Text(
             category,
-            style = CCText.S12,
+            style = CCText.S12.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(min = 24.dp),
+            color = dimColor,
+            modifier = Modifier.widthIn(min = 26.dp),
         )
-        Text(winner, style = CCText.S13, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val riderText = androidx.compose.ui.text.buildAnnotatedString {
+            append(androidx.compose.ui.text.AnnotatedString(winnerName, androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold)))
+            if (!winnerTie.isNullOrBlank()) {
+                append(androidx.compose.ui.text.AnnotatedString(" $winnerTie", androidx.compose.ui.text.SpanStyle(color = dimColor)))
+            }
+        }
+        Text(
+            riderText,
+            style = CCText.S14,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!winnerTeam.isNullOrBlank()) {
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .height(12.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant),
+            )
+            Text(
+                winnerTeam,
+                style = CCText.S14,
+                color = dimColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }

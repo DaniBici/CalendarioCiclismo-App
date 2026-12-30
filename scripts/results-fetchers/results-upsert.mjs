@@ -87,6 +87,8 @@
  *               --allow-gapless-teams / --allow-winner-without-time: excepciones verificadas en fuente.
  *   --apply     Aplica a Postgres (DATABASE_URL del .env). Sin esto → modo SQL.
  *   --emit-sql  Ruta de salida del SQL (default <in dir>/upsert.sql). '-' = stdout. (Modo SQL.)
+ *   --clear-last-synced  Deja race_uci_stages."lastSyncedAt" = NULL en las cabeceras volcadas
+ *               (cargas manuales cc-resultados-pdf; evita un turno SQL adicional).
  *   --no-delete (solo modo SQL) Variante para el conector MCP, que retiene toda consulta
  *               con borrado: sin BEGIN/COMMIT ni DELETE. Reutiliza la gemela sintética
  *               no bloqueada en vez de purgarla, actualiza las filas guardadas por dorsal
@@ -134,6 +136,7 @@ const hasFlag = (n) => args.includes(`--${n}`);
 
 const IN = getArg('in');
 const RACE_ID = getArg('race-id');
+const CLEAR_LAST_SYNCED = hasFlag('clear-last-synced');
 // --uci-race-id: race.Id de DataRide de la PRUEBA concreta dentro de la competición, para
 // los Campeonatos Nacionales (cada prueba del país es una ficha y enlaza a su race.Id, no a
 // la competición entera). Se persiste en race_uci_links.uciRaceId (migración 110). Default 0
@@ -169,8 +172,8 @@ const LINK_CODE_SOURCES = [
   { source: 'domtel', column: 'domtelCode', flag: 'domtel-code' },
   { source: 'livetiming', column: 'livetimingCode', flag: 'livetiming-code' },
 ].map((entry) => ({ ...entry, flagValue: getArg(entry.flag) }));
-if (SOURCE && !['uci', 'tissot', 'pdf', 'matsport', 'sportstiming', 'manual_timing', 'raceresult', 'sts', 'domtel', 'livetiming', 'classificacoes', 'infocity', 'sportsoft', 'eqtiming', 'ASO', 'colombia', 'burgos', 'chronorace', 'timing.ee', 'belgiancycling', 'evodata', 'chronohr', 'istanbul', 'southbohemia', 'atresults', 'mikatiming', 'ficr', 'lapclip', 'kyushu', 'acn', 'mediapista'].includes(SOURCE)) {
-  log(`FATAL: --source debe ser uci|tissot|pdf|matsport|sportstiming|manual_timing|raceresult|sts|domtel|livetiming|classificacoes|infocity|sportsoft|eqtiming|ASO|colombia|burgos|chronorace|timing.ee|belgiancycling|evodata|chronohr|istanbul|southbohemia|atresults|mikatiming|ficr|lapclip|kyushu|acn|mediapista (recibido "${SOURCE}")`); process.exit(1);
+if (SOURCE && !['uci', 'tissot', 'pdf', 'matsport', 'sportstiming', 'manual_timing', 'raceresult', 'sts', 'domtel', 'livetiming', 'classificacoes', 'infocity', 'sportsoft', 'eqtiming', 'ASO', 'colombia', 'burgos', 'chronorace', 'timing.ee', 'belgiancycling', 'evodata', 'chronohr', 'istanbul', 'southbohemia', 'atresults', 'mikatiming', 'ficr', 'lapclip', 'kyushu', 'acn', 'mediapista', 'auscycling', 'cronochip'].includes(SOURCE)) {
+  log(`FATAL: --source debe ser uci|tissot|pdf|matsport|sportstiming|manual_timing|raceresult|sts|domtel|livetiming|classificacoes|infocity|sportsoft|eqtiming|ASO|colombia|burgos|chronorace|timing.ee|belgiancycling|evodata|chronohr|istanbul|southbohemia|atresults|mikatiming|ficr|lapclip|kyushu|acn|mediapista|auscycling|cronochip (recibido "${SOURCE}")`); process.exit(1);
 }
 const GENDER = getArg('gender'); // 'male'|'female': habilita el enlace por NOMBRE (Fase 6) para carreras sin startlist
 if (GENDER != null && !['male', 'female'].includes(GENDER)) {
@@ -1328,6 +1331,13 @@ async function main() {
       if (st.note) out.push('', `-- ${st.note}`);
       out.push(toSQL(st) + ';');
     }
+    if (CLEAR_LAST_SYNCED && acceptedEventIds.size > 0) {
+      const evIds = [...acceptedEventIds].filter((id) => id != null);
+      if (evIds.length > 0) {
+        out.push('', '-- carga manual: ocultar «Última actualización» en cabeceras volcadas');
+        out.push(`UPDATE public.race_uci_stages SET "lastSyncedAt" = NULL WHERE "raceId" = ${lit(RACE_ID)} AND "eventId" IN (${evIds.join(', ')});`);
+      }
+    }
     if (!NO_DELETE) out.push('', 'COMMIT;');
     out.push('', `-- Resumen: ${nStages} clasificaciones, ${nResults} filas.`);
     if (nRejected) out.push(`-- Omitidas por no tener rank=1 válido sin IRM: ${nRejected}.`);
@@ -1561,6 +1571,15 @@ async function main() {
     // pesado de clasificaciones y resolución de corredores.
     for (const st of plan) {
       if (st.deferUntilCommit) await client.query(st.text, st.params);
+    }
+    if (CLEAR_LAST_SYNCED && acceptedEventIds.size > 0) {
+      const evIds = [...acceptedEventIds].filter((id) => id != null);
+      if (evIds.length > 0) {
+        await client.query(
+          'UPDATE public.race_uci_stages SET "lastSyncedAt" = NULL WHERE "raceId" = $1 AND "eventId" = ANY($2::bigint[])',
+          [RACE_ID, evIds],
+        );
+      }
     }
     await client.query('COMMIT');
     log(`✅ aplicado: ${nStages} clasificaciones, ${nResults} filas (competition ${competitionId} → ${RACE_ID})` +

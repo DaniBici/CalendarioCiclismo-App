@@ -384,18 +384,50 @@ const compact = source => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\
 const RACE_SCRIPT = `<script id="cxRacePrerender">(${compact(String(raceFragmentScript))})()</script>`;
 const OWN_RACE_SCRIPT = /<script id="cxRacePrerender">[\s\S]*?<\/script>\n?/;
 
+const ROBOTS_META = /<meta name="robots" content="[^"]*">/;
+const ROBOTS_INDEX = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+const ROBOTS_NOINDEX = 'noindex, follow';
+
+/**
+ * Directiva robots para una página CX: la raíz se indexa siempre; las
+ * subpáginas de inscritos y resultados se marcan `noindex, follow` mientras no
+ * tengan dorsales o clasificaciones publicadas, evitando canibalización.
+ */
+export function cxPageRobots(pathname, model) {
+  const segment = String(pathname || '').split('/').filter(Boolean).pop();
+  if (segment === 'inscritos' || segment === 'startlist') {
+    return model?.hasStartlist ? ROBOTS_INDEX : ROBOTS_NOINDEX;
+  }
+  if (segment === 'resultados' || segment === 'results') {
+    return model?.publishedCategories?.length ? ROBOTS_INDEX : ROBOTS_NOINDEX;
+  }
+  return ROBOTS_INDEX;
+}
+
 /**
  * Página con la cabecera, el script en línea RACE_SCRIPT y la ficha generadas,
  * o null si la plantilla no tiene la cabecera y el <main> esperados. Sustituye
- * también lo que escribió una pasada anterior.
+ * también lo que escribió una pasada anterior y actualiza `<meta name="robots">`
+ * si se indica `robots`.
  */
-export function composePage(source, { raceId, headerInner, html, fingerprint }) {
+const VIDEOS_LD = /\s*<script type="application\/ld\+json" id="jsonld-videos">[\s\S]*?<\/script>/;
+const jsonLdScript = value => JSON.stringify(value).replace(/<\//g, '<\\/');
+
+export function composePage(source, { raceId, headerInner, html, fingerprint, robots, videosLd = null }) {
   const header = HEADER.exec(source);
   const main = MAIN_OPEN.exec(source);
   if (!header || !main || header.index > main.index) return null;
   const close = source.indexOf('</main>', main.index + main[0].length);
   if (close < 0) return null;
-  return source.slice(0, header.index)
+  let head = source.slice(0, header.index);
+  if (robots) {
+    head = head.replace(ROBOTS_META, `<meta name="robots" content="${attr(robots)}">`);
+  }
+  head = head.replace(VIDEOS_LD, '');
+  if (videosLd) {
+    head = head.replace('</head>', `<script type="application/ld+json" id="jsonld-videos">${jsonLdScript(videosLd)}</script>\n</head>`);
+  }
+  return head
     + `<header class="site-header" id="siteHeader"${header[1]}>${headerInner}</header>`
     + source.slice(header.index + header[0].length, main.index).replace(OWN_RACE_SCRIPT, '')
     + `${RACE_SCRIPT}\n<main id="cxRaceContent"${main[1].replace(OWN_ATTRS, '')} data-cx-race-id="${attr(raceId)}" data-prerendered="${attr(fingerprint)}">\n${html}\n`
@@ -542,6 +574,7 @@ async function runLanguage(lang, site, data) {
   const { cxTournamentGeneralCategories } = await load('js/cx/presentation.js');
   const html = await load('js/cx-race-html.js');
   const agendaHtml = await load('js/cx-agenda-html.js');
+  const { cxVideoObjects, videosJsonLdPayload } = await import(pathToFileURL(join(ROOT, 'js/shared/video-schema.js')).href);
   await initI18n();
   const imported = performance.now();
   const index = buildIndex(data, { cxTournamentRounds, cxSeasonBounds });
@@ -573,7 +606,8 @@ async function runLanguage(lang, site, data) {
       const sel = html.cxRaceSelection(model, { pathname });
       const rendered = html.cxRacePrerenderedHtml(model, sel, htmlFingerprint);
       const header = headerOptions(source, lang);
-      const page = composePage(source, { raceId, headerInner: headerHtml({ ...header, active: header.active || active }), ...rendered });
+      const videosLd = videosJsonLdPayload(cxVideoObjects({ race: model.race, videos: model.videos, lang }));
+      const page = composePage(source, { raceId, headerInner: headerHtml({ ...header, active: header.active || active }), robots: cxPageRobots(pathname, model), videosLd, ...rendered });
       outcome = page ? { page, sel, model } : null;
     } catch (error) {
       result.fallbacks.push(`${name}: error: ${error.message}`);

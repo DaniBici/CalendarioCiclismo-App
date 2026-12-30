@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import app.calendariociclismo.android.ui.theme.CCRadius
@@ -409,18 +410,19 @@ private fun BannerCarousel(
     if (items.getOrNull(pagerState.currentPage) == null) return
     val bannerBackground = MaterialTheme.colorScheme.surface
 
-    // Tarjeta neutra (ElevatedCard de Material 3) con el radio de superficie y
-    // la elevación común; sin tinte de carrera ni filete. Margen lateral
-    // propio: el padre no aporta padding. En ventanas anchas, centrada y con
-    // ancho máximo.
+    // Tarjeta neutra centrada con el ancho del selector de días
+    // (`HEADER_STRIP_MAX_DP`, 640 dp), igual que en web e iOS.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
     ElevatedCard(
         shape = RoundedCornerShape(CCRadius.Surface),
         colors = CardDefaults.elevatedCardColors(containerColor = bannerBackground),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .wrapContentWidth(Alignment.CenterHorizontally)
             .widthIn(max = AdaptiveLayoutPolicy.HEADER_STRIP_MAX_DP.dp)
             .fillMaxWidth()
             .ccCardShadow(RoundedCornerShape(CCRadius.Surface)),
@@ -452,32 +454,38 @@ private fun BannerCarousel(
             }
 
             if (items.size > 1) {
-                BannerArrow(
-                    forward = false,
-                    backgroundColor = bannerBackground,
-                    modifier = Modifier.align(Alignment.CenterStart),
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    autoAdvanceEnabled = false
-                    val target = (pagerState.currentPage - 1 + items.size) % items.size
-                    scope.launch {
-                        if (animationsEnabled) pagerState.animateScrollToPage(target)
-                        else pagerState.scrollToPage(target)
+                    BannerArrow(
+                        forward = false,
+                        backgroundColor = bannerBackground,
+                    ) {
+                        autoAdvanceEnabled = false
+                        val target = (pagerState.currentPage - 1 + items.size) % items.size
+                        scope.launch {
+                            if (animationsEnabled) pagerState.animateScrollToPage(target)
+                            else pagerState.scrollToPage(target)
+                        }
                     }
-                }
-                BannerArrow(
-                    forward = true,
-                    backgroundColor = bannerBackground,
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                ) {
-                    autoAdvanceEnabled = false
-                    val target = (pagerState.currentPage + 1) % items.size
-                    scope.launch {
-                        if (animationsEnabled) pagerState.animateScrollToPage(target)
-                        else pagerState.scrollToPage(target)
+                    BannerArrow(
+                        forward = true,
+                        backgroundColor = bannerBackground,
+                    ) {
+                        autoAdvanceEnabled = false
+                        val target = (pagerState.currentPage + 1) % items.size
+                        scope.launch {
+                            if (animationsEnabled) pagerState.animateScrollToPage(target)
+                            else pagerState.scrollToPage(target)
+                        }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -488,13 +496,14 @@ private fun BannerArrow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    // Botón nativo sobre la propia superficie del cintillo.
-    IconButton(
-        onClick = onClick,
+    // Flecha compacta sin pasillo muerto a los lados (deja ancho libre al texto).
+    Box(
         modifier = modifier
-            .width(40.dp)
+            .width(26.dp)
             .height(48.dp)
-            .background(backgroundColor),
+            .background(backgroundColor)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = if (forward) CCIcons.ChevronRight
@@ -505,7 +514,7 @@ private fun BannerArrow(
                 LocaleHolder.t("Destacado anterior", "Previous highlight")
             },
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -544,10 +553,10 @@ private fun SlideContent(
             },
         )
         .padding(
-            start = if (hasControls) 40.dp else 14.dp,
-            end = if (hasControls) 40.dp else 14.dp,
-            top = 14.dp,
-            bottom = 14.dp,
+            start = 12.dp,
+            end = if (hasControls) 58.dp else 12.dp,
+            top = 10.dp,
+            bottom = 10.dp,
         )
     val textColumn: @Composable (Modifier) -> Unit = { colModifier ->
         Column(
@@ -568,11 +577,7 @@ private fun SlideContent(
                 title,
                 style = CCText.S14.copy(lineBreak = LineBreak.Heading),
                 fontWeight = FontWeight.SemiBold,
-                maxLines = when {
-                    extraLargeFont -> 3
-                    item.isTeams -> 2
-                    else -> 1
-                },
+                maxLines = if (extraLargeFont) 3 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(
@@ -581,7 +586,7 @@ private fun SlideContent(
             ) {
                 Text(
                     detail,
-                    style = CCText.S13,
+                    style = CCText.S12,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = if (extraLargeFont) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
@@ -609,7 +614,7 @@ private fun SlideContent(
     Row(
         modifier = slideModifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Slot de logo de tamaño fijo (34dp): reserva el espacio aunque el logo
         // aún no haya cargado, evitando saltos de layout. Cuando NO hay logo (ni
@@ -682,7 +687,7 @@ private fun SlideContent(
                 modifier = Modifier.size(34.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                RaceLogo(url = item.logoUrl, size = 34.dp)
+                RaceLogo(url = item.logoUrl, size = 32.dp)
             }
         }
         textColumn(Modifier.weight(1f))
@@ -694,9 +699,9 @@ private fun SlideContent(
 /** Caras como mucho en la entrada de Equipos y corredores. */
 private const val MAX_FACES = 4
 
-/** En ventanas de menos de 380, tres: con cuatro, el título se corta (igual en web e iOS). */
+/** En móvil (< 440 dp), tres caras para no estirar el cintillo ni truncar el subtítulo. */
 private const val MAX_FACES_NARROW = 3
-private const val NARROW_WIDTH_DP = 380
+private const val NARROW_WIDTH_DP = 440
 
 /**
  * Hasta cuatro caras de 36 en fila, solapadas 8, con un filete de 2 del color
@@ -706,24 +711,25 @@ private const val NARROW_WIDTH_DP = 380
 @Composable
 private fun FeaturedRiderFaces(riders: List<TeamsFeaturedRider>, onOpenRider: ((String) -> Unit)?) {
     val ring = MaterialTheme.colorScheme.surface
-    val shape = RoundedCornerShape(CCRadius.Control + 2.dp)
     val maxFaces = if (LocalConfiguration.current.screenWidthDp < NARROW_WIDTH_DP) MAX_FACES_NARROW else MAX_FACES
-    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
         riders.take(maxFaces).forEach { rider ->
             Box(
                 modifier = Modifier
-                    .clip(shape)
+                    .clip(CircleShape)
                     .then(if (onOpenRider != null) Modifier.clickable(role = Role.Button) { onOpenRider(rider.id) } else Modifier)
                     .semantics { contentDescription = rider.name.ifBlank { rider.initials } }
-                    .background(ring, shape)
+                    .background(ring, CircleShape)
                     .padding(2.dp),
             ) {
-                RiderAvatar(
-                    photoUrl = rider.thumbnailUrl,
-                    initials = rider.initials,
-                    colors = teamHeaderColors(rider.backgroundHex, rider.textHex),
-                    size = 36.dp,
-                )
+                Box(modifier = Modifier.clip(CircleShape)) {
+                    RiderAvatar(
+                        photoUrl = rider.thumbnailUrl,
+                        initials = rider.initials,
+                        colors = teamHeaderColors(rider.backgroundHex, rider.textHex),
+                        size = 32.dp,
+                    )
+                }
             }
         }
     }

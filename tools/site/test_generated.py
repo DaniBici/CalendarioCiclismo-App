@@ -657,6 +657,39 @@ class GeneratedTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "STAGE_SLUGS"):
                     build.prepare()
 
+    def test_stage_pages_emit_direct_schedule_tv_and_video_object(self):
+        tables = catalog()
+        tables["race_days"][0]["neutralStartTimeUtc"] = "2026-09-20T11:30:00Z"
+        tables["race_days"][0]["estimatedFinishTimeUtc"] = "2026-09-20T15:15:00Z"
+        tables["broadcasts"] = [
+            {"id": "b1", "raceDayId": "d1", "channel": "Teledeporte", "country": "ES", "sortOrder": 1},
+            {"id": "b2", "raceDayId": "d1", "channel": "Eurosport", "country": "EUROPA", "sortOrder": 2},
+            {"id": "b3", "raceDayId": "d1", "channel": "Sporza", "country": "BE", "sortOrder": 0},
+        ]
+        tables["race_day_videos"] = [
+            {"id": "v1", "raceDayId": "d1", "kind": "summary", "title": "Resumen etapa 1",
+             "titleEn": "Stage 1 highlights", "channel": "Eurosport",
+             "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "embeddable": True,
+             "country": "ALL", "sortOrder": 1, "updatedAt": "2026-09-20T17:00:00Z"},
+        ]
+        self.run_generator_script("gen_og_pages.py", self.root / "media", tables, ["--family", "stages"])
+        es_html = (self.root / "media/jornada/vuelta-2026-etapa-1/index.html").read_text(encoding="utf-8")
+        en_html = (self.root / "media/en/stage/vuelta-2026-etapa-1-en/index.html").read_text(encoding="utf-8")
+        cancelled_html = (self.root / "media/jornada/cancelada-2026/index.html").read_text(encoding="utf-8")
+        self.assertIn("Salida 13:30, meta ~17:15 (hora peninsular). TV en España: Teledeporte, Eurosport.", es_html)
+        self.assertIn("Start 11:30 GMT, finish ~15:15 GMT. Route, profile and TV.", en_html)
+        self.assertIn("Horarios, recorrido, perfil y dónde ver por TV.", cancelled_html)
+        m_es = re.search(r'<script type="application/ld\+json" id="jsonld-videos">([\s\S]*?)</script>', es_html)
+        m_en = re.search(r'<script type="application/ld\+json" id="jsonld-videos">([\s\S]*?)</script>', en_html)
+        self.assertIsNotNone(m_es)
+        self.assertIsNotNone(m_en)
+        vo_es = json.loads(m_es.group(1))
+        vo_en = json.loads(m_en.group(1))
+        self.assertEqual(vo_es["@type"], "VideoObject")
+        self.assertEqual(vo_es["embedUrl"], "https://www.youtube.com/embed/dQw4w9WgXcQ")
+        self.assertEqual(vo_es["uploadDate"], "2026-09-20T17:00:00Z")
+        self.assertIn("Stage 1 highlights", vo_en["name"])
+
 
 if __name__ == "__main__":
     unittest.main()

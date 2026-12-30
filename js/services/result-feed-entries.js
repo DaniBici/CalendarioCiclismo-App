@@ -287,13 +287,10 @@ export async function fetchResultEntries(fromKey, toKey, isEn) {
   });
 
   // Cronología inversa; dentro del día, orden canónico de carreras (las
-  // generales finales pegadas a su carrera y por delante).
+  // generales finales pegadas a su carrera y por delante). `entry._featured`
+  // despliega únicamente las clasificaciones complementarias, sin alterar el orden.
   await enrichResultFeed(supabase,entries,isEn);
-  // Como en Hoy, las carreras destacadas del día abren ese día, con todas sus
-  // entradas (etapa y general final) juntas.
-  const featuredDays = new Set(entries.filter(e => e._featured).map(e => `${e.date}#${e.race.id}`));
-  const featuredRank = e => Number(featuredDays.has(`${e.date}#${e.race.id}`));
-  entries.sort((a, b) => (b.date || '').localeCompare(a.date || '') || featuredRank(b)-featuredRank(a) || cmpEntries(a, b));
+  entries.sort((a, b) => (b.date || '').localeCompare(a.date || '') || cmpEntries(a, b));
   // Marca de agua del sondeo: la última modificación de clasificación leída.
   const watermark = stages.reduce((max, stage) => (stage.updatedAt && stage.updatedAt > max ? stage.updatedAt : max), '');
   return { entries, watermark };

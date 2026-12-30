@@ -26,8 +26,8 @@ android {
         applicationId = "app.calendariociclismo.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 927
-        versionName = "6.1.1"
+        versionCode = 971
+        versionName = "6.2"
 
         vectorDrawables { useSupportLibrary = true }
 

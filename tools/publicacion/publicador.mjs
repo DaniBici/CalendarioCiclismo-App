@@ -108,26 +108,40 @@ export class Publicador {
         this.pendientes.delete(mensaje.id);
         pendiente.resolver(mensaje);
       });
-      await new Promise((done, fail) => { hijo.once('listo', done); hijo.once('exit', code => fail(new Error(`Trabajador ${lang}: código ${code}`))); });
+      await new Promise((done, fail) => {
+        hijo.once('listo', done);
+        hijo.once('exit', code => fail(new Error(`Trabajador ${lang}: código ${code}`)));
+        hijo.once('error', fail);
+      });
       hijo.removeAllListeners('exit');
       hijo.removeAllListeners('listo');
+      hijo.removeAllListeners('error');
+      // Errores de canal IPC (p. ej. ERR_IPC_CHANNEL_CLOSED en un relevo): resolver pendientes sin tumbar el proceso.
+      hijo.on('error', error => {
+        this.fallarPendientesDe(hijo, `Trabajador ${lang}: ${error.message}`);
+      });
       // Un proceso que termina con pintados pendientes no respondería nunca: se dan por fallidos. Si no lo ha
       // cerrado el propio publicador, sin él no se puede pintar nada: el servicio sale y systemd lo arranca.
       hijo.on('exit', code => {
-        for (const [id, pendiente] of [...this.pendientes]) {
-          if (pendiente.hijo !== hijo) continue;
-          this.pendientes.delete(id);
-          pendiente.resolver({ salida: [], errores: [`Trabajador ${lang}: terminado (${code})`], ms: 0 });
-        }
+        this.fallarPendientesDe(hijo, `Trabajador ${lang}: terminado (${code})`);
         if (!this.cerrados.has(hijo)) this.alPerderTrabajador?.(lang, code);
       });
       this.trabajadores[lang] = hijo;
     }
   }
 
+  fallarPendientesDe(hijo, mensaje) {
+    for (const [id, pendiente] of [...this.pendientes]) {
+      if (pendiente.hijo !== hijo) continue;
+      this.pendientes.delete(id);
+      pendiente.resolver({ salida: [], errores: [mensaje], ms: 0 });
+    }
+  }
+
   cerrar() {
-    for (const hijo of Object.values(this.trabajadores)) {
+    for (const [lang, hijo] of Object.entries(this.trabajadores)) {
       this.cerrados.add(hijo);
+      delete this.trabajadores[lang];
       hijo.kill();
     }
   }
@@ -160,13 +174,24 @@ export class Publicador {
     const id = ++secuencia;
     return new Promise(resolver => {
       const hijo = this.trabajadores[lang];
+      if (!hijo || !hijo.connected) {
+        resolver({ salida: [], errores: [`Trabajador ${lang}: canal IPC cerrado`], ms: 0 });
+        return;
+      }
+      const fallar = error => {
+        const pendiente = this.pendientes.get(id);
+        if (!pendiente) return;
+        this.pendientes.delete(id);
+        pendiente.resolver({ salida: [], errores: [`Trabajador ${lang}: ${error.message}`], ms: 0 });
+      };
       this.pendientes.set(id, { resolver, hijo });
       try {
-        hijo.send({ id, items, activos: this.activos });
+        hijo.send({ id, items, activos: this.activos }, error => {
+          if (error) fallar(error);
+        });
       } catch (error) {
         // Proceso cerrado (reinicio en curso): el pintado falla sin quedar pendiente.
-        this.pendientes.delete(id);
-        resolver({ salida: [], errores: [`Trabajador ${lang}: ${error.message}`], ms: 0 });
+        fallar(error);
       }
     });
   }

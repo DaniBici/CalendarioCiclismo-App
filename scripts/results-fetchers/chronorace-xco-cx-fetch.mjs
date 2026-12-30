@@ -73,18 +73,27 @@ const hms = total => `${Math.floor(total / 3600)}:${String(Math.floor(total % 36
 const gapText = total => total >= 3600 ? `+${hms(total)}` : `+${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 
 /**
- * `overview` + `registration` de una manga terminada → `{ rows, renumbered }` del contrato CX.
+ * `overview` + `registration` de una manga → `{ rows, renumbered }` del contrato CX.
+ * En modo `live`, filtra exclusivamente las filas `OK` que ya han cruzado `MaxLaps`
+ * (`TotalTime > 0`), sin emitir doblados ni abandonos prematuros.
  * El directo no renumera tras una descalificación (el PDF oficial sí): los huecos de puesto
  * solo se cierran si hay tantas descalificaciones como huecos y el líder sigue clasificado.
  */
-export function parseChronoraceXco({ overview, registration }) {
+export function parseChronoraceXco({ overview, registration }, { live = false } = {}) {
   const source = overview?.OverviewData;
   const maxLaps = Number(overview?.MaxLaps);
   if (!Array.isArray(source) || !source.length || !registration || typeof registration !== 'object') throw new Error('Manga de Chronorace sin clasificación o sin inscritos');
   if (!Number.isInteger(maxLaps) || maxLaps <= 0) throw new Error('Manga de Chronorace sin número de vueltas');
   const prefixes = new Set(source.map(item => Math.floor(Number(item.Dossard) / 1000)));
   const stripPrefix = prefixes.size === 1 && !prefixes.has(0);
-  const parsed = source.map((item, sourceRow) => {
+  const finishLapOf = item => (item.LapDetails || []).find(lap => lap.LapNr === maxLaps && Number.isFinite(lap.TotalTime) && lap.TotalTime > 0) || null;
+  const disqualified = source.filter(item => clean(item.Status).toUpperCase() === 'DSQ').length;
+  const parsed = [];
+  for (let sourceRow = 0; sourceRow < source.length; sourceRow++) {
+    const item = source[sourceRow];
+    const status = clean(item.Status).toUpperCase();
+    const finish = status === 'OK' ? finishLapOf(item) : null;
+    if (live && (status !== 'OK' || !finish)) continue;
     const label = `Fila ${sourceRow + 1}`;
     const rider = registration[String(item.Dossard)];
     if (!rider) throw new Error(`${label}: dorsal ${item.Dossard} sin inscripción`);
@@ -95,30 +104,36 @@ export function parseChronoraceXco({ overview, registration }) {
     const base = { bib: String(stripPrefix ? Number(item.Dossard) % 1000 : item.Dossard), riderDisplay: cxNaturalRiderDisplay(firstName, lastName, sourceName),
       firstName, lastName, sourceName, teamName: clean(rider.Team) || null, isoCode2: countryCode(noc)?.toUpperCase() || null, nationalityCode: noc,
       uciLicenseId: /^\d{11}$/.test(license) ? license : null, bonusSeconds: null, sourceSortOrder: sourceRow };
-    const status = clean(item.Status).toUpperCase();
     if (status === 'OK') {
-      if (!Number.isInteger(item.Pos) || clean(item.StrPos) !== `${item.Pos}.`) throw new Error(`${label}: puesto ${item.StrPos} no corresponde a ${item.Pos}`);
-      const finish = (item.LapDetails || []).find(lap => lap.LapNr === maxLaps);
-      if (!Number.isFinite(finish?.TotalTime) || finish.TotalTime <= 0) throw new Error(`${label}: clasificado sin paso por meta en la vuelta ${maxLaps}`);
-      return { label, base, status, sourceRank: item.Pos, seconds: Math.floor(finish.TotalTime / 1000), gapMs: finish.GapWithLeader };
+      const strPos = clean(item.StrPos);
+      // En llegadas en el mismo segundo, el directo de Chronorace muestra «-» en StrPos aunque Pos ya trae el puesto exacto.
+      if (!Number.isInteger(item.Pos) || (strPos !== `${item.Pos}.` && strPos !== '-')) throw new Error(`${label}: puesto ${item.StrPos} no corresponde a ${item.Pos}`);
+      if (!finish) throw new Error(`${label}: clasificado sin paso por meta en la vuelta ${maxLaps}`);
+      parsed.push({ label, base, status, sourceRank: item.Pos, seconds: Math.floor(finish.TotalTime / 1000), gapMs: finish.GapWithLeader });
+      continue;
     }
     if (status === 'R80') {
       const lapsDown = maxLaps - Number(item.CurrentSituation?.Lap);
       if (!Number.isInteger(item.Pos) || !Number.isInteger(lapsDown) || lapsDown <= 0 || lapsDown > maxLaps) {
         throw new Error(`${label}: retirado por el 80 % sin puesto o vuelta en curso`);
       }
-      return { label, base, status, sourceRank: item.Pos, lapsDown };
+      parsed.push({ label, base, status, sourceRank: item.Pos, lapsDown });
+      continue;
     }
-    if (STATES.has(status)) return { label, base, status };
+    if (STATES.has(status)) { parsed.push({ label, base, status }); continue; }
     throw new Error(`${label}: estado de Chronorace no reconocido «${item.Status}»`);
-  });
+  }
+  if (live && !parsed.length) throw new Error(`Manga de Chronorace sin llegadas en la vuelta ${maxLaps}`);
 
   const ranked = parsed.filter(item => item.sourceRank != null);
   if (ranked.some((item, position) => position && item.sourceRank <= ranked[position - 1].sourceRank)) throw new Error('Puestos de Chronorace repetidos o desordenados');
+  if (live && ranked.length && source.some(item => clean(item.Status).toUpperCase() === 'OK' && !finishLapOf(item)
+    && Number.isInteger(item.Pos) && item.Pos < ranked[ranked.length - 1].sourceRank)) {
+    throw new Error('Clasificado en meta detrás de un corredor todavía en carrera');
+  }
   const firstLapped = ranked.findIndex(item => item.status === 'R80');
   if (firstLapped >= 0 && ranked.slice(firstLapped).some(item => item.status !== 'R80')) throw new Error('Clasificado con tiempo detrás de un doblado');
   const gaps = ranked.length ? ranked[ranked.length - 1].sourceRank - ranked.length : 0;
-  const disqualified = parsed.filter(item => item.status === 'DSQ').length;
   if (gaps && (gaps > disqualified || ranked[0].sourceRank !== 1)) throw new Error('Puestos de Chronorace no consecutivos sin descalificaciones que los expliquen');
   const leader = ranked[0]?.status === 'OK' ? ranked[0].seconds : null;
   if (ranked.length && leader == null) throw new Error('La clasificación de Chronorace no tiene ganador con tiempo');
@@ -140,23 +155,46 @@ export function parseChronoraceXco({ overview, registration }) {
 
 const localDate = (iso, timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
 
-/** `source='chronorace_xco'` es la fuente del worker: la ingesta acredita `evidence.chronoraceXco` con el enlace. */
-export function buildChronoraceXcoDocument({ ctx, eventName, mangas, raceId, seasonKey, timezone, date = null, sourceUrl, source = 'manual' }) {
+function chronoraceXcoLeaderFinished(overview) {
+  const maxLaps = Number(overview?.MaxLaps);
+  if (!Number.isInteger(maxLaps) || maxLaps <= 0 || !Array.isArray(overview?.OverviewData)) return false;
+  const leader = overview.OverviewData.find(item => item.Pos === 1 && clean(item.Status).toUpperCase() === 'OK');
+  if (!leader) return false;
+  return (leader.LapDetails || []).some(lap => lap.LapNr === maxLaps && Number.isFinite(lap.TotalTime) && lap.TotalTime > 0);
+}
+
+/**
+ * `source='chronorace_xco'` es la fuente del worker: la ingesta acredita `evidence.chronoraceXco`
+ * con el enlace. Con `allowLive=true` (worker), una manga aún sin cerrar cuyo líder ya cruzó
+ * `MaxLaps` se emite en modo live de meta (`live: true`, `evidence.partial: true`, sin
+ * `officialReviewed`) con solo las filas `OK` en `MaxLaps`.
+ */
+export function buildChronoraceXcoDocument({ ctx, eventName, mangas, raceId, seasonKey, timezone, date = null, sourceUrl, source = 'manual', allowLive = false }) {
   const categories = []; const skipped = [];
   for (const { category, path, name, resultsPdfUrl, overview, registration } of mangas) {
     if (!overview || !registration) { skipped.push({ category, reason: 'Chronorace aún no publica la manga' }); continue; }
-    if (overview.Status !== 'Finished' || overview.AllPassed !== true) {
+    const finished = overview.Status === 'Finished' && overview.AllPassed === true;
+    const liveFinish = !finished && allowLive && chronoraceXcoLeaderFinished(overview);
+    if (!finished && !liveFinish) {
       skipped.push({ category, reason: `Manga sin terminar en Chronorace (${overview.Status || 'sin estado'})` }); continue;
     }
     if (!Number.isFinite(Date.parse(overview.RaceStartDateTime))) throw new Error(`${category}: manga sin hora de salida`);
     const dateKey = localDate(overview.RaceStartDateTime, timezone);
     if (date && dateKey !== date) { skipped.push({ category, reason: `Manga del ${dateKey}` }); continue; }
-    const { rows, renumbered } = parseChronoraceXco({ overview, registration });
+    let parsed;
+    if (liveFinish) {
+      try { parsed = parseChronoraceXco({ overview, registration }, { live: true }); }
+      catch (error) { skipped.push({ category, reason: `Lectura live de Chronorace pendiente (${error.message})` }); continue; }
+    } else {
+      parsed = parseChronoraceXco({ overview, registration });
+    }
+    const { rows, renumbered } = parsed;
     const viewerUrl = `${VIEWER}${ctx}/${path.join('/')}/xco/${category}/ov`;
-    // Chronorace es el cronometraje oficial del campeonato: la manga terminada es la clasificación oficial.
-    categories.push({ category, dateKey, sourceKey: category, sourceGroup: name,
-      evidence: { sourceUrl: viewerUrl, officialReviewed: true, officialReviewSourceUrl: viewerUrl, chronoraceXco: { ctx, category },
-        raceStartDateTime: overview.RaceStartDateTime,
+    // Chronorace es el cronometraje oficial del campeonato: la manga terminada es la clasificación oficial;
+    // mientras llegan corredores tras el ganador en `MaxLaps`, se emite provisional y parcial sin bloqueo.
+    categories.push({ category, dateKey, sourceKey: category, sourceGroup: name, ...(liveFinish ? { live: true } : {}),
+      evidence: { sourceUrl: viewerUrl, chronoraceXco: { ctx, category }, raceStartDateTime: overview.RaceStartDateTime,
+        ...(liveFinish ? { partial: true, lockAutomatic: false } : { officialReviewed: true, officialReviewSourceUrl: viewerUrl }),
         ...(resultsPdfUrl ? { resultsPdfUrl } : {}),
         ...(renumbered.length ? { renumberedAfterDsq: { rows: renumbered.length, fromSourceRank: renumbered[0].sourceRank } } : {}) },
       sourceUpdatedAt: overview.GeneratedDateTime || null, rows });
@@ -173,7 +211,7 @@ const getJson = async url => {
 };
 
 /** `fetchJson` (URL → JSON o null con 204) se sustituye en las pruebas del worker. */
-export async function fetchChronoraceXcoCx({ url, raceId, seasonKey, timezone, date = null, only = null, source = 'manual', fetchJson = getJson }) {
+export async function fetchChronoraceXcoCx({ url, raceId, seasonKey, timezone, date = null, only = null, source = 'manual', allowLive = false, fetchJson = getJson }) {
   const ctx = chronoraceXcoContext(url);
   const tree = await fetchJson(`${TREE_API}${encodeURIComponent(ctx)}/dh?key=cms`);
   const wanted = only ? new Set(only) : null;
@@ -182,7 +220,7 @@ export async function fetchChronoraceXcoCx({ url, raceId, seasonKey, timezone, d
   if (!tree) {
     if (!wanted) throw new Error(`Chronorace no publica el contexto ${ctx}`);
     return buildChronoraceXcoDocument({ ctx, eventName: null, mangas: [...wanted].map(category => ({ category, path: [], name: null })),
-      raceId, seasonKey, timezone, date, source, sourceUrl: `${VIEWER}${ctx}` });
+      raceId, seasonKey, timezone, date, source, allowLive, sourceUrl: `${VIEWER}${ctx}` });
   }
   const mangas = [];
   for (const item of chronoraceXcoCategories(tree)) {
@@ -193,7 +231,7 @@ export async function fetchChronoraceXcoCx({ url, raceId, seasonKey, timezone, d
     mangas.push({ ...item, overview, registration });
   }
   if (!mangas.length) throw new Error(`El contexto ${ctx} no tiene mangas CX con live timing${wanted ? ' entre las pedidas' : ''}`);
-  return buildChronoraceXcoDocument({ ctx, eventName: tree.DisplayName, mangas, raceId, seasonKey, timezone, date, source,
+  return buildChronoraceXcoDocument({ ctx, eventName: tree.DisplayName, mangas, raceId, seasonKey, timezone, date, source, allowLive,
     sourceUrl: `${VIEWER}${ctx}` });
 }
 

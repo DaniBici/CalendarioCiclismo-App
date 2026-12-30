@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import app.calendariociclismo.android.ui.theme.scaledByFont
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.accentText
 import app.calendariociclismo.android.ui.theme.neutralFill
 import androidx.navigation.NavController
 import app.calendariociclismo.android.CalendarioCiclismoApp
@@ -377,6 +378,7 @@ private fun StartlistContent(
                             jerseys = data.jerseys,
                             isOneDay = data.race.raceFormat == "one_day",
                             isFemale = data.race.isFemale,
+                            showsBibs = hasBibs,
                         )
                     }
                 }
@@ -452,7 +454,7 @@ private fun StartlistCountsLine(counts: StartlistCounts) {
     Text(
         text = text,
         inlineContent = metaSeparatorContent(),
-        style = CCText.S13,
+        style = CCText.S12,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 8.dp),
     )
@@ -503,7 +505,7 @@ private fun StartlistHeader(
                         Column {
                             Text(
                                 DateFormatting.formatDateLongContent(rd.dateKey),
-                                style = CCText.S13,
+                                style = CCText.S12,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
@@ -617,7 +619,7 @@ private fun StartlistLevelBadge(grade: String, score: Int, isFemale: Boolean) {
     }
 }
 
-/** Aviso de lista provisional sobre la superficie neutra; título en acento, como la web. */
+/** Aviso de lista provisional sobre tarjeta Grafito; título 14 SemiBold en accentText y cuerpo 12 atenuado, como web e iOS. */
 @Composable
 private fun ProvisionalDisclaimerCard() {
     CCCard(modifier = Modifier.fillMaxWidth()) {
@@ -625,7 +627,7 @@ private fun ProvisionalDisclaimerCard() {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -635,18 +637,18 @@ private fun ProvisionalDisclaimerCard() {
                     CCIcons.Info,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Text(
                     stringResource(R.string.startlist_disclaimer_provisional_title),
                     style = CCText.S14,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.accentText,
                 )
             }
             Text(
                 stringResource(R.string.startlist_disclaimer_provisional_body),
-                style = CCText.S13,
+                style = CCText.S12,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -663,6 +665,7 @@ private fun StartlistTeamCard(
     jerseys: Map<String, JerseyMark> = emptyMap(),
     isOneDay: Boolean = false,
     isFemale: Boolean = false,
+    showsBibs: Boolean = true,
 ) {
     // Cabecera con el fondo y el texto editoriales del equipo, como la web y el
     // PDF; sin colores válidos, superficie neutra.
@@ -737,6 +740,7 @@ private fun StartlistTeamCard(
                         marks = true,
                         jersey = rider.globalRiderId?.let { jerseys[it] },
                         isFemale = isFemale,
+                        showsBibs = showsBibs,
                     )
                 }
             }
@@ -758,6 +762,8 @@ internal fun StartlistRiderRow(
     /** Maillot de líder o de campeón, detrás del nombre (solo en la lista de inscritos). */
     jersey: JerseyMark? = null,
     isFemale: Boolean = false,
+    /** Columna de dorsales: se oculta cuando ningún corredor de la lista tiene dorsal (como el PDF). */
+    showsBibs: Boolean = true,
 ) {
     val isOut = out != null
     // Fuera de carrera → fila atenuada (opacidad, no color → dark-mode safe).
@@ -770,24 +776,26 @@ internal fun StartlistRiderRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Dorsal
-        // Dorsal en recuadro gris (radio de control), como la web.
-        if (rider.dorsal != null && rider.dorsal != 0) {
-            Text(
-                "${rider.dorsal}",
-                modifier = Modifier
-                    .width(34.dp.scaledByFont())
-                    .semantics { contentDescription = LocaleHolder.t("Dorsal ${rider.dorsal}", "Bib ${rider.dorsal}") }
-                    .clip(RoundedCornerShape(CCRadius.Control))
-                    .background(neutralFill)
-                    .padding(vertical = 1.dp),
-                style = CCText.S13.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        } else {
-            Spacer(modifier = Modifier.width(34.dp.scaledByFont()))
+        // Dorsal en recuadro gris (radio de control), como la web. Sin
+        // dorsales en la lista, la columna desaparece igual que en el PDF.
+        if (showsBibs) {
+            if (rider.dorsal != null && rider.dorsal != 0) {
+                Text(
+                    "${rider.dorsal}",
+                    modifier = Modifier
+                        .width(34.dp.scaledByFont())
+                        .semantics { contentDescription = LocaleHolder.t("Dorsal ${rider.dorsal}", "Bib ${rider.dorsal}") }
+                        .clip(RoundedCornerShape(CCRadius.Control))
+                        .background(neutralFill)
+                        .padding(vertical = 1.dp),
+                    style = CCText.S12.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            } else {
+                Spacer(modifier = Modifier.width(34.dp.scaledByFont()))
+            }
         }
 
         // Flag

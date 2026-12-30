@@ -64,8 +64,8 @@ struct CalendarioCiclismoApp: App {
         tabs.stackedLayoutAppearance = item
         tabs.inlineLayoutAppearance = item
         tabs.compactInlineLayoutAppearance = item
-        UISegmentedControl.appearance().setTitleTextAttributes([.font: CCTypeface.uiFont(13, .medium)], for: .normal)
-        UISegmentedControl.appearance().setTitleTextAttributes([.font: CCTypeface.uiFont(13, .semibold)], for: .selected)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: CCTypeface.uiFont(14, .medium)], for: .normal)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: CCTypeface.uiFont(14, .semibold)], for: .selected)
         UITabBar.appearance().standardAppearance = tabs
         UITabBar.appearance().scrollEdgeAppearance = tabs
     }

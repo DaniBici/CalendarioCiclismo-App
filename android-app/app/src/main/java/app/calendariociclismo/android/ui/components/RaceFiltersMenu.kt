@@ -154,7 +154,7 @@ private fun FiltersMenu(
                 ) {
                     Icon(CCIcons.ListFilter, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(text = title, style = CCText.S13, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(text = title, style = CCText.S12, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }

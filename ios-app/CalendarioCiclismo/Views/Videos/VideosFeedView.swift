@@ -34,9 +34,7 @@ final class VideosFeedStore {
     /// principal.
     private(set) var roadRevision = 0
     private(set) var cxRevision = 0
-    /// Destacadas de carretera (`día|carrera`) y de ciclocross (`cx_race_featured`): encabezan su
-    /// día, como en Hoy.
-    @ObservationIgnored private var roadFeatured: Set<String> = []
+    /// Destacadas de ciclocross (`cx_race_featured`): encabezan su día, como en Hoy.
     @ObservationIgnored private var cxFeatured: Set<String> = []
     @ObservationIgnored private var roadMemo: EntriesMemo?
     @ObservationIgnored private var cxMemo: EntriesMemo?
@@ -108,7 +106,7 @@ final class VideosFeedStore {
         if let memo = roadMemo, memo.revision == roadRevision, memo.groups == groups, memo.english == english {
             return memo.entries
         }
-        let entries = VideosFeedLogic.roadEntries(roadDays, allowedGroups: groups, featured: roadFeatured)
+        let entries = VideosFeedLogic.roadEntries(roadDays, allowedGroups: groups)
         roadMemo = EntriesMemo(revision: roadRevision, groups: groups, english: english, entries: entries)
         return entries
     }
@@ -182,7 +180,6 @@ final class VideosFeedStore {
             fromKey[.road] = max(roadFrom, ResultsFeedLogic.seasonStart)
             fromKey[.cyclocross] = fromKey[.cyclocross] ?? max(VideosFeedLogic.shift(cxLatest, days: -(VideosFeedLogic.windowDays - 1)), cxSeasonStart)
             roadDays = try await SupabaseService.shared.videoFeedDays(from: fromKey[.road], to: todayKey)
-            roadFeatured = await loadRoadFeatured(for: roadDays.map(\.dateKey))
             roadRevision &+= 1
             error = nil
             hasLoaded = true
@@ -190,13 +187,6 @@ final class VideosFeedStore {
             if error is CancellationError { return }
             self.error = LocaleService.t("No se han podido cargar los vídeos.", "Videos could not be loaded.")
         }
-    }
-
-    /// Carreras destacadas de carretera en esos días; sin red, sin destacadas.
-    private func loadRoadFeatured(for dateKeys: [String]) async -> Set<String> {
-        let keys = Array(Set(dateKeys)).sorted()
-        guard !keys.isEmpty, let selections = try? await SupabaseService.shared.featuredRaces(for: keys) else { return [] }
-        return Set(selections.map { VideosFeedLogic.featuredKey(dateKey: $0.dateKey, raceId: $0.raceId) })
     }
 
     private func loadCx() async throws {
@@ -284,7 +274,6 @@ final class VideosFeedStore {
         guard let days = try? await SupabaseService.shared.videoFeedDays(from: start, to: VideosFeedLogic.shift(from, days: -1)) else { return }
         guard fromKey[.road] == from else { return }
         roadDays += days
-        roadFeatured.formUnion(await loadRoadFeatured(for: days.map(\.dateKey)))
         roadRevision &+= 1
         fromKey[.road] = start
     }
@@ -316,7 +305,6 @@ final class VideosFeedStore {
             if current == .road {
                 guard let rows = try? await SupabaseService.shared.videoFeedDays(from: older, to: to) else { return }
                 roadDays += rows
-                roadFeatured.formUnion(await loadRoadFeatured(for: rows.map(\.dateKey)))
                 roadRevision &+= 1
                 found = !VideosFeedLogic.roadEntries(rows, allowedGroups: RegionService.shared.allowedBroadcastGroups).isEmpty
             } else {
@@ -378,21 +366,25 @@ struct VideosFeedView: View {
             // Del primer lunes de marzo al tercer lunes de agosto no hay
             // Ciclocross: sin conmutador (`RoadTodayAvailability`).
             if store.cyclocrossAvailable {
-                Picker(localeService.t("Disciplina", "Discipline"), selection: Binding(
-                    get: { store.discipline },
-                    set: { store.discipline = $0; openId = nil; Haptics.play(.selection) }
-                )) {
-                    // La disciplina inicial va primero: Carretera desde el
-                    // primer lunes del año, como en Resultados.
-                    if store.roadTodayVisible {
-                        Text(localeService.t("Carretera", "Road")).tag(VideosFeedDiscipline.road)
-                        Text(localeService.t("Ciclocross", "Cyclocross")).tag(VideosFeedDiscipline.cyclocross)
-                    } else {
-                        Text(localeService.t("Ciclocross", "Cyclocross")).tag(VideosFeedDiscipline.cyclocross)
-                        Text(localeService.t("Carretera", "Road")).tag(VideosFeedDiscipline.road)
-                    }
-                }
-                .pickerStyle(.segmented)
+                let options: [CCSegmentOption<VideosFeedDiscipline>] = store.roadTodayVisible
+                    ? [
+                        CCSegmentOption(value: .road, label: localeService.t("Carretera", "Road")),
+                        CCSegmentOption(value: .cyclocross, label: localeService.t("Ciclocross", "Cyclocross")),
+                    ]
+                    : [
+                        CCSegmentOption(value: .cyclocross, label: localeService.t("Ciclocross", "Cyclocross")),
+                        CCSegmentOption(value: .road, label: localeService.t("Carretera", "Road")),
+                    ]
+                CCSegmentedControl(
+                    title: localeService.t("Disciplina", "Discipline"),
+                    options: options,
+                    selection: Binding(
+                        get: { store.discipline },
+                        set: { store.discipline = $0; openId = nil; Haptics.play(.selection) }
+                    ),
+                    fillWidth: true,
+                    hapticOnChange: false
+                )
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 8)
@@ -502,7 +494,7 @@ struct VideosFeedView: View {
                 }
                 ForEach(days) { day in
                     Text(DateFormatting.formatDateLongContent(day.date))
-                        .ccFont(.s13, weight: .semibold)
+                        .ccFont(.s12, weight: .semibold)
                         .foregroundStyle(AppTheme.textMuted)
                         .padding(.top, day.id == days.first?.id ? 0 : 10)
                         .accessibilityAddTraits(.isHeader)
@@ -540,18 +532,27 @@ struct VideosFeedView: View {
                 Haptics.play(.primaryAction)
                 Task { await store.loadMore() }
             } label: {
-                if store.isLoadingMore {
-                    ProgressView()
-                } else {
-                    Text(localeService.t("Cargar más carreras", "Load more races"))
-                        .ccFont(.s14, weight: .semibold)
+                Group {
+                    if store.isLoadingMore {
+                        ProgressView()
+                    } else {
+                        Text(localeService.t("Cargar más carreras", "Load more races"))
+                            .ccFont(.s14, weight: .semibold)
+                            .foregroundStyle(AppTheme.textPrimary)
+                    }
                 }
+                .padding(.horizontal, 16)
+                .frame(height: 36)
+                .background(AppTheme.cardBackground, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.control)
+                        .strokeBorder(AppTheme.border, lineWidth: 1)
+                )
             }
             .accessibilityLabel(store.isLoadingMore
                 ? localeService.t("Cargando más carreras", "Loading more races")
                 : localeService.t("Cargar más carreras", "Load more races"))
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: AppTheme.Radius.control))
+            .buttonStyle(.plain)
             .disabled(store.isLoadingMore)
             Spacer()
         }
@@ -624,7 +625,7 @@ private struct VideoFeedSidebarRow: View {
     var body: some View {
         Button(action: onTap) {
             VideoFeedEntryLabel(entry: entry) { EmptyView() }
-                .background { if isSelected { Color.accentColor.opacity(0.15) } }
+                .background { if isSelected { AppTheme.brandSoft } }
         }
         .buttonStyle(.plain)
         .ccCardSurface()
@@ -660,29 +661,57 @@ private struct VideoFeedEntryLabel<Accessory: View>: View {
         return result
     }
 
+    private var hasLogo: Bool { entry.logoUrl?.isEmpty == false }
+    private var hasFlag: Bool { entry.countryCode?.isEmpty == false }
+    private var flagIsLogo: Bool { !hasLogo && !entry.placeholderLogo && hasFlag }
+
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            VStack(spacing: 3) {
-                RaceLogo(entry.logoUrl, size: 36, placeholder: entry.placeholderLogo)
-                CountryFlag(countryCode: entry.countryCode, width: 18)
+            Group {
+                if flagIsLogo {
+                    CountryFlag(countryCode: entry.countryCode, width: 28, outlined: true)
+                        .accessibilityHidden(true)
+                } else {
+                    RaceLogo(entry.logoUrl, size: 36, placeholder: entry.placeholderLogo)
+                }
             }
-            .frame(width: 36)
+            .frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 3) {
-                Text(entry.name)
-                    .ccFont(.s16, weight: .semibold)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(alignment: .center, spacing: 6) {
+                    Text(entry.name)
+                        .ccFont(.s16, weight: .semibold)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if !flagIsLogo && hasFlag {
+                        CountryFlag(countryCode: entry.countryCode, width: 16, outlined: true)
+                            .fixedSize()
+                            .accessibilityHidden(true)
+                    }
+                    if let cxRace = entry.cxRace {
+                        let badge = CyclocrossPresentation.raceClass(cxRace.raceClass)
+                        if !badge.isEmpty {
+                            CategoryBadge(category: badge, height: 20)
+                                .fixedSize()
+                        }
+                    } else if let roadRace = entry.roadRace,
+                              roadRace.gender == "female",
+                              roadRace.uciCategory?.hasSuffix("WWT") != true,
+                              !RaceLogic.nameImpliesFemale(roadRace.name) {
+                        FemaleBadge()
+                    }
+                }
                 if let formattedSubtitle {
                     formattedSubtitle
-                        .ccFont(.s13)
+                        .ccFont(.s14)
                         .foregroundStyle(AppTheme.textMuted)
+                        .monospacedDigit()
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .accessibilityLabel(entry.subtitle.replacingOccurrences(of: " · ", with: ", "))
                 } else if !entry.subtitle.isEmpty {
                     MetaSeparator.text(entry.subtitle)
-                        .ccFont(.s13)
+                        .ccFont(.s14)
                         .foregroundStyle(AppTheme.textMuted)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -717,7 +746,7 @@ private struct VideoFeedDestinationLink: View {
 
     private func linkLabel(_ text: String) -> some View {
         HStack {
-            Text("\(text) ›").ccFont(.s13, weight: .semibold).foregroundStyle(Color.accentColor)
+            Text("\(text) ›").ccFont(.s12, weight: .semibold).foregroundStyle(Color.accentColor)
             Spacer()
         }
         .padding(.horizontal, 12)
@@ -853,7 +882,7 @@ private struct VideoFeedDetailView: View {
                     StageTypeText(primaryType: entry.primaryType, secondaryType: nil, countryCode: entry.roadRace?.countryCode)
                     if let distance = entry.distanceLabel {
                         ((entry.primaryType?.isEmpty == false ? MetaSeparator.text : Text(verbatim: "")) + Text(verbatim: distance))
-                            .ccFont(.s13)
+                            .ccFont(.s12)
                             .monospacedDigit()
                             .foregroundStyle(AppTheme.textMuted)
                     }

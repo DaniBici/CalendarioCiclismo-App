@@ -1,4 +1,5 @@
 import { updateResultsHtml, limitScrollToStickyStart } from './results/dom.js';
+import { bindRoadBack } from './shared/road-back.js';
 import { bindTeamFilterClear } from './results/team-filter.js';
 import { applyRelegationFilter, bindRelegations } from './results/relegations.js';
 import { mountStageProfile } from './stage/profile.js';
@@ -47,6 +48,7 @@ import { filterBroadcastsByRegion } from './shared/broadcast-region.js';
 import { enBase, raceUrl, setLinkAlcance } from './shared/urls.js';
 import { setMeta, setMetaProperty, setRaceRobots } from './shared/page-meta.js';
 import { mountMobileTopbar } from './shared/mobile-topbar.js';
+import { raceHeadcardRouteHtml } from './shared/race-header.js';
 import { cargarAlcance } from './equipos-alcance.js';
 import { isNearToday } from './services/refresh-window.js';
 import { feedPageFromPath } from './results/feed-pages.js';
@@ -213,22 +215,11 @@ async function init(i18nReady = Promise.resolve()) {
   // índice de resultados.
   const feedHref  = _isEn ? `${enBase()}/results/` : '/resultados/';
   const feedLabel = _isEn ? 'All results' : 'Todos los resultados';
-  const backBtn = document.getElementById('backBtn');
-  if (backBtn) {
-    let referrer = '';
-    try {
-      const refUrl = new URL(document.referrer, location.href);
-      if (document.referrer && refUrl.origin === location.origin
-          && refUrl.pathname !== location.pathname) referrer = document.referrer;
-    } catch (_) { /* referente no parseable → índice de resultados */ }
-    if (referrer) {
-      backBtn.href = referrer;
-      backBtn.addEventListener('click', (e) => { e.preventDefault(); history.back(); });
-    } else {
-      backBtn.href = feedHref;
-      backBtn.setAttribute('aria-label', feedLabel);
-    }
-  }
+  bindRoadBack(document.getElementById('backBtn'), {
+    lang: getLang(),
+    fallback: feedHref,
+    fallbackLabel: feedLabel,
+  });
 
   // ── Clasificaciones disponibles (keepForWeb) y jornadas de la carrera ──
   const { data: stagesAll, error: stagesError } = stagesResponse;
@@ -255,6 +246,7 @@ async function init(i18nReady = Promise.resolve()) {
   // (adelantadas, aún sin datos) queda invisible en GA4.
   const logPendingView = (stageNumberForTitle, suffixForTitle = '') => {
     document.title = resultsSeoTitle(race, getRaceName(race) || '', stageNumberForTitle, suffixForTitle, _isEn);
+    setMeta('robots', 'noindex, follow');
     if (window.gtag) gtag('event', 'page_view', { page_location: window.gaLocation?.() ?? location.href, page_title: document.title });
   };
 
@@ -648,7 +640,15 @@ async function init(i18nReady = Promise.resolve()) {
         const nextDay=dayResult.data;
         if(JSON.stringify([nextDay.elevationProfile,nextDay.profileSummits,nextDay.profileWaypoints,nextDay.distanceKm])!==JSON.stringify([contextDay?.elevationProfile,contextDay?.profileSummits,contextDay?.profileWaypoints,contextDay?.distanceKm])) mountStageProfile(document.getElementById('resProfile'),{day:nextDay,race,assets:contextAssets,hidePointNames:true});
         contextDay=nextDay;
-        if(raceDayId) raceDay=nextDay;
+        if(raceDayId) {
+          raceDay=nextDay;
+          const headcard=content.querySelector('.race-headcard');
+          const nextRoute=raceHeadcardRouteHtml(raceDay,race);
+          const curRoute=headcard?.querySelector('.race-headcard__route');
+          if(curRoute && nextRoute) curRoute.outerHTML=nextRoute;
+          else if(curRoute) curRoute.remove();
+          else if(headcard && nextRoute) headcard.querySelector('.race-header')?.insertAdjacentHTML('afterend',nextRoute);
+        }
         const list=content.querySelector('.res-stage-data dl');if(list) updateResultsHtml(list,stageMetricsHtml(contextDay,{timeZoneLabel:visitorTimeZoneLabel()}));
       }
       lastProbe = nextProbe;

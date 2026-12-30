@@ -21,7 +21,7 @@ struct TeamsBannerSlide: View {
         let large = typeSize.stacksTeamsRows
         let layout = large
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 10))
         layout {
             if !stars.isEmpty { TeamsBannerFaces(stars: stars, maxFaces: maxFaces, onTapRider: onTapRider) }
             VStack(alignment: .leading, spacing: 2) {
@@ -40,7 +40,7 @@ struct TeamsBannerSlide: View {
                         .foregroundStyle(AppTheme.textMuted.opacity(0.55))
                 }
                 Text(detail)
-                    .ccFont(.s13)
+                    .ccFont(.s12)
                     .foregroundStyle(AppTheme.textMuted)
                     .lineLimit(large ? nil : 1)
             }
@@ -61,12 +61,12 @@ struct TeamsBannerFaces: View {
     var maxFaces: Int = 4
     var onTapRider: ((String) -> Void)? = nil
 
-    private let faceSide: CGFloat = 36
-    private let overlap: CGFloat = 8
+    private let faceSide: CGFloat = 32
+    private let overlap: CGFloat = 6
     private let ring: CGFloat = 2
 
     var body: some View {
-        // El aro forma parte de cada cara: el solape visible es `overlap`.
+        // Caras circulares (láminas 01 y 06) con aro de 2 pt del fondo de tarjeta.
         HStack(spacing: -(overlap + 2 * ring)) {
             ForEach(stars.prefix(maxFaces)) { star in
                 RiderFace(
@@ -75,12 +75,10 @@ struct TeamsBannerFaces: View {
                     colors: TeamHeaderPalette.colors(background: star.headerBg, text: star.headerText),
                     size: faceSide
                 )
+                .clipShape(Circle())
                 .padding(ring)
-                .background(
-                    RoundedRectangle(cornerRadius: AppTheme.Radius.control + ring, style: .continuous)
-                        .fill(AppTheme.cardBackground)
-                )
-                .contentShape(Rectangle())
+                .background(Circle().fill(AppTheme.cardBackground))
+                .contentShape(Circle())
                 // Toque propio: tiene prioridad sobre el de la tarjeta, y el
                 // deslizamiento del carrusel sigue igual.
                 .onTapGesture { onTapRider?(star.riderId) }

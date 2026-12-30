@@ -79,7 +79,7 @@ struct StageVideoList: View {
                         Spacer(minLength: 8)
                         if !isOpen {
                             Text(localeService.t("Ver", "Watch"))
-                                .ccFont(.s13, weight: .semibold)
+                                .ccFont(.s12, weight: .semibold)
                                 .foregroundStyle(Color.accentColor)
                         }
                     }
@@ -124,7 +124,7 @@ struct StageVideoList: View {
                 .lineLimit(1)
             if let channel, !channel.isEmpty {
                 Text(channel)
-                    .ccFont(.s13)
+                    .ccFont(.s12)
                     .foregroundStyle(AppTheme.textMuted)
                     .lineLimit(1)
             }

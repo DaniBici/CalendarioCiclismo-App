@@ -24,9 +24,32 @@
     return savedTheme() || systemTheme();
   }
 
-  // Colores de fondo base — deben coincidir con --bg de css/app.css
+  // Colores de fondo base — deben coincidir con --bg y --bg-header de css/app.css
   // (:root oscuro / html.light claro).
   const BG = { dark: '#0b0c0f', light: '#eef1f5' };
+  const THEME_COLOR = { dark: '#222429', light: '#ffffff' };
+
+  // Sin elección guardada, declarar «light dark» para que Safari 27.3+ (Adaptive
+  // Dark Mode) reconozca el soporte nativo de ambos temas y siga al sistema. Con
+  // elección manual clara, «light only» evita que el navegador la oscurezca por su cuenta.
+  function colorSchemeFor(saved) {
+    return saved === 'light' ? 'light only' : saved === 'dark' ? 'dark' : 'light dark';
+  }
+
+  function syncMeta() {
+    const saved = savedTheme();
+    const scheme = colorSchemeFor(saved);
+    const metaScheme = document.querySelector('meta[name="color-scheme"]');
+    if (metaScheme && metaScheme.getAttribute('content') !== scheme) {
+      metaScheme.setAttribute('content', scheme);
+    }
+    if (saved) {
+      const color = THEME_COLOR[saved];
+      document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
+        if (meta.getAttribute('content') !== color) meta.setAttribute('content', color);
+      });
+    }
+  }
 
   function apply(theme) {
     const root = document.documentElement;
@@ -38,7 +61,8 @@
     // no está en caché) muestra el blanco por defecto del navegador → flash.
     // color-scheme además tiñe el lienzo nativo del navegador.
     root.style.backgroundColor = BG[theme] || BG.dark;
-    root.style.colorScheme = theme === 'light' ? 'light' : 'dark';
+    root.style.colorScheme = colorSchemeFor(savedTheme());
+    syncMeta();
   }
 
   // Favicon: /favicon.svg sigue al tema del navegador con su propio media
@@ -63,11 +87,13 @@
     syncFavicon();
   }
 
-  // Aplicar inmediatamente al cargar. Los <link> del favicon pueden ir
+  // Aplicar inmediatamente al cargar. Los <link> del favicon y las <meta> pueden ir
   // después de este script: también al terminar el análisis del documento.
   apply(currentTheme());
   syncFavicon();
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncFavicon);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { syncMeta(); syncFavicon(); });
+  }
 
   // Sin elección guardada, seguir el tema del sistema con la página abierta
   // (p. ej. cambio automático al anochecer).

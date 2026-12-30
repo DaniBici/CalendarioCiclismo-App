@@ -76,8 +76,7 @@ clasificación lleva puntos. Reglas: `docs/plans/juegos-regionales-continentales
 
 Los logos de carrera son **obras de terceros** (organizadores, federaciones) → con el repo público bajo AGPL **NO se redistribuyen**: `ios-app/CalendarioCiclismo/BundledLogos/` y `android-app/app/src/main/assets/bundled_logos/` están en **`.gitignore`** (solo se versiona un `.gitkeep`). Se **reconstruyen** desde `races.logoUrl` en Supabase (la fuente de verdad; antes se descargaban de R2 y se **commiteaban** al repo — eso ya NO se hace):
 
-- **Local (día a día y release Android):** `node scripts/fetch-logos.mjs` **antes** de compilar iOS/Android. Descarga solo la temporada activa y siguientes (en nov-dic omite las ya terminadas del año que cierra y conserva las aún en curso) y purga por defecto los archivos viejos (`--force` re-descarga, `--all` incluye temporadas cerradas, `--no-prune` conserva los archivos previos).
-- **iOS release (Xcode Cloud):** `ios-app/ci_scripts/ci_pre_xcodebuild.sh` descarga los logos con el mismo filtro de temporada activa y purga los archivos obsoletos justo antes del build (no bloqueante: si falla, el bundle queda con lo que hubiera y las apps caen a la capa 3 = red).
+- **Local (día a día y releases iOS y Android):** `node scripts/fetch-logos.mjs` **antes** de compilar iOS/Android. Descarga solo la temporada activa y siguientes (en nov-dic omite las ya terminadas del año que cierra y conserva las aún en curso) y purga por defecto los archivos viejos (`--force` re-descarga, `--all` incluye temporadas cerradas, `--no-prune` conserva los archivos previos). (Xcode Cloud y `ios-app/ci_scripts/` quedaron retirados el 2026-12-29.)
 - **Bundle optimizado (opcional):** `bundle-logos.yml` (cron **DESACTIVADO**; solo `workflow_dispatch`) además redimensiona a 192 px y comprime con `pngquant`+`oxipng`, y publica el resultado como **artefacto** (ya **NO** commitea al repo). Requiere binarios de sistema.
 
 **iOS — `BundledLogos` es una REFERENCIA DE CARPETA, no una lista de archivos.** En `ios-app/project.yml` va como `type: folder` (excluido del escaneo recursivo de `CalendarioCiclismo`) → el `.pbxproj` tiene **una** entrada de carpeta, no ~500 `PBXFileReference`. Así el build empaqueta lo que haya en disco (o nada). **Motivo:** cuando los logos se enumeraban archivo a archivo, cada vez que un `logoUrl` cambiaba (nuevo hash) o se purgaba, el `.pbxproj` quedaba apuntando a ficheros inexistentes y el build fallaba con `The file logo_….webp couldn't be opened because there is no such file` (roto al mover los logos a `.gitignore`, 2026-07-18). **NO volver a enumerar los logos en el proyecto**: si `setup.sh`/xcodegen empieza a listarlos otra vez, revisar que la exclusión `- BundledLogos` + el source `type: folder` siguen en `project.yml`. Android no sufre esto: los `assets/` se empaquetan como carpeta por naturaleza.
@@ -187,8 +186,8 @@ Shape compatible con `startlist_riders` para que las apps puedan migrar sin toca
 Para que apps antiguas (que leen la tabla, no la vista) sigan viendo nombres correctos:
 
 1. **Importación de inscritos (`prepare_startlist_import` y `apply_startlist_import`, skill `cc-startlists-corredores`)**: usa preparación persistente y aplicación atómica. Reutiliza identidad exacta/alias/identificador UCI únicos; las variantes se revisan. Solo crea fichas tras completar nacionalidad y nacimiento (`source='startlist_import'`, `verified=false`). Sincroniza snapshots y enlaces por dorsal una vez.
-2. **`saveRider` (`js/panel/riders.js`, editor de corredor que abre Fichajes)**: al editar un rider de BD, se hace `UPDATE startlist_riders SET firstName=…, lastName=… WHERE globalRiderId=…`. El `countryCode` NO se propaga (preserva overrides de selecciones nacionales).
-3. **`deleteRider` (`js/panel/riders.js`)**: avisa cuántas startlists tienen el rider linkado, hace `UPDATE startlist_riders SET globalRiderId=NULL WHERE globalRiderId=…` antes de `DELETE`, evita huérfanos. El snapshot del nombre se preserva como fallback.
+2. El editor de corredor del panel se retiró el 2026-12-26. Un cambio de ficha por SQL que deba verse en apps antiguas actualiza el snapshot de `startlist_riders` (`firstName`, `lastName`) por `globalRiderId` y no propaga `countryCode`.
+3. Al borrar una ficha por SQL, `startlist_riders.globalRiderId` pasa a NULL antes del `DELETE`. El snapshot del nombre se conserva.
 
 ### Campo `otherNames`
 
@@ -306,7 +305,7 @@ Modelo y equivalencias de columnas heredadas: `AGENTS.md`, sección «Colores de
 
 ### Panel — editor de equipo
 
-Lo abre el mercado de Fichajes (la vista Equipos se retiró el 2026-12-12). Cuatro pares color-picker+hex sincronizados: tres cuadrados cromáticos y el fondo de pestaña/barra de título. La vista previa reproduce esas dos salidas; el texto de cabecera se calcula automáticamente. Funciones en `js/panel/teams.js`: `openTeamEditor`, `saveTeam`, `deleteTeam`, `refreshTeamPreview`.
+Retirado del panel el 2026-12-26, con el mercado de Fichajes. Los colores se editan por SQL (`cc-color-equipos`, `cc-fichajes`). `automaticTeamHeaderText` sigue calculando el texto de cabecera por contraste.
 
 ### Editor e importación (2026-09-04)
 
@@ -1052,23 +1051,11 @@ explícita del rol operativo, para crear clubes o selecciones ausentes.
 ## Mercado de fichajes
 
 Reglas de datos y operación: skill `cc-fichajes`. Esta sección describe cómo
-presentan el mercado el panel y la web.
+presenta el mercado la web. El panel de administración ya no lo edita
+(2026-12-26). `MARKET_SEASON` sigue en `js/panel/constants.js` porque
+Notificaciones filtra equipos y corredores de esa temporada.
 
-### Panel
-
-- Código: `js/panel/fichajes.js` (vista Fichajes), `js/panel/team-situation.js`
-  (editor de situación por equipo e individual, afiliaciones de mercado,
-  `TSE_LIFETIME_YEAR` y el destino `'?'`) y `js/services/transfer-rider.js`
-  (lógica compartida). `MARKET_SEASON` en `js/panel/constants.js`.
-- Los rumores muestran el botón Confirmar. Las filas de la carga inicial del
-  mercado (2026-07-20) confirmadas desde «Nueva incorporación» reciben la fecha
-  del día (`isInitialTransferImport`).
-- El panel limita `contractUntil` a 2026–2040 (la base solo exige ≥ 2026; 9999
-  es vitalicio).
-- Fichas ausentes: el mercado reutiliza el editor estándar de corredores; el
-  género por defecto es el del equipo de origen, si no el del destino, y si no
-  masculino.
-- Editor de equipo, por estado:
+Efectos al guardar una situación:
 
 | Estado | Fila `rider_transfers` | Afiliación de la temporada de mercado | Ficha |
 | --- | --- | --- | --- |

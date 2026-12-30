@@ -6,9 +6,6 @@ struct CxMapView: View {
     /// Imagen precargada durante la pantalla de carga de la jornada, si la
     /// hay: evita una segunda descarga asíncrona.
     var preloaded: UIImage? = nil
-    /// Tope de altura de la imagen: la columna lateral de resultados muestra
-    /// el mapa en pequeño, como la web.
-    var maxImageHeight: CGFloat? = nil
     @State private var image: UIImage?
     @State private var failed = false
     @State private var expanded = false
@@ -16,20 +13,40 @@ struct CxMapView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(CyclocrossPresentation.t("Mapa", "Map")).ccFont(.s16, weight: .semibold).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                Text(CyclocrossPresentation.t("Mapa", "Map"))
+                    .ccFont(.s16, weight: .semibold)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if image != nil {
+                    Button { expanded = true } label: {
+                        HStack(spacing: 4) {
+                            Text(CyclocrossPresentation.t("Ampliar", "Expand"))
+                            Image(ccSymbol: "arrow.up.right")
+                                .font(.cc(.caption, weight: .semibold))
+                                .accessibilityHidden(true)
+                        }
+                        .ccFont(.s14, weight: .semibold)
+                        .foregroundStyle(AppTheme.accentText)
+                        .minimumHitArea(CGSize(width: 72, height: 24))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(CyclocrossPresentation.t("Ampliar mapa", "Expand map"))
+                }
+            }
             if let image {
                 Button { expanded = true } label: {
-                    Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: maxImageHeight)
-                        .background(.white)
+                    Image(uiImage: image).resizable().scaledToFit().background(.white).frame(maxWidth: .infinity)
                 }.buttonStyle(.plain)
-                    .accessibilityLabel(CyclocrossPresentation.t("Ampliar mapa", "Expand map"))
+                    .accessibilityLabel(CyclocrossPresentation.t("Mapa del circuito", "Course map"))
+                    .accessibilityHint(CyclocrossPresentation.t("Pulsa para ampliar", "Tap to expand"))
             } else if failed {
                 Text(CyclocrossPresentation.t("No se ha podido cargar el mapa.", "The map could not be loaded."))
                     .ccFont(.s14).foregroundStyle(AppTheme.textMuted)
                 HStack {
                     Button(CyclocrossPresentation.t("Reintentar", "Retry")) { attempt += 1 }
                     Link(CyclocrossPresentation.t("Abrir mapa", "Open map"), destination: url)
-                }.buttonStyle(.bordered)
+                }.buttonStyle(.bordered).tint(.primary)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 220)
             }

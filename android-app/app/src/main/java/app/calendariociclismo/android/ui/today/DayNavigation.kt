@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,6 +60,12 @@ import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.accentText
+import app.calendariociclismo.android.ui.theme.brandSoft
+import app.calendariociclismo.android.ui.theme.neutralFill
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.LocaleHolder
 import java.time.format.DateTimeFormatter
@@ -161,6 +168,7 @@ internal fun DateBarWithControls(
     onPrevious: () -> Unit,
     onToday: () -> Unit,
     onNext: () -> Unit,
+    showInlineToday: Boolean = true,
 ) {
     val selectedIndex = remember(selectedDateKey, dateKeys) {
         dateKeys.indexOf(selectedDateKey).coerceAtLeast(0)
@@ -177,7 +185,7 @@ internal fun DateBarWithControls(
             Icon(CCIcons.ChevronLeft, contentDescription = stringResource(R.string.today_prev_day_cd))
         }
 
-        if (!isToday) {
+        if (showInlineToday && !isToday) {
             OutlinedButton(
                 onClick = onToday,
                 modifier = Modifier.height(48.dp),
@@ -237,6 +245,37 @@ internal fun DateBarWithControls(
 }
 
 /**
+ * Botón «Hoy» compacto en móvil (Lámina 06): fuera de la tira de 7 días para
+ * no recortar celdas, alineado a la derecha de la fila de fecha.
+ */
+@Composable
+internal fun TodayCompactButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cd = LocaleHolder.t("Ir al día de hoy", "Go to today")
+    Box(
+        modifier = modifier
+            .heightIn(min = 26.dp)
+            .clip(RoundedCornerShape(CCRadius.Control))
+            .background(neutralFill)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .semantics { contentDescription = cd },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.today_button_today),
+            style = CCText.S12,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/**
  * Día de la tira: abreviatura del día (mayúscula inicial, sin punto) sobre el
  * número, un único formato en todos los anchos. Solo el día seleccionado lleva
  * el acento (selección); sin otros adornos. `Surface` seleccionable nativo.
@@ -261,11 +300,9 @@ private fun DateBarItem(
         }.orEmpty()
     }
 
-    // Selección inversa: relleno claro con texto oscuro en oscuro; gris casi negro
-    // con texto blanco en claro. El día actual sin seleccionar, solo contorno.
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val selectedFill = if (isDark) Color(0xFFF2F3F5) else Color(0xFF1F1F1F)
-    val onSelected = if (isDark) Color(0xFF0B0C0F) else Color.White
+    // Selección unificada de Fase 0: brandSoft + accentText.
+    val selectedFill = MaterialTheme.colorScheme.brandSoft
+    val onSelected = MaterialTheme.colorScheme.accentText
     val isTodayCell = remember(dateKey) { dateKey == DateFormatting.todayKey() }
     val foreground = if (isSelected) onSelected else MaterialTheme.colorScheme.onSurface
     val weekdayColor = if (isSelected) onSelected else MaterialTheme.colorScheme.onSurfaceVariant

@@ -5,6 +5,7 @@ import {CX_CATEGORIES,cxEscape,cxChipText,cxDuration,cxPoints,cxUrl,cxYouTubeVid
 import {CX_ACTIVE_MONTHS,cxSeason,cxSeasonMonths,cxDateInSeason} from './season.js';
 import {cxCategoryTiming,cxRegulationMinutes} from './timing.js';
 import {isReviveBroadcast} from '../broadcast-priority.js';
+import {cxChampionshipCountryIndex} from '../campeonatos-config.js';
 import {t,getLang} from '../i18n.js';
 
 export {cxEscape as cxEsc};
@@ -213,7 +214,8 @@ export function cxClassRank(race) {
 function cxCompareRaces(a,b,dateKey=null,useFeatured=true) {
   const order=cxClassRank(a)-cxClassRank(b);
   const featured=useFeatured?Number(!!b.featured)-Number(!!a.featured):0;
-  return featured||order||cxAgendaTime(a,dateKey)-cxAgendaTime(b,dateKey)||a.name.localeCompare(b.name);
+  const cn=a.class==='CN'&&b.class==='CN'?cxChampionshipCountryIndex(a.countryCode)-cxChampionshipCountryIndex(b.countryCode):0;
+  return featured||order||cn||cxAgendaTime(a,dateKey)-cxAgendaTime(b,dateKey)||a.name.localeCompare(b.name);
 }
 // Filtros de la agenda de ciclocross, con la presentación de Hoy en Carretera.
 // En los Campeonatos del Mundo (CM) y Continentales (CC), y en júnior y sub-23

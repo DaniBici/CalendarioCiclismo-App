@@ -1123,18 +1123,16 @@ internal fun RaceDayHeading(
     /** Sin logo, el hueco de la marca (no en los Campeonatos Nacionales). */
     logoPlaceholder: Boolean = false,
 ) {
-    // Igual que `RaceDayHeading` de iOS: logo con la bandera debajo a la
-    // izquierda y, a su lado, el nombre con la categoría debajo; un filete y,
-    // debajo, la etapa con la fecha. El bloque de texto se centra en vertical
-    // respecto a la columna del logo (32 + 4 + 15) mientras quepa; con más
-    // líneas, crece hacia abajo.
+    // Cabecera unificada (6.2): logo 36 dp a la izquierda (o bandera 28×21 en CN
+    // sin logo) y bandera en línea junto al nombre (nunca apilada bajo el logo).
     val showsLogo = !logoUrl.isNullOrBlank() || logoPlaceholder
     val showsFlag = showFlag && !countryCode.isNullOrBlank()
-    val leadingHeight = ((if (showsLogo) 32.dp else 0.dp) + (if (showsLogo && showsFlag) 4.dp else 0.dp) + (if (showsFlag) 15.dp else 0.dp)).coerceAtLeast(32.dp)
+    val flagIsLogo = !showsLogo && showsFlag
+    val leadingHeight = 36.dp
     if (name != null) {
         Row(
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Sin [onBack] (fichas con la flecha en la fila superior, detalle de
             // lista y detalle), sin flecha.
@@ -1160,28 +1158,39 @@ internal fun RaceDayHeading(
                         else Modifier
                     ),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    RaceLogo(url = logoUrl, size = 32.dp, placeholder = logoPlaceholder)
-                    // Override puramente cosmético de la jornada (etapas en el
-                    // extranjero p.ej.). El override vence al hideFlag de la carrera.
-                    if (showFlag) CountryFlag(countryCode = countryCode)
+                if (showsLogo || flagIsLogo) {
+                    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                        if (flagIsLogo) {
+                            CountryFlag(countryCode = countryCode, height = 21.dp, outlined = true)
+                        } else {
+                            RaceLogo(url = logoUrl, size = 36.dp, placeholder = logoPlaceholder)
+                        }
+                    }
                 }
                 Box(Modifier.weight(1f).heightIn(min = leadingHeight), contentAlignment = Alignment.CenterStart) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = name,
-                            style = CCText.S16,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = nameMaxLines,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() },
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = name,
+                                style = CCText.S16,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = nameMaxLines,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                            )
+                            if (showsFlag && !flagIsLogo) {
+                                CountryFlag(countryCode = countryCode, height = 13.dp, outlined = true)
+                            }
+                        }
                         if (!categoryName.isNullOrEmpty()) {
                             Text(
                                 text = categoryName,
-                                style = CCText.S13,
+                                style = CCText.S12,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -1227,7 +1236,7 @@ internal fun RaceDayLocation(location: String, detail: String? = null, category:
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (location.isNotEmpty()) Text(location, style = CCText.S16)
-            detail?.let { Text(it, style = CCText.S13, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            detail?.let { Text(it, style = CCText.S12, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
@@ -1269,22 +1278,22 @@ internal fun StageInfoBlock(
             )
         }
         if (showType && hasFigures) {
-            MetaSeparator(style = CCText.S13)
+            MetaSeparator(style = CCText.S12)
         }
         rd.distanceFormatted?.let { dist ->
             Text(
                 text = dist,
-                style = CCText.S13,
+                style = CCText.S12,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (rd.distanceFormatted != null && rd.elevationGainFormatted != null) {
-            MetaSeparator(style = CCText.S13)
+            MetaSeparator(style = CCText.S12)
         }
         rd.elevationGainFormatted?.let { elev ->
             Text(
                 text = elev,
-                style = CCText.S13,
+                style = CCText.S12,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -1315,7 +1324,7 @@ internal fun StageInfoBlock(
                     if (race?.raceFormat == "one_day") R.string.race_cancelled
                     else R.string.race_stage_cancelled,
                 ),
-                style = CCText.S13,
+                style = CCText.S12,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -1861,13 +1870,13 @@ private fun TimeBlock(time: String, day: String?, label: String, modifier: Modif
         if (day != null) {
             Text(
                 text = "($day)",
-                style = CCText.S13,
+                style = CCText.S12,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Text(
             text = label,
-            style = CCText.S13,
+            style = CCText.S12,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
@@ -1934,6 +1943,7 @@ internal fun KeyPointsPanel(
     onRowTap: (GuideRow, String) -> Unit,
     scrollable: Boolean,
     modifier: Modifier = Modifier,
+    surface: Boolean = true,
 ) {
     var showAll by remember(raceDay.id) { mutableStateOf(false) }
     val theme = ProfileThemes.colors(ProfileThemes.name(null, raceDay.slug))
@@ -1941,7 +1951,7 @@ internal fun KeyPointsPanel(
     val points = raceDay.elevationProfile?.points.orEmpty()
     val finishLabel = raceDay.localizedFinishLocation?.takeIf { it.isNotEmpty() }
         ?: raceDay.localizedStartLocation?.takeIf { it.isNotEmpty() }
-    StagePanel(modifier) {
+    StagePanel(modifier, surface = surface) {
         PanelHeader(
             title = LocaleHolder.t("Puntos clave", "Key points"),
             actions = {
@@ -2149,7 +2159,7 @@ private fun ICalChip(onClick: () -> Unit) {
                 Icon(CCIcons.Calendar, contentDescription = null, modifier = Modifier.size(14.dp))
                 Text(
                     text = label,
-                    style = CCText.S13,
+                    style = CCText.S12,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false,
@@ -2212,7 +2222,7 @@ private fun RaceMetricsSection(rd: RaceDay) {
 @Composable
 private fun MetricRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = CCText.S13, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = CCText.S12, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = CCText.S14.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
     }
 }
@@ -2264,9 +2274,9 @@ internal fun GuideMarker(
             Text(
                 text = letter,
                 color = letterColor,
-                fontSize = if (letter.length >= 2) 9.sp else 11.sp,
+                fontSize = if (letter.length >= 2) 10.sp else 12.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 11.sp,
+                lineHeight = 12.sp,
             )
         } else {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -2608,7 +2618,7 @@ private fun BroadcastNoteButton(note: String) {
     val scope = rememberCoroutineScope()
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-        tooltip = { PlainTooltip { Text(note, style = CCText.S13) } },
+        tooltip = { PlainTooltip { Text(note, style = CCText.S12) } },
         state = tooltipState,
     ) {
         IconButton(
@@ -2709,7 +2719,7 @@ private fun DescriptionPanel(
             ) {
                 Text(
                     label,
-                    style = CCText.S13,
+                    style = CCText.S12,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .width(160.dp)

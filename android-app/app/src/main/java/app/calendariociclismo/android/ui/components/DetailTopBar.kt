@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.theme.CCText
@@ -54,6 +55,7 @@ fun DetailTopBar(
     onBack: () -> Unit,
     title: String?,
     modifier: Modifier = Modifier,
+    titleHorizontalPadding: Dp = 96.dp,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Box(
@@ -75,7 +77,7 @@ fun DetailTopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .padding(horizontal = 96.dp)
+                    .padding(horizontal = titleHorizontalPadding)
                     .semantics { heading() },
             )
         }

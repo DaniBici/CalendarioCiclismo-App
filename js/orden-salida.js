@@ -11,7 +11,8 @@ import { jornadaUrl, raceUrl, enBase, setLinkAlcance } from './shared/urls.js';
 import { setMeta, setMetaProperty, setRaceRobots } from './shared/page-meta.js';
 import { mountMobileTopbar } from './shared/mobile-topbar.js';
 import { cargarAlcance } from './equipos-alcance.js';
-import { getLang, initI18n } from './i18n.js';
+import { getLang, initI18n, t } from './i18n.js';
+import { bindRoadBack } from './shared/road-back.js';
 import { mountStageProfile } from './stage/profile.js';
 import { startlistTeamsQuery } from './team-appearance.js';
 import { applyPrerenderedHtml } from './html-fingerprint.js';
@@ -96,6 +97,7 @@ async function init(i18nReady = Promise.resolve()) {
     i18nReady,
   ]);
   const jerseys = await loadStartOrderJerseys(supabase, raceJerseys, riderIds, rdId);
+  const globalRiderIds = new Map((riderIds || []).filter(r => r?.id && r?.globalRiderId).map(r => [r.id, r.globalRiderId]));
   const siblings = siblingsResult?.data ? sortStagePageSiblings(siblingsResult.data) : [];
 
   if (error || !entries || entries.length === 0) {
@@ -115,10 +117,15 @@ async function init(i18nReady = Promise.resolve()) {
   const typeLabel = typeEntry ? typeEntry[_isEn ? 'en' : 'es'] : (_isEn ? 'Time trial' : 'Contrarreloj');
 
   const heroTitle = [raceName, year].filter(Boolean).join(' ');
-  const stageSuffix = stageLabel ? ` - ${stageLabel}` : '';
+  const stageLower = rd.stageNumber === 0
+    ? (_isEn ? 'prologue' : 'prólogo')
+    : rd.stageNumber != null
+      ? (_isEn ? `stage ${rd.stageNumber}` : `etapa ${rd.stageNumber}`)
+      : '';
+  const siteName = t('seo.siteName');
   const pageTitle = _isEn
-    ? `Start order - ${heroTitle}${stageSuffix}`
-    : `Orden de salida - ${heroTitle}${stageSuffix}`;
+    ? (stageLower ? `${heroTitle} ${stageLower} (${typeLabel}) start order - ${siteName}` : `${heroTitle} start order - ${siteName}`)
+    : (stageLower ? `Orden de salida ${heroTitle} ${stageLower} (${typeLabel}) - ${siteName}` : `Orden de salida ${heroTitle} - ${siteName}`);
 
   document.title = pageTitle;
   if (window.gtag) gtag('event', 'page_view', { page_location: window.gaLocation?.() ?? location.href, page_title: document.title });
@@ -154,23 +161,16 @@ async function init(i18nReady = Promise.resolve()) {
     setAlternate('x-default', `${esOrigin}/orden-salida/${encodeURIComponent(rd.slug)}/`);
   }
 
-  // Botón back
-  const backBtn = document.getElementById('backBtn');
-  if (backBtn) {
-    const referrer = document.referrer;
-    const sameOrigin = referrer && new URL(referrer, location.href).origin === location.origin;
-    if (sameOrigin && referrer) {
-      backBtn.href = referrer;
-      backBtn.addEventListener('click', e => { e.preventDefault(); history.back(); });
-    } else {
-      backBtn.href = jornadaUrl(rd);
-    }
-  }
+  // Botón back — evita volver a Próximas/Hoy de ciclocross.
+  bindRoadBack(document.getElementById('backBtn'), {
+    lang: getLang(),
+    fallback: jornadaUrl(rd),
+  });
 
   // Contenido (js/orden-salida-html.js): la página generada en el build con el
   // mismo HTML se conserva y solo se monta lo interactivo.
   const contextAssets = withRaceTechnicalGuide(soAssets || [], technicalGuide);
-  const { html, hasFilters } = ordenSalidaHtml({ rd, race, entries, startlistRows, assets: contextAssets, siblings, uci: uciResult?.data || [], jerseys });
+  const { html, hasFilters } = ordenSalidaHtml({ rd, race, entries, startlistRows, assets: contextAssets, siblings, uci: uciResult?.data || [], jerseys, globalRiderIds });
   applyPrerenderedHtml(content, html);
   // Texto del maillot junto al nombre, como los distintivos de Inscritos.
   setupRiderTooltips(content, 'tr.so-row');
@@ -186,7 +186,7 @@ async function init(i18nReady = Promise.resolve()) {
   if (document.getElementById('btnDescargarPdf')) {
     topbarActions.push({
       icon: 'download',
-      label: getLang() === 'en' ? 'Download PDF' : 'Descargar PDF',
+      label: getLang() === 'en' ? 'PDF list' : 'Lista PDF',
       onClick: () => document.getElementById('btnDescargarPdf')?.click(),
     });
   }

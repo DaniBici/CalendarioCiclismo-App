@@ -3,6 +3,7 @@ package app.calendariociclismo.android.ui.components
 import androidx.compose.ui.semantics.heading
 import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.animation.core.*
 import androidx.compose.runtime.*
 import androidx.compose.material.icons.Icons
@@ -19,13 +20,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun RowScope.RaceCardIdentity(logoUrl: String?, title: @Composable () -> Unit, details: @Composable ColumnScope.() -> Unit, countryCode: String? = null, stackedFlag: Boolean = false, logoPlaceholder: Boolean = false) {
-    if (stackedFlag) Column(Modifier.width(36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        // Sin logo no se reserva el hueco de 32 dp: la bandera sube a la parte
-        // superior de la card, junto a la primera línea del título (paridad iOS).
-        if (logoUrl != null || logoPlaceholder) Box(Modifier.size(32.dp)) { RaceLogo(logoUrl, size = 32.dp, placeholder = logoPlaceholder) }
-        Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) { CountryFlag(countryCode, outlined = true) }
-    } else RaceLogo(logoUrl, size = 36.dp, placeholder = logoPlaceholder)
+fun RowScope.RaceCardIdentity(logoUrl: String?, title: @Composable () -> Unit, details: @Composable ColumnScope.() -> Unit, countryCode: String? = null, @Suppress("UNUSED_PARAMETER") stackedFlag: Boolean = false, logoPlaceholder: Boolean = false) {
+    val hasLogoSlot = !logoUrl.isNullOrEmpty() || logoPlaceholder
+    val flagIsLogo = !hasLogoSlot && !countryCode.isNullOrEmpty()
+    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+        if (flagIsLogo) {
+            CountryFlag(countryCode, height = 21.dp, outlined = true)
+        } else {
+            RaceLogo(logoUrl, size = 40.dp, placeholder = logoPlaceholder)
+        }
+    }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { title(); details() }
 }
 
@@ -85,56 +89,60 @@ fun RaceCompetitionIdentity(name: String, logoUrl: String?, countryCode: String?
         }
         return
     }
-    // Todo arriba aunque el nombre ocupe varias líneas, como en Hoy de Ciclocross.
-    // La flecha, el logo con la bandera debajo y el bloque de texto comparten el centro
-    // vertical: la flecha y el texto viven en cajas de la altura de la columna del logo
-    // (48 + 4 + 15 con bandera); con más líneas, el texto crece hacia abajo. Mismas
-    // medidas que iOS: logo de 48 y nombre a 20 en negrita.
+    // Cabecera unificada (6.2): logo 36 dp a la izquierda (o bandera 28×21 en CN
+    // sin logo) y bandera en línea junto al nombre (nunca apilada bajo el logo).
     val showsLogo = !logoUrl.isNullOrBlank() || logoPlaceholder
     val showsFlag = !hideFlag && !countryCode.isNullOrBlank()
-    val leadingHeight = (if (showsLogo) 48.dp else 0.dp) + (if (showsLogo && showsFlag) 4.dp else 0.dp) + (if (showsFlag) 15.dp else 0.dp)
+    val flagIsLogo = !showsLogo && showsFlag
+    val leadingHeight = 36.dp
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // Sin [onBack] (inscritos, con su propia fila de acciones), sin flecha.
         if (onBack != null) {
-            Box(Modifier.height(leadingHeight.coerceAtLeast(48.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.height(leadingHeight), contentAlignment = Alignment.Center) {
                 IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
                     Icon(CCIcons.ArrowLeft, androidx.compose.ui.res.stringResource(app.calendariociclismo.android.R.string.action_back), Modifier.size(18.dp))
                 }
             }
         }
-        // Logo con la bandera debajo, como las tarjetas de Hoy: con letra grande la
-        // bandera no resta ancho al nombre.
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            RaceLogo(url = logoUrl, size = 48.dp, placeholder = logoPlaceholder)
-            if (!hideFlag) CountryFlag(countryCode)
+        if (showsLogo || flagIsLogo) {
+            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                if (flagIsLogo) {
+                    CountryFlag(countryCode, height = 21.dp, outlined = true)
+                } else {
+                    RaceLogo(url = logoUrl, size = 36.dp, placeholder = logoPlaceholder)
+                }
+            }
         }
-        Box(Modifier.weight(1f).heightIn(min = leadingHeight.coerceAtLeast(48.dp)), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).heightIn(min = leadingHeight), contentAlignment = Alignment.CenterStart) {
           // `subtitle`: línea bajo el nombre (rondas de un torneo de ciclocross; categoría, etapas y fechas de una carrera).
           Column {
-            // El símbolo femenino va al final del mismo texto: no resta un hueco aparte al nombre.
-            // En color secundario, como en Hoy, Últimos resultados, iOS y la web.
-            val femaleColor = MaterialTheme.colorScheme.onSurfaceVariant
-            val femaleSize = MaterialTheme.typography.labelMedium.fontSize
             val femaleDescription = if (showFemale) androidx.compose.ui.res.stringResource(app.calendariociclismo.android.R.string.season_female_indicator_cd) else null
-            Text(
-                text = androidx.compose.ui.text.buildAnnotatedString {
-                    append(name)
-                    if (showFemale) {
-                        append(" ")
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = femaleColor, fontSize = femaleSize))
-                        append("♀")
-                        pop()
-                    }
-                },
-                style = app.calendariociclismo.android.ui.theme.CCText.S20,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                maxLines = 3,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.semantics {
-                    heading()
-                    femaleDescription?.let { contentDescription = "$name, $it" }
-                },
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = androidx.compose.ui.text.buildAnnotatedString {
+                        append(name)
+                        if (showFemale) {
+                            append(" ")
+                            appendInlineContent(FEMALE_BADGE_INLINE_ID, "♀")
+                        }
+                    },
+                    inlineContent = if (showFemale) femaleBadgeInlineContent() else emptyMap(),
+                    style = app.calendariociclismo.android.ui.theme.CCText.S20,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).semantics {
+                        heading()
+                        femaleDescription?.let { contentDescription = "$name, $it" }
+                    },
+                )
+                if (showsFlag && !flagIsLogo) {
+                    CountryFlag(countryCode, height = 14.dp, outlined = true)
+                }
+            }
             subtitle?.invoke()
           }
         }

@@ -45,6 +45,7 @@ import app.calendariociclismo.android.data.model.CxStandingState
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.results.ResultsClassificationTable
 import app.calendariociclismo.android.ui.startlist.TeamColorBands
+import app.calendariociclismo.android.ui.teams.cxRiderLink
 import app.calendariociclismo.android.util.CxPresentation
 import app.calendariociclismo.android.util.CxRoundCell
 import app.calendariociclismo.android.util.CxStandingsBreakdown
@@ -90,6 +91,7 @@ internal fun CxStandingsTable(
             vms, showTeam = if (bySelection) vms.any { it.teamName.isNotBlank() } else true, showUciPoints = false, valueHeader = valueHeader,
             isFemale = CxPresentation.isFemaleCategory(rows.firstOrNull()?.category),
             linkEntities = false,
+            cxRiderLinks = true,
         )
         return
     }
@@ -151,14 +153,14 @@ private fun CxRoundsTable(
             vms.forEachIndexed { index, vm ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.width(fixedWidth).padding(start = EdgePadding), horizontalArrangement = Arrangement.spacedBy(CellGap), verticalAlignment = Alignment.CenterVertically) {
-                        Text(vm.rank?.toString() ?: vm.rankBadge ?: "–", Modifier.width(RankWidth), style = CCText.S13, fontWeight = FontWeight.SemiBold,
+                        Text(vm.rank?.toString() ?: vm.rankBadge ?: "–", Modifier.width(RankWidth), style = CCText.S12, fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface)
                         CxStandingRider(vm, Modifier.weight(1f))
                     }
                     Spacer(Modifier.width(CellGap))
                     Box(Modifier.weight(1f).horizontalScroll(scroll)) {
                         Row(Modifier.padding(end = EdgePadding), horizontalArrangement = Arrangement.spacedBy(CellGap), verticalAlignment = Alignment.CenterVertically) {
-                            Text(vm.valueText, Modifier.width(TotalWidth), style = CCText.S13, fontWeight = FontWeight.SemiBold,
+                            Text(vm.valueText, Modifier.width(TotalWidth), style = CCText.S12, fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End, maxLines = 1)
                             cells[index].forEach { cell -> CxRoundValue(cell, Modifier.width(RoundWidth)) }
                         }
@@ -210,7 +212,7 @@ private fun CxHeaderCell(text: String, modifier: Modifier, end: Boolean = false)
 /** Corredor con bandera y, debajo, su equipo con el cuadrado de colores. */
 @Composable
 private fun CxStandingRider(vm: UciResultsLogic.ResultRowVM, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.cxRiderLink(vm.linkRiderId), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (vm.countryCode.isNotEmpty()) CountryFlag(countryCode = vm.countryCode, height = 13.dp)
             // Dos líneas sin partir palabras: «Pogačar» nunca queda en «Poga-čar».

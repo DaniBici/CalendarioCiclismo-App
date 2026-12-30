@@ -414,21 +414,16 @@ enum RaceLogic {
     }
 
     /// Orden de la agenda de Hoy. Espejo de `sortAgenda`
-    /// (`js/services/today-agenda-order.js`): las destacadas encabezan solo en
-    /// los órdenes por nivel y por categoría y nunca adelantan a las carreras
-    /// de la cola.
+    /// (`js/services/today-agenda-order.js`): ordena según el modo elegido y
+    /// deja siempre al final las carreras de la cola. El antiguo marcador de
+    /// destacada de carretera no interviene en el orden.
     static func sortTodayAgenda(
         _ items: [EnrichedRaceDay],
         sortMode: TodayViewModel.SortMode,
-        featuredRaceIds: Set<String>
+        featuredRaceIds: Set<String> = []
     ) -> [EnrichedRaceDay] {
-        func featured(_ item: EnrichedRaceDay) -> Bool {
-            guard sortMode == .level || sortMode == .category, !isAgendaTail(item), let id = item.race?.id else { return false }
-            return featuredRaceIds.contains(id)
-        }
+        _ = featuredRaceIds
         return items.sorted { a, b in
-            let af = featured(a), bf = featured(b)
-            if af != bf { return af }
             switch sortMode {
             case .level: return sortByLevel(a, b)
             case .category: return sortByCategory(a, b)

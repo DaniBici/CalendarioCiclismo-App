@@ -161,6 +161,7 @@ data class UpcomingDaySection<T>(
 
 data class UpcomingLaterSection<T>(
     val feature: List<T>,
+    val featureGrouped: List<T> = emptyList(),
     val rows: List<T>,
 ) {
     val isEmpty: Boolean get() = feature.isEmpty() && rows.isEmpty()
@@ -181,8 +182,43 @@ object UpcomingLogic {
     const val RECENT_DAYS = 3
     const val MAX_ROWS = 10
     const val MAX_RECENT = 5
+    const val MAX_CHAMPIONSHIPS_PER_DAY = 5
     const val ROAD_WEEK_MIN_CARDS = 4
     const val ROAD_RECENT_MIN = 3
+
+    private fun <T> capChampionships(list: List<T>, isChampionship: (T) -> Boolean): Pair<List<T>, List<T>> {
+        val kept = mutableListOf<T>()
+        val overflow = mutableListOf<T>()
+        var champs = 0
+        for (item in list) {
+            if (isChampionship(item)) {
+                if (champs < MAX_CHAMPIONSHIPS_PER_DAY) {
+                    kept.add(item)
+                    champs++
+                } else {
+                    overflow.add(item)
+                }
+            } else {
+                kept.add(item)
+            }
+        }
+        return kept to overflow
+    }
+
+    private fun <T> capRowsChampionships(list: List<T>, isChampionship: (T) -> Boolean, dateOf: (T) -> String): List<T> {
+        val byDate = mutableMapOf<String, Int>()
+        val kept = mutableListOf<T>()
+        for (item in list) {
+            if (isChampionship(item)) {
+                val key = dateOf(item)
+                val count = byDate[key] ?: 0
+                if (count >= MAX_CHAMPIONSHIPS_PER_DAY) continue
+                byDate[key] = count + 1
+            }
+            kept.add(item)
+        }
+        return kept
+    }
 
     fun addDays(dateKey: String, days: Int): String =
         runCatching { LocalDate.parse(dateKey).plusDays(days.toLong()).toString() }.getOrDefault(dateKey)
@@ -219,6 +255,10 @@ object UpcomingLogic {
     private val cxCompare = Comparator<CxRace> { a, b ->
         val r = CyclocrossLogic.classRank(a).compareTo(CyclocrossLogic.classRank(b))
         if (r != 0) return@Comparator r
+        if (a.raceClass == "CN" && b.raceClass == "CN") {
+            val c = ChampionshipsConfig.cxCountryIndex(a.countryCode).compareTo(ChampionshipsConfig.cxCountryIndex(b.countryCode))
+            if (c != 0) return@Comparator c
+        }
         val d = a.dateKey.compareTo(b.dateKey)
         if (d != 0) return@Comparator d
         a.name.compareTo(b.name, ignoreCase = true)
@@ -227,6 +267,46 @@ object UpcomingLogic {
     private val cxByDate = Comparator<CxRace> { a, b ->
         val s = cxSpan(a).first.compareTo(cxSpan(b).first)
         if (s != 0) s else cxCompare.compare(a, b)
+    }
+
+    fun cxGroupedLabel(items: List<CxRace>): String {
+        val count = items.size
+        val champs = items.count(::cxIsChampionship)
+        return when {
+            champs > 0 && champs == count -> if (count == 1) {
+                LocaleHolder.t("1 campeonato más", "1 more championship")
+            } else {
+                LocaleHolder.t("$count campeonatos más", "$count more championships")
+            }
+            champs > 0 -> if (count == 1) {
+                LocaleHolder.t("1 prueba más", "1 more race")
+            } else {
+                LocaleHolder.t("$count pruebas más", "$count more races")
+            }
+            else -> if (count == 1) {
+                LocaleHolder.t("1 prueba nacional más", "1 more national race")
+            } else {
+                LocaleHolder.t("$count pruebas nacionales más", "$count more national races")
+            }
+        }
+    }
+
+    fun roadGroupedLabel(items: List<UpcomingRoadEvent>): String {
+        val count = items.size
+        val champs = items.count(::roadIsChampionship)
+        return if (champs > 0 && champs == count) {
+            if (count == 1) {
+                LocaleHolder.t("1 campeonato más", "1 more championship")
+            } else {
+                LocaleHolder.t("$count campeonatos más", "$count more championships")
+            }
+        } else {
+            if (count == 1) {
+                LocaleHolder.t("1 prueba más", "1 more race")
+            } else {
+                LocaleHolder.t("$count pruebas más", "$count more races")
+            }
+        }
     }
 
     fun cxRoundsFromRaces(races: List<CxRace>, season: String): Map<String, CxRound> {
@@ -258,18 +338,18 @@ object UpcomingLogic {
         }
         var week = byDay.keys.sorted().map { date ->
             val list = byDay.getValue(date).sortedWith(cxCompare)
-            val withCard = list.count { cxTier(it) < 4 }
+            val (kept, _) = capChampionships(list.filter { cxTier(it) < 4 }, ::cxIsChampionship)
             val promotedIds = if (filtered) {
-                val needed = (2 - withCard).coerceAtLeast(0)
+                val needed = (2 - kept.size).coerceAtLeast(0)
                 list.filter { cxTier(it) == 4 }.take(needed).mapTo(mutableSetOf()) { it.id }
             } else {
                 emptySet()
             }
-            val isCard: (CxRace) -> Boolean = { cxTier(it) < 4 || it.id in promotedIds }
+            val cardIds = kept.mapTo(mutableSetOf()) { it.id }.apply { addAll(promotedIds) }
             UpcomingDaySection(
                 date = date,
-                cards = list.filter(isCard),
-                grouped = list.filterNot(isCard),
+                cards = list.filter { it.id in cardIds },
+                grouped = list.filterNot { it.id in cardIds },
             )
         }
 
@@ -288,16 +368,24 @@ object UpcomingLogic {
         var weekIsNext = false
         // Sin pruebas de hoy al domingo, la destacada de «Más adelante» sube a «Próxima cita» y no se repite abajo.
         if (week.isEmpty() && feature.isNotEmpty()) {
-            week = listOf(UpcomingDaySection(date = cxSpan(feature[0]).first, cards = feature, grouped = emptyList()))
+            val (kept, overflow) = capChampionships(feature, ::cxIsChampionship)
+            week = listOf(UpcomingDaySection(date = cxSpan(feature[0]).first, cards = kept, grouped = overflow))
             weekIsNext = true
             val promotedIds = feature.mapTo(mutableSetOf()) { it.id }
             eligible = eligible.filterNot { it.id in promotedIds }
             feature = pickFeature(eligible)
         }
         val featureIds = feature.mapTo(mutableSetOf()) { it.id }
+        val (featureCards, featureGrouped) = capChampionships(feature, ::cxIsChampionship)
+        val laterRows = capRowsChampionships(
+            eligible.filterNot { it.id in featureIds },
+            ::cxIsChampionship,
+            dateOf = { cxSpan(it).first },
+        )
         val later = UpcomingLaterSection(
-            feature = feature,
-            rows = eligible.filterNot { it.id in featureIds }.take(MAX_ROWS),
+            feature = featureCards,
+            featureGrouped = featureGrouped,
+            rows = laterRows.take(MAX_ROWS),
         )
 
         var recent = races
@@ -330,6 +418,9 @@ object UpcomingLogic {
     }
 
     fun cxMaterials(race: CxRace, media: UpcomingMediaFacts): List<UpcomingMaterial> {
+        if (cxComplete(race)) {
+            return if (media.cxVideoRaceIds?.contains(race.id) == true) listOf(videosMaterial()) else emptyList()
+        }
         val activeCategories = race.categories.filterNot { it.isCancelled }
         val docTypes = race.assets.mapNotNull { it.type }.toSet()
         val result = mutableListOf<UpcomingMaterial>()
@@ -615,13 +706,8 @@ object UpcomingLogic {
         }
     }
 
-    private val roadByDate = Comparator<UpcomingRoadEvent> { a, b ->
-        val s = a.startDate.compareTo(b.startDate)
-        if (s != 0) return@Comparator s
-        val t = roadTier(a).compareTo(roadTier(b))
-        if (t != 0) return@Comparator t
-        a.name.compareTo(b.name, ignoreCase = true)
-    }
+    fun roadIsChampionship(event: UpcomingRoadEvent): Boolean =
+        event.uciCategory != null && event.uciCategory in groupedChampionshipCategories
 
     private val roadCompare = Comparator<UpcomingRoadEvent> { a, b ->
         val t = roadTier(a).compareTo(roadTier(b))
@@ -629,9 +715,18 @@ object UpcomingLogic {
         val r = RaceLogic.categoryRank(a.uciCategory, a.name, a.countryCode)
             .compareTo(RaceLogic.categoryRank(b.uciCategory, b.name, b.countryCode))
         if (r != 0) return@Comparator r
+        if (a.uciCategory == "CN" && b.uciCategory == "CN") {
+            val c = ChampionshipsConfig.countryIndex(a.countryCode).compareTo(ChampionshipsConfig.countryIndex(b.countryCode))
+            if (c != 0) return@Comparator c
+        }
         val f = (if (a.gender == "female") 1 else 0).compareTo(if (b.gender == "female") 1 else 0)
         if (f != 0) return@Comparator f
         a.name.compareTo(b.name, ignoreCase = true)
+    }
+
+    private val roadByDate = Comparator<UpcomingRoadEvent> { a, b ->
+        val s = a.startDate.compareTo(b.startDate)
+        if (s != 0) s else roadCompare.compare(a, b)
     }
 
     fun proximasRoad(
@@ -656,10 +751,12 @@ object UpcomingLogic {
         }
         var week = byDay.keys.sorted().map { date ->
             val list = byDay.getValue(date).sortedWith(roadCompare)
+            val (kept, _) = capChampionships(list.filter { roadTier(it) <= cardTier }, ::roadIsChampionship)
+            val cardIds = kept.mapTo(mutableSetOf()) { it.id }
             UpcomingDaySection(
                 date = date,
-                cards = list.filter { roadTier(it) <= cardTier },
-                grouped = list.filter { roadTier(it) > cardTier },
+                cards = list.filter { it.id in cardIds },
+                grouped = list.filterNot { it.id in cardIds },
             )
         }
 
@@ -676,16 +773,24 @@ object UpcomingLogic {
         var feature = pickFeature(eligible)
         var weekIsNext = false
         if (week.isEmpty() && feature.isNotEmpty()) {
-            week = listOf(UpcomingDaySection(date = feature[0].startDate, cards = feature, grouped = emptyList()))
+            val (kept, overflow) = capChampionships(feature, ::roadIsChampionship)
+            week = listOf(UpcomingDaySection(date = feature[0].startDate, cards = kept, grouped = overflow))
             weekIsNext = true
             val promotedIds = feature.mapTo(mutableSetOf()) { it.id }
             eligible = eligible.filterNot { it.id in promotedIds }
             feature = pickFeature(eligible)
         }
         val featureIds = feature.mapTo(mutableSetOf()) { it.id }
+        val (featureCards, featureGrouped) = capChampionships(feature, ::roadIsChampionship)
+        val laterRows = capRowsChampionships(
+            eligible.filterNot { it.id in featureIds },
+            ::roadIsChampionship,
+            dateOf = { it.startDate },
+        )
         val later = UpcomingLaterSection(
-            feature = feature,
-            rows = eligible.filterNot { it.id in featureIds }.take(MAX_ROWS),
+            feature = featureCards,
+            featureGrouped = featureGrouped,
+            rows = laterRows.take(MAX_ROWS),
         )
 
         val finished = events.filter { it.endDate < todayKey && it.endDate >= recentStart }
@@ -715,14 +820,30 @@ object UpcomingLogic {
         return UpcomingSections(week = week, weekIsNext = weekIsNext, later = later, recent = recent)
     }
 
-    /** Con la prueba en marcha (hoy entre la salida y la llegada), «Perfil» en
-     *  singular: lleva al perfil de la jornada del día, no a la competición.
-     *  En una prueba por etapas, la lista solo hasta su segundo día; el orden de
-     *  salida, justo detrás, el de hoy o el siguiente (`roadStartOrderDay`). */
+    /** En cualquier prueba (un día o último día de vuelta por etapas) ya resuelta
+     *  con todos sus resultados publicados, se ocultan todos los materiales salvo
+     *  Vídeos (y Resultados en la tarjeta). En un día intermedio ya terminado de
+     *  una vuelta por etapas, se ocultan los materiales del día acabado (TV, orden
+     *  de salida ya disputado y Dorsales al cerrar el 2.º día) y siguen solo los
+     *  de las etapas pendientes (o Vídeos si la etapa terminada hoy tiene vídeo). */
     fun roadMaterials(event: UpcomingRoadEvent, media: UpcomingMediaFacts, todayKey: String): List<UpcomingMaterial> {
+        val resultDayIds = media.roadResultDayIds
+        val complete = resultDayIds != null && roadEventComplete(event, resultDayIds, todayKey)
+        if (!event.isGroup && complete) {
+            val videoDayIds = media.roadVideoDayIds
+            return if (videoDayIds != null && event.days.any { it.id in videoDayIds }) listOf(videosMaterial()) else emptyList()
+        }
         val days = event.liveDays
+        val stageRace = event.isStageRace
+        val todayFinished = stageRace && resultDayIds != null && roadTodayStagesFinished(event, resultDayIds, todayKey)
+        val knownResults = resultDayIds.orEmpty()
+        val activeDays = if (stageRace && resultDayIds != null) {
+            days.filter { it.id !in resultDayIds && it.dateKey >= todayKey }
+        } else {
+            days
+        }
         val result = mutableListOf<UpcomingMaterial>()
-        if (event.startlistImportedAt != null && (!event.isStageRace || todayKey <= addDays(event.startDate, 1))) {
+        if (event.startlistImportedAt != null && (!stageRace || (if (todayFinished) todayKey < addDays(event.startDate, 1) else todayKey <= addDays(event.startDate, 1)))) {
             val provisional = event.startlistProvisional
             result.add(
                 UpcomingMaterial(
@@ -732,39 +853,70 @@ object UpcomingLogic {
                 ),
             )
         }
-        if (roadStartOrderDay(event, todayKey) != null) {
+        if (roadStartOrderDay(event, todayKey, knownResults) != null) {
             result.add(UpcomingMaterial(UpcomingMaterialKind.START_ORDER, LocaleHolder.t("Orden de salida", "Start order")))
         }
-        if (days.any { it.hasRoute }) {
+        if (stageRace && activeDays.any { it.hasRoute }) {
             result.add(UpcomingMaterial(UpcomingMaterialKind.ROUTE, LocaleHolder.t("Recorrido", "Route")))
         }
-        val profileCount = days.count { it.hasProfile }
-        if (profileCount > 0) {
-            val underway = todayKey >= event.startDate && todayKey <= event.endDate
-            val plural = event.isGroup || (profileCount > 1 && !underway)
+        // En vueltas por etapas, Perfil solo existe en días de carrera; siempre en singular.
+        val hasProfile = if (stageRace) {
+            activeDays.any { it.dateKey == todayKey && it.hasProfile }
+        } else {
+            activeDays.any { it.hasProfile }
+        }
+        if (hasProfile) {
             result.add(
                 UpcomingMaterial(
                     kind = UpcomingMaterialKind.PROFILE,
-                    label = if (plural) LocaleHolder.t("Perfiles", "Profiles") else LocaleHolder.t("Perfil", "Profile"),
-                    isPluralProfile = plural,
+                    label = LocaleHolder.t("Perfil", "Profile"),
                 ),
             )
         }
-        when (roadEndMedia(event, media)) {
-            EndMedia.VIDEOS -> result.add(videosMaterial())
-            EndMedia.NONE -> Unit
-            EndMedia.TV -> if (days.any { it.tvStatus == "confirmed_time" || it.tvStatus == "confirmed_notime" }) {
-                result.add(UpcomingMaterial(UpcomingMaterialKind.TV, "TV"))
+        if (todayFinished) {
+            val videoDayIds = media.roadVideoDayIds
+            if (videoDayIds != null && roadTodayLiveStages(event, todayKey).any { it.id in videoDayIds }) {
+                result.add(videosMaterial())
+            }
+        } else {
+            when (roadEndMedia(event, media, todayKey)) {
+                EndMedia.VIDEOS -> result.add(videosMaterial())
+                EndMedia.NONE -> Unit
+                EndMedia.TV -> if (activeDays.any { it.tvStatus == "confirmed_time" || it.tvStatus == "confirmed_notime" }) {
+                    result.add(UpcomingMaterial(UpcomingMaterialKind.TV, "TV"))
+                }
             }
         }
         return result
     }
 
-    /** Jornada con orden de salida de hoy o la siguiente que lo tenga. */
-    fun roadStartOrderDay(event: UpcomingRoadEvent, todayKey: String): UpcomingRoadDay? =
+    /** Jornada con orden de salida de hoy o la siguiente pendiente que lo tenga. */
+    fun roadStartOrderDay(
+        event: UpcomingRoadEvent,
+        todayKey: String,
+        resultDayIds: Set<String> = emptySet(),
+    ): UpcomingRoadDay? =
         event.liveDays
-            .filter { it.hasStartOrder && it.dateKey >= todayKey }
+            .filter { it.hasStartOrder && it.id !in resultDayIds && it.dateKey >= todayKey }
             .minWithOrNull(compareBy({ it.dateKey }, { it.stageNumber ?: 0 }))
+
+    /** Jornada de vídeo a la que lleva «Vídeos»: en un día intermedio ya terminado con vídeo propio, esa etapa;
+     *  en una prueba de un día, su jornada; con la vuelta completa, null (abre la competición). */
+    fun roadVideoDay(event: UpcomingRoadEvent, media: UpcomingMediaFacts, todayKey: String): UpcomingRoadDay? {
+        val resultDayIds = media.roadResultDayIds
+        val videoDayIds = media.roadVideoDayIds
+        if (event.isStageRace &&
+            resultDayIds != null &&
+            videoDayIds != null &&
+            !roadEventComplete(event, resultDayIds, todayKey) &&
+            roadTodayStagesFinished(event, resultDayIds, todayKey)
+        ) {
+            return roadTodayLiveStages(event, todayKey)
+                .filter { it.id in videoDayIds }
+                .maxWithOrNull(compareBy({ it.dateKey }, { it.stageNumber ?: 0 }))
+        }
+        return event.singleDay
+    }
 
     /**
      * «Así está la carrera»: prueba por etapas en curso con clasificaciones de
@@ -779,32 +931,53 @@ object UpcomingLogic {
     }
 
     /**
-     * Jornada concreta a la que lleva un material: la siguiente desde hoy que
-     * lo tenga o, si ya pasó, la última que lo tenga. En pruebas por etapas,
-     * TV, Recorrido y Perfil abren su jornada, no la competición.
+     * Jornada concreta a la que lleva un material (TV o Perfil):
+     * - Perfil: únicamente si hoy es día de carrera (`dateKey == todayKey`) con
+     *   perfil, o en una prueba de un día (`singleDay`).
+     * - TV: nunca abre la competición; lleva a la jornada de hoy en curso
+     *   cuando hay día de competición con TV, a la primera jornada pendiente
+     *   con TV si aún no se ha disputado (o en día de descanso) y, en pruebas
+     *   de un día, siempre a su única jornada.
      */
     fun roadMaterialDay(
         event: UpcomingRoadEvent,
         kind: UpcomingMaterialKind,
         todayKey: String,
+        resultDayIds: Set<String> = emptySet(),
         nowMs: Long = System.currentTimeMillis(),
     ): UpcomingRoadDay? {
         val days = event.liveDays.filter { day ->
             when (kind) {
                 UpcomingMaterialKind.TV -> day.tvStatus == "confirmed_time" || day.tvStatus == "confirmed_notime"
-                UpcomingMaterialKind.ROUTE -> day.hasRoute
                 UpcomingMaterialKind.PROFILE -> day.hasProfile
                 else -> false
             }
         }.sortedWith(compareBy({ it.dateKey }, { it.stageNumber ?: 0 }))
-        // Hoy, y en dobles sectores el que sigue en curso: el primero cuya meta
-        // (+30 min) no ha pasado; si todos acabaron, el último de hoy.
-        val todays = days.filter { it.dateKey == todayKey }
-        val live = todays.firstOrNull { day ->
-            val end = day.estimatedFinishTimeUtc?.let { DateFormatting.parseIso(it) }
-            end == null || end.plusSeconds(30 * 60).toEpochMilli() >= nowMs
+        val todayDays = days.filter { it.dateKey == todayKey }
+        if (todayDays.isNotEmpty()) {
+            // Dobles sectores y etapas de hoy ya terminadas: prioriza las pendientes sin clasificación.
+            val pendingToday = todayDays.filter { it.id !in resultDayIds }
+            val live = pendingToday.firstOrNull { day ->
+                val end = day.estimatedFinishTimeUtc?.let { DateFormatting.parseIso(it) }
+                end == null || end.plusSeconds(30 * 60).toEpochMilli() >= nowMs
+            }
+            val chosen = live ?: pendingToday.lastOrNull()
+            if (chosen != null) return chosen
+            if (kind == UpcomingMaterialKind.TV) {
+                days.firstOrNull { it.id !in resultDayIds && it.dateKey > todayKey }?.let { return it }
+            }
+            return todayDays.lastOrNull()
         }
-        return live ?: todays.lastOrNull() ?: days.firstOrNull { it.dateKey >= todayKey } ?: days.lastOrNull()
+        // Prueba de un día: su única jornada, aunque aún no sea el día de carrera.
+        val single = event.singleDay
+        if (single != null && days.any { it.id == single.id }) return single
+        if (kind == UpcomingMaterialKind.TV) {
+            // Vueltas aún no iniciadas o días sin etapa: primera jornada pendiente con TV (p. ej. Etapa 1).
+            return days.firstOrNull { it.id !in resultDayIds && it.dateKey > todayKey }
+                ?: days.firstOrNull { it.dateKey >= todayKey }
+                ?: days.lastOrNull()
+        }
+        return null
     }
 
     // MARK: - Último material: Vídeos, nada o TV
@@ -819,10 +992,12 @@ object UpcomingLogic {
     private fun videosMaterial(): UpcomingMaterial =
         UpcomingMaterial(UpcomingMaterialKind.VIDEOS, LocaleHolder.t("Vídeos", "Videos"))
 
-    /** Ciclocross completa: todas sus categorías canceladas o con clasificación publicada. */
-    fun cxComplete(race: CxRace): Boolean =
-        race.categories.isNotEmpty() &&
-            race.categories.all { it.isCancelled || it.resultsStatus in CyclocrossLogic.publishedResultsStatuses }
+    /** Ciclocross completa: no cancelada, con al menos una categoría activa y todas con clasificación publicada. */
+    fun cxComplete(race: CxRace): Boolean {
+        if (race.isCancelled) return false
+        val active = race.categories.filterNot { it.isCancelled }
+        return active.isNotEmpty() && active.all { it.resultsStatus in CyclocrossLogic.publishedResultsStatuses }
+    }
 
     /**
      * Fin de la ventana CX: inicio más duración de la última categoría no cancelada
@@ -853,6 +1028,21 @@ object UpcomingLogic {
     private fun roadDaysComplete(liveDays: List<UpcomingRoadDay>, resultDayIds: Set<String>): Boolean =
         liveDays.isNotEmpty() && liveDays.all { it.id in resultDayIds }
 
+    /** Prueba completa teniendo en cuenta si en una vuelta aún faltan días por publicar hasta `endDate`. */
+    private fun roadEventComplete(event: UpcomingRoadEvent, resultDayIds: Set<String>, todayKey: String): Boolean {
+        if (!roadDaysComplete(event.liveDays, resultDayIds)) return false
+        if (!event.isStageRace) return true
+        return todayKey >= event.endDate || event.days.any { it.dateKey >= event.endDate }
+    }
+
+    private fun roadTodayLiveStages(event: UpcomingRoadEvent, todayKey: String): List<UpcomingRoadDay> =
+        event.liveDays.filter { it.dateKey == todayKey }
+
+    private fun roadTodayStagesFinished(event: UpcomingRoadEvent, resultDayIds: Set<String>, todayKey: String): Boolean {
+        val todayLive = roadTodayLiveStages(event, todayKey)
+        return todayLive.isNotEmpty() && todayLive.all { it.id in resultDayIds }
+    }
+
     /** Carreras de carretera completas (por raceId). Ninguna si no se leyeron las clasificaciones. */
     fun roadCompleteRaceIds(days: List<UpcomingRoadDay>, resultDayIds: Set<String>?): Set<String> {
         if (resultDayIds == null) return emptySet()
@@ -878,10 +1068,10 @@ object UpcomingLogic {
         return !now.isBefore(finish)
     }
 
-    private fun roadEndMedia(event: UpcomingRoadEvent, media: UpcomingMediaFacts): EndMedia {
+    private fun roadEndMedia(event: UpcomingRoadEvent, media: UpcomingMediaFacts, todayKey: String): EndMedia {
         // Sin clasificaciones leídas no se sabe si la prueba está completa: queda la TV de siempre.
         val resultDayIds = media.roadResultDayIds ?: return EndMedia.TV
-        val complete = roadDaysComplete(event.liveDays, resultDayIds)
+        val complete = roadEventComplete(event, resultDayIds, todayKey)
         val videoDayIds = media.roadVideoDayIds
         if (complete && videoDayIds != null && event.days.any { it.id in videoDayIds }) return EndMedia.VIDEOS
         if (!complete && roadWindowClosed(event, media.now)) return EndMedia.NONE
@@ -1021,6 +1211,7 @@ object UpcomingLogic {
         return when {
             diff == 0 -> LocaleHolder.t("Hoy", "Today")
             diff == 1 -> LocaleHolder.t("Mañana", "Tomorrow")
+            diff == 2 -> LocaleHolder.t("Pasado mañana", "In 2 days")
             diff == -1 -> LocaleHolder.t("Hace 1 día", "1 day ago")
             diff > 0 -> LocaleHolder.t("En $diff días", "In $diff days")
             else -> LocaleHolder.t("Hace ${-diff} días", "${-diff} days ago")

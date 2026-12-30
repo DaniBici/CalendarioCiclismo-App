@@ -239,7 +239,7 @@
     <string name="startlist_error_title">Error de carga</string>
     <string name="startlist_error_unknown">Error desconocido</string>
     <string name="startlist_empty">No hay inscritos registrados</string>
-    <string name="startlist_download_pdf">Descargar PDF</string>
+    <string name="startlist_download_pdf">Lista PDF</string>
     <string name="startlist_pdf_error">No se pudo generar el PDF. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="startlist_label_teams">Equipos</string>
     <string name="startlist_label_riders_male">Corredores</string>

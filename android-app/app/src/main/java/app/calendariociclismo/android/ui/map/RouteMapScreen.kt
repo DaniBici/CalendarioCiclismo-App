@@ -77,6 +77,8 @@ import app.calendariociclismo.android.ui.stage.OfflineAccessAlert
 import app.calendariociclismo.android.ui.stage.StageHeaderContext
 import app.calendariociclismo.android.ui.stage.StageHeader
 import app.calendariociclismo.android.ui.stage.StageData
+import app.calendariociclismo.android.ui.stage.ProfileThemeColors
+import app.calendariociclismo.android.ui.stage.ProfileThemes
 import app.calendariociclismo.android.ui.theme.colorFromHex
 import app.calendariociclismo.android.util.LatLng
 import app.calendariociclismo.android.util.LocaleHolder
@@ -123,22 +125,25 @@ import org.maplibre.android.geometry.LatLng as MlLatLng
 
 // ─── Colores (espejo del perfil y del pin de iOS) ─────────────────
 
-private val ColorSummit = Color(0xFFC53030)
-private val ColorBonusSprint = Color(0xFFF9AB00)
-private val ColorSprint = Color(0xFF0F9D58)
-private val ColorSplit = Color(0xFF00838F)
-private val ColorCobblestone = Color(0xFFB0B0B0)
-private val ColorSterrato = Color(0xFFC8A870)
-private val ColorStart = Color(0xFF0F9D58)
-private val ColorFinish = Color(0xFFC53030)
+private val ColorSplit = Color(0xFF1A5CA8)
+private val ColorCobblestone = Color(0xFF8C8C8C)
+private val ColorSterrato = Color(0xFFC4975A)
+private val ColorStart = Color(0xFF3DBA6F)
+private val ColorFinish = Color(0xFFE63D3D)
 
-private fun waypointColor(type: String): Color = when (type) {
-    "bonus_sprint" -> ColorBonusSprint
-    "intermediate_sprint" -> ColorSprint
+private fun waypointColor(type: String, theme: ProfileThemeColors): Color = when (type) {
+    "bonus_sprint" -> theme.bonus
+    "intermediate_sprint" -> theme.sprint
     "intermediate_split" -> ColorSplit
     "cobblestone" -> ColorCobblestone
     "sterrato" -> ColorSterrato
     else -> Color.Gray
+}
+
+private fun waypointGlyphColor(type: String, theme: ProfileThemeColors): Color = when (type) {
+    "bonus_sprint" -> theme.bonusText
+    "intermediate_sprint" -> theme.sprintText
+    else -> Color.White
 }
 
 private fun summitGlyph(category: String?): String = when (category) {
@@ -230,7 +235,7 @@ fun RouteMapScreen(rdId: String, navController: NavHostController) {
         if (parsed.size < 2) { state = LoadState.ERROR; return@LaunchedEffect }
 
         points = parsed
-        markers = buildMarkers(context, rd, parsed)
+        markers = buildMarkers(context, rd, race, parsed)
         // La capa del tiempo se lee antes de pintar el mapa: así el estilo se carga una vez.
         weatherLayer = if (rd.isCancelledDay) null else runCatching {
             withTimeoutOrNull(4_000) { app.supabaseService.raceWeatherMapByRaceDay(rdId) }
@@ -294,6 +299,7 @@ fun RouteMapScreen(rdId: String, navController: NavHostController) {
             BottomSheetScaffold(
                 scaffoldState = sheetState,
                 sheetPeekHeight = 150.dp,
+                sheetContainerColor = MaterialTheme.colorScheme.surface,
                 sheetContent = { KeyPointsSheet(rd, selection, onRowTap) },
             ) { _ ->
                 Box(Modifier.fillMaxSize()) {
@@ -443,7 +449,7 @@ private fun WeatherMarkerChip(m: RaceWeatherMarker, bearing: Float, modifier: Mo
             Icon(weatherIconFor(cond, night), contentDescription = null, modifier = Modifier.size(20.dp))
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("$temp°", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("$temp°", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Icon(
                         CCIcons.ArrowUp, contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -510,13 +516,13 @@ private fun WeatherBar(layer: RaceWeatherMapLayer?, darkTheme: Boolean) {
                                 withStyle(link) { append(LocaleHolder.t("Datos de MET Norway", "Data from MET Norway")) }
                                 if (time != null) append(LocaleHolder.t(", previsión de las $time", ", forecast issued at $time"))
                             },
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             modifier = Modifier.clickable { uri.openUri("https://www.met.no/en") },
                         )
                     }
                     Text(
                         buildAnnotatedString { withStyle(link) { append("© OpenFreeMap © OpenMapTiles © OpenStreetMap") } },
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.clickable { uri.openUri("https://www.openstreetmap.org/copyright") },
                     )
                 }
@@ -527,8 +533,9 @@ private fun WeatherBar(layer: RaceWeatherMapLayer?, darkTheme: Boolean) {
 
 // ─── Proyección de marcadores ─────────────────────────────────────
 
-private fun buildMarkers(ctx: android.content.Context, rd: RaceDay, pts: List<RoutePoint>): List<MapMarker> {
+private fun buildMarkers(ctx: android.content.Context, rd: RaceDay, race: Race?, pts: List<RoutePoint>): List<MapMarker> {
     val result = ArrayList<MapMarker>()
+    val theme = ProfileThemes.colors(ProfileThemes.name(race?.slug, rd.slug))
     val total = rd.distanceKm ?: 0.0
     val summits = (rd.profileSummits ?: emptyList()).filter { it.km != null }
     val isTt = rd.primaryType == "itt" || rd.primaryType == "ttt"
@@ -558,22 +565,24 @@ private fun buildMarkers(ctx: android.content.Context, rd: RaceDay, pts: List<Ro
         val cat = if (s.category != null && s.category != "M") ", ${ctx.getString(R.string.map_cat)} ${s.category}" else ""
         val alt = s.altitude?.let { ", ${formatAltMap(it)}" } ?: ""
         val title = s.name ?: ctx.getString(R.string.profile_climb_fallback)
-        result.add(MapMarker("summit-$km-${s.name}", ll, ColorSummit.toArgb(),
+        result.add(MapMarker("summit-$km-${s.name}", ll, theme.cima.toArgb(),
             summitGlyph(s.category), title, "${km.roundToInt()}$kmUnit$cat$alt"))
     }
     sprints.forEach { w ->
         val km = w.km ?: return@forEach
         val ll = RouteMapLogic.kmToLatLng(pts, km, total) ?: return@forEach
         val label = waypointLabelFor(ctx, w.type)
-        result.add(MapMarker("wp-$km-${w.type}", ll, waypointColor(w.type).toArgb(),
-            waypointMapGlyph(w.type), w.name ?: label, "$label, ${km.roundToInt()}$kmUnit"))
+        result.add(MapMarker("wp-$km-${w.type}", ll, waypointColor(w.type, theme).toArgb(),
+            waypointMapGlyph(w.type), w.name ?: label, "$label, ${km.roundToInt()}$kmUnit",
+            glyphColor = waypointGlyphColor(w.type, theme).toArgb()))
     }
     sectors.forEach { w ->
         val km = w.km ?: return@forEach
         val ll = RouteMapLogic.kmToLatLng(pts, km, total) ?: return@forEach
         val label = waypointLabelFor(ctx, w.type)
-        result.add(MapMarker("sec-$km-${w.type}", ll, waypointColor(w.type).toArgb(),
-            waypointMapGlyph(w.type), w.name ?: label, "$label, ${km.roundToInt()}$kmUnit"))
+        result.add(MapMarker("sec-$km-${w.type}", ll, waypointColor(w.type, theme).toArgb(),
+            waypointMapGlyph(w.type), w.name ?: label, "$label, ${km.roundToInt()}$kmUnit",
+            glyphColor = waypointGlyphColor(w.type, theme).toArgb()))
     }
     return result
 }
@@ -593,17 +602,20 @@ private fun waypointLabelFor(ctx: android.content.Context, type: String): String
 @Composable
 private fun KeyPointsSheet(rd: RaceDay, selection: ProfileSelection, onRowTap: (GuideRow, String) -> Unit) {
     val data = remember(rd) { keyPointsFor(rd) }
+    // La hoja inferior ya es la superficie: sin tarjeta interior para evitar
+    // una caja dentro de otra (mismo criterio que iOS).
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            .padding(bottom = 24.dp),
     ) {
         if (data == null) {
             Text(
                 text = stringResource(R.string.map_key_points_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
         } else {
             KeyPointsPanel(
@@ -613,6 +625,7 @@ private fun KeyPointsSheet(rd: RaceDay, selection: ProfileSelection, onRowTap: (
                 interactive = true,
                 onRowTap = onRowTap,
                 scrollable = false,
+                surface = false,
             )
         }
     }
@@ -726,7 +739,7 @@ private fun MapCompactHeader(raceDay: RaceDay, race: Race?) {
                 )
                 val category = RaceLogic.uciCategoryName(race?.uciCategory)
                 if (category.isNotBlank()) {
-                    Text(category, style = CCText.S13, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                    Text(category, style = CCText.S12, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 }
             }
             val parts = listOfNotNull(raceDay.stageLabel, raceDay.distanceFormatted, raceDay.elevationGainFormatted).filter { it.isNotBlank() }
@@ -734,7 +747,7 @@ private fun MapCompactHeader(raceDay: RaceDay, race: Race?) {
                 Text(
                     text = metaSeparated(parts.joinToString(" · ")),
                     inlineContent = metaSeparatorContent(),
-                    style = CCText.S13,
+                    style = CCText.S12,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -20,10 +20,10 @@ import { stageContextHtml, stageContextTitle } from './stage/context.js';
 import { stageVideoEntries } from './services/stage-videos.js';
 import { stageVideosContextHtml } from './stage/videos-html.js';
 import { stageProfileHtml } from './stage/profile.js';
-import { TEAM_COLUMNS, isWorldTourCategory, resultTeamMark, mixesNationalSelections, teamsForSeason, splitStartlistTeams } from './team-appearance.js';
+import { TEAM_COLUMNS, resultTeamMark, mixesNationalSelections, teamsForSeason, splitStartlistTeams } from './team-appearance.js';
 import { localizedTeamName } from './services/national-team-name.js';
 import { loadNameHistory, riderNameAt } from './rider-name-history.js';
-import { visibleStageClassifications, classificationInventory, classificationLabel, classificationColor, classificationIsUpdating, isTttStageClassification } from './services/race-presentation.js';
+import { visibleStageClassifications, classificationInventory, classificationLabel, classificationColor, classificationIsUpdating, isTttStageClassification, refreshStatusIconHtml } from './services/race-presentation.js';
 import { arrowHtml } from './scroll-rail.js';
 import { flagIconUrl } from './flag-url.js';
 import { riderJerseyHtml } from './jerseys.js';
@@ -34,7 +34,7 @@ import { teamLinkUrl, riderLinkUrl, jornadaUrl } from './shared/urls.js';
 import { findMatchingTeam, normalizeTeamName } from './shared/team-match.js';
 import { raceSideStageList } from './shared/stage-lists.js';
 import { buildActionButtons } from './shared/action-buttons.js';
-import { buildRaceHero, raceLayoutHtml } from './shared/race-header.js';
+import { buildRaceHero, raceHeadcardRouteHtml, raceLayoutHtml } from './shared/race-header.js';
 import { isNoTeamPlaceholderTeam } from './no-team-placeholder.js';
 import { IRM_LABELS, isAbandonIrm, isNonWinnerIrm, irmDescription } from './results/uci-irm.js';
 import { relegationsFor, relegationMarkHtml, relegationValueHtml } from './results/relegations.js';
@@ -55,7 +55,7 @@ export function stageSlugSegment(stageNumber, isEn, suffix = '') {
   return '';
 }
 
-export const statusIcon = kind => `<svg class="res-status-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${kind==='pending'?'<path d="M14 2H6a2 2 0 0 0-2 2v16h8M14 2v6h6M14 2l6 6v3"/><circle cx="17" cy="17" r="5"/><path d="M17 14v3l2 1"/>':kind==='offline'?'<path d="m2 2 20 20M8.5 16.5a5 5 0 0 1 7 0M12 20h.01M3 9a15 15 0 0 1 3-2m4-1a15 15 0 0 1 11 3M6 12a10 10 0 0 1 3-2m5 0a10 10 0 0 1 4 2"/>':'<path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18a8 8 0 0 1-13-2"/>'}</svg>`;
+export const statusIcon = kind => kind==='refresh'?refreshStatusIconHtml:`<svg class="res-status-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${kind==='pending'?'<path d="M14 2H6a2 2 0 0 0-2 2v16h8M14 2v6h6M14 2l6 6v3"/><circle cx="17" cy="17" r="5"/><path d="M17 14v3l2 1"/>':'<path d="m2 2 20 20M8.5 16.5a5 5 0 0 1 7 0M12 20h.01M3 9a15 15 0 0 1 3-2m4-1a15 15 0 0 1 11 3M6 12a10 10 0 0 1 3-2m5 0a10 10 0 0 1 4 2"/>'}</svg>`;
 
 // ── Etapas y clasificación activa ───────────────────────────────────
 /**
@@ -317,7 +317,7 @@ export function resultsPageHtml({ race, stages, active, raceDay, contextDay, con
   // un día la etiqueta "Clasificación final" es redundante (no hay etapas que
   // distinguir) → se omite del subtítulo.
   const heroHtml = buildRaceHero(raceDay || {}, race, { stage: isOneDay ? '' : stageLabel,
-    date: raceDay?.dateKey ? undefined : raceDateRangeText(raceStart, raceEnd) });
+    date: raceDay?.dateKey ? undefined : raceDateRangeText(raceStart, raceEnd), stageHeader: true });
 
   // Barra de pestañas: «Información» · «Resultados» (esta página) · web
   // oficial · inscritos. La pestaña activa enlaza a la propia dirección.
@@ -388,7 +388,7 @@ export function resultsPageHtml({ race, stages, active, raceDay, contextDay, con
   html += '</div>';
   return raceLayoutHtml({
     headerHtml: heroHtml,
-    cardHtml: actionsHtml,
+    cardHtml: raceHeadcardRouteHtml(raceDay, race) + actionsHtml,
     sideHtml: isOneDay ? '' : resultsStageListHtml(race, stages, { canonBase, canonSlug, isEn }),
     mainHtml: html,
   });
@@ -777,9 +777,8 @@ function tttTableHtml(rows, stageRow, { resolver, race, lang, jerseys = null }) 
         <th class="so-th res-th--result">${timeHdr}</th>
       </tr></thead><tbody>`;
 
-  const useJersey = isWorldTourCategory(race?.uciCategory);
   teamRows.forEach((tr, i) => {
-    const teamColors = tr.teamObj ? resultTeamMark(tr.teamObj, mixedTeams, useJersey) : '';
+    const teamColors = tr.teamObj ? resultTeamMark(tr.teamObj, mixedTeams, 'md') : '';
     const nameInner = tr.teamHref
       ? `<a class="so-link" href="${esc(tr.teamHref)}">${esc(tr.teamName)}</a>`
       : esc(tr.teamName || '-');
@@ -1142,7 +1141,7 @@ export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, re
       // Casado → nombre canónico del catálogo + colores/maillot (como la columna
       // Equipo de las clasificaciones individuales); sin casar → el crudo.
       const displayName = localizedTeamName((rowTeamObj && rowTeamObj.name) || riderName, rowTeamObj, isEn);
-      const teamColors = rowTeamObj ? resultTeamMark(rowTeamObj, mixedTeams, isWorldTourCategory(race?.uciCategory)) : '';
+      const teamColors = rowTeamObj ? resultTeamMark(rowTeamObj, mixedTeams, 'md') : '';
       const nameInner = teamHref
         ? `<a class="so-link" href="${esc(teamHref)}">${esc(displayName)}</a>`
         : esc(displayName);
@@ -1165,11 +1164,10 @@ export function classificationHtml(rows, stageRow, { race, raceDay, isOneDay, re
     // Subtítulo de equipo (solo visible en móvil, donde la columna Equipo se
     // oculta) con las franjas del equipo; la columna Equipo de escritorio
     // repite franjas y nombre.
-    const useJersey = isWorldTourCategory(race?.uciCategory);
-    const teamSub = teamName ? `<span class="res-rider-team" translate="no">${resultTeamMark(teamObj, mixedTeams, useJersey)}${esc(teamName)}</span>` : '';
+    const teamSub = teamName ? `<span class="res-rider-team" translate="no">${resultTeamMark(teamObj, mixedTeams, 'sm')}${esc(teamName)}</span>` : '';
     const riderLine = isTeams ? nameLink : riderNameWithJersey(nameLink, r.globalRiderId || fromSl?.globalRiderId, jerseys, lang, r === winnerRow ? null : r.irm);
     const riderCell = `${flagCell}<span class="res-rider-main">${riderLine}${teamSub}</span>`;
-    const teamColors = teamObj ? resultTeamMark(teamObj, mixedTeams, useJersey) : '';
+    const teamColors = teamObj ? resultTeamMark(teamObj, mixedTeams, 'md') : '';
     const teamInner = teamName
       ? (teamHref ? `<a class="so-link res-team-link" href="${esc(teamHref)}">${esc(teamName)}</a>` : esc(teamName))
       : '';

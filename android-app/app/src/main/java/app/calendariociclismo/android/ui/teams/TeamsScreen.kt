@@ -17,6 +17,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import app.calendariociclismo.android.ui.theme.CCRadius
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -123,11 +125,9 @@ private fun TeamsContent(teams: List<TeamsTeam>, onOpenTeam: (String) -> Unit, m
     val adaptiveInfo = rememberAdaptiveLayoutInfo()
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = AdaptiveLayoutPolicy.feedColumns(maxWidth.value - 32f, adaptiveInfo) == 2
-        val showAllDivisions = AdaptiveLayoutPolicy.usesLandscapeDesktopLayout(
-            containerWidthDp = maxWidth.value,
-            containerHeightDp = maxHeight.value,
-            info = adaptiveInfo,
-        )
+        // Toda visualización no móvil (tableta vertical/horizontal, plegable abierto y escritorio):
+        // todas las divisiones a la vez, sin conmutador, como en la web.
+        val showAllDivisions = adaptiveInfo.supportsTwoPanes && maxWidth.value >= AdaptiveLayoutPolicy.TWO_COLUMN_MIN_DP
         val byDivision = remember(teams) {
             TeamsLogic.DIVISIONS.map { div -> div to teams.filter { it.division == div } }
                 .filter { (_, list) -> list.isNotEmpty() }
@@ -147,8 +147,8 @@ private fun TeamsContent(teams: List<TeamsTeam>, onOpenTeam: (String) -> Unit, m
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (showAllDivisions) {
-                // Escritorio / tablet en horizontal (como la web): todas las
-                // divisiones a la vez, sin conmutador y a ancho completo.
+                // Tableta y escritorio (todo lo que no sea móvil, como la web):
+                // todas las divisiones a la vez, sin conmutador y a ancho completo.
                 byDivision.forEachIndexed { index, (div, divTeams) ->
                     item(key = "header_$div", span = { GridItemSpan(maxLineSpan) }) {
                         DivisionHeader(div, divTeams.size, topPadding = if (index == 0) 4.dp else 18.dp)
@@ -177,33 +177,20 @@ private fun TeamsContent(teams: List<TeamsTeam>, onOpenTeam: (String) -> Unit, m
     }
 }
 
-/** Nombre de la división y su número de equipos: «UCI WorldTeams | 17». */
+/** Nombre de la división (sin contador ni metadatos extra). */
 @Composable
 private fun DivisionHeader(division: String, count: Int, topPadding: Dp) {
-    Row(
+    Text(
+        text = TeamsLogic.divisionPluralName(division),
+        style = CCText.S16,
+        fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .padding(top = topPadding)
-            .semantics(mergeDescendants = true) { heading() },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = TeamsLogic.divisionPluralName(division),
-            style = CCText.S16,
-            fontWeight = FontWeight.SemiBold,
-        )
-        MetaSeparator(style = CCText.S16)
-        Text(
-            text = count.toString(),
-            style = CCText.S16,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+            .semantics { heading() },
+    )
 }
 
-/** Cuadro del equipo, con «En duda» si su continuidad no está confirmada, como en Fichajes.
- *  Con maillot, banda neutra a la izquierda para no perder contraste sobre `headerBg`. */
+/** Cuadro del equipo en sus colores: con maillot, banda neutra a la izquierda para no perder contraste sobre `headerBg`. */
 @Composable
 private fun TeamTile(team: TeamsTeam, onOpenTeam: (String) -> Unit) {
     val thumb = team.jerseyThumbUrl
@@ -221,11 +208,7 @@ private fun TeamTile(team: TeamsTeam, onOpenTeam: (String) -> Unit) {
                 }
             }
         },
-        extra = {
-            if (team.continuityDoubt) {
-                TransferStateChip(stringResource(R.string.transfers_team_doubt), TransferChipKind.Doubt, opaque = true)
-            }
-        },
+        extra = {},
     )
 }
 
@@ -257,7 +240,15 @@ internal fun TeamsUnavailable(
                 textAlign = TextAlign.Center,
             )
             if (onRetry != null) {
-                OutlinedButton(onClick = onRetry) { Text(actionLabel) }
+                OutlinedButton(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(CCRadius.Control),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) { Text(actionLabel) }
             }
         }
     }

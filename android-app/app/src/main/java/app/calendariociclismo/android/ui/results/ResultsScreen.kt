@@ -415,10 +415,10 @@ private fun ResultsContent(
                 || it.neutralStartTimeUtc != null || it.averageSpeedKmh != null
                 || it.hasValidTimeLimit
         } == true
-        // Mismo umbral que la ficha de ciclocross: por debajo, el perfil y
-        // los vídeos van bajo la clasificación (iOS: `detailThreshold`).
+        // Mismo umbral que la ficha de ciclocross y la web (`.res-layout--context`):
+        // columna lateral de 280 dp desde 760 dp y de 320 dp desde 1100 dp.
         val adaptiveInfo = rememberAdaptiveLayoutInfo()
-        val showSideContext = AdaptiveLayoutPolicy.usesWideDetail(maxWidth.value, adaptiveInfo) && hasStageContext
+        val showSideContext = AdaptiveLayoutPolicy.usesContextColumn(maxWidth.value, adaptiveInfo) && hasStageContext
         val contextColumnWidth = AdaptiveLayoutPolicy.contextColumnDp(maxWidth.value).dp
         Row(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -553,13 +553,8 @@ private fun ResultsContent(
                     key(activeStage.id) {
                         Box(Modifier.classificationSwipe(classKinds, activeStage.classKind, swipeState) { activeClassKind = it }) {
                           val stageJerseys = remember(data.jerseys, activeStage.id) { data.jerseys.marks(activeStage.id) }
-                          val isWorldTour = remember(data.race.uciCategory) {
-                              val cat = data.race.uciCategory?.trim().orEmpty()
-                              cat == "UWT" || cat == "WWT" || cat.endsWith(".UWT") || cat.endsWith(".WWT")
-                          }
                           CompositionLocalProvider(
                               LocalRiderJerseys provides stageJerseys,
-                              LocalUseResultTeamJerseys provides isWorldTour,
                           ) {
                             ResultsTable(
                                 stage = activeStage,

@@ -36,7 +36,7 @@
 
 /* ── Feed de confirmaciones ─────────────────────────────────────── */
 .tr-feed-day {
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-weight: 600;
   color: var(--text-muted);
   margin: 0;
@@ -64,7 +64,7 @@
     gap: 0.45rem;
     padding: 0.38rem 0.55rem;
     margin-bottom: 0.25rem;
-    font-size: var(--fs-2);
+    font-size: var(--fs-1);
     line-height: 1.25;
   }
   .tr-contract { font-size: var(--fs-1); }
@@ -153,6 +153,14 @@ html.light .tr-contract { color: var(--text-muted); }
   white-space: nowrap;
 }
 
+.tr-chip--arrival {
+  background: var(--badge-neutral-bg);
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
 .tr-chip--rumor {
   background: rgba(245, 158, 11, 0.16);
   /* #d97706 se quedaba en 2.81:1 sobre su propio tinte (WCAG 1.4.3). */
@@ -160,7 +168,15 @@ html.light .tr-contract { color: var(--text-muted); }
 }
 
 html.dark .tr-chip--rumor,
-html:not(.light) .tr-chip--rumor { color: #fbbf24; }
+html:not(.light) .tr-chip--arrival {
+  background: var(--badge-neutral-bg);
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
+.tr-chip--rumor { color: #fbbf24; }
 
 /* Duda ≠ rumor: un rumor es una noticia sin confirmar, una duda es la
    ausencia de noticia. Violeta para que no se lean como el mismo estado. */
@@ -179,7 +195,7 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
   border-radius: var(--radius);
   background: rgba(139, 92, 246, 0.1);
   color: var(--text);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   line-height: 1.4;
 }
 
@@ -196,7 +212,7 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
 .tr-div-btn {
   min-height: var(--control-h-sm);
   padding: 0 0.8rem;
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-family: var(--font-body);
   font-weight: 500;
   color: var(--text-muted);
@@ -211,9 +227,10 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
 .tr-div-btns:is(#trDivBtns, #trFeedBtns) { gap: 0; width: max-content; max-width: 100%; border-radius: var(--radius-sm); overflow: hidden; background: var(--control-bg); }
 .tr-div-btns:is(#trDivBtns, #trFeedBtns) .tr-div-btn { border-radius: 0; }
 .tr-div-btns:is(#trDivBtns, #trFeedBtns) .tr-div-btn + .tr-div-btn { border-left: 1px solid var(--control-sep); }
-/* Equipo de destino del feed con su cuadrado de colores, en línea con el texto
-   para que el recorte con «…» afecte a toda la fila. */
+/* Equipo de destino del feed con su maillot mini (o cuadrado de respaldo), en
+   línea con el texto para que el recorte con «…» afecte a toda la fila. */
 .tr-move .team-stripes { margin-left: 0.15rem; }
+.tr-move .team-mark-jersey { margin: 0 5px 0 2px; vertical-align: -4px; }
 
 .tr-div-btn--active {
   background: var(--segment-active-bg);
@@ -221,13 +238,14 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
   font-weight: 700;
 }
 
-.tr-team-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.tr-team-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--gap-block); }
 .tr-team-card {
   display:flex; align-items:center; justify-content:space-between; gap:10px;
-  min-width:0; min-height:54px; padding:10px 12px; text-align:left;
+  min-width:0; min-height:56px; padding:10px 12px; text-align:left;
   background:var(--bg-card); color:var(--text);
   border:0; border-radius: var(--radius); box-shadow: var(--card-shadow);
   font: 600 var(--fs-3)/1.35 var(--font-body); cursor:pointer; text-decoration:none;
+  transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 /* Solo con ratón y sin el color del fondo en claro, como .race-card (app.css). */
 @media (hover: hover) and (pointer: fine) {
@@ -235,12 +253,12 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
 }
 .tr-team-card__name { overflow-wrap:anywhere; }
 .tr-team-card__label { min-width:0; }
-.tr-team-card__label .tr-chip { margin:4px 0 0; font-size: var(--fs-1); }
+.tr-team-card__label .tr-chip { margin:4px 0 0; font-size: var(--fs-1); align-self: flex-start; }
 /* Sobre el color del equipo el violeta translúcido no se leía: su tinte, sobre la superficie de tarjeta. */
-.tr-team-card__label .tr-chip--doubt { background:linear-gradient(rgba(139,92,246,.16),rgba(139,92,246,.16)),var(--bg-card); }
+.tr-team-card__label .tr-chip--doubt { align-self: flex-start; background:linear-gradient(rgba(139,92,246,.16),rgba(139,92,246,.16)),var(--bg-card); }
 .tr-team-chevron { flex:none; font-size: var(--fs-5); opacity: 0.75; }
-/* Maillot a la izquierda en las losetas de equipo (Fichajes y portada de Equipos),
-   sobre fondo neutro del tema (--bg-card). Sin maillot, la tarjeta queda igual. */
+/* Maillot 3D a la izquierda en las losetas de equipo (Fichajes y Equipos),
+   sobre banda neutra del tema (--bg-card) para contrastar sobre el color del equipo. */
 .tr-team-card--leading { padding: 0; gap: 0; overflow: hidden; align-items: stretch; }
 .eq-tile-jersey {
   flex: none;
@@ -253,6 +271,10 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
   box-sizing: border-box;
 }
 .eq-tile-jersey img { display: block; height: 44px; width: auto; max-width: 100%; object-fit: contain; }
+@media (max-width:760px) {
+  .eq-tile-jersey { width: 44px; padding: 4px; }
+  .eq-tile-jersey img { height: 36px; }
+}
 .tr-team-card--leading .tr-team-card__label {
   flex: 1 1 auto;
   min-width: 0;
@@ -293,7 +315,7 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
 
 .tr-team-header__cat {
   color: var(--text-muted);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
 }
 
 .tr-team-sections section { margin-top: 0.25rem; }
@@ -308,7 +330,7 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
 .tr-team-header__top { display:flex; align-items:baseline; gap:12px; }
 .tr-team-header__top .tr-team-header__name { flex:1 1 auto; min-width:0; }
 .tr-team-header__cat { margin-left:auto; flex:none; white-space:nowrap; }
-.tr-team-header__facts { display:flex; align-items:center; flex-wrap:wrap; gap:2px 6px; font-size: var(--fs-2); }
+.tr-team-header__facts { display:flex; align-items:center; flex-wrap:wrap; gap:2px 6px; font-size: var(--fs-1); }
 .tr-team-header__sep { color:var(--text-muted); }
 .tr-team-header .meta-sep { background: currentColor; opacity: 0.55; }
 .tr-team-header__cat-short { display: none; }
@@ -334,10 +356,6 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
 .tr-team-col>section { min-width:0; margin-top:0; }
 .tr-team-col>section ~ section { padding-top:1.75rem; }
 .tr-team-sections .tr-section-title { margin-top:0; }
-/* Conservar el ancho de las antiguas columnas cuando cabían tres. */
-@media (min-width:1146px) {
-  .tr-main:has(#trTeamView:not([hidden])) { width:calc((var(--page-width) - 48px) / 3 * 2 + 24px); }
-}
 .tr-div-btn { font-weight:600; }
 .tr-div-btn--active { font-weight:700; }
 @media (max-width:760px) { .tr-team-sections { grid-template-columns:1fr; } }
@@ -404,40 +422,11 @@ html:not(.light) .tr-chip--doubt { color: #a78bfa; }
   display: inline-flex;
   align-items: center;
   gap: 0.4em;
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 400;
   color: var(--text-muted);
 }
-.tr-team-header__count { font-size: var(--fs-2); color: inherit; opacity: 0.8; }
-
-/* ── Tintes de la plantilla por años de contrato ────────────────── */
-/* Verde = 2 años o más de margen, amarillo = 1, rojo = vence este año. Pálido
-   para los que continúan, fuerte para las llegadas. La leyenda (.tr-legend) va
-   bajo las listas del equipo. El texto (--text) sobre cada tinte pasa 4,5:1
-   en los dos temas. Mismo reparto de temas que tokens.css. */
-:root {
-  --tr-green-pale: #12301c;   --tr-green-strong: #1f5a2c;
-  --tr-yellow-pale: #3a3512;  --tr-yellow-strong: #5c5217;
-  --tr-red-pale: #3d1b1b;     --tr-red-strong: #6b2424;
-}
-html.light {
-  --tr-green-pale: #e3f9e0;   --tr-green-strong: #8dfe96;
-  --tr-yellow-pale: #fcf8db;  --tr-yellow-strong: #fef18d;
-  --tr-red-pale: #fcdbdb;     --tr-red-strong: #f9a8a8;
-}
-@media (prefers-color-scheme: light) {
-  html:not(.dark) {
-    --tr-green-pale: #e3f9e0;   --tr-green-strong: #8dfe96;
-    --tr-yellow-pale: #fcf8db;  --tr-yellow-strong: #fef18d;
-    --tr-red-pale: #fcdbdb;     --tr-red-strong: #f9a8a8;
-  }
-}
-.tr-tint--green  { background: var(--tr-green-pale); }
-.tr-tint--yellow { background: var(--tr-yellow-pale); }
-.tr-tint--red    { background: var(--tr-red-pale); }
-.tr-tint--green.tr-tint--strong  { background: var(--tr-green-strong); }
-.tr-tint--yellow.tr-tint--strong { background: var(--tr-yellow-strong); }
-.tr-tint--red.tr-tint--strong    { background: var(--tr-red-strong); }
+.tr-team-header__count { font-size: var(--fs-1); color: inherit; opacity: 0.8; }
 
 /* ── Orden de la plantilla ──────────────────────────────────────── */
 /* Título con el conmutador de orden a la derecha (A-Z o lápiz sobre hoja). El
@@ -448,17 +437,6 @@ html.light {
 .tr-sort-toggle { display:inline-flex; align-items:center; justify-content:center; min-width:28px; min-height:28px; margin-block:-6px; padding:4px; border:0; border-radius:var(--radius-sm); background:transparent; color:var(--text-muted); cursor:pointer; }
 .tr-sort-toggle:hover { background:var(--hover-bg); color:var(--text); }
 .tr-sort-toggle:focus-visible { outline:2px solid var(--accent-text); outline-offset:2px; }
-
-/* ── Leyenda de colores ─────────────────────────────────────────── */
-.tr-legend { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; margin-top:1.75rem; font-size:var(--fs-2); color:var(--text-muted); }
-.tr-legend__label { font-weight:600; }
-.tr-legend__item { display:inline-flex; align-items:center; gap:6px; }
-.tr-legend__swatch { width:12px; height:12px; flex:none; border:1px solid var(--border); }
-/* En una columna, centrada, como en las apps. */
-@media (max-width:760px) {
-  .tr-legend { justify-content:center; }
-  .tr-legend__sep { display:none; }
-}
 
 /* Controles con superficie: la sombra de tarjeta los separa del fondo, también en claro. */
 .filter-menu-btn.tr-div-btn, .tr-div-btns:is(#trDivBtns, #trFeedBtns) { box-shadow: var(--card-shadow); }

@@ -13,6 +13,7 @@ import { setMeta, setMetaProperty, setRaceRobots, setHreflangPair } from './shar
 import { mountMobileTopbar } from './shared/mobile-topbar.js';
 import { cargarAlcance } from './equipos-alcance.js';
 import { t, getLang, initI18n } from './i18n.js';
+import { bindRoadBack, roadUpcomingUrl } from './shared/road-back.js';
 import { generateStartlistPDF, preload as preloadPDF } from './inscritos-pdf.js';
 import { resolveStartlistRace, loadStartlistData, startlistHeroInfo, startlistPdfOptions } from './startlist/data.js';
 import { setupRiderTooltips } from './rider-tooltip.js';
@@ -137,27 +138,29 @@ async function init() {
   const siteName = t('seo.siteName');
   const provisionalNote = race.startlistProvisional ? t('startlist.provisionalNote') : '';
   const isFemale = race.gender === 'female';
-  // ES: «Vuelta a España 2026: dorsales y corredores inscritos». Paridad con gen_og_pages.py.
+  // Paridad con gen_og_pages.py y tools/publicacion/head.mjs.
   const riderPhraseEs = isFemale ? 'corredoras inscritas' : 'corredores inscritos';
   const titleTailEs = race.startlistProvisional ? 'lista provisional de inscritos' : `dorsales y ${riderPhraseEs}`;
+  const titleTailEn = race.startlistProvisional ? 'provisional startlist' : 'startlist and race numbers';
+  const heroEn = `${raceName} ${year}`.trim();
   const title = _isEn
-    ? `${inscritosLabel} - ${raceName} ${fechaParentesis} - ${siteName}`
+    ? `${heroEn}: ${titleTailEn} - ${siteName}`
     : `${raceSearchName(race, raceName)} ${year}: ${titleTailEs} - ${siteName}`;
   const nameConArt = conArticulo(raceName, nameWithOrig, art);
   let description;
   if (_isEn) {
     description = (totalRiders > 0 && totalTeams > 0)
-      ? `Startlist with ${totalTeams} teams and ${totalRiders} riders for ${raceName} ${fechaParentesis}${provisionalNote}. Dorsals and participants.`
-      : totalRiders > 0
-        ? `Startlist with ${totalRiders} riders for ${raceName} ${fechaParentesis}${provisionalNote}. Dorsals and participants.`
-        : `Startlist of teams and riders for ${raceName} ${fechaParentesis}${provisionalNote}. Dorsals and participants.`;
+      ? `Startlist of ${totalTeams} teams and ${totalRiders} riders for ${heroEn}${provisionalNote}. Race numbers and participants.`
+      : totalTeams > 0
+        ? `Startlist of ${totalTeams} teams for ${heroEn}${provisionalNote}. Race numbers and participants.`
+        : `Startlist of teams and riders for ${heroEn}${provisionalNote}. Race numbers and participants.`;
   } else {
     const riderPhrase = riderPhraseEs;
     description = (totalRiders > 0 && totalTeams > 0)
-      ? `Lista de ${totalTeams} equipos y ${totalRiders} ${riderPhrase} en ${nameConArt} ${fechaParentesis}${provisionalNote}. Dorsales y participantes.`
+      ? `Lista de ${totalTeams} equipos y ${totalRiders} ${riderPhrase} en ${nameConArt} ${year}${provisionalNote}. Dorsales y participantes.`
       : totalRiders > 0
-        ? `Lista de ${totalRiders} ${riderPhrase} en ${nameConArt} ${fechaParentesis}${provisionalNote}. Dorsales y participantes.`
-        : `Lista de equipos y ${riderPhrase} en ${nameConArt} ${fechaParentesis}${provisionalNote}. Dorsales y participantes.`;
+        ? `Lista de ${totalRiders} ${riderPhrase} en ${nameConArt} ${year}${provisionalNote}. Dorsales y participantes.`
+        : `Lista de equipos y ${riderPhrase} en ${nameConArt} ${year}${provisionalNote}. Dorsales y participantes.`;
   }
 
   // Keywords: mismas de competición + específicas de inscritos
@@ -202,7 +205,7 @@ async function init() {
     ? `${origin}${_canonBase}${encodeURIComponent(_canonSlug)}/`
     : location.href.split('?')[0];
   setMetaProperty('og:url', canonicalUrl);
-  setRaceRobots(race);
+  if (totalTeams > 0) setRaceRobots(race); else setMeta('robots', 'noindex, follow');
   let canonEl = document.querySelector('link[rel="canonical"]');
   if (!canonEl) { canonEl = document.createElement('link'); canonEl.rel = 'canonical'; document.head.appendChild(canonEl); }
   canonEl.href = canonicalUrl;
@@ -240,18 +243,11 @@ async function init() {
     ldBc.textContent = JSON.stringify(crumbs);
   }
 
-  // Back button — return to referring page if from same origin, else to competicion
-  const backBtn = document.getElementById('backBtn');
-  if (backBtn) {
-    const referrer = document.referrer;
-    const sameOrigin = referrer && new URL(referrer, location.href).origin === location.origin;
-    if (sameOrigin && referrer) {
-      backBtn.href = referrer;
-      backBtn.addEventListener('click', (e) => { e.preventDefault(); history.back(); });
-    } else if (racePage) {
-      backBtn.href = raceUrl(race);
-    }
-  }
+  // Back button — evita volver a Próximas/Hoy de ciclocross.
+  bindRoadBack(document.getElementById('backBtn'), {
+    lang: getLang(),
+    fallback: racePage ? raceUrl(race) : roadUpcomingUrl(getLang()),
+  });
 
   // Render: la página generada en el build con el mismo HTML se conserva
   // (js/html-fingerprint.js) y solo se montan el tooltip y el botón del PDF.
@@ -262,11 +258,32 @@ async function init() {
   });
   applyPrerenderedHtml(content, html);
   if (oneDayRd) bindIcalButton(content, oneDayRd, race);
+  const bibBtn = document.getElementById('btnBuscaDorsal');
+  const openBibSearch = async (anchorBtn) => {
+    const { toggleBibSearch } = await import('./bib-search.js');
+    toggleBibSearch(anchorBtn, race);
+  };
+  if (bibBtn) {
+    bibBtn.addEventListener('click', () => { openBibSearch(bibBtn); });
+  }
+  const topbarActions = [];
+  if (bibBtn) {
+    topbarActions.push({
+      icon: 'search',
+      label: t('stage.bibSearch'),
+      onClick: (event) => { openBibSearch(event.currentTarget); },
+    });
+  }
+  if (document.getElementById('btnDescargarPdf')) {
+    topbarActions.push({
+      icon: 'download',
+      label: t('startlist.downloadPdf'),
+      onClick: () => document.getElementById('btnDescargarPdf')?.click(),
+    });
+  }
   mountMobileTopbar({
     title: getRaceName(race),
-    actions: document.getElementById('btnDescargarPdf')
-      ? [{ icon: 'download', label: t('startlist.downloadPdf'), onClick: () => document.getElementById('btnDescargarPdf')?.click() }]
-      : [],
+    actions: topbarActions,
   });
   enableGcFinalRow(document, race);
 

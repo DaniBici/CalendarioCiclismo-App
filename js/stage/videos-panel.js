@@ -44,8 +44,8 @@ export function bindStageVideos(root) {
   bound.add(root);
   bindVideoFacades(root);
   root.addEventListener('click', event => {
-    const link = event.target.closest?.('.video-row--external .video-link');
-    if (link) trackOpen(link.closest('.video-row')?.dataset.kind, link.href);
+    const link = event.target.closest?.('.video-row--external .video-link, .video-card__full');
+    if (link) trackOpen(link.closest('.video-row')?.dataset.kind || 'full', link.href);
   });
   root.addEventListener('toggle', event => {
     const fold = event.target;
@@ -103,6 +103,38 @@ export function bindVideoCards(root) {
   if (!root || boundCards.has(root)) return;
   boundCards.add(root);
   bindStageVideos(root);
+  const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 761px)') : { matches: false };
+  let observedPanel = null;
+  const syncPanelHeight = () => {
+    const openCard = wide.matches ? root.querySelector('details.video-card[open]') : null;
+    const panel = openCard?.querySelector('.video-card__panel') || null;
+    if (panel !== observedPanel) {
+      if (observedPanel) panelObserver?.unobserve(observedPanel);
+      observedPanel = panel;
+      if (panel) panelObserver?.observe(panel);
+    }
+    if (!panel) {
+      document.documentElement?.style.removeProperty('--videos-open-h');
+      return;
+    }
+    const bodyTop = panel.parentElement?.offsetTop || 0;
+    document.documentElement?.style.setProperty('--videos-open-h', `${Math.ceil(bodyTop + panel.offsetHeight + 24)}px`);
+  };
+  const panelObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncPanelHeight) : null;
+  wide.addEventListener?.('change', () => {
+    if (!wide.matches) root.querySelectorAll('details.video-card--single[open]').forEach(card => { card.open = false; });
+    syncPanelHeight();
+  });
+  root.addEventListener('click', event => {
+    const summary = event.target.closest?.('details.video-card > summary');
+    if (!summary || event.target.closest?.('a')) return;
+    const card = summary.parentElement;
+    // En móvil, la tarjeta de emisión única no despliega cuerpo; desde 761 px,
+    // volver a pulsar la carrera activa la mantiene abierta en el panel derecho.
+    if ((!wide.matches && card.classList.contains('video-card--single')) || (wide.matches && card.open)) {
+      event.preventDefault();
+    }
+  });
   const openFirstFold = card => {
     const first = card.querySelector('details.video-fold:not([hidden])');
     if (!first || card.querySelector('details.video-fold[open]')) return;
@@ -121,10 +153,14 @@ export function bindVideoCards(root) {
           fold.open = false;
         });
       }
+      syncPanelHeight();
+    } else if (card?.classList?.contains('video-fold')) {
+      syncPanelHeight();
     }
   }, true);
   // La abierta antes de llegar este oyente: su «toggle» ya pasó.
   root.querySelectorAll('details.video-card[open]').forEach(openFirstFold);
+  syncPanelHeight();
 }
 
 /** Con #videos en la dirección, lleva el panel a la vista cuando lo pinta el navegador. */

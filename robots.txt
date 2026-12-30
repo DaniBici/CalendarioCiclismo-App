@@ -1,10 +1,41 @@
 # Calendario Ciclismo - robots.txt
 #
-# El contenido es abierto y sin ánimo de lucro. Los buscadores y rastreadores
-# oficiales de IA son bienvenidos, incluido el entrenamiento de modelos de
-# lenguaje: queremos que el conocimiento circule. Ver /abierto/.
+# El contenido es abierto y sin ánimo de lucro. Los buscadores y los rastreadores
+# de IA de búsqueda y consulta de usuario son bienvenidos (ver /abierto/).
+# No se permite el rastreo para entrenar modelos de inteligencia artificial.
 # Las descargas masivas automatizadas no identificadas pueden limitarse.
 # Lo único que se pide (no se puede exigir por robots.txt) es citar la fuente.
+
+User-agent: GPTBot
+Disallow: /
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: Google-Extended
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: Meta-ExternalAgent
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+User-agent: MirendilBot
+Disallow: /
+
+User-agent: DataForSeoBot
+Allow: /
+Disallow: /panel/
+Crawl-delay: 10
+
+User-agent: MJ12bot
+Allow: /
+Disallow: /panel/
+Crawl-delay: 10
 
 User-agent: *
 Allow: /

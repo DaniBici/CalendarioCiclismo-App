@@ -1,0 +1,2695 @@
+{
+ "api": "metarace.report",
+ "apiversion": "1.3.1",
+ "libversion": "2.1.22a1",
+ "report": {
+  "canonical": "./ME_RR_result.json",
+  "customlinks": [],
+  "eventid": null,
+  "indexlink": null,
+  "keywords": [],
+  "meetcode": null,
+  "nextlink": null,
+  "pagemarks": false,
+  "prevlink": null,
+  "provisional": false,
+  "reportstatus": "final",
+  "resultlink": null,
+  "sections": [
+   "result",
+   "resultmeta",
+   "break",
+   "decisions",
+   "laptimes"
+  ],
+  "serialno": "1768129038",
+  "shortname": null,
+  "startlink": "ME_RR_startlist",
+  "strings": {
+   "commstr": "PCP: Greg Griffiths",
+   "datestr": "Date: Sunday, 11th January, 2026",
+   "diststr": "Distance: 176.0\u2006km",
+   "docstr": "Kings Park, Perth",
+   "host": "",
+   "orgstr": "Organiser: AusCycling",
+   "subtitle": "Men Elite Road Race",
+   "timestamp": "Sunday, January 11 2026 6:57:18\u2006pm",
+   "title": "Westbridge Funds Road National Championships",
+   "watermark": "Report: 1.3.1; Library: 2.1.22a1; Template: 20250710 'Generic Mid-Title A4 Paper' "
+  }
+ },
+ "sections": {
+  "break": {
+   "sectionid": "break",
+   "threshold": null,
+   "type": "pagebreak"
+  },
+  "decisions": {
+   "bullet": "\u2022",
+   "colheader": null,
+   "count": 2,
+   "footer": null,
+   "heading": "Decisions of the commissaires panel",
+   "height": 40.53543307086614,
+   "lines": [
+    [
+     null,
+     "Team Brennan. rule 2.12.007 6.3. Breach of regulations concerning vehicle movements. Failure to comply with instructions of the commissaires and race organisation. Fine $400CHF."
+    ],
+    [
+     null,
+     "Team Roojai Insurance Winspace. Rule 2.12.007 6.3. Breach of regulations concerning vehicle movements. Failure to comply with instructions of the commissaires and race organisation. Fine $400CHF."
+    ]
+   ],
+   "sectionid": "decisions",
+   "status": null,
+   "subheading": null,
+   "type": "bullet",
+   "units": null
+  },
+  "laptimes": {
+   "absolute": false,
+   "colheader": [
+    "",
+    "",
+    "",
+    "lap",
+    "avg",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13"
+   ],
+   "count": 85,
+   "finish": "PT18H57M13.572S",
+   "footer": null,
+   "heading": "Lap Times",
+   "height": 1112.0314960629921,
+   "lines": [
+    {
+     "average": "PT18M07S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M26S",
+     "laps": [
+      "PT17M31S",
+      "PT17M50S",
+      "PT17M22S",
+      "PT19M58S",
+      "PT19M47S",
+      "PT19M19S",
+      "PT18M25S",
+      "PT17M34S",
+      "PT18M28S",
+      "PT17M33S",
+      "PT17M30S",
+      "PT17M18S",
+      "PT16M52S"
+     ],
+     "name": "P. EDDY",
+     "no": "41",
+     "place": "1",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M07S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M26S",
+     "laps": [
+      "PT17M42S",
+      "PT17M31S",
+      "PT17M37S",
+      "PT19M51S",
+      "PT19M49S",
+      "PT19M17S",
+      "PT18M26S",
+      "PT17M36S",
+      "PT18M26S",
+      "PT17M31S",
+      "PT17M33S",
+      "PT17M29S",
+      "PT16M40S"
+     ],
+     "name": "L. PLAPP",
+     "no": "2",
+     "place": "2",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M07S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M35S",
+     "laps": [
+      "PT17M37S",
+      "PT17M31S",
+      "PT17M47S",
+      "PT19M47S",
+      "PT19M45S",
+      "PT19M18S",
+      "PT18M28S",
+      "PT17M38S",
+      "PT18M23S",
+      "PT17M33S",
+      "PT17M32S",
+      "PT17M26S",
+      "PT16M49S"
+     ],
+     "name": "O. CHAMBERLAIN",
+     "no": "22",
+     "place": "3",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M07S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M35S",
+     "laps": [
+      "PT17M40S",
+      "PT17M36S",
+      "PT17M27S",
+      "PT19M56S",
+      "PT19M49S",
+      "PT19M17S",
+      "PT18M27S",
+      "PT17M37S",
+      "PT18M24S",
+      "PT17M33S",
+      "PT17M31S",
+      "PT17M28S",
+      "PT16M49S"
+     ],
+     "name": "L. COOK",
+     "no": "88",
+     "place": "4",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M07S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M36S",
+     "laps": [
+      "PT17M33S",
+      "PT17M38S",
+      "PT17M32S",
+      "PT19M59S",
+      "PT19M44S",
+      "PT19M20S",
+      "PT18M27S",
+      "PT17M34S",
+      "PT18M26S",
+      "PT17M32S",
+      "PT17M32S",
+      "PT17M28S",
+      "PT16M50S"
+     ],
+     "name": "M. DINHAM",
+     "no": "25",
+     "place": "5",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M07S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M36S",
+     "laps": [
+      "PT17M40S",
+      "PT17M33S",
+      "PT17M38S",
+      "PT19M50S",
+      "PT19M50S",
+      "PT19M15S",
+      "PT18M27S",
+      "PT17M37S",
+      "PT18M25S",
+      "PT17M32S",
+      "PT17M33S",
+      "PT17M28S",
+      "PT16M50S"
+     ],
+     "name": "B. GILMORE",
+     "no": "17",
+     "place": "6",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M08S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M38S",
+     "laps": [
+      "PT17M37S",
+      "PT17M33S",
+      "PT17M44S",
+      "PT16M58S",
+      "PT18M10S",
+      "PT18M45S",
+      "PT18M54S",
+      "PT18M55S",
+      "PT18M52S",
+      "PT18M20S",
+      "PT18M52S",
+      "PT18M13S",
+      "PT16M46S"
+     ],
+     "name": "A. CHRISTIE-JOHNSTON",
+     "no": "12",
+     "place": "7",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M08S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M41S",
+     "laps": [
+      "PT17M40S",
+      "PT17M41S",
+      "PT17M32S",
+      "PT16M59S",
+      "PT18M09S",
+      "PT18M44S",
+      "PT18M54S",
+      "PT18M56S",
+      "PT18M52S",
+      "PT18M20S",
+      "PT18M53S",
+      "PT18M06S",
+      "PT16M54S"
+     ],
+     "name": "C. BETTLES",
+     "no": "30",
+     "place": "8",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M08S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M48S",
+     "laps": [
+      "PT17M33S",
+      "PT17M35S",
+      "PT17M42S",
+      "PT19M50S",
+      "PT19M47S",
+      "PT19M18S",
+      "PT18M26S",
+      "PT17M34S",
+      "PT18M26S",
+      "PT17M34S",
+      "PT17M33S",
+      "PT17M28S",
+      "PT17M02S"
+     ],
+     "name": "A. MACKELLAR",
+     "no": "23",
+     "place": "9",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M09S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M52S",
+     "laps": [
+      "PT17M33S",
+      "PT17M37S",
+      "PT17M33S",
+      "PT19M59S",
+      "PT19M51S",
+      "PT19M12S",
+      "PT18M27S",
+      "PT17M35S",
+      "PT18M24S",
+      "PT17M35S",
+      "PT17M30S",
+      "PT17M29S",
+      "PT17M05S"
+     ],
+     "name": "K. RICHARDS",
+     "no": "32",
+     "place": "10",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M09S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H55M56S",
+     "laps": [
+      "PT17M34S",
+      "PT17M33S",
+      "PT17M44S",
+      "PT17M02S",
+      "PT18M07S",
+      "PT18M46S",
+      "PT18M53S",
+      "PT18M49S",
+      "PT19M02S",
+      "PT18M15S",
+      "PT18M54S",
+      "PT18M06S",
+      "PT17M09S"
+     ],
+     "name": "B. O'CONNOR",
+     "no": "5",
+     "place": "11",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M10S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H56M04S",
+     "laps": [
+      "PT17M35S",
+      "PT17M33S",
+      "PT17M42S",
+      "PT19M53S",
+      "PT19M48S",
+      "PT19M14S",
+      "PT18M27S",
+      "PT17M34S",
+      "PT18M28S",
+      "PT17M33S",
+      "PT17M31S",
+      "PT17M29S",
+      "PT17M18S"
+     ],
+     "name": "K. O'BRIEN",
+     "no": "4",
+     "place": "12",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M10S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H56M04S",
+     "laps": [
+      "PT17M26S",
+      "PT17M50S",
+      "PT17M25S",
+      "PT19M59S",
+      "PT19M47S",
+      "PT19M17S",
+      "PT18M28S",
+      "PT17M37S",
+      "PT18M19S",
+      "PT17M37S",
+      "PT17M32S",
+      "PT17M17S",
+      "PT17M30S"
+     ],
+     "name": "R. PORTER",
+     "no": "6",
+     "place": "13",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M10S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H56M12S",
+     "laps": [
+      "PT17M32S",
+      "PT17M40S",
+      "PT17M38S",
+      "PT17M03S",
+      "PT18M08S",
+      "PT18M46S",
+      "PT18M55S",
+      "PT18M49S",
+      "PT18M57S",
+      "PT18M19S",
+      "PT18M54S",
+      "PT18M12S",
+      "PT17M21S"
+     ],
+     "name": "O. BLEDDYN",
+     "no": "37",
+     "place": "14",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M12S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H56M38S",
+     "laps": [
+      "PT17M32S",
+      "PT17M48S",
+      "PT17M20S",
+      "PT19M59S",
+      "PT19M48S",
+      "PT19M21S",
+      "PT18M25S",
+      "PT17M36S",
+      "PT18M24S",
+      "PT17M31S",
+      "PT17M32S",
+      "PT17M43S",
+      "PT17M39S"
+     ],
+     "name": "J. PLOWRIGHT",
+     "no": "21",
+     "place": "15",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M14S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H57M00S",
+     "laps": [
+      "PT17M26S",
+      "PT17M43S",
+      "PT17M46S",
+      "PT19M44S",
+      "PT19M08S",
+      "PT19M01S",
+      "PT19M24S",
+      "PT17M37S",
+      "PT18M23S",
+      "PT17M33S",
+      "PT17M33S",
+      "PT17M41S",
+      "PT18M00S"
+     ],
+     "name": "F. BROWNING",
+     "no": "33",
+     "place": "16",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M14S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H57M01S",
+     "laps": [
+      "PT17M32S",
+      "PT17M46S",
+      "PT17M36S",
+      "PT19M05S",
+      "PT19M29S",
+      "PT19M20S",
+      "PT19M25S",
+      "PT17M37S",
+      "PT18M24S",
+      "PT17M33S",
+      "PT17M30S",
+      "PT17M46S",
+      "PT17M57S"
+     ],
+     "name": "O. STENNING",
+     "no": "84",
+     "place": "17",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M14S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H57M03S",
+     "laps": [
+      "PT17M27S",
+      "PT17M43S",
+      "PT17M29S",
+      "PT20M02S",
+      "PT19M46S",
+      "PT19M21S",
+      "PT18M31S",
+      "PT17M31S",
+      "PT18M24S",
+      "PT17M33S",
+      "PT17M32S",
+      "PT17M45S",
+      "PT17M58S"
+     ],
+     "name": "L. WALSH",
+     "no": "9",
+     "place": "18",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M14S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H57M03S",
+     "laps": [
+      "PT17M41S",
+      "PT17M30S",
+      "PT17M44S",
+      "PT19M46S",
+      "PT19M47S",
+      "PT19M18S",
+      "PT18M28S",
+      "PT17M38S",
+      "PT18M23S",
+      "PT17M35S",
+      "PT17M32S",
+      "PT17M40S",
+      "PT18M03S"
+     ],
+     "name": "B. AGNOLETTO",
+     "no": "20",
+     "place": "19",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M14S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H57M03S",
+     "laps": [
+      "PT17M38S",
+      "PT17M43S",
+      "PT17M31S",
+      "PT16M58S",
+      "PT18M10S",
+      "PT18M45S",
+      "PT18M55S",
+      "PT18M50S",
+      "PT19M02S",
+      "PT18M15S",
+      "PT18M52S",
+      "PT18M21S",
+      "PT18M03S"
+     ],
+     "name": "K. EATHER",
+     "no": "10",
+     "place": "20",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M14S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H57M03S",
+     "laps": [
+      "PT17M36S",
+      "PT17M35S",
+      "PT17M30S",
+      "PT20M03S",
+      "PT19M46S",
+      "PT19M17S",
+      "PT18M32S",
+      "PT17M32S",
+      "PT18M24S",
+      "PT17M33S",
+      "PT17M29S",
+      "PT17M43S",
+      "PT18M04S"
+     ],
+     "name": "M. O'BRIEN",
+     "no": "57",
+     "place": "21",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M14S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H57M05S",
+     "laps": [
+      "PT17M26S",
+      "PT17M44S",
+      "PT17M30S",
+      "PT20M02S",
+      "PT19M44S",
+      "PT19M20S",
+      "PT18M26S",
+      "PT17M37S",
+      "PT18M24S",
+      "PT17M33S",
+      "PT17M32S",
+      "PT17M42S",
+      "PT18M04S"
+     ],
+     "name": "D. HOWSON",
+     "no": "8",
+     "place": "22",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M16S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H57M22S",
+     "laps": [
+      "PT17M39S",
+      "PT17M38S",
+      "PT17M23S",
+      "PT19M59S",
+      "PT19M49S",
+      "PT19M19S",
+      "PT18M27S",
+      "PT17M37S",
+      "PT18M24S",
+      "PT17M33S",
+      "PT17M32S",
+      "PT17M46S",
+      "PT18M16S"
+     ],
+     "name": "C. LEAHY",
+     "no": "42",
+     "place": "23",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M16S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H57M25S",
+     "laps": [
+      "PT17M34S",
+      "PT17M33S",
+      "PT17M43S",
+      "PT17M01S",
+      "PT18M10S",
+      "PT18M44S",
+      "PT18M55S",
+      "PT18M55S",
+      "PT18M57S",
+      "PT18M36S",
+      "PT18M34S",
+      "PT18M19S",
+      "PT18M25S"
+     ],
+     "name": "C. HARPER",
+     "no": "7",
+     "place": "24",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M21S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H58M32S",
+     "laps": [
+      "PT17M39S",
+      "PT17M34S",
+      "PT17M42S",
+      "PT16M57S",
+      "PT18M10S",
+      "PT18M44S",
+      "PT18M56S",
+      "PT18M53S",
+      "PT18M51S",
+      "PT18M13S",
+      "PT17M51S",
+      "PT18M03S",
+      "PT20M57S"
+     ],
+     "name": "L. DURBRIDGE",
+     "no": "1",
+     "place": "25",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M25S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H59M30S",
+     "laps": [
+      "PT17M27S",
+      "PT17M42S",
+      "PT17M42S",
+      "PT17M00S",
+      "PT18M10S",
+      "PT18M45S",
+      "PT18M56S",
+      "PT18M54S",
+      "PT18M57S",
+      "PT18M16S",
+      "PT18M53S",
+      "PT18M32S",
+      "PT20M18S"
+     ],
+     "name": "Z. MARRIAGE",
+     "no": "18",
+     "place": "26",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M25S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT3H59M30S",
+     "laps": [
+      "PT17M33S",
+      "PT17M42S",
+      "PT17M28S",
+      "PT17M07S",
+      "PT18M10S",
+      "PT18M45S",
+      "PT18M56S",
+      "PT18M54S",
+      "PT18M55S",
+      "PT19M17S",
+      "PT18M32S",
+      "PT17M46S",
+      "PT20M24S"
+     ],
+     "name": "B. CARMAN",
+     "no": "35",
+     "place": "27",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M36S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT4H01M49S",
+     "laps": [
+      "PT17M26S",
+      "PT17M54S",
+      "PT17M32S",
+      "PT19M51S",
+      "PT19M48S",
+      "PT19M15S",
+      "PT18M33S",
+      "PT17M42S",
+      "PT18M14S",
+      "PT17M29S",
+      "PT17M35S",
+      "PT17M53S",
+      "PT22M36S"
+     ],
+     "name": "T. LANE WELSH",
+     "no": "14",
+     "place": "28",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M36S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT4H01M49S",
+     "laps": [
+      "PT17M36S",
+      "PT17M32S",
+      "PT17M34S",
+      "PT20M00S",
+      "PT19M45S",
+      "PT19M18S",
+      "PT18M27S",
+      "PT17M37S",
+      "PT18M19S",
+      "PT17M37S",
+      "PT17M32S",
+      "PT17M54S",
+      "PT22M36S"
+     ],
+     "name": "L. BURNS",
+     "no": "34",
+     "place": "29",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M45S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT4H03M39S",
+     "laps": [
+      "PT17M42S",
+      "PT17M31S",
+      "PT17M41S",
+      "PT19M50S",
+      "PT19M45S",
+      "PT19M20S",
+      "PT18M30S",
+      "PT17M30S",
+      "PT18M26S",
+      "PT17M34S",
+      "PT17M32S",
+      "PT18M13S",
+      "PT24M06S"
+     ],
+     "name": "B. QUICK",
+     "no": "28",
+     "place": "30",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M45S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT4H03M39S",
+     "laps": [
+      "PT17M27S",
+      "PT17M44S",
+      "PT17M42S",
+      "PT16M59S",
+      "PT18M10S",
+      "PT18M43S",
+      "PT18M55S",
+      "PT18M50S",
+      "PT19M03S",
+      "PT18M23S",
+      "PT18M44S",
+      "PT19M09S",
+      "PT23M51S"
+     ],
+     "name": "T. SAUNDERS",
+     "no": "43",
+     "place": "31",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M01S",
+     "cat": "ME",
+     "count": 13,
+     "elapsed": "PT4H07M13S",
+     "laps": [
+      "PT17M38S",
+      "PT17M34S",
+      "PT17M39S",
+      "PT17M00S",
+      "PT18M09S",
+      "PT18M47S",
+      "PT18M54S",
+      "PT19M08S",
+      "PT20M03S",
+      "PT19M13S",
+      "PT21M31S",
+      "PT20M39S",
+      "PT20M59S"
+     ],
+     "name": "S. WELSFORD",
+     "no": "24",
+     "place": "32",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 10,
+     "elapsed": "PT3H10M01S",
+     "laps": [
+      "PT17M27S",
+      "PT17M42S",
+      "PT17M34S",
+      "PT19M56S",
+      "PT19M48S",
+      "PT19M17S",
+      "PT19M01S",
+      "PT19M32S",
+      "PT20M05S",
+      "PT19M39S"
+     ],
+     "name": "H. MCKENZIE",
+     "no": "3",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M12S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H55M14S",
+     "laps": [
+      "PT17M42S",
+      "PT17M27S",
+      "PT19M10S",
+      "PT20M17S",
+      "PT20M02S",
+      "PT20M36S"
+     ],
+     "name": "J. MORIARTY",
+     "no": "15",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 11,
+     "elapsed": "PT3H29M01S",
+     "laps": [
+      "PT17M35S",
+      "PT17M33S",
+      "PT17M33S",
+      "PT20M02S",
+      "PT19M50S",
+      "PT19M15S",
+      "PT18M37S",
+      "PT18M33S",
+      "PT19M58S",
+      "PT20M12S",
+      "PT19M53S"
+     ],
+     "name": "F. WALSH",
+     "no": "16",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M01S",
+     "cat": "ME",
+     "count": 3,
+     "elapsed": "PT57M04S",
+     "laps": [
+      "PT17M37S",
+      "PT17M39S",
+      "PT21M49S"
+     ],
+     "name": "C. ADAMS",
+     "no": "26",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M18S",
+     "cat": "ME",
+     "count": 4,
+     "elapsed": "PT1H17M13S",
+     "laps": [
+      "PT17M42S",
+      "PT17M40S",
+      "PT19M06S",
+      "PT22M44S"
+     ],
+     "name": "T. CORNISH",
+     "no": "38",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 10,
+     "elapsed": "PT3H10M00S",
+     "laps": [
+      "PT17M39S",
+      "PT17M43S",
+      "PT17M34S",
+      "PT19M46S",
+      "PT19M52S",
+      "PT19M12S",
+      "PT18M33S",
+      "PT19M04S",
+      "PT20M59S",
+      "PT19M38S"
+     ],
+     "name": "T. SHANNON",
+     "no": "44",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 11,
+     "elapsed": "PT3H29M01S",
+     "laps": [
+      "PT17M36S",
+      "PT17M37S",
+      "PT17M41S",
+      "PT19M48S",
+      "PT19M50S",
+      "PT19M13S",
+      "PT18M39S",
+      "PT18M33S",
+      "PT19M56S",
+      "PT20M13S",
+      "PT19M53S"
+     ],
+     "name": "A. MILLER",
+     "no": "45",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT20M57S",
+     "cat": "ME",
+     "count": 10,
+     "elapsed": "PT3H29M27S",
+     "laps": [
+      "PT17M35S",
+      "PT17M41S",
+      "PT17M40S",
+      "PT19M44S",
+      "PT19M52S",
+      "PT19M13S",
+      "PT18M54S",
+      "PT19M37S",
+      "PT20M05S",
+      "PT19M38S",
+      "PT19M27S"
+     ],
+     "name": "C. FRASER",
+     "no": "46",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M13S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H55M16S",
+     "laps": [
+      "PT17M41S",
+      "PT17M40S",
+      "PT18M49S",
+      "PT20M26S",
+      "PT20M02S",
+      "PT20M38S"
+     ],
+     "name": "B. GREEN",
+     "no": "47",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M13S",
+     "cat": "ME",
+     "count": 10,
+     "elapsed": "PT3H12M12S",
+     "laps": [
+      "PT17M39S",
+      "PT17M41S",
+      "PT17M23S",
+      "PT19M55S",
+      "PT19M09S",
+      "PT19M01S",
+      "PT19M24S",
+      "PT17M59S",
+      "PT20M44S",
+      "PT23M15S"
+     ],
+     "name": "M. MAY",
+     "no": "48",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M01S",
+     "cat": "ME",
+     "count": 3,
+     "elapsed": "PT57M04S",
+     "laps": [
+      "PT17M39S",
+      "PT17M48S",
+      "PT21M36S"
+     ],
+     "name": "B. DAL POZZO",
+     "no": "49",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT17M41S",
+     "cat": "ME",
+     "count": 2,
+     "elapsed": "PT35M22S",
+     "laps": [
+      "PT17M40S",
+      "PT17M42S"
+     ],
+     "name": "M. MCGOVERN",
+     "no": "50",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M06S",
+     "cat": "ME",
+     "count": 7,
+     "elapsed": "PT2H13M42S",
+     "laps": [
+      "PT17M39S",
+      "PT17M35S",
+      "PT17M29S",
+      "PT20M00S",
+      "PT19M45S",
+      "PT19M17S",
+      "PT21M56S"
+     ],
+     "name": "T. CHESTER",
+     "no": "52",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M12S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H55M15S",
+     "laps": [
+      "PT17M41S",
+      "PT17M38S",
+      "PT19M09S",
+      "PT20M08S",
+      "PT20M02S",
+      "PT20M36S"
+     ],
+     "name": "R. SCHUURHUIS",
+     "no": "53",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M13S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H55M16S",
+     "laps": [
+      "PT17M40S",
+      "PT17M40S",
+      "PT19M08S",
+      "PT20M08S",
+      "PT20M03S",
+      "PT20M36S"
+     ],
+     "name": "T. TUDOR",
+     "no": "54",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M13S",
+     "cat": "ME",
+     "count": 10,
+     "elapsed": "PT3H12M09S",
+     "laps": [
+      "PT17M26S",
+      "PT17M50S",
+      "PT17M27S",
+      "PT17M07S",
+      "PT18M10S",
+      "PT18M45S",
+      "PT18M55S",
+      "PT19M34S",
+      "PT21M47S",
+      "PT25M08S"
+     ],
+     "name": "R. TUCKNOTT",
+     "no": "55",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 10,
+     "elapsed": "PT3H10M01S",
+     "laps": [
+      "PT17M36S",
+      "PT17M45S",
+      "PT17M34S",
+      "PT19M47S",
+      "PT19M46S",
+      "PT19M17S",
+      "PT18M59S",
+      "PT19M31S",
+      "PT20M05S",
+      "PT19M39S"
+     ],
+     "name": "A. BARR",
+     "no": "56",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M15S",
+     "cat": "ME",
+     "count": 9,
+     "elapsed": "PT2H53M12S",
+     "laps": [
+      "PT17M37S",
+      "PT17M34S",
+      "PT17M45S",
+      "PT19M48S",
+      "PT19M50S",
+      "PT19M14S",
+      "PT18M58S",
+      "PT19M54S",
+      "PT22M33S"
+     ],
+     "name": "W. CLARK",
+     "no": "58",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M27S",
+     "cat": "ME",
+     "count": 4,
+     "elapsed": "PT1H17M49S",
+     "laps": [
+      "PT17M41S",
+      "PT17M42S",
+      "PT20M37S",
+      "PT21M48S"
+     ],
+     "name": "D. WATTS",
+     "no": "59",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT17M44S",
+     "cat": "ME",
+     "count": 3,
+     "elapsed": "PT53M11S",
+     "laps": [
+      "PT17M40S",
+      "PT17M39S",
+      "PT17M51S"
+     ],
+     "name": "J. DODD",
+     "no": "61",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT17M45S",
+     "cat": "ME",
+     "count": 2,
+     "elapsed": "PT35M31S",
+     "laps": [
+      "PT17M40S",
+      "PT17M50S"
+     ],
+     "name": "J. MAGUIRE",
+     "no": "62",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M12S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H55M15S",
+     "laps": [
+      "PT17M41S",
+      "PT17M40S",
+      "PT17M38S",
+      "PT20M04S",
+      "PT21M37S",
+      "PT20M35S"
+     ],
+     "name": "T. CHEESMAN",
+     "no": "64",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT17M41S",
+     "cat": "ME",
+     "count": 2,
+     "elapsed": "PT35M22S",
+     "laps": [
+      "PT17M38S",
+      "PT17M44S"
+     ],
+     "name": "L. BRITTEN",
+     "no": "65",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 11,
+     "elapsed": "PT3H29M02S",
+     "laps": [
+      "PT17M42S",
+      "PT17M37S",
+      "PT17M38S",
+      "PT19M46S",
+      "PT19M05S",
+      "PT19M01S",
+      "PT19M26S",
+      "PT18M15S",
+      "PT20M27S",
+      "PT20M13S",
+      "PT19M53S"
+     ],
+     "name": "S. BILLEAU",
+     "no": "68",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M12S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H55M13S",
+     "laps": [
+      "PT17M39S",
+      "PT17M41S",
+      "PT19M08S",
+      "PT20M08S",
+      "PT20M02S",
+      "PT20M35S"
+     ],
+     "name": "R. DEL BORRELLO",
+     "no": "69",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 11,
+     "elapsed": "PT3H29M01S",
+     "laps": [
+      "PT17M37S",
+      "PT17M37S",
+      "PT17M42S",
+      "PT19M48S",
+      "PT19M51S",
+      "PT19M13S",
+      "PT18M32S",
+      "PT17M51S",
+      "PT20M46S",
+      "PT20M13S",
+      "PT19M53S"
+     ],
+     "name": "J. MARSHALL",
+     "no": "73",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT20M11S",
+     "cat": "ME",
+     "count": 3,
+     "elapsed": "PT1H00M32S",
+     "laps": [
+      "PT17M42S",
+      "PT19M09S",
+      "PT23M41S"
+     ],
+     "name": "B. HENRY",
+     "no": "74",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M32S",
+     "cat": "ME",
+     "count": 5,
+     "elapsed": "PT1H32M38S",
+     "laps": [
+      "PT17M33S",
+      "PT17M40S",
+      "PT17M42S",
+      "PT19M50S",
+      "PT19M54S"
+     ],
+     "name": "B. STARING",
+     "no": "77",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 10,
+     "elapsed": "PT3H10M01S",
+     "laps": [
+      "PT17M37S",
+      "PT17M42S",
+      "PT17M37S",
+      "PT19M49S",
+      "PT19M49S",
+      "PT19M14S",
+      "PT18M46S",
+      "PT19M43S",
+      "PT20M06S",
+      "PT19M39S"
+     ],
+     "name": "A. FREETH",
+     "no": "78",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M12S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H55M14S",
+     "laps": [
+      "PT17M41S",
+      "PT17M37S",
+      "PT19M11S",
+      "PT20M09S",
+      "PT20M01S",
+      "PT20M36S"
+     ],
+     "name": "D. MIJAT",
+     "no": "79",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M20S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H56M01S",
+     "laps": [
+      "PT17M43S",
+      "PT17M36S",
+      "PT17M39S",
+      "PT19M43S",
+      "PT19M46S",
+      "PT23M35S"
+     ],
+     "name": "T. SELLAR",
+     "no": "80",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 11,
+     "elapsed": "PT3H29M02S",
+     "laps": [
+      "PT17M34S",
+      "PT17M36S",
+      "PT17M33S",
+      "PT17M08S",
+      "PT18M10S",
+      "PT18M44S",
+      "PT18M56S",
+      "PT19M26S",
+      "PT21M35S",
+      "PT22M26S",
+      "PT19M53S"
+     ],
+     "name": "J. ANDERSON",
+     "no": "81",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 11,
+     "elapsed": "PT3H29M00S",
+     "laps": [
+      "PT17M39S",
+      "PT17M32S",
+      "PT17M40S",
+      "PT19M49S",
+      "PT19M52S",
+      "PT19M14S",
+      "PT18M40S",
+      "PT18M32S",
+      "PT19M57S",
+      "PT20M13S",
+      "PT19M52S"
+     ],
+     "name": "R. HARRIS",
+     "no": "90",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 11,
+     "elapsed": "PT3H28M59S",
+     "laps": [
+      "PT17M27S",
+      "PT17M54S",
+      "PT17M31S",
+      "PT19M49S",
+      "PT19M52S",
+      "PT19M12S",
+      "PT18M40S",
+      "PT18M33S",
+      "PT19M56S",
+      "PT20M14S",
+      "PT19M51S"
+     ],
+     "name": "H. JAMES",
+     "no": "91",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M14S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H55M24S",
+     "laps": [
+      "PT17M40S",
+      "PT17M39S",
+      "PT19M09S",
+      "PT20M08S",
+      "PT20M03S",
+      "PT20M45S"
+     ],
+     "name": "O. JAMES",
+     "no": "92",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M15S",
+     "cat": "ME",
+     "count": 9,
+     "elapsed": "PT2H53M13S",
+     "laps": [
+      "PT17M40S",
+      "PT17M37S",
+      "PT17M37S",
+      "PT19M51S",
+      "PT19M50S",
+      "PT19M13S",
+      "PT18M58S",
+      "PT19M49S",
+      "PT22M38S"
+     ],
+     "name": "R. MAHER",
+     "no": "93",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT17M41S",
+     "cat": "ME",
+     "count": 2,
+     "elapsed": "PT35M22S",
+     "laps": [
+      "PT17M41S",
+      "PT17M41S"
+     ],
+     "name": "C. MILLARD-WEBB",
+     "no": "94",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M29S",
+     "cat": "ME",
+     "count": 4,
+     "elapsed": "PT1H17M56S",
+     "laps": [
+      "PT17M39S",
+      "PT17M45S",
+      "PT20M50S",
+      "PT21M42S"
+     ],
+     "name": "J. BISSET",
+     "no": "96",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT17M39S",
+     "cat": "ME",
+     "count": 2,
+     "elapsed": "PT35M18S",
+     "laps": [
+      "PT17M38S",
+      "PT17M40S"
+     ],
+     "name": "B. CULLEN",
+     "no": "97",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M00S",
+     "cat": "ME",
+     "count": 11,
+     "elapsed": "PT3H29M02S",
+     "laps": [
+      "PT17M39S",
+      "PT17M39S",
+      "PT17M35S",
+      "PT19M51S",
+      "PT19M52S",
+      "PT19M11S",
+      "PT18M37S",
+      "PT18M35S",
+      "PT19M57S",
+      "PT20M13S",
+      "PT19M53S"
+     ],
+     "name": "S. HALL",
+     "no": "98",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M02S",
+     "cat": "ME",
+     "count": 11,
+     "elapsed": "PT3H29M19S",
+     "laps": [
+      "PT17M42S",
+      "PT17M32S",
+      "PT17M41S",
+      "PT19M48S",
+      "PT19M51S",
+      "PT19M12S",
+      "PT18M32S",
+      "PT18M24S",
+      "PT20M12S",
+      "PT20M12S",
+      "PT20M11S"
+     ],
+     "name": "T. SHARP",
+     "no": "100",
+     "place": "dnf",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M14S",
+     "cat": "ME",
+     "count": 8,
+     "elapsed": "PT2H25M54S",
+     "laps": [
+      "PT17M38S",
+      "PT17M35S",
+      "PT17M41S",
+      "PT16M59S",
+      "PT18M09S",
+      "PT18M43S",
+      "PT18M57S",
+      "PT20M12S"
+     ],
+     "name": "M. CAMPBELL",
+     "no": "11",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M35S",
+     "cat": "ME",
+     "count": 8,
+     "elapsed": "PT2H28M44S",
+     "laps": [
+      "PT17M38S",
+      "PT17M32S",
+      "PT17M34S",
+      "PT20M00S",
+      "PT19M50S",
+      "PT19M12S",
+      "PT18M40S",
+      "PT18M19S"
+     ],
+     "name": "M. GREENWOOD",
+     "no": "13",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M21S",
+     "cat": "ME",
+     "count": 11,
+     "elapsed": "PT3H21M47S",
+     "laps": [
+      "PT17M31S",
+      "PT17M37S",
+      "PT17M42S",
+      "PT19M51S",
+      "PT19M47S",
+      "PT19M17S",
+      "PT18M25S",
+      "PT17M36S",
+      "PT18M26S",
+      "PT17M31S",
+      "PT18M02S"
+     ],
+     "name": "J. VINE",
+     "no": "19",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M45S",
+     "cat": "ME",
+     "count": 7,
+     "elapsed": "PT2H11M12S",
+     "laps": [
+      "PT17M39S",
+      "PT17M34S",
+      "PT17M38S",
+      "PT19M52S",
+      "PT19M50S",
+      "PT19M14S",
+      "PT19M25S"
+     ],
+     "name": "T. MUELLER",
+     "no": "27",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M43S",
+     "cat": "ME",
+     "count": 7,
+     "elapsed": "PT2H10M58S",
+     "laps": [
+      "PT17M41S",
+      "PT17M33S",
+      "PT17M43S",
+      "PT19M47S",
+      "PT19M53S",
+      "PT19M11S",
+      "PT19M09S"
+     ],
+     "name": "K. HENDERSON",
+     "no": "29",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT17M41S",
+     "cat": "ME",
+     "count": 2,
+     "elapsed": "PT35M22S",
+     "laps": [
+      "PT17M38S",
+      "PT17M44S"
+     ],
+     "name": "J. LIGHTFOOT",
+     "no": "36",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT17M39S",
+     "cat": "ME",
+     "count": 2,
+     "elapsed": "PT35M18S",
+     "laps": [
+      "PT17M36S",
+      "PT17M42S"
+     ],
+     "name": "J. DUFFY",
+     "no": "40",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M38S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H51M48S",
+     "laps": [
+      "PT17M26S",
+      "PT17M42S",
+      "PT17M49S",
+      "PT19M45S",
+      "PT19M53S",
+      "PT19M13S"
+     ],
+     "name": "R. POWER",
+     "no": "72",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M09S",
+     "cat": "ME",
+     "count": 3,
+     "elapsed": "PT54M27S",
+     "laps": [
+      "PT17M41S",
+      "PT17M40S",
+      "PT19M07S"
+     ],
+     "name": "A. WEBB",
+     "no": "75",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT17M40S",
+     "cat": "ME",
+     "count": 2,
+     "elapsed": "PT35M19S",
+     "laps": [
+      "PT17M41S",
+      "PT17M38S"
+     ],
+     "name": "A. PETERSEN",
+     "no": "85",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT19M03S",
+     "cat": "ME",
+     "count": 6,
+     "elapsed": "PT1H54M18S",
+     "laps": [
+      "PT17M40S",
+      "PT17M31S",
+      "PT17M46S",
+      "PT19M48S",
+      "PT19M53S",
+      "PT21M39S"
+     ],
+     "name": "C. VICKERS",
+     "no": "86",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    },
+    {
+     "average": "PT18M38S",
+     "cat": "ME",
+     "count": 7,
+     "elapsed": "PT2H10M26S",
+     "laps": [
+      "PT17M41S",
+      "PT17M31S",
+      "PT17M32S",
+      "PT19M15S",
+      "PT19M29S",
+      "PT20M19S",
+      "PT18M39S"
+     ],
+     "name": "N. THOMPSON",
+     "no": "95",
+     "place": "abd",
+     "start": "PT14H49M59.6332S"
+    }
+   ],
+   "precision": 0,
+   "sectionid": "laptimes",
+   "showelapsed": false,
+   "start": "PT14H49M59.6332S",
+   "status": null,
+   "subheading": null,
+   "type": "laptimes",
+   "units": null
+  },
+  "result": {
+   "colheader": null,
+   "count": 95,
+   "footer": null,
+   "heading": "Result",
+   "height": 1226.8346456692943,
+   "lines": [
+    [
+     "1.",
+     "41",
+     "Patrick EDDY (Team Brennan)",
+     "",
+     "",
+     "3h55:25"
+    ],
+    [
+     "2.",
+     "2",
+     "Lucas PLAPP (Team Jayco AlUla)",
+     "",
+     "",
+     "+0"
+    ],
+    [
+     "3.",
+     "22",
+     "Oscar CHAMBERLAIN (Decathlon CMA CGM Team)",
+     "",
+     "",
+     "+9"
+    ],
+    [
+     "4.",
+     "88",
+     "Leighton COOK (Falcons Pedal Mafia Racing)",
+     "",
+     "",
+     "+9"
+    ],
+    [
+     "5.",
+     "25",
+     "Matthew DINHAM (Team Picnic Post-NL)",
+     "",
+     "",
+     "+9"
+    ],
+    [
+     "6.",
+     "17",
+     "Brady GILMORE (NSN Cycling Team)",
+     "",
+     "",
+     "+9"
+    ],
+    [
+     "7.",
+     "12",
+     "Alastair CHRISTIE-JOHNSTON (CCACHE X BODYWRAP)",
+     "",
+     "",
+     "+12"
+    ],
+    [
+     "8.",
+     "30",
+     "Carter BETTLES (Roojai Insurance Winspace)",
+     "",
+     "",
+     "+15"
+    ],
+    [
+     "9.",
+     "23",
+     "Alastair MACKELLAR (EF Education)",
+     "",
+     "",
+     "+22"
+    ],
+    [
+     "10.",
+     "32",
+     "Kane RICHARDS (Roojai Insurance Winspace)",
+     "",
+     "",
+     "+26"
+    ],
+    [
+     "11.",
+     "5",
+     "Ben O'CONNOR (Team Jayco AlUla)",
+     "",
+     "",
+     "+30"
+    ],
+    [
+     "12.",
+     "4",
+     "Kelland O'BRIEN (Team Jayco AlUla)",
+     "",
+     "",
+     "+38"
+    ],
+    [
+     "13.",
+     "6",
+     "Rudy PORTER (Team Jayco AlUla)",
+     "",
+     "",
+     "+38"
+    ],
+    [
+     "14.",
+     "37",
+     "Oliver BLEDDYN (Team Brennan)",
+     "",
+     "",
+     "+47"
+    ],
+    [
+     "15.",
+     "21",
+     "Jensen PLOWRIGHT (Alpecin-Premier Tech)",
+     "",
+     "",
+     "+1:13"
+    ],
+    [
+     "16.",
+     "33",
+     "Fergus BROWNING (Terengganu Cycling Team)",
+     "",
+     "",
+     "+1:35"
+    ],
+    [
+     "17.",
+     "84",
+     "Oliver STENNING (Falcons Pedal Mafia Racing)",
+     "",
+     "",
+     "+1:35"
+    ],
+    [
+     "18.",
+     "9",
+     "Liam WALSH (CCACHE X BODYWRAP)",
+     "",
+     "",
+     "+1:37"
+    ],
+    [
+     "19.",
+     "20",
+     "Blake AGNOLETTO (Groupama-FDJ Conti)",
+     "",
+     "",
+     "+1:37"
+    ],
+    [
+     "20.",
+     "10",
+     "Kurt EATHER (CCACHE X BODYWRAP)",
+     "",
+     "",
+     "+1:37"
+    ],
+    [
+     "21.",
+     "57",
+     "Mark O'BRIEN (Carnegie Caulfield)",
+     "",
+     "",
+     "+1:37"
+    ],
+    [
+     "22.",
+     "8",
+     "Damien HOWSON (Pinarello - Q36.5 Pro Cycling Team)",
+     "",
+     "",
+     "+1:39"
+    ],
+    [
+     "23.",
+     "42",
+     "Conor LEAHY (Team Brennan)",
+     "",
+     "",
+     "+1:56"
+    ],
+    [
+     "24.",
+     "7",
+     "Christopher HARPER (Pinarello - Q36.5 Pro Cycling Team)",
+     "",
+     "",
+     "+2:00"
+    ],
+    [
+     "25.",
+     "1",
+     "Luke DURBRIDGE (Team Jayco AlUla)",
+     "",
+     "",
+     "+3:07"
+    ],
+    [
+     "26.",
+     "18",
+     "Zachary MARRIAGE (NSN Development)",
+     "",
+     "",
+     "+4:05"
+    ],
+    [
+     "27.",
+     "35",
+     "Ben CARMAN (St George Continental Cycling)",
+     "",
+     "",
+     "+4:05"
+    ],
+    [
+     "28.",
+     "14",
+     "Tali LANE WELSH (CCACHE X BODYWRAP)",
+     "",
+     "",
+     "+6:23"
+    ],
+    [
+     "29.",
+     "34",
+     "Luke BURNS (Victoire Hiroshima)",
+     "",
+     "",
+     "+6:23"
+    ],
+    [
+     "30.",
+     "28",
+     "Blake QUICK (FNIX - SCOM - Hengxiang Cycling Team)",
+     "",
+     "",
+     "+8:14"
+    ],
+    [
+     "31.",
+     "43",
+     "Tristan SAUNDERS (Team Brennan)",
+     "",
+     "",
+     "+8:14"
+    ],
+    [
+     "32.",
+     "24",
+     "Samuel WELSFORD (INEOS Grenadiers)",
+     "",
+     "",
+     "+11:47"
+    ],
+    [
+     null,
+     null,
+     null
+    ],
+    [
+     "dnf",
+     "3",
+     "Hamish MCKENZIE (Team Jayco AlUla)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "15",
+     "James MORIARTY (CCACHE X BODYWRAP)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "16",
+     "Finlay WALSH (CCACHE X BODYWRAP)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "26",
+     "Cadel ADAMS (225 RACING)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "38",
+     "Thomas CORNISH (Team Brennan)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "44",
+     "Tynan SHANNON (Team Brennan)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "45",
+     "Angus MILLER (Butterfields Ziptrak Racing)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "46",
+     "Cameron FRASER (Cycling Development Foundation)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "47",
+     "Brendon GREEN (Cycling Development Foundation)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "48",
+     "Matthew MAY (Cycling Development Foundation)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "49",
+     "Brett DAL POZZO (Albany)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "50",
+     "Mitchell MCGOVERN (Pinnacle Performance x Royal Bikes)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "52",
+     "Thomas CHESTER (Canberra)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "53",
+     "Rien SCHUURHUIS (Canberra)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "54",
+     "Tomas TUDOR (Canberra)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "55",
+     "Reece TUCKNOTT (Canberra MTB)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "56",
+     "Alistair BARR (Carnegie Caulfield)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "58",
+     "William CLARK (Centennial Park)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "59",
+     "David WATTS (Dunsborough)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "61",
+     "Jude DODD (NSTRMO x ATTAQUER x CCACHE)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "62",
+     "John MAGUIRE (Hawthorn)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "64",
+     "Tom CHEESMAN (Hobart Wheelers)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "65",
+     "Luke BRITTEN (Illawarra)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "68",
+     "Simon BILLEAU (Midland)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "69",
+     "Roberto DEL BORRELLO (Midland)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "73",
+     "Jack MARSHALL (Pinnacle Performance x Royal Bikes)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "74",
+     "Brooklyn HENRY (Nowra Velo)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "77",
+     "Bryan STARING (Perth MTB)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "78",
+     "Aston FREETH (New Energy Racing)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "79",
+     "Daniel MIJAT (Roues Chaudes)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "80",
+     "Timothy SELLAR (Roues Chaudes)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "81",
+     "Jarred ANDERSON (South Perth)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "90",
+     "Reece HARRIS (Falcons Pedal Mafia Racing)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "91",
+     "Hayden JAMES (Velofit Australia)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "92",
+     "Oliver JAMES (Velofit Australia)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "93",
+     "Richard MAHER (Falcons Pedal Mafia Racing)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "94",
+     "Callum MILLARD-WEBB (Velofit Australia)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "96",
+     "Julian BISSET (X-speed Racing Australia)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "97",
+     "Brodie CULLEN (Falcons Pedal Mafia Racing)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "98",
+     "Stephen HALL (Falcons Pedal Mafia Racing)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dnf",
+     "100",
+     "Thomas SHARP (Hawthorn)",
+     "",
+     "",
+     ""
+    ],
+    [
+     null,
+     null,
+     null
+    ],
+    [
+     "abd",
+     "11",
+     "Max CAMPBELL (CCACHE X BODYWRAP)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "13",
+     "Matthew GREENWOOD (CCACHE X BODYWRAP)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "19",
+     "Jay VINE (UAE Team Emirates)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "27",
+     "Taj MUELLER (Euro Cycling Trips)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "29",
+     "Kobe HENDERSON (Kobayashi Wattmonster)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "36",
+     "Jack LIGHTFOOT (St George Continental Cycling)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "40",
+     "Joshua DUFFY (Team Brennan)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "72",
+     "Robert POWER (Midland)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "75",
+     "Austin WEBB (Falcons Pedal Mafia Racing)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "85",
+     "Adrian PETERSEN (Sydney Uni Velo)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "86",
+     "Connor VICKERS (Team Mount Beauty)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "abd",
+     "95",
+     "Nicholas THOMPSON (Falcons Pedal Mafia Racing)",
+     "",
+     "",
+     ""
+    ],
+    [
+     null,
+     null,
+     null
+    ],
+    [
+     "dns",
+     "31",
+     "Dylan HOPKINS (Roojai Insurance Winspace)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dns",
+     "51",
+     "Aston KEY (NSTRMO x ATTAQUER x CCACHE)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dns",
+     "66",
+     "Harrison AVES (Kalamunda MTB)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dns",
+     "67",
+     "Kevin BIFFIGER (Logan City)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dns",
+     "71",
+     "Tristan NASH (Midland)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dns",
+     "76",
+     "Matthew SHEPHERD (Perth MTB)",
+     "",
+     "",
+     ""
+    ],
+    [
+     "dns",
+     "99",
+     "Troy HERFOSS (Gold Coast)",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "prizes": null,
+   "sectionid": "result",
+   "status": null,
+   "subheading": null,
+   "type": "section",
+   "units": null
+  },
+  "resultmeta": {
+   "bullet": "\u2022",
+   "colheader": null,
+   "count": 3,
+   "footer": null,
+   "heading": null,
+   "height": 38.267716535433074,
+   "lines": [
+    [
+     null,
+     "Average speed of the winner: 44.9\u2006km/h"
+    ],
+    [
+     null,
+     "Number of starters: 85"
+    ],
+    [
+     null,
+     "Riders abandoning the event: 53"
+    ]
+   ],
+   "sectionid": "resultmeta",
+   "status": null,
+   "subheading": null,
+   "type": "bullet",
+   "units": null
+  }
+ }
+}

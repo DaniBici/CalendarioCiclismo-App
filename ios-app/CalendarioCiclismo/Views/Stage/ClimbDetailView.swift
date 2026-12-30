@@ -164,7 +164,7 @@ struct ClimbDetailView: View {
                 Color.clear
             }
         }
-        .ccFont(.s13)
+        .ccFont(.s12)
         .monospacedDigit()
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .trailing)

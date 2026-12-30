@@ -45,6 +45,11 @@ export function agendaDateTextHtml(dateKey, { id = '' } = {}) {
   return `<span class="agenda-date"${id ? ` id="${id}"` : ''}>${dateKey ? agendaDateHtml(dateKey, { link: false }) : ''}</span>`;
 }
 
+/** Botón «Hoy» de la franja móvil (Lámina 06): fuera de la tira de 7 días, a la derecha de la fecha. */
+export function agendaTodayButtonHtml(label, visible = false, { id = '' } = {}) {
+  return `<button type="button" class="agenda-today-btn${visible ? ' agenda-today-btn--visible' : ''}"${id ? ` id="${id}"` : ''} aria-label="${esc(label)}">${esc(label)}</button>`;
+}
+
 /** Repinta la fecha de la franja al cambiar de día; si es un enlace, también su destino en Calendario. */
 export function paintAgendaDate(node, dateKey) {
   if (!node) return;

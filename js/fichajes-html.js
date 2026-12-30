@@ -8,7 +8,7 @@
 //  pantalla única (filtros, feed y lista de equipos) y la vista de equipo.
 // ─────────────────────────────────────────────────────────────────
 
-import { teamStripes, teamHeaderColors } from './team-appearance.js';
+import { teamStripes, teamHeaderColors, teamMarkHtml } from './team-appearance.js';
 import { SEP } from './shared/html.js';
 import { seoWeekdayDayMonth } from './shared/dates.js';
 import { countryFlag, regionName } from './shared/countries.js';
@@ -127,18 +127,13 @@ export function attachRiders(transfers, men, women) {
  */
 export function buildMarket({ seasons, prevSeasons, transfers, extraTeams, teamCountries }) {
   const seasonsByTeamId = new Map(seasons.map(s => [s.teamId, s]));
-  // Slug legible del nombre 2027 para la URL (?equipo=visma-lease-a-bike).
+  // Slug legible del nombre 2027 para la URL (?team=movistar-team).
   // Varias marcas tienen equipo masculino Y femenino con el MISMO nombre
-  // (Cofidis, Lidl-Trek, Movistar…): su slug base colisiona. En ese caso se
-  // desambigua por GÉNERO con el sufijo -me (men's elite) / -we (women's
-  // elite), una convención neutra, así el slug es idéntico
-  // en la web ES y en la EN (/en/transfers/ comparte este módulo y el slug se
-  // arrastra tal cual al cambiar de idioma). Estable, a diferencia del sufijo
-  // -2 posicional anterior que dependía del orden de la query. Los equipos sin
-  // colisión conservan el slug corto. Un remanente de colisión (mismo nombre +
-  // mismo género, improbable) cae al sufijo -N.
-  // El cálculo vive en js/equipos-alcance.js: las páginas /equipos/<slug>/
-  // usan exactamente el mismo slug.
+  // (Lidl-Trek, Movistar…): el masculino conserva el slug corto y el femenino
+  // añade -we (women's elite), idéntico en la web ES y en la EN (/en/transfers/
+  // comparte este módulo y el slug se arrastra tal cual al cambiar de idioma).
+  // El cálculo vive en js/equipos-alcance.js: las páginas de Equipos añaden
+  // además la temporada al final (/equipos/<slug>-2027/).
   const { slugToTeamId, teamIdToSlug } = teamSlugMaps(seasons);
   // El nombre de un equipo depende del LADO del movimiento: de dónde sale un
   // corredor es el equipo de la temporada en curso (2026, la que se está
@@ -213,7 +208,7 @@ export function rosterFromRows(affRows, men, women) {
 function flagHtml(code) {
   if (!code) return '';
   const c = code.toLowerCase();
-  return `<img src="${flagIconUrl(c)}" alt="${esc(c)}" loading="lazy">`;
+  return `<img src="${flagIconUrl(c)}" alt="" loading="lazy">`;
 }
 
 function rumorChip() {
@@ -295,11 +290,11 @@ function renewalFeed(market, filters) {
     .sort((a, b) => compareFeedMoves(market, a, b));
 }
 
-// Equipo de destino de una fila del feed, con su cuadrado de colores (el color
-// de los datos). Sin temporada de mercado del equipo, solo el nombre.
+// Equipo de destino de una fila del feed: maillot mini 20 px si existe,
+// o cuadrado de colores como respaldo (nunca ambos).
 function destHtml(market, x) {
-  const stripes = marketStripesHtml(market, market.seasonsByTeamId.get(x.toTeamId));
-  return `${stripes}${esc(teamLabel(market, x.toTeamId, x.toTeamName))}`;
+  const mark = marketTeamMarkHtml(market, market.seasonsByTeamId.get(x.toTeamId));
+  return `${mark}${esc(teamLabel(market, x.toTeamId, x.toTeamName))}`;
 }
 
 function feedRowHtml(market, x, reserve = false) {
@@ -464,6 +459,13 @@ export function marketStripesHtml(market, season) {
   return source ? teamStripes(source) : '';
 }
 
+// Marca visual del equipo en el feed de Fichajes: maillot mini 20 px
+// (-256.webp) si existe jerseyUrl; si no, respaldo .team-stripes (nunca ambos).
+export function marketTeamMarkHtml(market, season) {
+  if (season?.jerseyUrl) return teamMarkHtml({ jerseyUrl: season.jerseyUrl }, { size: 'md' });
+  return marketStripesHtml(market, season);
+}
+
 // Colores de la loseta y de la cabecera del equipo, que no llevan cuadrado:
 // los de cabecera de la temporada de mercado si sus colores están publicados;
 // si no, los de la temporada en curso, salvo con prevColorsHidden (igual que
@@ -524,23 +526,22 @@ export function teamGridHtml(market, div, { href, leading } = {}) {
 // Sin destino enlazable (retirada, fin de contrato, equipo fuera de las 4
 // divisiones) la fila queda como texto plano. `key`: un movimiento nuevo entra
 // sin rehacer las demás filas (js/dom-patch.js).
-// `tint`: tinte de la fila de la plantilla según los años de contrato
-// (contractTint); con `arrival`, el tinte fuerte de las llegadas y el texto
-// oculto «(Llega)» para que el color no sea la única señal.
-function personRowHtml(market, { key, riderId = null, flagCode, name, detail = '', contract = null, isRumor = false, isDoubt = false, linkTeamId = null, tint = '', arrival = false }) {
+// `arrival`: etiqueta neutra «Llega» junto al corredor (filas neutras sin
+// semáforo verde/oliva/burdeos, lámina 09).
+function personRowHtml(market, { key, riderId = null, flagCode, name, detail = '', contract = null, isRumor = false, isDoubt = false, linkTeamId = null, arrival = false }) {
   // El año de contrato y el estado (rumor/duda) van como BADGES al final de la
   // fila, no en el texto.
   const riderHref = riderId ? riderLinkUrl(riderId) : null;
   const nameHtml = riderHref
     ? `<a class="so-link tr-row__entity" href="${esc(riderHref)}"><strong>${esc(name)}</strong></a>`
     : `<strong>${esc(name)}</strong>`;
-  const cue = arrival ? `<span class="sr-only"> (${esc(t('transfers.arrivalCue'))})</span>` : '';
+  const cue = arrival ? `<span class="tr-chip tr-chip--arrival">${esc(t('transfers.arrivalCue'))}</span>` : '';
   const inner = `
     <span class="tr-row__flag">${flagHtml(flagCode)}</span>
     <span class="tr-row__body">${nameHtml}${cue}${detail ? ` ${detail}` : ''}</span>
     ${contractBit(contract)}
     ${isDoubt ? doubtChip() : isRumor ? rumorChip() : ''}`;
-  const cls = `tr-row tr-row--team${tint ? ` tr-tint--${tint}${arrival ? ' tr-tint--strong' : ''}` : ''}`;
+  const cls = 'tr-row tr-row--team';
   if (linkTeamId && hasTeamView(market, linkTeamId)) {
     // href con el param bilingüe `?team=<slug>` (el mismo que escribe openTeam);
     // el clic normal se intercepta y navega in-page. Con enlace de corredor se
@@ -552,32 +553,6 @@ function personRowHtml(market, { key, riderId = null, flagCode, name, detail = '
     return `<a class="${cls} tr-row--link" href="${teamHref(market, linkTeamId)}" data-team="${esc(linkTeamId)}" data-key="${esc(key)}">${inner}</a>`;
   }
   return `<div class="${cls}" data-key="${esc(key)}">${inner}</div>`;
-}
-
-// Tinte de la plantilla según el año de fin de contrato respecto a la
-// temporada del mercado: 2 o más años de margen → verde, 1 → amarillo, vence
-// este año (o antes) → rojo; sin año, sin tinte. La leyenda va bajo las listas
-// del equipo (contractLegendHtml).
-function contractTint(year) {
-  if (!year) return '';
-  if (year >= SEASON + 2) return 'green';
-  return year === SEASON + 1 ? 'yellow' : 'red';
-}
-
-// Leyenda de los tintes de la plantilla: un cuadrado por color con el año de
-// fin de contrato y, aparte, el tono fuerte de las llegadas.
-function contractLegendHtml() {
-  const item = (tint, label) =>
-    `<span class="tr-legend__item"><span class="tr-legend__swatch tr-tint--${tint}" aria-hidden="true"></span>${esc(label)}</span>`;
-  return `
-    <div class="tr-legend">
-      <span class="tr-legend__label">${esc(t('transfers.legendContract'))}</span>
-      ${item('green', t('transfers.legendOrLater', { year: SEASON + 2 }))}
-      ${item('yellow', String(SEASON + 1))}
-      ${item('red', String(SEASON))}
-      <span class="tr-legend__sep" aria-hidden="true">·</span>
-      ${item('green tr-tint--strong', t('transfers.legendArrival'))}
-    </div>`;
 }
 
 // Orden de la plantilla: por año de contrato (por defecto) o alfabético por
@@ -737,7 +712,6 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
       return a.last.localeCompare(b.last, 'es', { sensitivity: 'base' });
     });
     if (squad.length > 1) squadToggle = squadOrderToggleHtml(squadOrder);
-    if (squad.some(e => contractTint(e.contract))) legend = contractLegendHtml();
     squadRows = squad.map(e => personRowHtml(market, {
       key: e.id,
       riderId: e.id,
@@ -745,7 +719,6 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
       name: e.name,
       contract: e.contract,
       isRumor: e.isRumor,
-      tint: contractTint(e.contract),
       arrival: e.arrival,
     })).join('');
     // «Confirmados»: fuera los que solo tienen una renovación rumoreada. El

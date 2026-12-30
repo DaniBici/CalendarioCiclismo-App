@@ -412,6 +412,17 @@ struct TodayView: View {
 
     /// Navegación de fecha situada bajo el cintillo: acceso a Hoy cuando procede,
     /// selector de siete días y flechas anterior/siguiente.
+    /// En iPad (`regular`) el botón Hoy cabe junto a la tira de 7 días; en
+    /// iPhone (`compact`, Lámina 06) pasa a la derecha de la fila de fecha para
+    /// no estrechar los siete días.
+    private var showsInlineTodayButton: Bool {
+        horizontalSizeClass == .regular && !viewModel.isShowingCurrentDay
+    }
+
+    private var showsCompactTodayButton: Bool {
+        horizontalSizeClass != .regular && !viewModel.isShowingCurrentDay
+    }
+
     private var dateNavigationBar: some View {
         HStack(spacing: 0) {
             Button {
@@ -431,7 +442,7 @@ struct TodayView: View {
             .accessibilityIdentifier(AccessibilityID.previousDayButton)
             .accessibilityInputLabels([localeService.t("Día anterior", "Previous day"), localeService.t("Anterior", "Previous"), localeService.t("Ayer", "Yesterday")])
 
-            if !viewModel.isShowingCurrentDay {
+            if showsInlineTodayButton {
                 Button {
                     Haptics.play(.navigation)
                     let forward = DateFormatting.todayKey() >= viewModel.dateKey
@@ -460,11 +471,9 @@ struct TodayView: View {
                     animateNavigation(forward: forward) { await viewModel.navigate(to: newDate) }
                 }
             )
-            // Al abandonar o recuperar el día actual aparece o desaparece el
-            // botón Hoy y cambia el ancho disponible. Recrear solo en esa
-            // transición evita reutilizar un offset calculado con celdas de
-            // otro ancho, que podía desplazar la selección siete u ocho días.
-            .id(viewModel.isShowingCurrentDay)
+            // Solo cambia el ancho en iPad al aparecer/desaparecer el botón Hoy
+            // dentro de la tira; en iPhone la tira conserva siempre sus 7 días.
+            .id(showsInlineTodayButton)
 
             Button {
                 Haptics.play(.navigation)
@@ -495,34 +504,59 @@ struct TodayView: View {
     /// a la derecha, «Filtros» y «Ordenar». Los desplegables conservan su
     /// ancho; si no cabe, se acorta la fecha.
     @ViewBuilder private var sortMenuBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             CalendarDateButton(dateKey: viewModel.dateKey, minimumScaleFactor: 0.85)
-
+            if showsCompactTodayButton {
+                compactTodayButton
+            }
             Spacer(minLength: 0)
-
             filtersMenu
                 .fixedSize()
-
-            Menu {
-                Picker(localeService.t("Ordenar", "Sort"), selection: $viewModel.sortMode) {
-                    ForEach(TodayViewModel.SortMode.allCases, id: \.self) { mode in
-                        Text(mode.label).tag(mode)
-                    }
-                }
-            } label: {
-                TodaySortLabel(label: viewModel.sortMode.label)
-            }
-            // Control secundario en gris, como `.agenda-filter-btn` de la web:
-            // el acento queda para la selección.
-            .tint(AppTheme.textMuted)
-            .accessibilityLabel(localeService.t("Ordenar carreras por \(viewModel.sortMode.label)", "Sort races by \(viewModel.sortMode.label)"))
-            .accessibilityHint(localeService.t("Cambia el orden", "Changes sort order"))
-            .accessibilityIdentifier(AccessibilityID.sortMenu)
-            .accessibilityInputLabels([localeService.t("Ordenar", "Sort"), localeService.t("Cambiar orden", "Change order"), localeService.t("Orden", "Order")])
-            .fixedSize()
+            sortMenuControl
         }
         .padding(.horizontal)
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
+    }
+
+    private var compactTodayButton: some View {
+        Button {
+            Haptics.play(.navigation)
+            let forward = DateFormatting.todayKey() >= viewModel.dateKey
+            animateNavigation(forward: forward) { await viewModel.goToToday() }
+        } label: {
+            Text(localeService.t("Hoy", "Today"))
+                .ccFont(.s12, weight: .semibold)
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 26)
+                .background(AppTheme.neutralFill, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous))
+                .contentShape(Rectangle())
+                .minimumHitArea(CGSize(width: 44, height: 26))
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel(localeService.t("Ir al día de hoy", "Go to today"))
+        .accessibilityIdentifier(AccessibilityID.todayButton)
+    }
+
+    private var sortMenuControl: some View {
+        Menu {
+            Picker(localeService.t("Ordenar", "Sort"), selection: $viewModel.sortMode) {
+                ForEach(TodayViewModel.SortMode.allCases, id: \.self) { mode in
+                    Text(mode.label).tag(mode)
+                }
+            }
+        } label: {
+            TodaySortLabel(label: viewModel.sortMode.label)
+        }
+        // Control secundario en gris, como `.agenda-filter-btn` de la web:
+        // el acento queda para la selección.
+        .tint(AppTheme.textMuted)
+        .accessibilityLabel(localeService.t("Ordenar carreras por \(viewModel.sortMode.label)", "Sort races by \(viewModel.sortMode.label)"))
+        .accessibilityHint(localeService.t("Cambia el orden", "Changes sort order"))
+        .accessibilityIdentifier(AccessibilityID.sortMenu)
+        .accessibilityInputLabels([localeService.t("Ordenar", "Sort"), localeService.t("Cambiar orden", "Change order"), localeService.t("Orden", "Order")])
+        .fixedSize()
     }
 
     // MARK: - Content area
@@ -600,6 +634,7 @@ struct TodayView: View {
                     .ccFont(.s14, weight: .medium)
                 }
                 .buttonStyle(.bordered)
+                .tint(.primary)
                 .accessibilityHint(LocaleService.t("Intenta cargar los datos de nuevo", "Try loading data again"))
             }
             .frame(maxWidth: .infinity, minHeight: 320)
@@ -627,7 +662,9 @@ struct TodayView: View {
                                 .accessibilityHidden(true)
                         }
                         .ccFont(.s14, weight: .medium)
+                        .foregroundStyle(AppTheme.textPrimary)
                     }
+                    .tint(.primary)
                     .accessibilityHint(LocaleService.t("Navega al siguiente día que tenga carreras programadas", "Navigate to the next day with scheduled races"))
                     .accessibilityInputLabels([LocaleService.t("Próximo día con carreras", "Next day with races"), LocaleService.t("Siguiente día", "Next day"), LocaleService.t("Próximo día", "Next day")])
                 }
@@ -638,30 +675,10 @@ struct TodayView: View {
                 width: max(0, contentWidth - 32),
                 isRegular: horizontalSizeClass == .regular
             )
-            // Las destacadas solo cambian el orden: misma tarjeta y misma
-            // columna que el resto. Una tarjeta suelta, también la única del
-            // día, conserva media anchura a la izquierda, como Resultados.
-            let rows = AdaptiveLayoutPolicy.rows(viewModel.displayItems, columns: columns)
-            LazyVStack(spacing: 8) {
-                ForEach(rows) { row in
-                    if row.spansAllColumns || columns == 1 {
-                        raceItemView(item: row.items[0])
-                            .frame(maxWidth: .infinity, alignment: .top)
-                    } else {
-                        // Misma altura para las tarjetas de la fila: la fila
-                        // toma el alto de la más alta.
-                        HStack(alignment: .top, spacing: 8) {
-                            ForEach(row.items) { item in
-                                raceItemView(item: item)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                            }
-                            if row.items.count < columns {
-                                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
-                            }
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+            // Rejilla estricta de 2 columnas (tope 50 %, sin estirar tarjeta impar,
+            // altura igualada por fila).
+            StrictAdaptiveGrid(items: viewModel.displayItems, columns: columns) { item in
+                raceItemView(item: item)
             }
             .padding(.horizontal)
             .padding(.top, 8)

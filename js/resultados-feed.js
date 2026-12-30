@@ -31,7 +31,7 @@ import { riderLinkUrl, setLinkAlcance, teamLinkUrl } from './shared/urls.js';
 import { setMeta, setMetaProperty } from './shared/page-meta.js';
 import { cargarAlcance } from './equipos-alcance.js';
 import { feedPageFromPath, feedPageMeta, feedPagePath, pageGender, pagePeriod, pageView, viewPage } from './results/feed-pages.js';
-import { WINS_FILTER_GROUPS, compactWinRows, newWinsState, winsBodyHtml, winsStateAfter } from './results/wins.js';
+import { WINS_FILTER_GROUPS, compactWinRows, fallbackWinsSeason, newWinsState, winsBodyHtml, winsStateAfter } from './results/wins.js';
 import { uciRankingSeasonYear } from './results/uci-team-ranking.js';
 import { getLang, t } from './i18n.js';
 import { filterMenuHtml, filtersActive, bindFilterMenu, saveFilters } from './components/filter-menu.js';
@@ -104,10 +104,12 @@ export function renderResultsFeed(content) {
   // Carretera el resto del año.
   let page = feedPageFromPath(location.pathname) || 'latest';
   const views = feedViews(cxTab, cyclocrossAvailable(todayKey) || page === 'cx');
-  let activeView = page === 'latest' ? (cxTab && roadPinned() ? 'latest' : views[0]) : pageView(page);
+  const roadHash = /^#(carretera|road)$/i.test(location.hash);
+  let activeView = page === 'latest' ? (cxTab && (roadPinned() || roadHash) ? 'latest' : views[0]) : pageView(page);
   let rankingGender = pageGender(page);
   let rankingPeriod = pagePeriod(page);
   let winsState = newWinsState();
+  let winsSeasonChosen = false;
   let feedEntries = null;
   let rankingRows = null;
   let triennialRows = null;
@@ -549,6 +551,7 @@ export function renderResultsFeed(content) {
     }
     const next = activeView === 'wins' && winsStateAfter(event.target, winsState);
     if (!next) return;
+    if (next.season !== winsState.season) winsSeasonChosen = true;
     winsState = next;
     renderWinsOrLoad();
   });
@@ -562,8 +565,16 @@ export function renderResultsFeed(content) {
       const [{ data, error }, alcance] = await Promise.all([supabase.rpc('season_win_ranking', { p_season: season }), cargarAlcance()]);
       if (error) throw error;
       setLinkAlcance(alcance);
-      winRows.set(season, compactWinRows(data || [], row => (row.entity === 'team' ? teamLinkUrl(row.id) : riderLinkUrl(row.id))));
-      if (activeView === 'wins' && winsState.season === season) show();
+      const rows = compactWinRows(data || [], row => (row.entity === 'team' ? teamLinkUrl(row.id) : riderLinkUrl(row.id)));
+      winRows.set(season, rows);
+      if (activeView === 'wins' && winsState.season === season) {
+        const fallback = !winsSeasonChosen && fallbackWinsSeason(season, rows);
+        if (fallback) {
+          winsState = { ...winsState, season: fallback, shown: winsState.shown };
+          return renderWinsOrLoad();
+        }
+        show();
+      }
     } catch (error) {
       console.error('[resultados-feed] victorias', error);
       if (activeView === 'wins') content.querySelector('.wins .startlist-empty')?.replaceChildren(_isEn ? 'The wins ranking could not be loaded.' : 'No se pudo cargar el ránking de victorias.');

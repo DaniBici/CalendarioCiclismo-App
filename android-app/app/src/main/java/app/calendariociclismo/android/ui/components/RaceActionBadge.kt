@@ -28,6 +28,7 @@ import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.theme.BadgeColor
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.accentText
 import app.calendariociclismo.android.ui.theme.neutralBadgeColor
 import app.calendariociclismo.android.ui.theme.neutralFill
 import app.calendariociclismo.android.ui.theme.neutralLinkBadgeColor
@@ -49,6 +50,8 @@ fun RaceActionBadge(label: String, onClick: () -> Unit, modifier: Modifier = Mod
         else -> BadgeColor(primary.copy(alpha = if (selected == true) 0.18f else 0.10f), primary)
     }
     val showsText = showLabel && label.isNotEmpty()
+    val textStyle = CCText.S12
+    val iconSize = 12.dp
     CCBadgeSurface(
         colors = colors,
         onClick = onClick,
@@ -63,16 +66,16 @@ fun RaceActionBadge(label: String, onClick: () -> Unit, modifier: Modifier = Mod
         shape = shape,
     ) {
         if (showsText) {
-            if (icon != null) Icon(icon, null, tint = colors.foreground, modifier = Modifier.size(12.dp))
-            Text(label, style = CCText.S12, fontWeight = FontWeight.SemiBold, color = colors.foreground)
+            if (icon != null) Icon(icon, null, tint = colors.foreground, modifier = Modifier.size(iconSize))
+            Text(label, style = textStyle, fontWeight = FontWeight.SemiBold, color = colors.foreground)
         } else if (icon != null) {
             // El texto vacío conserva la altura de las etiquetas vecinas.
             Box(contentAlignment = Alignment.Center) {
-                Text("", style = CCText.S12)
+                Text("", style = textStyle)
                 // Segundo icono solo sin etiqueta (Resumen de ciclocross: TV y retroceso).
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, tint = colors.foreground, modifier = Modifier.size(12.dp))
-                    if (secondIcon != null) Icon(secondIcon, null, tint = colors.foreground, modifier = Modifier.size(12.dp))
+                    Icon(icon, null, tint = colors.foreground, modifier = Modifier.size(iconSize))
+                    if (secondIcon != null) Icon(secondIcon, null, tint = colors.foreground, modifier = Modifier.size(iconSize))
                 }
             }
         }
@@ -94,9 +97,12 @@ internal fun CCBadgeSurface(
     shape: Shape = RoundedCornerShape(CCRadius.Control),
     content: @Composable RowScope.() -> Unit,
 ) {
+    val verticalPadding = if (onClick != null) 4.dp else 3.dp
     val row: @Composable () -> Unit = {
         Row(
-            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 3.dp),
+            modifier = Modifier
+                .then(if (onClick != null) Modifier.heightIn(min = 26.dp) else Modifier)
+                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             content = content,
@@ -134,7 +140,7 @@ fun RaceGlyphAction(icon: ImageVector, onClick: () -> Unit, contentDescription: 
 
 @Composable
 fun RaceActionTile(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false, fillWidth: Boolean = false, boxOnly: Boolean = false, neutral: Boolean = false, detail: @Composable () -> Unit = {}) {
-    val color = if (neutral) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+    val color = if (neutral) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.accentText
     // boxOnly: cuadro solo con la etiqueta para la agenda CX, que muestra la
     // hora o la copa fuera de la caja (mismo ancho, menos altura).
     val height = if (boxOnly) 26.dp else 40.dp

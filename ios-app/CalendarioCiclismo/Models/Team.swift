@@ -25,6 +25,8 @@ struct Team: Codable, Identifiable {
     /// Ilustración frontal del maillot (1024 px; -256.webp para miniatura),
     /// propia en ediciones especiales/selecciones o heredada de `team_seasons`.
     var jerseyUrl: String? = nil
+    /// Equipo canónico al que pertenece una edición especial (maillot de Tour/Vuelta).
+    var parentTeamId: String? = nil
 
     /// Miniatura de 256 px del maillot para listas y clasificaciones WT/WWT.
     var jerseyThumbUrl: String? {
@@ -105,7 +107,8 @@ struct Team: Codable, Identifiable {
             selectionScope: selectionScope,
             countryCode: countryCode,
             selectionCode: selectionCode,
-            jerseyUrl: s.jerseyUrl ?? jerseyUrl
+            jerseyUrl: s.jerseyUrl ?? jerseyUrl,
+            parentTeamId: parentTeamId
         )
     }
 

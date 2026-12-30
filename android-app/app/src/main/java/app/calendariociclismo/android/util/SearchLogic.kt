@@ -50,6 +50,7 @@ object SearchLogic {
         val initials: String,
         val backgroundHex: String?,
         val textHex: String?,
+        val isCx: Boolean = false,
     )
 
     /** Equipo del mercado con su nombre anterior y la temporada de la que salen sus colores. */

@@ -2,148 +2,963 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script>!function(){var t;try{t=localStorage.getItem("cc-theme")}catch(e){}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>
+  <meta name="color-scheme" content="light dark">
+  <script>!function(){var t;try{t=localStorage.getItem("cc-theme")}catch(e){}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme="light"===t?"light only":"dark"===t?"dark":"light dark"}()</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="apple-itunes-app" content="app-id=6761902611">
-  <title>Apps for iPhone and Android - Calendario Ciclismo App</title>
-  <meta name="description" content="Native Calendario Ciclismo apps for iPhone and Android, free and ad-free: calendar, results, transfers, notifications, widget and offline access.">
+  <title>Free cycling app for iOS, Android and Mac - Calendario Ciclismo</title>
+  <meta name="description" content="Free, ad-free pro cycling app for iPhone, iPad, Mac and Android: UCI road and cyclocross calendar, results, profiles, teams, widgets and offline access.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://calendariociclismo.app/en/apps/">
   <link rel="alternate" hreflang="es" href="https://calendariociclismo.app/apps/">
   <link rel="alternate" hreflang="en" href="https://calendariociclismo.app/en/apps/">
   <link rel="alternate" hreflang="x-default" href="https://calendariociclismo.app/apps/">
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="/llms.txt">
+  <link rel="preconnect" href="https://assets.calendariociclismo.app">
   <script type="application/ld+json">
-  [
-    {
-      "@context": "https://schema.org",
-      "@type": "WebPage",
-      "name": "Calendario Ciclismo apps",
-      "url": "https://calendariociclismo.app/en/apps/",
-      "description": "Native apps for iPhone and Android, free and ad-free.",
-      "inLanguage": "en",
-      "isPartOf": { "@type": "WebSite", "name": "Calendario Ciclismo App", "url": "https://calendariociclismo.app" }
-    },
-    {
-      "@context": "https://schema.org",
-      "@type": "MobileApplication",
-      "name": "Calendario Ciclismo",
-      "operatingSystem": "iOS 18.0",
-      "applicationCategory": "SportsApplication",
-      "url": "https://apps.apple.com/app/id6761902611",
-      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
-    },
-    {
-      "@context": "https://schema.org",
-      "@type": "MobileApplication",
-      "name": "Calendario Ciclismo",
-      "operatingSystem": "Android 8.0",
-      "applicationCategory": "SportsApplication",
-      "url": "https://play.google.com/store/apps/details?id=app.calendariociclismo.android",
-      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
-    }
-  ]
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://calendariociclismo.app/en/apps/#webpage",
+        "name": "Free cycling app for iOS, Android and Mac - Calendario Ciclismo",
+        "url": "https://calendariociclismo.app/en/apps/",
+        "description": "Free, ad-free pro cycling app for iPhone, iPad, Mac and Android: UCI road and cyclocross calendar, results, profiles, teams, widgets and offline access.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://calendariociclismo.app/#website",
+          "name": "Calendario Ciclismo",
+          "url": "https://calendariociclismo.app"
+        },
+        "publisher": { "@id": "https://calendariociclismo.app/#organization" },
+        "breadcrumb": { "@id": "https://calendariociclismo.app/en/apps/#breadcrumb" },
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "https://assets.calendariociclismo.app/og/apps-6.2-en.jpg",
+          "width": 1200,
+          "height": 630
+        },
+        "mainEntity": [
+          { "@id": "https://calendariociclismo.app/en/apps/#ios" },
+          { "@id": "https://calendariociclismo.app/en/apps/#android" }
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": "https://calendariociclismo.app/en/apps/#breadcrumb",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://calendariociclismo.app/en/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Apps",
+            "item": "https://calendariociclismo.app/en/apps/"
+          }
+        ]
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://calendariociclismo.app/#organization",
+        "name": "Calendario Ciclismo",
+        "url": "https://calendariociclismo.app",
+        "logo": "https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg",
+        "founder": { "@id": "https://calendariociclismo.app/about/#dani-sanchez" },
+        "sameAs": [
+          "https://x.com/CalCiclismo",
+          "https://apps.apple.com/es/app/calendario-ciclismo/id6761902611",
+          "https://play.google.com/store/apps/details?id=app.calendariociclismo.android"
+        ]
+      },
+      {
+        "@type": "MobileApplication",
+        "@id": "https://calendariociclismo.app/en/apps/#ios",
+        "name": "Calendario Ciclismo",
+        "softwareVersion": "6.2",
+        "operatingSystem": "iOS 18.0, iPadOS 18.0, macOS (Apple silicon)",
+        "applicationCategory": "SportsApplication",
+        "inLanguage": ["es", "en"],
+        "isAccessibleForFree": true,
+        "image": "https://calendariociclismo.app/apple-touch-icon.png",
+        "screenshot": [
+          "https://assets.calendariociclismo.app/apps/6.2/en/hero.webp",
+          "https://assets.calendariociclismo.app/apps/6.2/en/equipos.webp",
+          "https://assets.calendariociclismo.app/apps/6.2/en/corredor.webp",
+          "https://assets.calendariociclismo.app/apps/6.2/en/perfil.webp"
+        ],
+        "featureList": [
+          "Men's and women's UCI road and cyclocross calendar",
+          "Interactive elevation profiles with dedicated climb sheets",
+          "Route maps with terrain relief and crosswind forecast",
+          "Full classifications, season wins and live UCI team rankings",
+          "2027 rosters, illustrated jerseys, transfer market and rider profiles",
+          "Spoiler-free widgets, custom notifications and offline access"
+        ],
+        "author": { "@id": "https://calendariociclismo.app/about/#dani-sanchez" },
+        "publisher": { "@id": "https://calendariociclismo.app/#organization" },
+        "url": "https://apps.apple.com/app/id6761902611",
+        "downloadUrl": "https://apps.apple.com/app/id6761902611",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
+      },
+      {
+        "@type": "MobileApplication",
+        "@id": "https://calendariociclismo.app/en/apps/#android",
+        "name": "Calendario Ciclismo",
+        "softwareVersion": "6.2",
+        "operatingSystem": "Android 8.0",
+        "applicationCategory": "SportsApplication",
+        "inLanguage": ["es", "en"],
+        "isAccessibleForFree": true,
+        "image": "https://calendariociclismo.app/apple-touch-icon.png",
+        "screenshot": [
+          "https://assets.calendariociclismo.app/apps/6.2/en/hero.webp",
+          "https://assets.calendariociclismo.app/apps/6.2/en/mapa.webp",
+          "https://assets.calendariociclismo.app/apps/6.2/en/tablet-equipos.webp"
+        ],
+        "featureList": [
+          "Men's and women's UCI road and cyclocross calendar",
+          "Interactive elevation profiles with dedicated climb sheets",
+          "Route maps with terrain relief and crosswind forecast",
+          "Full classifications, season wins and live UCI team rankings",
+          "2027 rosters, illustrated jerseys, transfer market and rider profiles",
+          "Spoiler-free widgets, custom notifications and offline access"
+        ],
+        "author": { "@id": "https://calendariociclismo.app/about/#dani-sanchez" },
+        "publisher": { "@id": "https://calendariociclismo.app/#organization" },
+        "url": "https://play.google.com/store/apps/details?id=app.calendariociclismo.android",
+        "downloadUrl": "https://play.google.com/store/apps/details?id=app.calendariociclismo.android",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://calendariociclismo.app/en/apps/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Are the Calendario Ciclismo apps free and ad-free?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Every feature is free, the apps show no advertising and require no account. Anyone who wants to help cover project costs can contribute voluntarily from Settings or on the website."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which devices are supported?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The Apple app runs on iPhone and iPad with iOS or iPadOS 18 or later, and on Apple silicon Macs (Designed for iPad). The Android app requires Android 8.0 or later and adapts to phones, tablets and foldables."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do they work offline?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Enabling offline mode in Settings downloads the next 14 days, the current and following month, the full season, official documents and race logos in the background so you can browse without a connection."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do the widgets show winners or spoilers?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Widgets show today's races, TV schedules, live status and quick links, and never display winners or race leaders."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which races and categories are covered?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "They cover the men's and women's UCI road calendar (WorldTour, ProSeries, .1, .2 races and championships) and the UCI cyclocross calendar, along with teams, transfers and rider profiles."
+            }
+          }
+        ]
+      }
+    ]
+  }
   </script>
-  <meta property="og:title" content="Calendario Ciclismo apps">
-  <meta property="og:description" content="Native apps for iPhone and Android, free and ad-free.">
+  <meta property="og:title" content="Free cycling app for iOS, Android and Mac - Calendario Ciclismo">
+  <meta property="og:description" content="Free, ad-free pro cycling app for iPhone, iPad, Mac and Android: UCI road and cyclocross calendar, results, profiles, teams, widgets and offline access.">
   <meta property="og:url" content="https://calendariociclismo.app/en/apps/">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg">
-  <meta property="og:image:alt" content="Calendario Ciclismo">
-  <meta property="og:site_name" content="Calendario Ciclismo App">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="es_ES">
+  <meta property="og:image" content="https://assets.calendariociclismo.app/og/apps-6.2-en.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Calendario Ciclismo mobile apps: Today, 2027 Teams, rider profile and Calendar">
+  <meta property="og:site_name" content="Calendario Ciclismo">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Calendario Ciclismo apps">
-  <meta name="twitter:description" content="Native apps for iPhone and Android, free and ad-free.">
-  <meta name="twitter:image" content="https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg">
-  <meta name="twitter:image:alt" content="Calendario Ciclismo">
+  <meta name="twitter:title" content="Free cycling app for iOS, Android and Mac - Calendario Ciclismo">
+  <meta name="twitter:description" content="Free, ad-free pro cycling app for iPhone, iPad, Mac and Android: UCI road and cyclocross calendar, results, profiles, teams, widgets and offline access.">
+  <meta name="twitter:image" content="https://assets.calendariociclismo.app/og/apps-6.2-en.jpg">
+  <meta name="twitter:image:alt" content="Calendario Ciclismo mobile apps: Today, 2027 Teams, rider profile and Calendar">
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/app.css">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <style>
-    /* Página de las apps: estructura de abierto/ y tarjetas del modal de apps. */
-    .apps { width:var(--page-width); max-width:var(--content-max); margin:0 auto; padding:3rem 0; box-sizing:border-box; }
-    .apps > section, .apps > p { max-width:75ch; margin-inline:auto; }
-    .apps__icon { display:block; width:84px; height:84px; margin:0 auto 1.25rem; border-radius:20px; color:#fff; }
-    .apps__title {
-      font-family:var(--font-display); font-weight:700; font-size:2rem;
-      text-align:center; margin:0 0 0.75rem;
+    .apps-page {
+      width: var(--page-width);
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 40px 0 56px;
+      box-sizing: border-box;
     }
-    .apps .apps__lede { font-size:1rem; line-height:1.75; text-align:center; color:var(--text-muted); margin:0 auto 2rem; }
-    .apps section { margin-bottom:2.5rem; }
-    .apps h2 {
-      font-family:var(--font-display); font-weight:600; font-size: 1rem;
-      color:var(--accent-text);
-      margin:0 0 0.9rem; padding-bottom:0.5rem; border-bottom:1px solid var(--border);
+    .apps-hero {
+      max-width: 60ch;
+      margin: 0 auto 32px;
+      text-align: center;
     }
-    .apps p { font-size:0.95rem; line-height:1.75; margin:0 0 1rem; }
-    .apps a.link { font-weight:600; color:var(--text); text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
-    .apps a.link:hover { color:var(--accent-text); }
-    .apps__stores { box-shadow:var(--card-shadow); border-radius:var(--radius); background:var(--bg-card); overflow:hidden; }
-    .apps__stores .apps-modal__card:last-child { border-bottom:0; }
-    .src { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:1rem; }
-    .src li { display:grid; grid-template-columns:8.5rem 1fr; gap:0.25rem 1rem; align-items:baseline; }
-    .src .k { font-weight:700; font-size:0.9rem; }
-    .src .v { font-size:0.92rem; line-height:1.6; color:var(--text-muted); }
-    @media (max-width:480px) { .src li { grid-template-columns:1fr; gap:0.15rem; } }
-    .apps__note { font-size:0.9rem; line-height:1.7; color:var(--text-muted); }
+    .apps-hero__mark {
+      display: block;
+      width: 93px;
+      height: 48px;
+      margin: 0 auto 20px;
+      color: var(--brand);
+    }
+    .apps-hero__title {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: var(--fs-7);
+      line-height: 1.15;
+      color: var(--text);
+      margin: 0 0 12px;
+    }
+    .apps-hero__lede {
+      font-size: var(--fs-4);
+      line-height: 1.65;
+      color: var(--text-muted);
+      margin: 0 0 10px;
+    }
+    .apps-hero__meta {
+      font-size: var(--fs-3);
+      line-height: 1.5;
+      color: var(--text-dim);
+      margin: 0;
+    }
+    .apps-section {
+      margin-bottom: 44px;
+    }
+    .apps-section:last-child {
+      margin-bottom: 0;
+    }
+    .apps-section__title {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: var(--fs-5);
+      line-height: 1.3;
+      color: var(--text);
+      margin: 0 0 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .apps-stores {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--gap-block);
+    }
+    .apps-store {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: var(--bg-card);
+      box-shadow: var(--card-shadow);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .apps-store__head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .apps-store__icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      flex: none;
+      color: var(--text);
+    }
+    .apps-store__name {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: var(--fs-5);
+      line-height: 1.25;
+      color: var(--text);
+      margin: 0;
+    }
+    .apps-store__req {
+      font-size: var(--fs-3);
+      line-height: 1.55;
+      color: var(--text-muted);
+      margin: 0;
+      flex: 1;
+    }
+    .apps-store__cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      align-self: flex-start;
+      min-height: var(--control-h-lg);
+      padding: 0 16px;
+      background: var(--accent);
+      color: var(--btn-primary-text);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: var(--fs-3);
+      text-decoration: none;
+      transition: filter var(--transition);
+    }
+    .apps-store__cta:hover {
+      filter: brightness(1.08);
+    }
+    .apps-store__cta:focus-visible,
+    .apps-btn:focus-visible,
+    .apps-link:focus-visible,
+    .apps-shot:focus-visible,
+    .apps-lightbox__close:focus-visible {
+      outline: 2px solid var(--brand-text);
+      outline-offset: 2px;
+    }
+    /* Screenshots and gallery */
+    .apps-banner {
+      margin: var(--gap-block) 0 0;
+    }
+    .apps-shot {
+      display: block;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: var(--bg-card);
+      border-radius: var(--radius);
+      box-shadow: var(--card-shadow);
+      overflow: hidden;
+      cursor: zoom-in;
+      transition: transform var(--transition);
+    }
+    .apps-shot:hover {
+      transform: translateY(-2px);
+    }
+    .apps-shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .apps-gallery {
+      display: grid;
+      gap: var(--gap-block);
+    }
+    .apps-gallery--phone {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .apps-gallery--wide {
+      grid-template-columns: minmax(0, 1fr);
+      margin-top: var(--gap-block);
+    }
+    .apps-gallery figure {
+      margin: 0;
+      min-width: 0;
+    }
+    .apps-gallery figcaption {
+      margin-top: 8px;
+      font-size: var(--fs-1);
+      line-height: 1.45;
+      color: var(--text-muted);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .apps-shot {
+        transition: none;
+      }
+      .apps-shot:hover {
+        transform: none;
+      }
+    }
+    /* Screenshot lightbox */
+    .apps-lightbox {
+      max-width: 100vw;
+      max-height: 100vh;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 24px;
+      border: 0;
+      background: transparent;
+      color: #f2f3f5;
+      box-sizing: border-box;
+    }
+    .apps-lightbox::backdrop {
+      background: rgba(11, 12, 15, 0.88);
+    }
+    .apps-lightbox[open] {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+    .apps-lightbox__close {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: #24262b;
+      color: #f2f3f5;
+      cursor: pointer;
+      transition: background var(--transition);
+    }
+    .apps-lightbox__close:hover {
+      background: #2e3036;
+    }
+    .apps-lightbox__img {
+      display: block;
+      max-width: min(92vw, 1280px);
+      max-height: 82vh;
+      width: auto;
+      height: auto;
+      border-radius: var(--radius);
+      box-shadow: var(--modal-shadow);
+    }
+    .apps-lightbox__caption {
+      margin: 0;
+      max-width: 60ch;
+      text-align: center;
+      font-size: var(--fs-3);
+      line-height: 1.45;
+      color: #d0d4dc;
+    }
+    .apps-grid {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--gap-block);
+    }
+    .apps-card {
+      background: var(--bg-card);
+      box-shadow: var(--card-shadow);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .apps-card__head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .apps-card__icon {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      color: var(--brand-text);
+    }
+    .apps-card__title {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: var(--fs-4);
+      line-height: 1.3;
+      color: var(--text);
+      margin: 0;
+    }
+    .apps-card__desc {
+      font-size: var(--fs-3);
+      line-height: 1.55;
+      color: var(--text-muted);
+      margin: 0;
+    }
+    .apps-native {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      background: var(--bg-card);
+      box-shadow: var(--card-shadow);
+      border-radius: var(--radius);
+    }
+    .apps-native__item {
+      display: grid;
+      grid-template-columns: 20px minmax(0, 15rem) minmax(0, 1fr);
+      gap: 4px 14px;
+      align-items: baseline;
+      padding: 16px 20px;
+    }
+    .apps-native__item + .apps-native__item {
+      border-top: 1px solid var(--border);
+    }
+    .apps-native__icon {
+      width: 18px;
+      height: 18px;
+      color: var(--brand-text);
+      align-self: start;
+      margin-top: 2px;
+    }
+    .apps-native__key {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: var(--fs-4);
+      line-height: 1.4;
+      color: var(--text);
+    }
+    .apps-native__val {
+      font-size: var(--fs-3);
+      line-height: 1.55;
+      color: var(--text-muted);
+      max-width: 58ch;
+    }
+    /* Frequently asked questions */
+    .apps-faq {
+      background: var(--bg-card);
+      box-shadow: var(--card-shadow);
+      border-radius: var(--radius);
+    }
+    .apps-faq__item {
+      padding: 16px 20px;
+    }
+    .apps-faq__item + .apps-faq__item {
+      border-top: 1px solid var(--border);
+    }
+    .apps-faq__q {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: var(--fs-4);
+      line-height: 1.35;
+      color: var(--text);
+      margin: 0 0 6px;
+    }
+    .apps-faq__a {
+      font-size: var(--fs-3);
+      line-height: 1.55;
+      color: var(--text-muted);
+      margin: 0;
+      max-width: 68ch;
+    }
+    .apps-open {
+      background: var(--bg-card);
+      box-shadow: var(--card-shadow);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+    }
+    .apps-open p {
+      font-size: var(--fs-4);
+      line-height: 1.65;
+      color: var(--text-muted);
+      margin: 0 0 12px;
+      max-width: 64ch;
+    }
+    .apps-open p:last-of-type {
+      margin-bottom: 16px;
+    }
+    .apps-open strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .apps-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--gap-block);
+    }
+    .apps-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: var(--control-h-lg);
+      padding: 0 16px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: var(--fs-3);
+      text-decoration: none;
+      transition: background var(--transition), color var(--transition), filter var(--transition);
+    }
+    .apps-btn--primary {
+      background: var(--brand-soft);
+      color: var(--brand-text);
+    }
+    .apps-btn--primary:hover {
+      background: color-mix(in srgb, var(--brand) 20%, transparent);
+      color: var(--brand-text);
+    }
+    .apps-btn--secondary {
+      background: var(--bg-tint);
+      color: var(--text);
+    }
+    .apps-btn--secondary:hover {
+      color: var(--accent-text);
+    }
+    .apps-link {
+      color: var(--text);
+      font-weight: 600;
+      text-decoration: underline;
+      text-decoration-style: dotted;
+      text-underline-offset: 3px;
+    }
+    .apps-link:hover {
+      color: var(--accent-text);
+    }
+    @media (max-width: 760px) {
+      .apps-page {
+        padding: 28px 0 40px;
+      }
+      .apps-hero {
+        margin-bottom: 24px;
+      }
+      .apps-hero__title {
+        font-size: var(--fs-6);
+      }
+      .apps-stores,
+      .apps-grid {
+        grid-template-columns: 1fr;
+      }
+      .apps-gallery--phone {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .apps-card {
+        padding: 12px 16px;
+      }
+      .apps-store,
+      .apps-open,
+      .apps-faq__item {
+        padding: 16px;
+      }
+      .apps-native__item {
+        grid-template-columns: 20px minmax(0, 1fr);
+        padding: 14px 16px;
+      }
+      .apps-native__val {
+        grid-column: 2;
+      }
+      .apps-lightbox {
+        padding: 16px;
+      }
+    }
   </style>
 </head>
 <body>
   <header class="site-header" id="siteHeader" data-back="/en/"></header>
   <script type="module" src="/js/header.js"></script>
 
-  <main class="apps">
-    <svg class="apps__icon" viewBox="0 0 100 100" role="img" aria-label="Calendario Ciclismo icon"><rect width="100" height="100" rx="20" fill="#1A73E8"/><g fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="15.5" y="38" width="27" height="27" rx="3"/><path d="M23 35v6M35 35v6M15.5 47h27"/><circle cx="61.25" cy="58.25" r="5.25"/><circle cx="80.75" cy="58.25" r="5.25"/><circle cx="75.5" cy="39.5" r="1.5"/><path d="M71 58.25V53l-4.5-4.5 6-4.5 3 4.5h3"/></g></svg>
-    <h1 class="apps__title">Calendario Ciclismo on your phone</h1>
-    <p class="apps__lede">Native apps for iPhone and Android, free and ad-free. All the content of the website, with notifications, a widget and offline access.</p>
+  <main class="apps-page">
+    <header class="apps-hero">
+      <svg class="apps-hero__mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 62 32" width="93" height="48" role="img" aria-label="Calendario Ciclismo">
+        <defs>
+          <mask id="ccAppsHeroMask" maskUnits="userSpaceOnUse" x="0" y="0" width="62" height="32">
+            <rect width="62" height="32" fill="#fff"/>
+            <g fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <g transform="translate(4 4)">
+                <rect x="3" y="4" width="18" height="18" rx="2"/>
+                <path d="M16 2v4M8 2v4M3 10h18"/>
+              </g>
+              <g transform="translate(34 4)">
+                <circle cx="18.5" cy="17.5" r="3.5"/>
+                <circle cx="5.5" cy="17.5" r="3.5"/>
+                <circle cx="15" cy="5" r="1"/>
+                <path d="M12 17.5V14l-3-3 4-3 2 3h2"/>
+              </g>
+            </g>
+          </mask>
+        </defs>
+        <rect width="62" height="32" rx="8" fill="currentColor" mask="url(#ccAppsHeroMask)"/>
+      </svg>
+      <h1 class="apps-hero__title">Calendario Ciclismo apps</h1>
+      <p class="apps-hero__lede">Free pro cycling app for iPhone, iPad, Mac and Android. UCI road and cyclocross calendar, results, teams, transfers, profiles, route maps, notifications, widgets and offline access.</p>
+      <p class="apps-hero__meta">Version 6.2. Free, ad-free and no account required.</p>
+    </header>
 
-    <section>
-      <div class="apps__stores">
-        <div class="apps-modal__card">
-          <div class="apps-modal__platform-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512" fill="currentColor" width="26" height="26" aria-hidden="true"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg></div>
-          <div class="apps-modal__platform-info">
-            <span class="apps-modal__platform-name">iPhone</span>
-            <span class="apps-modal__platform-sub">App Store · iOS 18 or later</span>
+    <section class="apps-section" aria-labelledby="download-title">
+      <h2 class="apps-section__title" id="download-title">Download</h2>
+      <div class="apps-stores">
+        <article class="apps-store">
+          <div class="apps-store__head">
+            <div class="apps-store__icon">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512" fill="currentColor" width="24" height="24" aria-hidden="true"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>
+            </div>
+            <h3 class="apps-store__name">iPhone, iPad and Mac</h3>
           </div>
-          <a href="https://apps.apple.com/app/id6761902611" target="_blank" rel="noopener" class="apps-modal__dl-badge">Download</a>
+          <p class="apps-store__req">App Store. Requires iOS or iPadOS 18 or later, and runs on Apple silicon Macs ("Designed for iPad").</p>
+          <a href="https://apps.apple.com/app/id6761902611" target="_blank" rel="noopener" class="apps-store__cta">
+            <span>Download on the App Store</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
+          </a>
+        </article>
+
+        <article class="apps-store">
+          <div class="apps-store__head">
+            <div class="apps-store__icon">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512" fill="currentColor" width="24" height="24" aria-hidden="true"><path d="M420.55 301.93a24 24 0 1 1 24-24 24 24 0 0 1-24 24m-265.1 0a24 24 0 1 1 24-24 24 24 0 0 1-24 24m273.7-144.48 47.94-83a10 10 0 1 0-17.27-10l-48.54 84.07a301.25 301.25 0 0 0-246.56 0L116.18 64.45a10 10 0 1 0-17.27 10l47.94 83C64.53 202.22 8.24 285.55 0 384h576c-8.24-98.45-64.54-181.78-146.85-226.55"/></svg>
+            </div>
+            <h3 class="apps-store__name">Android</h3>
+          </div>
+          <p class="apps-store__req">Google Play. Requires Android 8.0 or later, with adaptive layouts for phones, tablets and foldables.</p>
+          <a href="https://play.google.com/store/apps/details?id=app.calendariociclismo.android" target="_blank" rel="noopener" class="apps-store__cta">
+            <span>Get it on Google Play</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
+          </a>
+        </article>
+      </div>
+
+      <figure class="apps-banner">
+        <button class="apps-shot" type="button" data-shot-src="https://assets.calendariociclismo.app/apps/6.2/en/hero.webp" data-shot-alt="Calendario Ciclismo 6.2 on mobile: Today, 2027 Teams, rider profile and Calendar" aria-label="Enlarge: Calendario Ciclismo 6.2 on mobile">
+          <img src="https://assets.calendariociclismo.app/apps/6.2/en/hero.webp" width="1600" height="686" alt="Calendario Ciclismo 6.2 on mobile: Today, 2027 Teams, rider profile and Calendar" fetchpriority="high" decoding="async">
+        </button>
+      </figure>
+    </section>
+
+    <section class="apps-section" aria-labelledby="features-title">
+      <h2 class="apps-section__title" id="features-title">What they include</h2>
+      <ul class="apps-grid">
+        <li class="apps-card">
+          <div class="apps-card__head">
+            <svg class="apps-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h4v4H8z"/></svg>
+            <h3 class="apps-card__title"><a class="apps-link" href="/en/today/">Today</a></h3>
+          </div>
+          <p class="apps-card__desc">Today's road and cyclocross races with start and finish times, TV guide, stage profiles and spoiler-free results.</p>
+        </li>
+
+        <li class="apps-card">
+          <div class="apps-card__head">
+            <svg class="apps-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M16 2v4M8 2v4M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg>
+            <h3 class="apps-card__title"><a class="apps-link" href="/en/upcoming/">Upcoming</a></h3>
+          </div>
+          <p class="apps-card__desc">Coming road and cyclocross races with schedules, startlists, profiles, maps, TV listings and official roadbooks.</p>
+        </li>
+
+        <li class="apps-card">
+          <div class="apps-card__head">
+            <svg class="apps-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>
+            <h3 class="apps-card__title">Profiles, climbs and maps</h3>
+          </div>
+          <p class="apps-card__desc">Interactive stage profiles with a sheet for every climb, terrain route maps and stage weather with temperatures and crosswind.</p>
+        </li>
+
+        <li class="apps-card">
+          <div class="apps-card__head">
+            <svg class="apps-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+            <h3 class="apps-card__title"><a class="apps-link" href="/en/results/">Results</a>, <a class="apps-link" href="/en/wins/">wins</a> and <a class="apps-link" href="/en/uci-ranking/">UCI ranking</a></h3>
+          </div>
+          <p class="apps-card__desc">Full stage and race classifications, season wins by rider and by team, plus the live annual and three-year UCI team rankings.</p>
+        </li>
+
+        <li class="apps-card">
+          <div class="apps-card__head">
+            <svg class="apps-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M 9.5 8 C 6.5 5.8 2 7.4 2 12 C 2 16.6 6.5 18.2 9.5 16"/><path d="M 13.5 7.5 L 21.5 16.5 M 21.5 7.5 L 13.5 16.5"/></svg>
+            <h3 class="apps-card__title"><a class="apps-link" href="/en/cyclocross/">Cyclocross</a></h3>
+          </div>
+          <p class="apps-card__desc">UCI calendar with schedules by category, startlists, race results, series standings, course maps and videos.</p>
+        </li>
+
+        <li class="apps-card">
+          <div class="apps-card__head">
+            <svg class="apps-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <h3 class="apps-card__title"><a class="apps-link" href="/en/teams/">Teams</a> and <a class="apps-link" href="/en/transfers/">transfers</a></h3>
+          </div>
+          <p class="apps-card__desc">Men's and women's rosters with jerseys, ins and outs, each team's planned races and the transfer market with contract renewals.</p>
+        </li>
+
+        <li class="apps-card">
+          <div class="apps-card__head">
+            <svg class="apps-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+            <h3 class="apps-card__title">Rider profiles</h3>
+          </div>
+          <p class="apps-card__desc">Road and cyclocross profiles with team history, contract, planned races and results with race days and UCI points.</p>
+        </li>
+
+        <li class="apps-card">
+          <div class="apps-card__head">
+            <svg class="apps-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>
+            <h3 class="apps-card__title">Startlists, bibs and time trials</h3>
+          </div>
+          <p class="apps-card__desc">Race startlists, a quick bib lookup while watching live and searchable time trial start orders you can save as PDF.</p>
+        </li>
+
+        <li class="apps-card">
+          <div class="apps-card__head">
+            <svg class="apps-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>
+            <h3 class="apps-card__title"><a class="apps-link" href="/en/videos/">Videos</a></h3>
+          </div>
+          <p class="apps-card__desc">Highlights, final kilometres and full replays of road and cyclocross races grouped by day.</p>
+        </li>
+
+        <li class="apps-card">
+          <div class="apps-card__head">
+            <svg class="apps-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <h3 class="apps-card__title"><a class="apps-link" href="/en/calendar/">Calendar</a> and global search</h3>
+          </div>
+          <p class="apps-card__desc">The full season by month or year, National Championships and one search bar for races, teams and riders.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="apps-section" aria-labelledby="native-title">
+      <h2 class="apps-section__title" id="native-title">Native features</h2>
+      <ul class="apps-native">
+        <li class="apps-native__item">
+          <svg class="apps-native__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          <span class="apps-native__key">Custom notifications</span>
+          <span class="apps-native__val">Pick the races or stages you care about and get notified at race start, TV start or when results are published.</span>
+        </li>
+        <li class="apps-native__item">
+          <svg class="apps-native__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span class="apps-native__key">Spoiler-free widgets</span>
+          <span class="apps-native__val">Today's races on your home screen with start times and TV coverage, never showing winners or leaders. Also available on the iPhone lock screen.</span>
+        </li>
+        <li class="apps-native__item">
+          <svg class="apps-native__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 13v8M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="m8 17 4 4 4-4"/></svg>
+          <span class="apps-native__key">Offline access</span>
+          <span class="apps-native__val">Downloads upcoming weeks, the full calendar, roadbooks and race logos in the background so you can check everything without a signal.</span>
+        </li>
+        <li class="apps-native__item">
+          <svg class="apps-native__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <span class="apps-native__key">iPad, tablets and Mac</span>
+          <span class="apps-native__val">Makes use of larger screens with two-column views, all team divisions side by side and support for Apple silicon Macs.</span>
+        </li>
+        <li class="apps-native__item">
+          <svg class="apps-native__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span class="apps-native__key">Direct links and iCal</span>
+          <span class="apps-native__val">Any calendariociclismo.app link opens straight inside the app. From Settings you can also subscribe to the <a class="apps-link" href="/en/subscription/">iCal calendars</a>.</span>
+        </li>
+        <li class="apps-native__item">
+          <svg class="apps-native__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <span class="apps-native__key">Theme, language and accessibility</span>
+          <span class="apps-native__val">Light or dark mode, Spanish or English, TV channels for your region, large text support and screen reader compatibility.</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="apps-section" aria-label="App screenshots">
+      <div class="apps-gallery apps-gallery--phone">
+        <figure>
+          <button class="apps-shot" type="button" data-shot-src="https://assets.calendariociclismo.app/apps/6.2/en/equipos.webp" data-shot-alt="UAE Team Emirates XRG 2027 roster on iPhone with jersey and planned schedule" aria-label="Enlarge: 2027 rosters on iPhone">
+            <img src="https://assets.calendariociclismo.app/apps/6.2/en/equipos.webp" width="760" height="1651" alt="UAE Team Emirates XRG 2027 roster on iPhone with jersey and planned schedule" loading="lazy" decoding="async">
+          </button>
+        </figure>
+        <figure>
+          <button class="apps-shot" type="button" data-shot-src="https://assets.calendariociclismo.app/apps/6.2/en/corredor.webp" data-shot-alt="Remco Evenepoel rider profile on iPhone with team history, planned races and results" aria-label="Enlarge: Rider profile on iPhone">
+            <img src="https://assets.calendariociclismo.app/apps/6.2/en/corredor.webp" width="760" height="1651" alt="Remco Evenepoel rider profile on iPhone with team history, planned races and results" loading="lazy" decoding="async">
+          </button>
+        </figure>
+        <figure>
+          <button class="apps-shot" type="button" data-shot-src="https://assets.calendariociclismo.app/apps/6.2/en/mapa.webp" data-shot-alt="Stage route map on Android with crosswind forecast, temperature and key points" aria-label="Enlarge: Route map and wind on Android">
+            <img src="https://assets.calendariociclismo.app/apps/6.2/en/mapa.webp" width="760" height="1651" alt="Stage route map on Android with crosswind forecast, temperature and key points" loading="lazy" decoding="async">
+          </button>
+        </figure>
+        <figure>
+          <button class="apps-shot" type="button" data-shot-src="https://assets.calendariociclismo.app/apps/6.2/en/perfil.webp" data-shot-alt="Giro d'Italia stage on iPhone with schedule, weather and interactive elevation profile" aria-label="Enlarge: Schedule, weather and interactive profile on iPhone">
+            <img src="https://assets.calendariociclismo.app/apps/6.2/en/perfil.webp" width="760" height="1651" alt="Giro d'Italia stage on iPhone with schedule, weather and interactive elevation profile" loading="lazy" decoding="async">
+          </button>
+        </figure>
+      </div>
+      <div class="apps-gallery apps-gallery--wide">
+        <figure>
+          <button class="apps-shot" type="button" data-shot-src="https://assets.calendariociclismo.app/apps/6.2/en/tablet-equipos.webp" data-shot-alt="2027 Teams overview on an Android tablet showing all divisions and jerseys" aria-label="Enlarge: 2027 Teams on tablet">
+            <img src="https://assets.calendariociclismo.app/apps/6.2/en/tablet-equipos.webp" width="1600" height="900" alt="2027 Teams overview on an Android tablet showing all divisions and jerseys" loading="lazy" decoding="async">
+          </button>
+          <figcaption>2027 Teams on tablet, with WorldTeam and ProTeam divisions side by side.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="apps-section" aria-labelledby="faq-title">
+      <h2 class="apps-section__title" id="faq-title">Frequently asked questions</h2>
+      <div class="apps-faq">
+        <div class="apps-faq__item">
+          <h3 class="apps-faq__q">Are the Calendario Ciclismo apps free and ad-free?</h3>
+          <p class="apps-faq__a">Every feature is free, the apps show no advertising and require no account. Anyone who wants to help cover project costs can contribute voluntarily from Settings or on the website.</p>
         </div>
-        <div class="apps-modal__card">
-          <div class="apps-modal__platform-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512" fill="currentColor" width="26" height="26" aria-hidden="true"><path d="M420.55 301.93a24 24 0 1 1 24-24 24 24 0 0 1-24 24m-265.1 0a24 24 0 1 1 24-24 24 24 0 0 1-24 24m273.7-144.48 47.94-83a10 10 0 1 0-17.27-10l-48.54 84.07a301.25 301.25 0 0 0-246.56 0L116.18 64.45a10 10 0 1 0-17.27 10l47.94 83C64.53 202.22 8.24 285.55 0 384h576c-8.24-98.45-64.54-181.78-146.85-226.55"/></svg></div>
-          <div class="apps-modal__platform-info">
-            <span class="apps-modal__platform-name">Android</span>
-            <span class="apps-modal__platform-sub">Google Play · Android 8.0 or later</span>
-          </div>
-          <a href="https://play.google.com/store/apps/details?id=app.calendariociclismo.android" target="_blank" rel="noopener" class="apps-modal__dl-badge">Download</a>
+        <div class="apps-faq__item">
+          <h3 class="apps-faq__q">Which devices are supported?</h3>
+          <p class="apps-faq__a">The Apple app runs on iPhone and iPad with iOS or iPadOS 18 or later, and on Apple silicon Macs ("Designed for iPad"). The Android app requires Android 8.0 or later and adapts to phones, tablets and foldables.</p>
+        </div>
+        <div class="apps-faq__item">
+          <h3 class="apps-faq__q">Do they work offline?</h3>
+          <p class="apps-faq__a">Yes. Enabling offline mode in Settings downloads the next 14 days, the current and following month, the full season, official documents and race logos in the background so you can browse without a connection.</p>
+        </div>
+        <div class="apps-faq__item">
+          <h3 class="apps-faq__q">Do the widgets show winners or spoilers?</h3>
+          <p class="apps-faq__a">No. Widgets show today's races, TV schedules, live status and quick links, and never display winners or race leaders.</p>
+        </div>
+        <div class="apps-faq__item">
+          <h3 class="apps-faq__q">Which races and categories are covered?</h3>
+          <p class="apps-faq__a">They cover the men's and women's UCI road calendar (WorldTour, ProSeries, .1, .2 races and championships) and the UCI cyclocross calendar, along with teams, transfers and rider profiles.</p>
         </div>
       </div>
     </section>
 
-    <section>
-      <h2>What they include</h2>
-      <ul class="src">
-        <li><span class="k">Today</span><span class="v">Each day's races with start and finish times, TV coverage and access to the results once they finish.</span></li>
-        <li><span class="k">Notifications</span><span class="v">Alerts for the races, stages and categories you choose to follow.</span></li>
-        <li><span class="k">Widget</span><span class="v">Today's races on the home screen and, on iPhone, on the lock screen too.</span></li>
-        <li><span class="k">Offline</span><span class="v">Automatic download to check the calendar without a connection.</span></li>
-        <li><span class="k">Results</span><span class="v">Full classifications for the races on the UCI road calendar.</span></li>
-        <li><span class="k">Cyclocross</span><span class="v">UCI calendar with schedules by category, startlists, results, overall standings and videos.</span></li>
-        <li><span class="k">Transfers</span><span class="v">Signings, rumours and contract status of the teams.</span></li>
-      </ul>
-    </section>
-
-    <section>
-      <h2>Free and ad-free</h2>
-      <p>Every feature is free and the apps show no advertising. Anyone who wishes to help cover the project's costs can do so voluntarily: <a class="link" href="/en/support/">Support Calendario Ciclismo</a>.</p>
-      <p class="apps__note">Thanks to the nearly 200 people who took part in the Android beta. Their help was essential in publishing the app.</p>
+    <section class="apps-section" aria-labelledby="free-title">
+      <h2 class="apps-section__title" id="free-title">Free, ad-free and open source</h2>
+      <div class="apps-open">
+        <p><strong>Every feature is free</strong>, the apps show no advertising and require no account. The code for the website and both the iOS and Android apps is open source under the AGPL-3.0 licence, and the project's finances and sources are public.</p>
+        <p>Anyone who wants to help cover server and maintenance costs can contribute voluntarily from Settings inside the app (as a Friend or with a one-off contribution) or via the website.</p>
+        <div class="apps-actions">
+          <a class="apps-btn apps-btn--primary" href="/en/support/">Support Calendario Ciclismo</a>
+          <a class="apps-btn apps-btn--secondary" href="/en/open/">Open data and source code</a>
+        </div>
+      </div>
     </section>
   </main>
+
+  <dialog class="apps-lightbox" id="appsLightbox" aria-label="Screenshot viewer">
+    <button class="apps-lightbox__close" type="button" id="appsLightboxClose" aria-label="Close">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+    <img class="apps-lightbox__img" id="appsLightboxImg" src="" alt="">
+    <p class="apps-lightbox__caption" id="appsLightboxCaption"></p>
+  </dialog>
+
+  <script>
+  (function () {
+    var dialog = document.getElementById('appsLightbox');
+    var img = document.getElementById('appsLightboxImg');
+    var caption = document.getElementById('appsLightboxCaption');
+    var closeBtn = document.getElementById('appsLightboxClose');
+    if (!dialog || !img || !closeBtn) return;
+    document.querySelectorAll('[data-shot-src]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var src = btn.getAttribute('data-shot-src');
+        var alt = btn.getAttribute('data-shot-alt') || '';
+        img.src = src;
+        img.alt = alt;
+        caption.textContent = alt;
+        dialog.showModal();
+      });
+    });
+    closeBtn.addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('click', function (e) {
+      if (e.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', function () {
+      img.removeAttribute('src');
+      img.alt = '';
+      caption.textContent = '';
+    });
+  })();
+  </script>
 
   <script src="/js/config.js"></script>
   <script src="/js/cookie-consent.js"></script>
   <script src="/js/analytics.js"></script>
-  <footer class="site-footer"><div class="site-footer__top"><div class="site-footer__about"><a class="site-footer__brand" href="/en/" aria-label="Calendario Ciclismo - Home"><svg class="site-footer__mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 62 32" width="62" height="32" aria-hidden="true" focusable="false"><defs><mask id="ccFooterLogoMask" maskUnits="userSpaceOnUse" x="0" y="0" width="62" height="32"><rect width="62" height="32" fill="#fff"/><g fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(4 4)"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></g><g transform="translate(34 4)"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></g></g></mask></defs><rect width="62" height="32" rx="8" fill="currentColor" mask="url(#ccFooterLogoMask)"/></svg><span>Calendario Ciclismo</span></a><p class="site-footer__desc">All the info on professional cycling races: schedules, routes, results, startlists and how to watch on TV and online. Available on iOS, Android and the web.</p></div><nav class="site-footer__col" aria-label="Sections"><p class="site-footer__heading" aria-hidden="true">Sections</p><ul class="site-footer__list"><li><a class="footer-link footer-link--icon" href="/en/"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2Zm0 16H5V9h14v11ZM7 11h5v5H7Z"/></svg><span>Home</span></a></li><li><a class="footer-link footer-link--icon" href="/en/results/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg><span>Results</span></a></li><li><a class="footer-link footer-link--icon" href="/en/videos/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span>Videos</span></a></li><li><a class="footer-link footer-link--icon" href="/en/transfers/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3"/></svg><span>Transfers</span></a></li><li><a class="footer-link footer-link--icon" href="/en/calendar/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Calendar</span></a></li></ul></nav><div class="site-footer__col"><p class="site-footer__heading">More</p><p class="site-footer__actions"><a class="footer-link footer-link--icon footer-link--about" href="/en/about/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>About me</span></a><a class="footer-link footer-link--icon" href="/en/open/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 12v7c0 1.66 3.58 3 8 3s8-1.34 8-3v-7"/></svg><span>Open Data</span></a><a class="footer-link footer-link--icon" href="/en/subscription/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4M16 2v4M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8M3 10h18M16 19h6M19 16v6"/></svg><span>iCal calendar</span></a><a class="footer-link footer-link--icon" href="https://ko-fi.com/calendariociclismo" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg><span>Support</span></a><button class="footer-link footer-link--icon footer-link--apps" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg><span>Apps</span></button><a class="footer-link footer-link--icon" href="/en/privacy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><span>Privacy</span></a><a class="footer-link footer-link--icon" href="/en/terms/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Terms</span></a></p></div></div><p class="site-footer__legal">&copy; 2026 Calendario Ciclismo - Created and edited by <a href="https://danisanchez.info" target="_blank" rel="noopener">Dani&nbsp;S&aacute;nchez</a> - Graphic redesign by <a class="site-footer__signature" href="https://x.com/ZipiZapismo" target="_blank" rel="noopener">Alejandro Monteagudo Niella</a></p></footer>
+  <footer class="site-footer"><div class="site-footer__top"><div class="site-footer__about"><a class="site-footer__brand" href="/en/" aria-label="Calendario Ciclismo - Home"><svg class="site-footer__mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 62 32" width="62" height="32" aria-hidden="true" focusable="false"><defs><mask id="ccFooterLogoMask" maskUnits="userSpaceOnUse" x="0" y="0" width="62" height="32"><rect width="62" height="32" fill="#fff"/><g fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(4 4)"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></g><g transform="translate(34 4)"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></g></g></mask></defs><rect width="62" height="32" rx="8" fill="currentColor" mask="url(#ccFooterLogoMask)"/></svg><span>Calendario Ciclismo</span></a><p class="site-footer__desc">All the info on professional cycling races: schedules, routes, results, startlists and how to watch on TV and online. Available on iOS, Android and the web.</p></div><nav class="site-footer__col" aria-label="Sections"><p class="site-footer__heading" aria-hidden="true">Sections</p><ul class="site-footer__list"><li><a class="footer-link footer-link--icon" href="/en/"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2Zm0 16H5V9h14v11ZM7 11h5v5H7Z"/></svg><span>Home</span></a></li><li><a class="footer-link footer-link--icon" href="/en/results/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg><span>Results</span></a></li><li><a class="footer-link footer-link--icon" href="/en/videos/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span>Videos</span></a></li><li><a class="footer-link footer-link--icon" href="/en/transfers/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3"/></svg><span>Transfers</span></a></li><li><a class="footer-link footer-link--icon" href="/en/calendar/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Calendar</span></a></li></ul></nav><div class="site-footer__col"><p class="site-footer__heading">More</p><p class="site-footer__actions"><a class="footer-link footer-link--icon footer-link--about" href="/en/about/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>About me</span></a><a class="footer-link footer-link--icon" href="/en/open/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 12v7c0 1.66 3.58 3 8 3s8-1.34 8-3v-7"/></svg><span>Open Data</span></a><a class="footer-link footer-link--icon" href="/en/subscription/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4M16 2v4M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8M3 10h18M16 19h6M19 16v6"/></svg><span>iCal calendar</span></a><a class="footer-link footer-link--icon" href="https://ko-fi.com/calendariociclismo" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg><span>Support</span></a><a class="footer-link footer-link--icon footer-link--apps" href="/en/apps/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg><span>Apps</span></a><a class="footer-link footer-link--icon" href="/en/privacy/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><span>Privacy</span></a><a class="footer-link footer-link--icon" href="/en/terms/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Terms</span></a></p></div></div><p class="site-footer__legal">&copy; 2026 Calendario Ciclismo - Created and edited by <a href="https://danisanchez.info" target="_blank" rel="noopener">Dani&nbsp;S&aacute;nchez</a> - Graphic redesign by <a class="site-footer__signature" href="https://x.com/ZipiZapismo" target="_blank" rel="noopener">Alejandro Monteagudo Niella</a></p></footer>
   <script src="/js/apps-modal.js"></script>
   <script src="/js/lang-switch.js"></script>
 </body>

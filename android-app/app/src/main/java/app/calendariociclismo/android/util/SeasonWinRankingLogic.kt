@@ -15,8 +15,12 @@ data class SeasonWinRankingItem(
 
 /** Espejo de `winRanking` en `js/results/wins.js` y de `SeasonWinRankingLogic` en iOS. */
 object SeasonWinRankingLogic {
-    /** Temporadas a elegir; abre en la primera. */
+    /** Temporadas a elegir; abre en la más reciente con victorias. */
     val SEASONS = listOf(TeamsLogic.SEASON, TeamsLogic.SEASON - 1)
+
+    /** Si el año nuevo llega vacío, cae al anterior mientras no haya victorias. */
+    fun fallbackSeason(season: Int, rows: List<SeasonWinRankingRow>): Int? =
+        if (season == SEASONS.first() && rows.isEmpty() && SEASONS.size > 1) SEASONS[1] else null
 
     /**
      * Clasificación de [entity] (`rider` o `team`) en un género con los niveles

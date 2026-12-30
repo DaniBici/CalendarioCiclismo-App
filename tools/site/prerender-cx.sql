@@ -54,6 +54,7 @@ select
             'cx_race_categories', coalesce((select jsonb_agg(jsonb_build_object('category', c.category,
                                         'startTimeUtc', c."startTimeUtc", 'dateKey', c."dateKey", 'sortOrder', c."sortOrder",
                                         'isCancelled', c."isCancelled", 'resultsStatus', c."resultsStatus",
+                                        'resultsEvidence', c."resultsEvidence",
                                         'winnerName', c."winnerName", 'durationFormat', c."durationFormat",
                                         'durationRuleVersion', c."durationRuleVersion", 'durationMinutes', c."durationMinutes",
                                         'durationRuleSourceUrl', c."durationRuleSourceUrl",

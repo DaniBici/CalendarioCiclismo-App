@@ -173,8 +173,8 @@ function racesToRead(candidates, sigs, cachedRaces, today, raceById, limit = RES
 // JavaScript; aquí solo se reordena por columnas numéricas o fechas, con
 // ordenación estable sobre el orden por id). Las consultas son las de
 // RESULTADOS en site_data.py, que las lee en el volcado compartido.
-const TEAM_COLUMNS = 'id,name,category,nameAliases,badgeTorsoCenter,badgeTorsoSides,badgeShorts,badgeInnerCircle,teamKind,selectionScope,countryCode,selectionCode';
-const SEASON_COLUMNS = 'teamId,name,category,headerBg,headerText,badgeTorsoCenter,badgeTorsoSides,badgeInnerCircle,badgeShorts';
+const TEAM_COLUMNS = 'id,name,category,nameAliases,badgeTorsoCenter,badgeTorsoSides,badgeShorts,badgeInnerCircle,teamKind,selectionScope,countryCode,selectionCode,jerseyUrl';
+const SEASON_COLUMNS = 'teamId,name,category,headerBg,headerText,badgeTorsoCenter,badgeTorsoSides,badgeInnerCircle,badgeShorts,jerseyUrl';
 const BASE_QUERIES = {
   races: 'races?select=*&order=id.asc',
   race_days: 'race_days?select=*&editorialStatus=eq.published&order=id.asc',
@@ -529,14 +529,20 @@ function fillSlots(skeleton, slots, fingerprint) {
  * tiene la cabecera y el <main> esperados. Sustituye también lo que escribió
  * una pasada anterior.
  */
-function composePage(source, { headerInner, html, fingerprint }) {
+const ROBOTS_META = /<meta name="robots" content="[^"]*">/;
+const ROBOTS_INDEX = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+const ROBOTS_NOINDEX = 'noindex, follow';
+const isArchivedYear = year => Number.isInteger(Number(year)) && Number(year) === 2025;
+
+function composePage(source, { headerInner, html, fingerprint, robots }) {
   const header = HEADER.exec(source);
   const main = MAIN_OPEN.exec(source);
   if (!header || !main || header.index > main.index) return null;
   const mainEnd = main.index + main[0].length;
   const close = source.indexOf('</main>', mainEnd);
   if (close < 0) return null;
-  return source.slice(0, header.index)
+  const head = robots ? source.slice(0, header.index).replace(ROBOTS_META, `<meta name="robots" content="${attr(robots)}">`) : source.slice(0, header.index);
+  return head
     + `<header class="site-header" id="siteHeader"${header[1]}>${headerInner}</header>`
     + source.slice(header.index + header[0].length, main.index)
     + `<main id="resultsContent"${main[1].replace(OWN_ATTRS, '')} data-prerendered="${attr(fingerprint)}">\n${html}\n`
@@ -819,7 +825,7 @@ async function run(site, { lang, source, cache, key, now, limit }) {
       if (rendered.missing) { result.fallbacks.push(`${name}: sin datos`); continue; }
       result.rendered++;
     }
-    const page = composePage(pageSource, { ...rendered, headerInner: headerHtml(headerOptions(pageSource, lang)) });
+    const page = composePage(pageSource, { ...rendered, headerInner: headerHtml(headerOptions(pageSource, lang)), robots: isArchivedYear(scoped.race?.year) ? ROBOTS_NOINDEX : ROBOTS_INDEX });
     if (!page) { result.fallbacks.push(`${name}: plantilla`); continue; }
     write(file, name, pageSource, page, rendered.rows);
     pages[name] = { key: job.key, race: scoped.race.id, rows: rendered.rows, fingerprint: rendered.fingerprint };

@@ -67,11 +67,12 @@ const rowDateShort=(start,end)=>{
   const weekday=capitalize(dateOf(start).toLocaleDateString(getLocale(),{weekday:'short'}).replace(/[.,]/g,''));
   return `${weekday}${/^es/.test(getLocale())?'.':''} ${Number(start.slice(8))}`;
 };
-/** Cuenta atrás relativa a hoy («En 3 días», «Mañana», «Hace 1 día»). */
+/** Cuenta atrás relativa a hoy («Mañana», «Pasado mañana», «En 3 días», «Hace 1 día»). */
 function whenText(dateKey,todayKey) {
   const diff=dayDiff(todayKey,dateKey);
   if(diff===0)return t('next.today');
   if(diff===1)return t('next.tomorrow');
+  if(diff===2)return t('next.dayAfterTomorrow');
   if(diff===-1)return t('next.agoDay');
   return diff>0?t('next.inDays',{n:diff}):t('next.agoDays',{n:-diff});
 }
@@ -88,9 +89,10 @@ const part=({html,cls=''})=>`<span class="cx-card-meta-text${cls?` ${cls}`:''}">
  * Adaptador de una disciplina:
  *  span(race)          {start, end}
  *  name(race), url(race), badge(race)
- *  cardLogo(race)      logo y, debajo, la bandera pequeña (o la bandera a tamaño de logo)
+ *  cardLogo(race)      logo de la tarjeta (o la bandera 28×21 en campeonatos sin logo)
+ *  cardFlag(race)      (opcional) bandera pequeña en línea junto al nombre (vacía si hace de logo)
  *  rowLogo(race)       logo o bandera a tamaño de logo
- *  subParts(race,{underway,date}) [{html, cls}] de la línea de datos de la tarjeta (`date`: día de «Esta semana» bajo el que va); `span:false`
+ *  subParts(race,{underway,date,span,todayKey}) [{html, cls}] de la línea de datos de la tarjeta (`date`: día de «Esta semana» bajo el que va); `span:false`
  *                      omite el rango de días, que ya lleva la cabecera de la destacada
  *  flagBesideBadge     (opcional) la bandera va junto al badge, en la línea del nombre
  *  rowPlace(race)      sede de una fila, en HTML ya escapado (en ciclocross, con la manga «(6/8)» tras el torneo)
@@ -121,7 +123,7 @@ const rowMatHtml=m=>m.href
   :`<span class="prox-rowmat prox-rowmat--static" data-k="${m.key}" title="${esc(m.label)}" aria-label="${esc(m.label)}">${MATERIAL_ICONS[m.key]}</span>`;
 
 function cardHtml(race,adapter,{when='',todayKey='',underway=false,date='',span=true}={}) {
-  const parts=adapter.subParts(race,{underway,date,span}).map(part);
+  const parts=adapter.subParts(race,{underway,date,span,todayKey}).map(part);
   if(when)parts.push(part({html:`<span class="prox-when" data-prox-when="${esc(adapter.span(race).start)}">${esc(when)}</span>`}));
   const group=!!race.isGroup;
   // «Resultados» como icono hacia su página de resultados (sin contenido): con la prueba en marcha y ficha abierta, o si ya
@@ -132,11 +134,12 @@ function cardHtml(race,adapter,{when='',todayKey='',underway=false,date='',span=
   const extra=!group&&results&&((adapter.hasResults?adapter.hasResults(race):race.hasResults)||(underway&&hasPage))?[{key:'results',href:results,label:adapter.resultsLabel?adapter.resultsLabel(race):t('next.mat.results')}]:[];
   const materials=group?[]:[...adapter.materials(race),...extra];
   const url=group?null:adapter.url(race);
+  const inlineFlag=adapter.cardFlag?adapter.cardFlag(race):'';
   return `<article class="race-card race-card--cx race-card--next${group?' race-card--group':''}${url?' race-card--link':''}"${url||group?'':phAttrs(race,adapter,todayKey)}>
-    ${url?`<a class="race-card__cover" href="${esc(url)}" tabindex="-1" aria-hidden="true"></a>`:''}
+    ${url?`<a class="race-card__cover" href="${esc(url)}" tabindex="-1" aria-hidden="true" aria-label="${esc(adapter.name(race))}"></a>`:''}
     <div class="race-card__logo">${adapter.cardLogo(race)}</div>
     <div class="race-card__main">
-      <div class="race-card__name">${group?groupToggle(race,adapter.name(race)):nameHtml(url,adapter.name(race))}<span class="race-card__name-cat">${adapter.badge(race)}</span></div>
+      <div class="race-card__name">${group?groupToggle(race,adapter.name(race)):nameHtml(url,adapter.name(race))}${inlineFlag?`<span class="race-card__inline-flag">${inlineFlag}</span>`:''}<span class="race-card__name-cat">${adapter.badge(race)}</span></div>
       <div class="race-card__sub">${parts.join(SEP)}</div>
     </div>
     ${materials.length?`<div class="prox-materials">${materials.map(cardMatHtml).join('')}</div>`:''}
@@ -145,21 +148,54 @@ function cardHtml(race,adapter,{when='',todayKey='',underway=false,date='',span=
 }
 const proximasCardHtml=cardHtml;
 
-/** Día de «Esta semana»: cabecera a ancho completo y tarjetas (una sola ocupa todo el ancho). */
-function dayHtml(day,adapter,{todayKey,dynamic}) {
-  const isToday=dynamic&&day.date===todayKey;
-  const strong=isToday?t('next.today'):weekdayDay(day.date);
-  const sub=isToday?weekdayDay(day.date):(dynamic?whenText(day.date,todayKey):'');
-  // Cada prueba enlaza a la suya si tiene ficha abierta; el recuento y el «…», a ese día en Hoy. Cada nombre es una pieza
-  // que no se parte y la línea muestra dos líneas: lo que no cabe lo oculta js/prox-more-fit.js y deja el «…» (css/proximas.css).
-  const dayHref=day.national.length?esc(adapter.dayUrl(day.date)):'';
-  const grouped=day.national.length
-    ?`<div class="prox-more"><a class="prox-more__count" href="${dayHref}">${esc(adapter.nationalLabel(day.national.length))}</a>${SEP}${day.national.map(race=>{const href=race.isGroup?dayHref:adapter.url(race);return href?`<span class="prox-more__item"><a href="${esc(href)}">${esc(adapter.name(race))}</a></span>`:`<span class="prox-more__item"${phAttrs(race,adapter,todayKey)}>${esc(adapter.name(race))}</span>`;}).join(' ')} <a class="prox-more__more" href="${dayHref}" aria-label="${esc(t('next.seeDayInToday'))}" hidden>…</a></div>`
-    :'';
-  return `<div class="prox-day${isToday?' prox-day--today':''}" data-date="${day.date}">
+/** Línea compacta de pruebas agrupadas (nacionales o campeonatos sobrantes). */
+function groupedHtml(items,date,adapter,{todayKey}) {
+  if(!items?.length)return '';
+  const dayHref=esc(adapter.dayUrl(date));
+  return `<div class="prox-more"><a class="prox-more__count" href="${dayHref}">${esc(adapter.nationalLabel(items.length,items))}</a>${SEP}${items.map(race=>{const href=race.isGroup?dayHref:adapter.url(race);return href?`<span class="prox-more__item"><a href="${esc(href)}">${esc(adapter.name(race))}</a></span>`:`<span class="prox-more__item"${phAttrs(race,adapter,todayKey)}>${esc(adapter.name(race))}</span>`;}).join(' ')} <a class="prox-more__more" href="${dayHref}" aria-label="${esc(t('next.seeDayInToday'))}" hidden>…</a></div>`;
+}
+
+/** Rejilla continua de 2 columnas en «Esta semana»: los días fluyen en pares
+ *  rellenando huecos vacíos con la primera prueba del día siguiente, con
+ *  cabeceras alineadas y la misma altura por fila (en móvil se ocultan las
+ *  cabeceras repetidas del mismo día). */
+function weekGridHtml(days,adapter,{todayKey,dynamic}) {
+  const parts=[];
+  let col=0;
+  for(const day of days) {
+    const isToday=dynamic&&day.date===todayKey;
+    const strong=isToday?t('next.today'):weekdayDay(day.date);
+    const sub=isToday?weekdayDay(day.date):(dynamic?whenText(day.date,todayKey):'');
+    // Cada prueba enlaza a la suya si tiene ficha abierta; el recuento y el «…», a ese día en Hoy. Cada nombre es una pieza
+    // que no se parte y la línea muestra dos líneas: lo que no cabe lo oculta js/prox-more-fit.js y deja el «…» (css/proximas.css).
+    const grouped=groupedHtml(day.national,day.date,adapter,{todayKey});
+    if(!day.cards.length) {
+      if(grouped) {
+        parts.push(`<div class="prox-day${isToday?' prox-day--today':''}" data-date="${day.date}">
     <div class="prox-day__hdr"><strong>${esc(strong)}</strong>${sub?`${SEP}<span data-prox-when="${day.date}">${esc(sub)}</span>`:''}</div>
-    <div class="prox-day__cards${day.cards.length===1?' prox-day__cards--single':''}">${day.cards.map(race=>{const underway=!!dynamic&&isUnderway(race,adapter,todayKey);return cardHtml(race,adapter,{when:underway&&adapter.underwayLabel!==false?t('next.underway'):'',underway,todayKey,date:day.date});}).join('')}${grouped}</div>
-  </div>`;
+    ${grouped}
+  </div>`);
+        col=0;
+      }
+      continue;
+    }
+    day.cards.forEach((race,idx)=>{
+      const isFirst=idx===0;
+      const showDesktopHdr=isFirst||col===0;
+      const underway=!!dynamic&&isUnderway(race,adapter,todayKey);
+      const card=cardHtml(race,adapter,{when:underway&&adapter.underwayLabel!==false?t('next.underway'):'',underway,todayKey,date:day.date});
+      parts.push(`<div class="prox-slot${isToday?' prox-day--today':''}${isFirst?' prox-slot--first':' prox-slot--cont'}${showDesktopHdr?'':' prox-slot--hdr-spacer'}" data-date="${day.date}">
+    <div class="prox-day__hdr"${showDesktopHdr?'':' aria-hidden="true"'}><strong>${esc(strong)}</strong>${sub?`${SEP}<span data-prox-when="${day.date}">${esc(sub)}</span>`:''}</div>
+    ${card}
+  </div>`);
+      col=(col+1)%2;
+    });
+    if(grouped) {
+      parts.push(`<div class="prox-slot-grouped" data-date="${day.date}">${grouped}</div>`);
+      col=0;
+    }
+  }
+  return `<div class="prox-week-grid">${parts.join('')}</div>`;
 }
 
 /** Fecha de la cabecera de la destacada: «Sábado 20 dic» (un día) o «29–31 ene» (varios), como la de las filas. */
@@ -179,13 +215,16 @@ function rowHtml(race,adapter,{todayKey,dynamic,recent=false,label=''}) {
   const {start,end}=adapter.span(race),place=adapter.rowPlace(race),flag=adapter.rowFlag(race),beside=!!(adapter.flagBesideBadge&&flag);
   const group=!!race.isGroup;
   const url=group?null:adapter.url(race,{recent});
-  const materials=group?[]:recent?[{key:'results',href:adapter.resultsHref(race),label:t('next.mat.results')}]:adapter.materials(race);
+  const hasResults=adapter.hasResults?adapter.hasResults(race):!!race.hasResults;
+  const resultsHref=adapter.resultsHref(race);
+  const extra=!group&&!recent&&hasResults&&resultsHref?[{key:'results',href:resultsHref,label:t('next.mat.results')}]:[];
+  const materials=group?[]:recent?[{key:'results',href:resultsHref,label:t('next.mat.results')}]:[...adapter.materials(race),...extra];
   // Recientes no lleva cuenta atrás: cuántos días hace que se disputó no importa; el trofeo queda en el extremo derecho.
   const when=dynamic&&!recent?whenText(start,todayKey):'';
   const flagInName=beside?`<span class="prox-row__flag">${flag}</span>`:'';
   const placeHtml=place?`<span class="prox-row__place">${place}${beside?'':flag}</span>`:(beside?'':flag);
   const row=`<div class="prox-row${recent?' prox-row--recent':''}${url||group?'':' prox-row--static'}${label?' prox-row--member':''}"${url||group?'':phAttrs(race,adapter,todayKey)}>
-    ${group?`<button type="button" class="prox-row__cover" data-prox-group="${esc(race.id)}" aria-controls="${groupPanelId(race)}" tabindex="-1" aria-hidden="true"></button>`:url?`<a class="prox-row__cover" href="${esc(url)}" tabindex="-1" aria-hidden="true"></a>`:''}
+    ${group?`<button type="button" class="prox-row__cover" data-prox-group="${esc(race.id)}" aria-controls="${groupPanelId(race)}" tabindex="-1" aria-hidden="true" aria-label="${esc(adapter.name(race))}"></button>`:url?`<a class="prox-row__cover" href="${esc(url)}" tabindex="-1" aria-hidden="true" aria-label="${esc(label||adapter.name(race))}"></a>`:''}
     <span class="prox-row__date"><span class="prox-row__date-full">${esc(rowDate(start,end))}</span><span class="prox-row__date-short">${esc(rowDateShort(start,end))}</span></span>
     <span class="prox-row__logo">${adapter.rowLogo(race)}</span>
     <span class="prox-row__main"><span class="prox-row__name">${group?groupToggle(race,adapter.name(race)):nameHtml(url,label||adapter.name(race))}${label?'':adapter.badge(race)}${flagInName}</span>${placeHtml}</span>
@@ -208,8 +247,8 @@ export function proximasHtml(data,adapter,{todayKey,dynamic=true,calendarHref,re
   const ctx={todayKey,dynamic};
   const parts=[];
   // Sin pruebas de hoy al domingo, la franja lleva la próxima cita y se titula así.
-  if(data.week.length)parts.push(bandHtml('proxWeek',t(data.weekIsNext?'next.nextEvent':'next.week'),data.week.map(day=>dayHtml(day,adapter,ctx)).join('')));
-  const {feature,rows}=data.later;
+  if(data.week.length)parts.push(bandHtml('proxWeek',t(data.weekIsNext?'next.nextEvent':'next.week'),weekGridHtml(data.week,adapter,ctx)));
+  const {feature,featureGrouped=[],rows}=data.later;
   if(feature.length||rows.length) {
     let featureHtml='';
     if(feature.length) {
@@ -218,7 +257,7 @@ export function proximasHtml(data,adapter,{todayKey,dynamic=true,calendarHref,re
       const when=dynamic?whenText(start,todayKey):'';
       featureHtml=`<div class="prox-feature" data-date="${start}">
         <div class="prox-day__hdr"><strong>${esc(featureDate(start,end))}</strong>${when?`${SEP}<span data-prox-when="${start}">${esc(when)}</span>`:''}</div>
-        <div class="prox-card-gap${feature.length>1?' prox-day__cards':''}">${feature.map(race=>cardHtml(race,adapter,{todayKey,span:!range})).join('')}</div>
+        <div class="prox-card-gap${feature.length>1?' prox-day__cards':''}">${feature.map(race=>cardHtml(race,adapter,{todayKey,span:!range})).join('')}${groupedHtml(featureGrouped,start,adapter,{todayKey})}</div>
       </div>`;
     }
     parts.push(bandHtml('proxLater',t('next.later'),`${featureHtml}${rows.length?`<div class="prox-list">${rows.map(race=>rowHtml(race,adapter,ctx)).join('')}</div>`:''}${moreButton(calendarHref,t('next.fullCalendar'))}`));

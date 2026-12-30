@@ -20,7 +20,7 @@
 //  y del momento: fuera de la zona del build se repintan solo esos huecos.
 // ─────────────────────────────────────────────────────────────────
 
-import {startlistIconHtml,resultsTrophyHtml,tvStatusChipHtml} from './services/race-presentation.js';
+import {startlistIconHtml,resultsTrophyHtml,tvStatusChipHtml,cxCategoryIsUpdating,refreshStatusIconHtml} from './services/race-presentation.js';
 import {cxLogoHtml} from './components/cx-logo.js';
 import {SEP,sepHtml} from './shared/html.js';
 import {seoLongDate,seoLongDateWeekday} from './shared/dates.js';
@@ -30,11 +30,13 @@ import {buildCxRoundList} from './shared/stage-lists.js';
 import {buildRaceHeader,raceLayoutHtml} from './shared/race-header.js';
 import {t,getLang,getLocale} from './i18n.js';
 import {cxIsHidden} from './services/cx-data.js';
-import {videoFacadeHtml} from './video-facade.js';
+import {byCxOrder,cxVideoKind} from './services/video-feed-entries.js';
+import {videoRowsHtml} from './stage/videos-html.js';
 import {rankTies,rankTieCellHtml} from './results/rank-tie.js';
-import {cxEsc as esc,cxRiderHeader,cxCategories,cxCategoryDate,cxRaceName,cxVenue,cxVenueLabel,cxRaceUrl,cxTournamentUrl,cxRacePageUrl,cxRacePageLocation,cxClassificationSelection,cxLegacyGeneralFragment,cxTime,cxHeaderClassName,cxRankSort,cxRaceMedia,cxTvStatus,CX_TV_STATUS_CHIPS,cxProgrammeOrder,cxResultCategories,cxGeneralCategories,cxGeneralSourceCategory,cxStandingMode,cxRoundLabel,cxResultCells,cxResultRank,cxCompetesBySelection,cxTournamentCompetesBySelection,cxCategoryOrder,cxBonusRows,cxBonusSort,cxBonusText} from './cx/presentation.js';
+import {cxEsc as esc,cxRiderHeader,cxCategories,cxCategoryDate,cxRaceName,cxVenueLabel,cxRaceUrl,cxTournamentUrl,cxRacePageUrl,cxRacePageLocation,cxClassificationSelection,cxLegacyGeneralFragment,cxTime,cxHeaderClassName,cxRankSort,cxRaceMedia,cxTvStatus,CX_TV_STATUS_CHIPS,cxProgrammeOrder,cxResultCategories,cxGeneralCategories,cxGeneralSourceCategory,cxStandingMode,cxRoundLabel,cxResultCells,cxResultRank,cxCompetesBySelection,cxTournamentCompetesBySelection,cxCategoryOrder,cxBonusRows,cxBonusSort,cxBonusText} from './cx/presentation.js';
 import {nationalSelectionName} from './services/national-team-name.js';
 import {cxStandingsTableHtml} from './cx/standings-table.js';
+import {cxRiderLinkUrl} from './shared/urls.js';
 import {teamStripes} from './team-appearance.js';
 import {cxUrl,cxYouTubeVideoId} from './cx/editor-logic.js';
 import {cxTvEmbedAttrs} from './cx/tv-modal.js';
@@ -94,7 +96,9 @@ function table(rows,header,value,teamList,lang,bySelection=false,order=cxRankSor
   const ties=rankTies(rows);
   return `<div class="res-table-wrap"><table class="so-table res-table${hasLaps?' res-table--laps':''}"><thead><tr><th class="so-th res-th--rank">#</th><th class="so-th res-th--rider">${esc(cxRiderHeader(rows))}</th>${hasTeam?`<th class="so-th res-th--team">${t('cx.team')}</th>`:''}<th class="so-th res-th--result">${esc(header)}</th></tr></thead><tbody>${[...rows].sort(order).map(row=>{
     const teamHtml=teamCells.get(row),rank=cxResultRank(row,lang),tie=ties.get(row);
-    return `<tr class="so-row"><td class="so-td res-td--rank">${tie?rankTieCellHtml(rank,tie,lang,esc):typeof rank==='number'?rank:`<span class="res-rank-dnf">${esc(rank)}</span>`}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(row.isoCode2)}</span><span class="res-rider-main"><span class="res-rider-name" translate="no">${esc(row.riderDisplay)}</span>${teamHtml?`<span class="res-rider-team" translate="no">${teamHtml}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${teamHtml?`<span class="res-team-cell" translate="no">${teamHtml}</span>`:''}</td>`:''}<td class="so-td res-td--result">${values.get(row)}</td></tr>`;
+    const riderHref=cxRiderLinkUrl(row.globalRiderId);
+    const riderNameHtml=riderHref?`<a class="so-link res-rider-name" translate="no" href="${esc(riderHref)}">${esc(row.riderDisplay)}</a>`:`<span class="res-rider-name" translate="no">${esc(row.riderDisplay)}</span>`;
+    return `<tr class="so-row"><td class="so-td res-td--rank">${tie?rankTieCellHtml(rank,tie,lang,esc):typeof rank==='number'?rank:`<span class="res-rank-dnf">${esc(rank)}</span>`}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(row.isoCode2)}</span><span class="res-rider-main">${riderNameHtml}${teamHtml?`<span class="res-rider-team" translate="no">${teamHtml}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${teamHtml?`<span class="res-team-cell" translate="no">${teamHtml}</span>`:''}</td>`:''}<td class="so-td res-td--result">${values.get(row)}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 function startlist(rows,teams,lang,bySelection=false) {
@@ -108,8 +112,9 @@ function startlist(rows,teams,lang,bySelection=false) {
   const teamCells=new Map(rows.map(r=>[r,teamOf(r)]));
   const hasTeam=[...teamCells.values()].some(Boolean);
   return `<div class="res-table-wrap"><table class="so-table res-table cx-startlist-table"><thead><tr><th class="so-th res-th--rank">${t('cx.bibShort')}</th><th class="so-th res-th--rider">${esc(cxRiderHeader(rows))}</th>${hasTeam?`<th class="so-th res-th--team">${t('cx.team')}</th>`:''}</tr></thead><tbody>${[...rows].sort((a,b)=>a.sortOrder-b.sortOrder).map(r=>{
-    const teamHtml=teamCells.get(r);
-    return `<tr class="so-row"><td class="so-td res-td--rank">${esc(r.bib||'')}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(r.countryCode)}</span><span class="res-rider-main"><span class="res-rider-name" translate="no">${esc(`${r.firstName} ${r.lastName}`)}</span>${teamHtml?`<span class="res-rider-team" translate="no">${teamHtml}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${teamHtml?`<span class="res-team-cell" translate="no">${teamHtml}</span>`:''}</td>`:''}</tr>`;
+    const teamHtml=teamCells.get(r),riderHref=cxRiderLinkUrl(r.globalRiderId);
+    const riderNameHtml=riderHref?`<a class="so-link res-rider-name" translate="no" href="${esc(riderHref)}">${esc(`${r.firstName} ${r.lastName}`)}</a>`:`<span class="res-rider-name" translate="no">${esc(`${r.firstName} ${r.lastName}`)}</span>`;
+    return `<tr class="so-row"><td class="so-td res-td--rank">${esc(r.bib||'')}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(r.countryCode)}</span><span class="res-rider-main">${riderNameHtml}${teamHtml?`<span class="res-rider-team" translate="no">${teamHtml}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${teamHtml?`<span class="res-team-cell" translate="no">${teamHtml}</span>`:''}</td>`:''}</tr>`;
   }).join('')}</tbody></table></div>`;
 }
 function tvEntry(row,hidden,locale,revive=false) {
@@ -125,12 +130,14 @@ function reviveMedia(rows,categories,locale) {
   const html=group('',rows.filter(row=>!row.category||!codes.has(row.category)))+categories.map(c=>group(t(`cx.category.${c.category}`),rows.filter(row=>row.category===c.category))).join('');
   return `<section class="tv-panel cx-media-section"><header class="stage-profile-heading"><h2>${t('tv.reviveRaceTitle')}</h2></header>${html}</section>`;
 }
-function videoMedia(rows,lang) {
+function videoMedia(rows,revive,race) {
   if(!rows.length)return '';
-  return `<section class="jornada-section cx-video-section" aria-label="${esc(t('cx.videos'))}"><div class="cx-video-grid">${rows.map(row=>{
-    const id=cxYouTubeVideoId(row.url),title=esc(lang==='en'&&row.titleEn||row.title);
-    return `<article class="cx-video-card"><h3>${title}</h3>${row.channel?`<p class="cx-video-card__channel">${esc(row.channel)}</p>`:''}${videoFacadeHtml(`https://www.youtube-nocookie.com/embed/${id}?playsinline=1`,lang==='en'&&row.titleEn||row.title,{label:`${t('stage.watch')}: ${lang==='en'&&row.titleEn||row.title}`,extraClass:'video-facade--cx'})}${external(row.url,'YouTube ↗')}</article>`;
-  }).join('')}</div></section>`;
+  const videos=byCxOrder(rows).map(video=>({kind:cxVideoKind(video),title:video.title,titleEn:video.titleEn,channel:video.channel||null,url:video.url,embeddable:null,converted:false}));
+  const reviveRows=(revive||[]).map(row=>{
+    const title=row.category?t('cx.fullRace',{category:t(`cx.category.${row.category}`)}) : t('cx.fullBroadcast');
+    return {kind:'full',title,titleEn:title,channel:row.channel||null,url:row.url,embeddable:row.embeddable??null,converted:false};
+  });
+  return `<section class="video-panel cx-video-panel" aria-label="${esc(t('cx.videos'))}"><div class="video-list">${videoRowsHtml([...videos,...reviveRows],race)}</div></section>`;
 }
 // TV de la jornada CX en el cajón de carretera, dividida por
 // categorías: emisiones comunes (sin categoría) sin encabezado y un bloque
@@ -295,9 +302,10 @@ export function cxRacePanelHtml(model,key,code) {
     // resultsStatus=provisional mientras se completa la revisión interna.
     const source=String(c.resultsSourceUrl||'').toLowerCase(),inputSource=String(c.resultsEvidence?.inputSource||'').toLowerCase();
     const status=source.includes('dataride.uci.ch')||inputSource==='dataride'||cxCategoryDate(race,c)<todayKey||c.resultsStatus==='official'?'official':'provisional';
+    const updating=status!=='official'&&cxCategoryIsUpdating(c);
     // Bonificaciones X2O: tabla propia bajo la clasificación, solo con las concedidas.
     const bonusRows=cxBonusRows(rows),bonuses=bonusRows.length?`<section class="cx-bonuses"><h3 class="cx-bonuses__title">${esc(t('cx.bonuses'))}</h3>${table(bonusRows,t('cx.bonus'),r=>`<span class="res-pts">${esc(cxBonusText(r.bonusSeconds))}</span>`,teamList,lang,cxCompetesBySelection(race,code),cxBonusSort)}</section>`:'';
-    return `${publicationHtml(status,lang)}${table(rows,t('cx.time'),r=>{const cell=cells.get(r);return `<span class="${cell.cls}">${esc(cell.text)}</span>`;},teamList,lang,cxCompetesBySelection(race,code))}${bonuses}`;
+    return `${publicationHtml(status,lang,updating)}${table(rows,t('cx.time'),r=>{const cell=cells.get(r);return `<span class="${cell.cls}">${esc(cell.text)}</span>`;},teamList,lang,cxCompetesBySelection(race,code))}${bonuses}`;
   }
   if(key==='general') {
     const rows=standings.filter(s=>s.category===code),state=states.find(row=>row.category===code);
@@ -320,22 +328,27 @@ export function cxRacePanelHtml(model,key,code) {
  * defecto, vacíos.
  */
 export function cxRaceSectionHtml(model,key,{selected},slots={}) {
-  const {race,lang,videoRows}=model;
+  const {race,media,videoRows}=model;
   const {panel=()=>({inner:''}),context=()=>({inner:''})}=slots;
   if(key==='programme')return programme(model);
-  if(key==='videos')return videoMedia(videoRows,lang)||`<p class="cx-empty">${t('cx.noVideos')}</p>`;
   const contextHtml=hasContext(model)?filled('<aside class="res-context cx-results-context" data-cx-context>','</aside>',context()):'';
+  if(key==='videos') {
+    const body=videoMedia(videoRows,media.revive,race)||`<p class="cx-empty">${t('cx.noVideos')}</p>`;
+    return `<div class="res-layout cx-classification-page cx-videos-page${contextHtml?' res-layout--context':''}"><div class="res-main">${body}</div>${contextHtml}</div>`;
+  }
   const panels=panelCodes(model,key).map(code=>filled(`<div ${CX_PANEL_ATTRIBUTES[key]}="${esc(code)}"${code===selected.category?'':' hidden'}>`,'</div>',panel(code))).join('');
   const empty={results:race.isCancelled?'stage.cancelled':'cx.noResults',general:'cx.noStandings',startlist:'cx.noStartlist'}[key];
   // Dorsales y general con la maqueta de las clasificaciones, columna lateral incluida.
   const cls={results:'',general:' cx-standings-page',startlist:' cx-startlist-page'}[key];
   return `<div class="res-layout cx-classification-page${cls}${contextHtml?' res-layout--context':''}"><div class="res-main">${panels||`<p class="cx-empty">${t(empty)}</p>`}</div>${contextHtml}</div>`;
 }
-function publicationHtml(status,lang) {
-  return `<div class="res-publication"><div class="res-publication-line"><span>${status==='official'?(lang==='en'?'Official':'Oficial'):(lang==='en'?'Provisional':'Provisional')}</span></div></div>`;
+function publicationHtml(status,lang,updating=false) {
+  const updatingText=lang==='en'?'Classification updating':'Clasificación actualizándose';
+  const spinner=updating?`<span class="res-refreshing" role="status" aria-label="${updatingText}" title="${updatingText}">${refreshStatusIconHtml}</span>`:'';
+  return `<div class="res-publication"><div class="res-publication-line"><span>${status==='official'?(lang==='en'?'Official':'Oficial'):(lang==='en'?'Provisional':'Provisional')}</span>${spinner}</div></div>`;
 }
 
-const SECTIONS=[['results',''],['general',''],['startlist',''],['programme',' class="cx-race-sections"'],['videos',' class="cx-race-sections"']];
+const SECTIONS=[['results',''],['general',''],['startlist',''],['programme',' class="cx-race-sections"'],['videos','']];
 
 /**
  * Esqueleto de la ficha, en el marco de columnas de carretera: cabecera con el
@@ -367,11 +380,11 @@ export function cxRaceSkeletonHtml(model,sel,section=()=>({inner:''})) {
   const capitalizeDate=value=>value?value.charAt(0).toLocaleUpperCase(lang)+value.slice(1):value;
   const headerDate=race.dateKey?capitalizeDate(seoLongDateWeekday(race.dateKey,lang))+(race.endDateKey&&race.endDateKey!==race.dateKey?` – ${capitalizeDate(seoLongDateWeekday(race.endDateKey,lang))}`:''):'';
   const roundLabel=cxRoundLabel(rounds?.get(race.id));
-  const className=cxHeaderClassName(race,tournament,lang),tournamentName=tournament&&cxRaceName(tournament,lang),venue=cxVenueLabel(race,lang),fullVenue=cxVenue(race,lang);
+  const className=cxHeaderClassName(race,tournament,lang),tournamentName=tournament&&cxRaceName(tournament,lang),venue=cxVenueLabel(race,lang);
   const headerDetail=[tournamentName,roundLabel?.text,venue].filter(Boolean).join(' · ');
   const pinIcon='<svg class="race-header__cx-pin" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
   const cxMetaParts=[];
-  if(fullVenue)cxMetaParts.push(`<div class="race-header__cx-venue">${pinIcon}<span>${esc(fullVenue)}</span></div>`);
+  if(venue)cxMetaParts.push(`<div class="race-header__cx-venue">${pinIcon}<span>${esc(venue)}</span></div>`);
   if(tournamentName){
     const nameEl=tournament?.slug?`<a class="race-header__cx-tournament-link" href="${esc(cxTournamentUrl(tournament,lang))}">${esc(tournamentName)}</a>`:`<span>${esc(tournamentName)}</span>`;
     cxMetaParts.push(`<div class="race-header__cx-tournament">${nameEl}${roundLabel?.text?`${SEP}<span class="race-header__cx-round">${esc(roundLabel.text)}</span>`:''}</div>`);

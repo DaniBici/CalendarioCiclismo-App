@@ -14,7 +14,13 @@
 //  public.is_admin), salvo el informe público portfolio_stats.
 // ─────────────────────────────────────────────────────────────────
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import {
+  buildWebContent,
+  fetchTeamIndex,
+  formatTeamLabel,
+  normalizeStageLabel,
+} from './web-content.ts';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin':  '*',
@@ -27,18 +33,18 @@ const CORS_HEADERS = {
 // private.admin_users. public.is_admin() se consulta con el JWT del propio
 // usuario y por GET (el pre-request de PostgREST solo bloquea escrituras).
 // Cualquier error o respuesta distinta de true se trata como no admin.
-async function verifyAuth(req: Request): Promise<401 | 403 | null> {
+async function verifyAuth(req: Request): Promise<{ status: 401 | 403 | null; supabase: SupabaseClient | null }> {
   const authHeader = req.headers.get('Authorization');
-  if (!authHeader) return 401;
+  if (!authHeader) return { status: 401, supabase: null };
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_ANON_KEY')!,
     { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false } },
   );
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return 401;
+  if (!user) return { status: 401, supabase: null };
   const { data: isAdmin, error } = await supabase.rpc('is_admin', undefined, { get: true });
-  return !error && isAdmin === true ? null : 403;
+  return !error && isAdmin === true ? { status: null, supabase } : { status: 403, supabase: null };
 }
 
 function jsonRes(body: Record<string, unknown>, status: number, extraHeaders: Record<string, string> = {}) {
@@ -231,7 +237,7 @@ function mergeGAReports(a: GAReport, b: GAReport): GAReport {
 }
 
 // ── Predefined report configurations ─────────────────────────────
-type ReportType = 'overview' | 'top_pages' | 'top_screens' | 'traffic_sources' | 'top_countries' | 'devices' | 'peak_hour' | 'daily_pageviews' | 'weekly_pageviews' | 'platforms' | 'platform_detail' | 'top_races' | 'top_stages' | 'app_content' | 'web_capture';
+type ReportType = 'overview' | 'top_pages' | 'top_screens' | 'traffic_sources' | 'top_countries' | 'devices' | 'peak_hour' | 'daily_pageviews' | 'weekly_pageviews' | 'platforms' | 'platform_detail' | 'top_races' | 'top_stages' | 'app_content' | 'web_content' | 'web_capture';
 
 function buildReportBody(
   reportType: ReportType,
@@ -532,7 +538,7 @@ function buildReportBody(
 // Cada consulta deduplica los usuarios dentro de su grupo; sumar usuarios de
 // pantallas distintas los contaría dos veces.
 // Pantallas de una jornada concreta (llevan race_day_id) y de la carrera.
-const ROAD_DAY_SCREENS = ['stage_detail', 'results', 'start_order', 'elevation_profile', 'route_map'];
+const ROAD_DAY_SCREENS = ['stage_detail', 'results', 'start_order', 'elevation_profile', 'route_map', 'climb_detail'];
 const ROAD_RACE_LEVEL_SCREENS = ['race_detail', 'startlist'];
 const ROAD_RACE_SCREENS = [...ROAD_RACE_LEVEL_SCREENS, ...ROAD_DAY_SCREENS];
 
@@ -569,6 +575,7 @@ async function buildAppContent(
   accessToken: string,
   propertyId: string,
   dateRange: { startDate: string; endDate: string },
+  supabase: SupabaseClient,
 ): Promise<AppContentItem[]> {
   const metrics = [{ name: 'screenPageViews' }, { name: 'activeUsers' }];
   const orderBys = [{ metric: { metricName: 'screenPageViews' }, desc: true }];
@@ -631,7 +638,7 @@ async function buildAppContent(
     // Las pestañas globales se consultan sin dimensión: una sola fila con los
     // usuarios deduplicados entre todas las pantallas del grupo.
     run({ dimensionFilter: gaScreenIn(['cyclocross']) }, false),
-    run({ dimensionFilter: gaScreenIn(['results_feed', 'results_feed_cx', 'uci_team_ranking']) }, false),
+    run({ dimensionFilter: gaScreenIn(['results_feed', 'results_feed_cx', 'uci_team_ranking', 'season_wins']) }, false),
     run({ dimensionFilter: gaScreenIn(['transfers', 'transfers_team']) }, false),
     run({
       dimensionFilter: {
@@ -688,7 +695,7 @@ async function buildAppContent(
   for (const row of dayTotals) {
     const day = days.get(row.dimensionValues?.[0]?.value ?? '');
     if (!day || !stageRaces.has(day.race)) continue; // las pruebas de un día salen en raceTotals
-    items.push({ kind: 'stage', name: `${day.race} · ${day.stage || 'Jornada'}`, views: num(row, 0), users: num(row, 1) });
+    items.push({ kind: 'stage', name: `${day.race} · ${normalizeStageLabel(day.stage || 'Jornada')}`, views: num(row, 0), users: num(row, 1) });
   }
   for (const row of raceTotals) {
     const race = row.dimensionValues?.[0]?.value ?? '';
@@ -698,6 +705,11 @@ async function buildAppContent(
     const race = row.dimensionValues?.[0]?.value ?? '';
     if (stageRaces.has(race)) items.push({ kind: 'race_info', name: race, views: num(row, 0), users: num(row, 1) });
   }
+
+  // Si aparecen fichas de equipo, distinguimos los 6 femeninos con homónimo masculino.
+  const repeatedFemaleTeamIds = teams.length
+    ? (await fetchTeamIndex(supabase)).repeatedFemaleTeamIds
+    : new Set<string>();
 
   // Ciclocross: se agrupa por identificador, porque el nombre del torneo llega
   // localizado y un mismo torneo aparecería dos veces (castellano e inglés).
@@ -713,8 +725,11 @@ async function buildAppContent(
       if (views > group.top) { group.top = views; group.name = row.dimensionValues?.[1]?.value ?? ''; }
       groups.set(id, group);
     }
-    for (const group of groups.values()) {
-      items.push({ kind, name: group.name, views: group.views, users: group.users });
+    for (const [id, group] of groups.entries()) {
+      const name = kind === 'team'
+        ? formatTeamLabel(group.name, repeatedFemaleTeamIds.has(id))
+        : group.name;
+      items.push({ kind, name, views: group.views, users: group.users });
     }
   };
   byId(cxRaces, 'cx_race');
@@ -860,10 +875,12 @@ Deno.serve(async (req: Request) => {
   }
 
   // Auth check: todos los informes salvo portfolio_stats.
+  let authSupabase: SupabaseClient | null = null;
   if (!isPortfolioStats) {
-    const authStatus = await verifyAuth(req);
-    if (authStatus === 401) return jsonRes({ error: 'No autorizado' }, 401);
-    if (authStatus === 403) return jsonRes({ error: 'La operación requiere permisos de administración' }, 403);
+    const auth = await verifyAuth(req);
+    if (auth.status === 401) return jsonRes({ error: 'No autorizado' }, 401);
+    if (auth.status === 403) return jsonRes({ error: 'La operación requiere permisos de administración' }, 403);
+    authSupabase = auth.supabase;
   }
 
   const GA_PROPERTY_ID           = Deno.env.get('GA_PROPERTY_ID');
@@ -949,6 +966,7 @@ Deno.serve(async (req: Request) => {
   //   top_screens, top_races, top_stages, app_content: solo la propiedad de apps
   //                                        (usan dimensiones específicas de
   //                                        eventos móviles).
+  //   top_pages, web_content:              solo la propiedad web.
   //   resto:                              ambas propiedades, fusionando resultados.
   let propertyIds: string[];
   if (['top_screens', 'top_races', 'top_stages', 'app_content'].includes(reportType)) {
@@ -956,6 +974,8 @@ Deno.serve(async (req: Request) => {
       return jsonRes({ ok: true, report: reportType, data: { rows: [], rowCount: 0 } }, 200);
     }
     propertyIds = [GA_APP_PROPERTY_ID];
+  } else if (reportType === 'top_pages' || reportType === 'web_content') {
+    propertyIds = [GA_PROPERTY_ID];
   } else {
     propertyIds = [GA_PROPERTY_ID];
     if (GA_APP_PROPERTY_ID && GA_APP_PROPERTY_ID !== GA_PROPERTY_ID) {
@@ -984,7 +1004,30 @@ Deno.serve(async (req: Request) => {
   if (reportType === 'app_content') {
     try {
       const accessToken = await getGoogleAccessToken(GA_SERVICE_ACCOUNT_EMAIL, GA_PRIVATE_KEY);
-      const items = await buildAppContent(accessToken, propertyIds[0], { startDate, endDate });
+      const items = await buildAppContent(accessToken, propertyIds[0], { startDate, endDate }, authSupabase!);
+      return jsonRes({ ok: true, report: reportType, data: { items } }, 200);
+    } catch (err) {
+      return jsonRes({ error: `Error interno: ${(err as Error).message}` }, 500);
+    }
+  }
+
+  // Contenidos de la web: rutas normalizadas y agrupadas con nombres y tipos
+  // equiparables a los de las apps (ver buildWebContent).
+  if (reportType === 'web_content') {
+    try {
+      const accessToken = await getGoogleAccessToken(GA_SERVICE_ACCOUNT_EMAIL, GA_PRIVATE_KEY);
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
+      const resolvedDates = {
+        startIso: resolveGaDate(startDate, today),
+        endIso: resolveGaDate(endDate, today),
+      };
+      const items = await buildWebContent(
+        (reportBody) => gaRunReport(accessToken, GA_PROPERTY_ID, reportBody),
+        runLimited,
+        authSupabase!,
+        { startDate, endDate },
+        resolvedDates,
+      );
       return jsonRes({ ok: true, report: reportType, data: { items } }, 200);
     } catch (err) {
       return jsonRes({ error: `Error interno: ${(err as Error).message}` }, 500);

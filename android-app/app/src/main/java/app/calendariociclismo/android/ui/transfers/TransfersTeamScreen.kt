@@ -342,11 +342,7 @@ private fun TeamContent(
                 }
                 else -> (listOfNotNull(squad) + sections).forEach { section -> item(key = section.key) { TeamSection(section) } }
             }
-            // Leyenda de los tintes bajo todas las listas, si alguna fila de
-            // la plantilla lleva tinte.
-            if (detail.squad.any { TransfersLogic.contractTint(it.contractUntil) != null }) {
-                item(key = "contract_legend") { ContractLegend(dark) }
-            }
+            // Cabecera neutra: sin banner saturado de color de equipo.
             item(key = "bottom_spacer") { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -421,7 +417,7 @@ private fun ContractLegend(dark: Boolean) {
                     .background(contractTintColor(tint, strong, dark) ?: Color.Transparent)
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant),
             )
-            Text(text, style = CCText.S13, color = dim)
+            Text(text, style = CCText.S12, color = dim)
         }
     }
     FlowRow(
@@ -429,7 +425,7 @@ private fun ContractLegend(dark: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(stringResource(R.string.transfers_legend_contract), style = CCText.S13, fontWeight = FontWeight.SemiBold, color = dim)
+        Text(stringResource(R.string.transfers_legend_contract), style = CCText.S12, fontWeight = FontWeight.SemiBold, color = dim)
         Item(TransfersLogic.ContractTint.GREEN, false, stringResource(R.string.transfers_legend_or_later, season + 2))
         Item(TransfersLogic.ContractTint.YELLOW, false, (season + 1).toString())
         Item(TransfersLogic.ContractTint.RED, false, season.toString())
@@ -479,8 +475,8 @@ private fun TeamHeader(
                 }
                 Text(
                     metaSeparated(listOfNotNull(season.category?.takeUnless(String::isBlank), TransfersLogic.MARKET_SEASON.toString()).joinToString(" · ")),
-                    inlineContent = metaSeparatorContent(),
-                    style = CCText.S13,
+                    inlineContent = metaSeparatorContent(dim),
+                    style = CCText.S12,
                     fontWeight = FontWeight.SemiBold,
                     color = dim,
                     maxLines = 1,
@@ -498,7 +494,7 @@ private fun TeamHeader(
                                 val locale = if (LocaleHolder.shouldShowEnglishContent) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("es")
                                 Text(
                                     java.util.Locale("", code.uppercase()).getDisplayCountry(locale),
-                                    style = CCText.S13,
+                                    style = CCText.S12,
                                     color = dim,
                                     maxLines = 1,
                                 )
@@ -524,7 +520,7 @@ private fun TeamHeader(
                                         append(text)
                                     }
                                 },
-                                style = CCText.S13,
+                                style = CCText.S12,
                                 color = dim,
                             )
                         }
@@ -590,18 +586,11 @@ private fun HeaderFacts(country: (@Composable () -> Unit)?, count: (@Composable 
 
 @Composable
 private fun HeaderSeparator(color: Color) {
-    MetaSeparator(Modifier.clearAndSetSemantics { }, CCText.S13, color)
+    MetaSeparator(Modifier.clearAndSetSemantics { }, CCText.S12, color)
 }
 
-/** Tintes de la plantilla por años de contrato (`.tr-tint--*` web): pálido
- *  para los que continúan y fuerte para las llegadas. El texto pasa 4,5:1
- *  sobre cada tinte en los dos temas. */
-private fun contractTintColor(tint: TransfersLogic.ContractTint?, strong: Boolean, dark: Boolean): Color? = when (tint) {
-    null -> null
-    TransfersLogic.ContractTint.GREEN -> Color(if (strong) { if (dark) 0xFF1F5A2C else 0xFF8DFE96 } else { if (dark) 0xFF12301C else 0xFFE3F9E0 })
-    TransfersLogic.ContractTint.YELLOW -> Color(if (strong) { if (dark) 0xFF5C5217 else 0xFFFEF18D } else { if (dark) 0xFF3A3512 else 0xFFFCF8DB })
-    TransfersLogic.ContractTint.RED -> Color(if (strong) { if (dark) 0xFF6B2424 else 0xFFF9A8A8 } else { if (dark) 0xFF3D1B1B else 0xFFFCDBDB })
-}
+/** Filas neutras sin semáforo verde/oliva/burdeos (el año va en etiqueta neutra a la derecha). */
+private fun contractTintColor(tint: TransfersLogic.ContractTint?, strong: Boolean, dark: Boolean): Color? = null
 
 @Composable
 private fun TeamSectionColumn(sections: List<TeamSectionBlock>, modifier: Modifier = Modifier) {
@@ -803,7 +792,7 @@ private fun PersonRow(
 private fun TeamDoubtNotice(text: String) {
     Text(
         text = text,
-        style = CCText.S13,
+        style = CCText.S12,
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 10.dp)

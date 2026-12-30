@@ -36,12 +36,11 @@ object CCLayout {
 }
 
 /**
- * Escala tipográfica de siete tamaños (`--fs-1` a `--fs-7`): 12, 13, 14, 16,
+ * Escala tipográfica solo de pares (`--fs-1`, `--fs-3`..`--fs-7`): 12, 14, 16,
  * 20, 28 y 36 sp. Ningún texto fija otro tamaño.
  */
 object CCText {
     val S12: TextStyle get() = CCTextStyles.s12
-    val S13: TextStyle get() = CCTextStyles.s13
     val S14: TextStyle get() = CCTextStyles.s14
     val S16: TextStyle get() = CCTextStyles.s16
     val S20: TextStyle get() = CCTextStyles.s20
@@ -51,10 +50,9 @@ object CCText {
 
 internal object CCTextStyles {
     val s12 = ccTextStyle(FontWeight.Normal, 12.sp, 16.sp)
-    val s13 = ccTextStyle(FontWeight.Normal, 13.sp, 18.sp)
     val s14 = ccTextStyle(FontWeight.Normal, 14.sp, 20.sp)
     val s16 = ccTextStyle(FontWeight.Normal, 16.sp, 22.sp)
-    val s20 = ccTextStyle(FontWeight.SemiBold, 20.sp, 26.sp)
+    val s20 = ccTextStyle(FontWeight.Bold, 20.sp, 26.sp)
     val s28 = ccTextStyle(FontWeight.Bold, 28.sp, 34.sp)
     val s36 = ccTextStyle(FontWeight.Bold, 36.sp, 42.sp)
 }
@@ -74,6 +72,34 @@ val neutralFill: Color
  */
 val ColorScheme.accentText: Color
     get() = if (primary == CCColors.LightAccent) CCColors.LightAccentText else primary
+
+/**
+ * Relleno de acento suave unificado para todos los estados activos
+ * (`--brand-soft` web / `AppTheme.brandSoft` iOS): lima al 12 % en oscuro,
+ * azul al 10 % en claro.
+ */
+val ColorScheme.brandSoft: Color
+    get() = if (primary == CCColors.LightAccent) CCColors.LightBrandSoft else CCColors.DarkBrandSoft
+
+/**
+ * Versión opaca de [brandSoft] sobre superficie de tarjeta (`#DFEBFC` claro /
+ * `#3A4530` oscuro; espejo de `--brand-soft-solid` y `AppTheme.brandSoftSolid`).
+ */
+val ColorScheme.brandSoftSolid: Color
+    get() = if (primary == CCColors.LightAccent) CCColors.LightBrandSoftSolid else CCColors.DarkBrandSoftSolid
+
+/**
+ * Superficie neutra tintada (`--bg-tint` web / `AppTheme.surfaceTint` iOS):
+ * `#2E3036` en oscuro y `#F3F5F8` en claro.
+ */
+val ColorScheme.tintSurface: Color
+    get() = if (primary == CCColors.LightAccent) CCColors.LightSurfaceTint else CCColors.DarkSurfaceTint
+
+/**
+ * Color de marca para el logotipo (`--brand`: `#1769E0` en claro, `#B7F34A` en oscuro).
+ */
+val ColorScheme.brandColor: Color
+    get() = if (primary == CCColors.LightAccent) CCColors.LightBrand else CCColors.DarkBrand
 
 /** Etiqueta neutra pulsada (`--badge-neutral-hover`). */
 val neutralFillPressed: Color

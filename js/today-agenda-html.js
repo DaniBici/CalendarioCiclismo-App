@@ -18,6 +18,7 @@ import { todayRaceState, startlistIconHtml, bibSearchIconHtml, tvIconHtml, tvSta
 import { pickBadgeBroadcast } from './broadcast-priority.js';
 import { agendaCardIsFeatured, agendaMetaState } from './services/today-agenda-layout.js';
 import { hasModalData } from './stage/profile-availability.js';
+import { profileThemeName } from './stage/profile-theme.js';
 import { theoreticalStageNumber } from './services/today-nav.js';
 import { cardLogoHtml, overviewButtonHtml, raceCardHtml, safeCardColor } from './components/race-card.js';
 import { noExtraInfoMessage, stageRouteText, formatStageMetrics, stageSubHtml, stageIsClickable,
@@ -131,6 +132,8 @@ const shortDate = dateKey => dateKey
   : '';
 
 const catBadgesHtml = (race, uci, agendaCat) => `<span class="race-card__name-cat">${categoryBadge(uci, needsFemaleMark(race, agendaCat))}</span>`;
+const nameWithTailHtml = (name, catBadgeHtml, overviewBtn = '') =>
+  `<span>${name}</span> <span class="race-card__name-tail">${catBadgeHtml}${overviewBtn}</span>`;
 
 // Nombre accesible de una tarjeta: sin él el lector lee el amasijo de
 // nombre, badges, horas y kilómetros que contiene el grid.
@@ -153,8 +156,8 @@ function placeholderCardHtml(race, agendaCat) {
         sub: [stage, shortDate(race._dateKey), uci].filter(Boolean).join(' · '),
       }),
     html: raceCardHtml({
-      logo: cardLogoHtml(race.logoUrl, flag, race.hideFlag, race.uciCategory !== 'CN'),
-      name: `<span>${name}</span>${catBadgesHtml(race, uci, agendaCat)}`,
+      logo: cardLogoHtml(race.logoUrl, flag, race.hideFlag || Boolean(race.logoUrl) || race.uciCategory !== 'CN', race.uciCategory !== 'CN'),
+      name: nameWithTailHtml(name, ((!race.hideFlag && (Boolean(race.logoUrl) || race.uciCategory !== 'CN') && flag) ? `<span class="race-card__inline-flag">${flag}</span>` : '') + catBadgesHtml(race, uci, agendaCat)),
       sub: stage ? `<span class="race-card__stage">${stage}</span>` : '',
     }),
   });
@@ -177,13 +180,15 @@ function stageCardHtml(rd, { agendaCat, agendaSort, variantes, now }) {
   const startTU = formatTimeUser(rd.neutralStartTimeUtc, rd.dateKey);
   const finishTU = formatTimeUser(rd.estimatedFinishTimeUtc, rd.dateKey);
   const overviewBtn = overviewBtnHtml({ ...race, id: rd.raceId });
-  const logo = cardLogoHtml(race.logoUrl, flag, hideFlag, race.uciCategory !== 'CN');
+  const hasLogoSlot = Boolean(race.logoUrl) || race.uciCategory !== 'CN';
+  const inlineFlagHtml = !hideFlag && hasLogoSlot && flag ? `<span class="race-card__inline-flag">${flag}</span>` : '';
+  const logo = cardLogoHtml(race.logoUrl, flag, hideFlag || hasLogoSlot, race.uciCategory !== 'CN');
 
   if (rd.isRestDay) {
     return cardHtml({
       key, race, color: race.colorHex, classes: ['race-card--rest-day'],
       html: raceCardHtml({
-        logo, name: `<span>${name}</span>${catBadgeHtml}${overviewBtn}`,
+        logo, name: nameWithTailHtml(name, inlineFlagHtml + catBadgeHtml, overviewBtn),
         sub: `<span class="race-card__stage">${t('stage.restDay')}</span>`,
       }),
     });
@@ -194,7 +199,7 @@ function stageCardHtml(rd, { agendaCat, agendaSort, variantes, now }) {
       key, race, color: race.colorHex, classes: ['race-card--placeholder', 'race-card--cancelled'], style: NO_POINTER,
       attrs: infoTooltipAttrs({ message: t('race.cancelled'), name, flag: hideFlag ? '' : flag, sub: uci }),
       html: raceCardHtml({
-        logo, name: `<span>${name}</span>${catBadgeHtml}`,
+        logo, name: nameWithTailHtml(name, inlineFlagHtml + catBadgeHtml),
         badges: `<span class="badge badge--cancelled-day">${t('stage.cancelled')}</span>`,
       }),
     });
@@ -237,7 +242,7 @@ function stageCardHtml(rd, { agendaCat, agendaSort, variantes, now }) {
 
   // Miniperfil: banda inferior (o columna central en las destacadas). La
   // barra de avance se actualiza cada minuto mientras la carrera está en curso.
-  const profile = elevationProfileHtml(rd, safeCardColor(race.colorHex), now);
+  const profile = elevationProfileHtml(rd, safeCardColor(race.colorHex), now, profileThemeName(race?.slug || race?.slugEn ? race : rd));
   const classes = [];
   if (agendaCardIsFeatured(agendaSort, rd._featured)) classes.push('race-card--featured');
   if (waiting) classes.push('race-card--waiting');
@@ -291,7 +296,7 @@ function stageCardHtml(rd, { agendaCat, agendaSort, variantes, now }) {
     key, race, color: race.colorHex, classes, attrs, style,
     html: raceCardHtml({
       logo,
-      name: `<span>${name}</span>${catBadgeHtml}${overviewBtn}`,
+      name: nameWithTailHtml(name, inlineFlagHtml + catBadgeHtml, overviewBtn),
       sub: stageSubHtml({ stage, type: typeHtml, route: stageRouteText(rd, rdLocation), km, elev }),
       badges: `${rd.isCancelledDay ? `<span class="badge badge--cancelled-day">${t('stage.cancelled')}</span>` : ''}${tvHtml}${startlistGroupHtml}${startOrderHtml}`,
       meta,

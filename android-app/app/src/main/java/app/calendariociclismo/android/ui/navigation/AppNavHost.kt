@@ -75,6 +75,7 @@ import app.calendariociclismo.android.ui.calendar.CalendarScreen
 import app.calendariociclismo.android.ui.championships.ChampionshipsScreen
 import app.calendariociclismo.android.ui.race.RaceScreen
 import app.calendariociclismo.android.ui.resultsfeed.ResultsFeedScreen
+import app.calendariociclismo.android.ui.resultsfeed.ResultsSectionRequest
 import app.calendariociclismo.android.ui.settings.FollowedCxRacesScreen
 import app.calendariociclismo.android.ui.settings.FollowedRacesScreen
 import app.calendariociclismo.android.ui.settings.FollowedStagesScreen
@@ -87,6 +88,7 @@ import app.calendariociclismo.android.ui.map.RouteMapScreen
 import app.calendariociclismo.android.ui.results.ResultsScreen
 import app.calendariociclismo.android.ui.startlist.StartlistScreen
 import app.calendariociclismo.android.ui.startorder.StartOrderScreen
+import app.calendariociclismo.android.ui.teams.CxRiderProfileScreen
 import app.calendariociclismo.android.ui.teams.RiderProfileScreen
 import app.calendariociclismo.android.ui.teams.TeamScreen
 import app.calendariociclismo.android.ui.teams.TeamsScreen
@@ -102,6 +104,7 @@ import app.calendariociclismo.android.ui.today.TodayScreen
 import app.calendariociclismo.android.ui.upcoming.UpcomingScreen
 import app.calendariociclismo.android.ui.components.HomeDiscipline
 import app.calendariociclismo.android.util.Haptics
+import app.calendariociclismo.android.util.ResultsSection
 import app.calendariociclismo.android.util.RoadTodayAvailability
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -157,6 +160,8 @@ fun AppNavHost(navController: NavHostController) {
     var showsRoadToday by rememberSaveable { mutableStateOf(todayVisible || !cyclocrossAvailable || initialRoadPinned) }
     // Fecha concreta al entrar en Hoy desde la línea de pruebas agrupadas de Próximas.
     var pendingTodayDateKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // Sección concreta al abrir Resultados desde «Todos los resultados» en Próximas.
+    var pendingResultsSection by remember { mutableStateOf<ResultsSectionRequest?>(null) }
     // Cintillo común (Ciclocross y carretera): un único estado para Hoy y
     // Próximas, de modo que cambiar de pestaña no lo recarga ni reinicia el
     // carrusel.
@@ -221,8 +226,8 @@ fun AppNavHost(navController: NavHostController) {
             currentRoute.startsWith("climb/") -> return@LaunchedEffect
             // El mapa del recorrido loggea "route_map" desde su pantalla.
             currentRoute.startsWith("route_map/") -> return@LaunchedEffect
-            // La ficha de corredor loggea "rider_profile" desde su pantalla.
-            currentRoute.startsWith("rider/") -> return@LaunchedEffect
+            // La ficha de corredor loggea "rider_profile" / "cx_rider_profile" desde su pantalla.
+            currentRoute.startsWith("rider/") || currentRoute.startsWith("cx_rider/") -> return@LaunchedEffect
             // Equipos y Corredores (6.0): la portada es "teams"; la ficha de
             // equipo loggea "team_profile" desde su pantalla, con el nombre.
             currentRoute == Routes.TEAMS -> "teams"
@@ -389,7 +394,13 @@ fun AppNavHost(navController: NavHostController) {
                     .background(MaterialTheme.colorScheme.background),
             ) {
                 composable(Routes.TODAY) { TodayScreen(navController) }
-                composable(Routes.RESULTS_FEED) { ResultsFeedScreen(navController) }
+                composable(Routes.RESULTS_FEED) {
+                    ResultsFeedScreen(
+                        navController = navController,
+                        requestedSection = pendingResultsSection,
+                        onConsumeRequestedSection = { pendingResultsSection = null },
+                    )
+                }
                 // Calendario (6.0): fuera de la barra, con retorno, en la pila de
                 // la pestaña desde la que se abre.
                 composable(
@@ -449,7 +460,13 @@ fun AppNavHost(navController: NavHostController) {
                             openTab(Routes.CYCLOCROSS)
                         },
                         onOpenCalendar = { navController.navigate(Routes.calendar()) { launchSingleTop = true } },
-                        onOpenResults = { openTab(Routes.RESULTS_FEED) },
+                        onOpenResults = { targetDiscipline ->
+                            pendingResultsSection = ResultsSectionRequest(
+                                if (targetDiscipline == HomeDiscipline.CYCLOCROSS) ResultsSection.CYCLOCROSS else ResultsSection.ROAD,
+                            )
+                            openTab(Routes.RESULTS_FEED)
+                            navController.popBackStack(Routes.RESULTS_FEED, inclusive = false)
+                        },
                         highlights = homeHighlights,
                     )
                 }
@@ -458,7 +475,19 @@ fun AppNavHost(navController: NavHostController) {
                     navArgument("season") { type = NavType.StringType },
                     navArgument("name") { type = NavType.StringType },
                     navArgument("logo") { type = NavType.StringType; nullable = true; defaultValue = null },
-                )) { entry -> CyclocrossScreen(navController, entry.arguments?.getString("tournamentId"), entry.arguments?.getString("season"), entry.arguments?.getString("name"), entry.arguments?.getString("logo")) }
+                    navArgument("section") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("category") { type = NavType.StringType; nullable = true; defaultValue = null },
+                )) { entry ->
+                    CyclocrossScreen(
+                        nav = navController,
+                        tournamentId = entry.arguments?.getString("tournamentId"),
+                        selectedSeason = entry.arguments?.getString("season"),
+                        tournamentName = entry.arguments?.getString("name"),
+                        tournamentLogo = entry.arguments?.getString("logo"),
+                        initialSection = entry.arguments?.getString("section"),
+                        initialCategory = entry.arguments?.getString("category"),
+                    )
+                }
                 composable(Routes.CX_RACE, arguments = listOf(
                     navArgument("raceId") { type = NavType.StringType },
                     navArgument("category") { type = NavType.StringType; nullable = true; defaultValue = null },
@@ -496,6 +525,16 @@ fun AppNavHost(navController: NavHostController) {
                     arguments = listOf(navArgument("riderId") { type = NavType.StringType }),
                 ) { entry ->
                     RiderProfileScreen(
+                        navController = navController,
+                        riderId = entry.arguments?.getString("riderId").orEmpty(),
+                    )
+                }
+
+                composable(
+                    route = Routes.CX_RIDER,
+                    arguments = listOf(navArgument("riderId") { type = NavType.StringType }),
+                ) { entry ->
+                    CxRiderProfileScreen(
                         navController = navController,
                         riderId = entry.arguments?.getString("riderId").orEmpty(),
                     )

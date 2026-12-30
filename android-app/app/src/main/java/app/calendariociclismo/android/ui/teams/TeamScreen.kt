@@ -188,6 +188,7 @@ fun TeamScreen(navController: NavController, teamId: String) {
                     onRetryRaces = { attempt++ },
                     onOpenRider = { riderId -> navController.navigate(Routes.rider(riderId)) },
                     onOpenRace = openRace,
+                    onOpenStartlist = { raceId -> navController.navigate(Routes.startlist(raceId)) },
                     onOpenResults = { target ->
                         navController.navigate(Routes.results(target.raceId, target.stage, target.classKind, target.suffix))
                     },
@@ -220,6 +221,7 @@ private fun TeamContent(
     onRetryRaces: () -> Unit,
     onOpenRider: (String) -> Unit,
     onOpenRace: (String) -> Unit,
+    onOpenStartlist: (String) -> Unit,
     onOpenResults: (TeamsLogic.ResultsTarget) -> Unit,
     onOpenTransfers: () -> Unit,
     modifier: Modifier = Modifier,
@@ -233,6 +235,11 @@ private fun TeamContent(
         rosterOrder = it
     }
     var upcomingExpanded by rememberSaveable { mutableStateOf(false) }
+    var expandedLineupIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val toggleLineup: (String) -> Unit = { raceId ->
+        haptic(Haptics.Event.Selection)
+        expandedLineupIds = if (raceId in expandedLineupIds) expandedLineupIds - raceId else expandedLineupIds + raceId
+    }
     var resultsExpanded by rememberSaveable { mutableStateOf(false) }
     val team = detail.team
     val isFemaleTeam = team.isFemale
@@ -252,7 +259,7 @@ private fun TeamContent(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             ) {
                 item(key = "header") {
-                    TeamHeader(team, detail.roster.size, averageAge = if (isDesktop) TeamsLogic.averageAge(detail.roster) else null)
+                    TeamHeader(team, detail.roster.size, isDesktop = isDesktop)
                 }
 
                 if (isDesktop) {
@@ -286,15 +293,19 @@ private fun TeamContent(
                                 TeamRacesColumn(
                                     detail = detail,
                                     racesState = racesState,
+                                    teamColors = colors,
                                     isFemaleTeam = isFemaleTeam,
                                     upcomingExpanded = upcomingExpanded,
+                                    expandedLineupIds = expandedLineupIds,
                                     resultsExpanded = resultsExpanded,
                                     hasProfile = links::hasRider,
                                     onExpandUpcoming = { upcomingExpanded = true },
+                                    onToggleLineup = toggleLineup,
                                     onExpandResults = { resultsExpanded = true },
                                     onRetryRaces = onRetryRaces,
                                     onOpenRider = onOpenRider,
                                     onOpenRace = onOpenRace,
+                                    onOpenStartlist = onOpenStartlist,
                                     onOpenResults = onOpenResults,
                                 )
                             }
@@ -303,14 +314,15 @@ private fun TeamContent(
                     return@LazyColumn
                 }
 
-                // Móvil y tablet en vertical: dos corredores por fila, por ránking de entrada.
+                // Móvil y tablet en vertical (6.1.x): dos corredores por fila (uno con letra muy grande).
                 item(key = "roster") {
                     val order = rosterOrder ?: TeamsLogic.RosterOrder.Rank
                     val ordered = TeamsLogic.sortedRoster(detail.roster, order)
+                    val visibleRiders = if (rosterExpanded) ordered else ordered.take(TeamsLogic.ROSTER_VISIBLE)
                     Column {
                         RosterHeader(detail.roster.size, order, onOrder = changeOrder, onOpenTransfers = onOpenTransfers)
                         RosterPairs(
-                            riders = if (rosterExpanded) ordered else ordered.take(TeamsLogic.ROSTER_VISIBLE),
+                            riders = visibleRiders,
                             colors = colors,
                             showRank = order == TeamsLogic.RosterOrder.Rank,
                             feminine = isFemaleTeam,
@@ -346,6 +358,7 @@ private fun TeamContent(
                     }
                 }
                 val upcoming = if (upcomingExpanded) detail.upcoming else detail.upcoming.take(TeamsLogic.TEAM_UPCOMING_VISIBLE)
+                val hasAnyLineup = detail.upcoming.any { it.riders.isNotEmpty() }
                 // Con años mezclados (2027 y 2028), un rótulo por año como en disputadas.
                 val upcomingGroups = TeamsLogic.groupBySeason(upcoming) { it.year }
                 upcomingGroups.forEach { (year, races) ->
@@ -357,7 +370,19 @@ private fun TeamContent(
                             TeamsListCard {
                                 races.forEachIndexed { index, race ->
                                     if (index > 0) TeamsRowDivider()
-                                    UpcomingRaceLine(race, cleanFeminine = isFemaleTeam, onClick = { onOpenRace(race.raceId) })
+                                    TeamUpcomingRaceLine(
+                                        race = race,
+                                        teamColors = colors,
+                                        cleanFeminine = isFemaleTeam,
+                                        hasAnyLineup = hasAnyLineup,
+                                        expanded = race.raceId in expandedLineupIds,
+                                        isDesktop = false,
+                                        hasProfile = links::hasRider,
+                                        onOpenRace = { onOpenRace(race.raceId) },
+                                        onToggleLineup = { toggleLineup(race.raceId) },
+                                        onOpenRider = onOpenRider,
+                                        onOpenStartlist = { onOpenStartlist(race.raceId) },
+                                    )
                                 }
                             }
                         }
@@ -376,10 +401,10 @@ private fun TeamContent(
                 }
 
                 item(key = "results-title") {
-                    TeamsSectionTitle(LocaleHolder.t("Pruebas disputadas", "Races contested"))
+                    TeamsSectionTitle(LocaleHolder.t("Pruebas disputadas", "Races ridden"))
                 }
                 if (detail.results.isEmpty()) {
-                    item(key = "results-empty") { TeamsEmptyLine(LocaleHolder.t("Aún no hay resultados.", "No results yet.")) }
+                    item(key = "results-empty") { TeamsEmptyLine(LocaleHolder.t("Todavía sin pruebas disputadas.", "No races ridden yet.")) }
                 }
                 val results = if (resultsExpanded) detail.results else detail.results.take(TeamsLogic.TEAM_RESULTS_VISIBLE)
                 teamResults(
@@ -403,15 +428,19 @@ private fun TeamContent(
 private fun TeamRacesColumn(
     detail: TeamsTeamDetail,
     racesState: RacesState,
+    teamColors: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color>?,
     isFemaleTeam: Boolean,
     upcomingExpanded: Boolean,
+    expandedLineupIds: List<String>,
     resultsExpanded: Boolean,
     hasProfile: (String) -> Boolean,
     onExpandUpcoming: () -> Unit,
+    onToggleLineup: (String) -> Unit,
     onExpandResults: () -> Unit,
     onRetryRaces: () -> Unit,
     onOpenRider: (String) -> Unit,
     onOpenRace: (String) -> Unit,
+    onOpenStartlist: (String) -> Unit,
     onOpenResults: (TeamsLogic.ResultsTarget) -> Unit,
 ) {
     if (racesState != RacesState.Ready) {
@@ -422,6 +451,7 @@ private fun TeamRacesColumn(
     if (detail.upcoming.isNotEmpty()) {
         TeamsSectionTitle(LocaleHolder.t("Calendario previsto", "Planned schedule"))
         val upcoming = if (upcomingExpanded) detail.upcoming else detail.upcoming.take(TeamsLogic.TEAM_UPCOMING_VISIBLE)
+        val hasAnyLineup = detail.upcoming.any { it.riders.isNotEmpty() }
         val upcomingGroups = TeamsLogic.groupBySeason(upcoming) { it.year }
         upcomingGroups.forEach { (year, races) ->
             if (upcomingGroups.size > 1) {
@@ -430,7 +460,19 @@ private fun TeamRacesColumn(
             TeamsListCard {
                 races.forEachIndexed { index, race ->
                     if (index > 0) TeamsRowDivider()
-                    UpcomingRaceLine(race, cleanFeminine = isFemaleTeam, onClick = { onOpenRace(race.raceId) })
+                    TeamUpcomingRaceLine(
+                        race = race,
+                        teamColors = teamColors,
+                        cleanFeminine = isFemaleTeam,
+                        hasAnyLineup = hasAnyLineup,
+                        expanded = race.raceId in expandedLineupIds,
+                        isDesktop = true,
+                        hasProfile = hasProfile,
+                        onOpenRace = { onOpenRace(race.raceId) },
+                        onToggleLineup = { onToggleLineup(race.raceId) },
+                        onOpenRider = onOpenRider,
+                        onOpenStartlist = { onOpenStartlist(race.raceId) },
+                    )
                 }
             }
         }
@@ -439,9 +481,9 @@ private fun TeamRacesColumn(
         }
     }
     TeamsWinsSection(detail.wins, showsRider = true, onOpen = onOpenResults, cleanFeminine = isFemaleTeam)
-    TeamsSectionTitle(LocaleHolder.t("Pruebas disputadas", "Races contested"))
+    TeamsSectionTitle(LocaleHolder.t("Pruebas disputadas", "Races ridden"))
     if (detail.results.isEmpty()) {
-        TeamsEmptyLine(LocaleHolder.t("Aún no hay resultados.", "No results yet."))
+        TeamsEmptyLine(LocaleHolder.t("Todavía sin pruebas disputadas.", "No races ridden yet."))
         return
     }
     val results = if (resultsExpanded) detail.results else detail.results.take(TeamsLogic.TEAM_RESULTS_VISIBLE)
@@ -458,7 +500,7 @@ private fun TeamRacesColumn(
                     val riderId = race.riderId?.takeIf(hasProfile)
                     Text(
                         text = race.riderLastName ?: race.riderName.orEmpty(),
-                        style = CCText.S13,
+                        style = CCText.S12,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -509,7 +551,7 @@ private fun LazyListScope.teamResults(
                             val riderId = race.riderId?.takeIf(hasProfile)
                             Text(
                                 text = race.riderLastName ?: race.riderName.orEmpty(),
-                                style = CCText.S13,
+                                style = CCText.S12,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -535,16 +577,17 @@ private fun LazyListScope.teamResults(
     }
 }
 
-/** Cabecera en los colores del equipo: nombre, división y año; país, ciclistas y,
- *  en vistas anchas, edad media.
- *  Con maillot, banda neutra a la derecha para no perder contraste sobre `headerBg`. */
+/** Cabecera de equipo (6.2 con colores de equipo de 6.1.4): maillot 3D en banda neutra
+ *  a la izquierda en escritorio/tablet y a la derecha en móvil, nombre 28 Bold en escritorio /
+ *  20 Bold en móvil y línea única de metadatos. «Altas y bajas» vive en RosterHeader. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TeamHeader(team: TeamsTeam, rosterSize: Int, averageAge: String? = null) {
+private fun TeamHeader(team: TeamsTeam, rosterSize: Int, isDesktop: Boolean = false) {
     val colors = team.headerColors()
     val dim = colors?.second ?: MaterialTheme.colorScheme.onSurfaceVariant
     val jerseyUrl = team.jerseyUrl?.takeIf(String::isNotBlank)
     val largeFont = LocalDensity.current.fontScale >= 1.3f
+    val factsStyle = if (isDesktop) CCText.S14 else CCText.S12
     CCCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = colors?.first ?: MaterialTheme.colorScheme.surface,
@@ -554,92 +597,86 @@ private fun TeamHeader(team: TeamsTeam, rosterSize: Int, averageAge: String? = n
             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (isDesktop && jerseyUrl != null) {
+                FlippableTeamJersey(
+                    frontUrl = jerseyUrl,
+                    backUrl = team.jerseyBackUrl,
+                    height = 74.dp,
+                    teamName = team.name,
+                )
+            }
             Column(
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .padding(horizontal = if (isDesktop) 18.dp else 14.dp, vertical = if (isDesktop) 14.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isDesktop) 6.dp else 4.dp),
             ) {
-                val divisionBadge: @Composable () -> Unit = {
-                    Text(
-                        metaSeparated("${team.division} · ${TeamsLogic.SEASON}"),
-                        inlineContent = metaSeparatorContent(),
-                        style = CCText.S13,
-                        fontWeight = FontWeight.SemiBold,
-                        color = dim,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.semantics {
-                            contentDescription = "${TeamsLogic.divisionPluralName(team.division)}, ${TeamsLogic.SEASON}"
-                        },
-                    )
-                }
-                if (largeFont) {
-                    Text(
-                        team.name,
-                        style = CCText.S20.copy(lineBreak = LineBreak.Heading),
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth().semantics { heading() },
-                    )
-                    divisionBadge()
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            team.name,
-                            style = CCText.S20,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).semantics { heading() },
-                        )
-                        divisionBadge()
-                    }
-                }
+                Text(
+                    team.name,
+                    style = (if (isDesktop && !largeFont) CCText.S28 else CCText.S20).copy(lineBreak = LineBreak.Heading),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = if (largeFont) 3 else if (isDesktop) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().semantics { heading() },
+                )
                 FlowRow(
                     verticalArrangement = Arrangement.Center,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     team.countryCode?.let { code ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CountryFlag(countryCode = code, height = 11.dp)
-                            Text(countryName(code), style = CCText.S13, color = dim, maxLines = 1)
+                            CountryFlag(countryCode = code, height = if (isDesktop) 13.dp else 11.dp)
+                            Text(countryName(code), style = factsStyle, color = dim, maxLines = 1)
                         }
                         MetaSeparator(
                             modifier = Modifier.padding(horizontal = MetaSeparatorGap),
-                            style = CCText.S13,
+                            style = factsStyle,
                             color = dim,
                         )
                     }
+                    Text(
+                        team.division,
+                        style = factsStyle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = dim,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.semantics {
+                            contentDescription = TeamsLogic.divisionPluralName(team.division)
+                        },
+                    )
+                    MetaSeparator(
+                        modifier = Modifier.padding(horizontal = MetaSeparatorGap),
+                        style = factsStyle,
+                        color = dim,
+                    )
+                    Text(
+                        TeamsLogic.SEASON.toString(),
+                        style = factsStyle,
+                        color = dim,
+                        maxLines = 1,
+                    )
+                    MetaSeparator(
+                        modifier = Modifier.padding(horizontal = MetaSeparatorGap),
+                        style = factsStyle,
+                        color = dim,
+                    )
                     Text(
                         buildAnnotatedString {
                             withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(rosterSize.toString()) }
                             append(LocaleHolder.t(" ciclistas", " riders"))
                         },
-                        style = CCText.S13,
+                        style = factsStyle,
                         color = dim,
                     )
-                    averageAge?.let {
-                        MetaSeparator(
-                            modifier = Modifier.padding(horizontal = MetaSeparatorGap),
-                            style = CCText.S13,
-                            color = dim,
-                        )
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(it) }
-                                append(LocaleHolder.t(" años de media", " average age"))
-                            },
-                            style = CCText.S13,
-                            color = dim,
-                        )
-                    }
                 }
             }
-            if (jerseyUrl != null) {
+            if (!isDesktop && jerseyUrl != null) {
                 FlippableTeamJersey(
                     frontUrl = jerseyUrl,
                     backUrl = team.jerseyBackUrl,
-                    height = 64.dp,
+                    height = 60.dp,
                     teamName = team.name,
                 )
             }
@@ -668,15 +705,15 @@ private fun RosterHeader(
         )
         Text(
             text = LocaleHolder.t("Altas y bajas", "Ins and outs"),
-            style = CCText.S13,
+            style = CCText.S12,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.accentText,
             maxLines = 1,
             modifier = Modifier
-                .offset(y = 6.dp)
+                .offset(x = if (count > 1) 14.dp else 0.dp, y = 6.dp)
                 .clip(RoundedCornerShape(CCRadius.Control))
                 .clickable(role = Role.Button, onClick = onOpenTransfers)
-                .padding(horizontal = 4.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
         )
         if (count > 1) {
             // Icono a la altura del título (que lleva más aire por encima) y pegado al borde.
@@ -810,7 +847,7 @@ private fun RosterRow(
             } ?: LocaleHolder.t("Sin ránking UCI", "Unranked")
             Text(
                 text = rankText,
-                style = CCText.S13.copy(fontFeatureSettings = "tnum"),
+                style = CCText.S12.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
@@ -838,7 +875,7 @@ private fun RosterRow(
         rider.age?.let { age ->
             Text(
                 text = age.toString(),
-                style = CCText.S13,
+                style = CCText.S12,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )

@@ -6,6 +6,12 @@ const esc = texto => String(texto ?? '').replace(/&/g, '&amp;').replace(/</g, '&
 // Los « · » del subtítulo se dibujan como filetes: mismo marcado que `SEP` de
 // js/shared/html.js.
 const SEP = ' <span class="sep" aria-hidden="true">·</span> ';
+const ICON_CLOSE = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+function _closePhBanner() {
+  const b = document.getElementById('ph-banner');
+  if (b?.open) b.close();
+}
 
 let _phTooltipWired = false; // guard: en /calendario/ pueden inicializar las dos subvistas
 
@@ -48,18 +54,18 @@ export function initPhTooltip({ skipMobileMes = false } = {}) {
     if (!isMobile()) return;
     const banner = document.getElementById('ph-banner');
     if (e.target.closest('#ph-banner button')) {
-      if (banner) banner.style.display = 'none';
+      _closePhBanner();
       return;
     }
     if (banner && e.target === banner) {
-      banner.style.display = 'none';
+      _closePhBanner();
       return;
     }
     const el = e.target.closest('[data-ph-tooltip]');
     if (el && el.classList.contains('tcat-btn')) return;
     if (!el || !el.hasAttribute('data-ph-anchor')) _hideAnchoredTip();
     if (!el) {
-      if (banner) banner.style.display = 'none';
+      _closePhBanner();
       return;
     }
     if (el.hasAttribute('data-ph-anchor')) {
@@ -116,17 +122,28 @@ export function openPhBanner(el) {
     el.querySelector('.t-race__cat')?.textContent?.trim(),
   ].filter(Boolean).join(' · ');
 
+  const isEn = typeof window !== 'undefined' && (window.location.pathname.startsWith('/en/') || window.location.pathname === '/en');
+  const closeLabel = isEn ? 'Close' : 'Cerrar';
+  const flagSpan = flagHtml ? `<span class="ph-banner__flag">${flagHtml}</span>` : '';
   const barContent = name
-    ? `<div class="ph-banner__header-text"><span class="ph-banner__name">${flagHtml ? flagHtml + '\u00a0' : ''}${esc(name)}</span>${sub ? `<div class="ph-banner__sub">${esc(sub).split(' · ').join(SEP)}</div>` : ''}</div>`
+    ? `<div class="ph-banner__header-text"><div class="ph-banner__title-row">${flagSpan}<span class="ph-banner__name">${esc(name)}</span></div>${sub ? `<div class="ph-banner__sub">${esc(sub).split(' · ').join(SEP)}</div>` : ''}</div>`
     : `<span class="ph-banner__name">${esc(msg)}</span>`;
   const bodyHTML = name ? `<div class="ph-banner__body"><p>${esc(msg)}</p></div>` : '';
 
-  let b = document.getElementById('ph-banner');
-  if (!b) { b = document.createElement('div'); b.id = 'ph-banner'; document.body.appendChild(b); }
-  b.innerHTML = `<div id="ph-banner-box"><div class="ph-banner__bar">${barContent}<button aria-label="Cerrar">&#215;</button></div>${bodyHTML}</div>`;
-  b.style.display = 'flex';
-  // Close: botón × o click en el overlay (funciona aunque initPhTooltip no esté activo)
-  b.onclick = e => { if (e.target === b || e.target.closest('#ph-banner button')) b.style.display = 'none'; };
+  let b = /** @type {HTMLDialogElement|null} */ (document.getElementById('ph-banner'));
+  if (!b || b.tagName !== 'DIALOG') {
+    if (b) b.remove();
+    b = document.createElement('dialog');
+    b.id = 'ph-banner';
+    b.className = 'rd-modal-overlay';
+    b.addEventListener('click', e => {
+      if (e.target === b || e.target.closest('#ph-banner button')) _closePhBanner();
+    });
+    document.body.appendChild(b);
+  }
+  b.setAttribute('aria-label', name || msg);
+  b.innerHTML = `<div id="ph-banner-box" class="rd-modal"><div class="rd-modal__bar">${barContent}<button type="button" class="rd-modal__close" aria-label="${closeLabel}">${ICON_CLOSE}</button></div>${bodyHTML}</div>`;
+  if (!b.open) b.showModal();
 }
 
 // ── Tooltip (desktop) / Modal (móvil) para data-ph-tooltip ──────

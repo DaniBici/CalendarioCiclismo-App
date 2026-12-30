@@ -78,14 +78,19 @@ final class ResultsFeedStore {
     /// Victorias por temporada, según se piden.
     var winRows: [Int: [SeasonWinRankingRow]] = [:]
     var winsSeason = SeasonWinRankingLogic.seasons[0]
+    private var winsSeasonChosen = false
     /// `rider` o `team`.
     var winsEntity = "rider"
     var winsError: String?
 
-    init() {
+    init(initialSection: ResultsFeedTab? = nil) {
         let layout = ResultsFeedTabs.layout()
         tabLayout = layout
-        activeSection = layout.initial
+        if let initialSection, layout.tabs.contains(initialSection) {
+            activeSection = initialSection
+        } else {
+            activeSection = layout.initial
+        }
         cxModel = CxResultsFeedModel()
     }
 
@@ -261,14 +266,25 @@ final class ResultsFeedStore {
         isRankingLoading = false
     }
 
+    func selectWinsSeason(_ season: Int) {
+        winsSeasonChosen = true
+        winsSeason = season
+    }
+
     /// Victorias de la temporada elegida; las ya cargadas siguen a la vista.
+    /// Si el año nuevo aún no tiene victorias y la persona no lo eligió
+    /// explícitamente, muestra la temporada anterior (p. ej. 2026).
     func loadWins() async {
         let season = winsSeason
         winsError = nil
         do {
-            winRows[season] = try await SupabaseService.shared.seasonWinRanking(season: season)
+            let rows = try await SupabaseService.shared.seasonWinRanking(season: season)
+            winRows[season] = rows
+            if !winsSeasonChosen, let fallback = SeasonWinRankingLogic.fallbackSeason(for: season, rows: rows) {
+                winsSeason = fallback
+            }
         } catch {
-            guard !Task.isCancelled, winRows[season] == nil else { return }
+            guard !Task.isCancelled, winRows[winsSeason] == nil else { return }
             winsError = LocaleService.t(
                 "No se pudo cargar el ránking de victorias.",
                 "The wins ranking could not be loaded."
@@ -277,8 +293,16 @@ final class ResultsFeedStore {
     }
 }
 
+/// Petición puntual para abrir la pestaña Resultados en una sección concreta
+/// (p. ej. desde «Todos los resultados» en Próximas de carretera o ciclocross).
+struct ResultsSectionRequest: Equatable {
+    let section: ResultsFeedTab
+    let nonce = UUID()
+}
+
 struct ResultsFeedView: View {
-    @State private var store = ResultsFeedStore()
+    @Binding var pendingSection: ResultsSectionRequest?
+    @State private var store: ResultsFeedStore
     /// Push por valor a la pantalla de resultados in-house.
     @State private var resultsRoute: ResultsRoute?
     /// Push por valor a la ficha CX, en su sección de resultados.
@@ -293,6 +317,11 @@ struct ResultsFeedView: View {
     /// La pantalla está en primer plano de la pila (no cubierta por otra
     /// pestaña ni por un push): solo entonces el regreso de la app recarga.
     @State private var isVisible = false
+    init(pendingSection: Binding<ResultsSectionRequest?> = .constant(nil)) {
+        _pendingSection = pendingSection
+        _store = State(initialValue: ResultsFeedStore(initialSection: pendingSection.wrappedValue?.section))
+    }
+
     /// Filtros de carreras de Hoy y Calendario, compartidos por disciplina.
     private var filterStore: RaceFilterStore { RaceFilterStore.shared }
 
@@ -462,6 +491,7 @@ struct ResultsFeedView: View {
             }
         }
         .onAppear {
+            consumePendingSection()
             isVisible = true
             AnalyticsService.shared.logScreenView("results_feed")
             // Pestaña inicial en Ciclocross (modo ciclocross): mismo nombre
@@ -470,7 +500,23 @@ struct ResultsFeedView: View {
                 AnalyticsService.shared.logScreenView("results_feed_cx")
             }
         }
+        .onChange(of: pendingSection) { _, _ in
+            consumePendingSection()
+        }
         .onDisappear { isVisible = false }
+    }
+
+    private func consumePendingSection() {
+        guard let request = pendingSection else { return }
+        let layout = ResultsFeedTabs.layout()
+        if layout != store.tabLayout { store.tabLayout = layout }
+        if layout.tabs.contains(request.section) {
+            store.activeSection = request.section
+        }
+        resultsRoute = nil
+        cxRoute = nil
+        teamsRoute = nil
+        pendingSection = nil
     }
 
     /// Ciclocross seleccionado, pantalla visible y app en primer plano.
@@ -497,18 +543,16 @@ struct ResultsFeedView: View {
     /// título de la pantalla es el de navegación («Resultados», o «Ránking»
     /// con el ránking UCI).
     private var sectionSelector: some View {
-        Picker(
-            localeService.t("Vista de resultados", "Results view"),
+        CCSegmentedControl(
+            title: localeService.t("Vista de resultados", "Results view"),
+            options: tabLayout.tabs.map { CCSegmentOption(value: $0, label: tabLabel($0)) },
             selection: Binding(
                 get: { activeSection },
                 set: { selectSection($0) }
-            )
-        ) {
-            ForEach(tabLayout.tabs) { tab in
-                Text(tabLabel(tab)).tag(tab)
-            }
-        }
-        .pickerStyle(.segmented)
+            ),
+            fillWidth: true,
+            hapticOnChange: false
+        )
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 12)
@@ -596,7 +640,7 @@ struct ResultsFeedView: View {
                     ForEach(groups) { group in
                         // Cabecera de día: fecha larga en idioma de CONTENIDO.
                         Text(DateFormatting.formatDateLongContent(group.date))
-                            .ccFont(.s13, weight: .semibold)
+                            .ccFont(.s12, weight: .semibold)
                             .foregroundStyle(AppTheme.textMuted)
                             .padding(.top, group.id == groups.first?.id ? 0 : 10)
                             .accessibilityAddTraits(.isHeader)
@@ -682,7 +726,7 @@ struct ResultsFeedView: View {
                 } else {
                     ForEach(days) { day in
                         Text(DateFormatting.formatDateLongContent(day.date))
-                            .ccFont(.s13, weight: .semibold)
+                            .ccFont(.s12, weight: .semibold)
                             .foregroundStyle(AppTheme.textMuted)
                             .padding(.top, day.id == days.first?.id ? 0 : 10)
                             .accessibilityAddTraits(.isHeader)
@@ -705,9 +749,16 @@ struct ResultsFeedView: View {
                         } label: {
                             Text(localeService.t("Cargar más resultados", "Load more results"))
                                 .ccFont(.s14, weight: .semibold)
+                                .foregroundStyle(AppTheme.textPrimary)
+                                .padding(.horizontal, 16)
+                                .frame(height: 36)
+                                .background(AppTheme.cardBackground, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: AppTheme.Radius.control)
+                                        .strokeBorder(AppTheme.border, lineWidth: 1)
+                                )
                         }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.roundedRectangle(radius: AppTheme.Radius.control))
+                        .buttonStyle(.plain)
                         Spacer()
                     }
                     .padding(.vertical, 12)
@@ -791,19 +842,23 @@ struct ResultsFeedView: View {
     /// «Anual | Trienio» y género, en una fila si caben.
     private var rankingPickers: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { rankingPeriodPicker; RankingGenderPicker(gender: $store.rankingGender) }
+            HStack(spacing: 8) { rankingPeriodPicker; RankingGenderPicker(gender: $store.rankingGender) }
             VStack(alignment: .leading, spacing: 8) { rankingPeriodPicker; RankingGenderPicker(gender: $store.rankingGender) }
         }
     }
 
     private var rankingPeriodPicker: some View {
-        Picker(localeService.t("Periodo del ránking", "Ranking period"), selection: $store.rankingPeriod) {
-            Text(localeService.t("Anual", "Annual")).tag(UciRankingPeriod.annual)
-            Text(localeService.t("Trienio", "Three-year")).tag(UciRankingPeriod.triennial)
-        }
-        .pickerStyle(.segmented)
-        .fixedSize()
-        .onChange(of: store.rankingPeriod) { _, _ in Haptics.play(.selection) }
+        CCSegmentedControl(
+            title: localeService.t("Periodo del ránking", "Ranking period"),
+            options: [
+                CCSegmentOption(value: UciRankingPeriod.annual, label: localeService.t("Anual", "Annual")),
+                CCSegmentOption(value: UciRankingPeriod.triennial, label: localeService.t("Trienio", "Three-year")),
+            ],
+            selection: $store.rankingPeriod,
+            fillWidth: false,
+            fontScale: .s12,
+            horizontalPadding: 8
+        )
     }
 
     @ViewBuilder
@@ -831,11 +886,11 @@ struct ResultsFeedView: View {
             // La fecha, siempre en una línea, va al lado de los selectores si
             // cabe y, si no, debajo (como la web).
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     rankingPeriodPicker
                     RankingGenderPicker(gender: $store.rankingGender)
-                    rankingUpdatedLabel(content.updated)
                     Spacer(minLength: 0)
+                    rankingUpdatedLabel(content.updated)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     rankingPickers
@@ -910,18 +965,27 @@ struct ResultsFeedView: View {
                 Haptics.play(.primaryAction)
                 Task { await store.loadMore() }
             } label: {
-                if store.isLoadingMore {
-                    ProgressView()
-                } else {
-                    Text(localeService.t("Cargar más resultados", "Load more results"))
-                        .ccFont(.s14, weight: .semibold)
+                Group {
+                    if store.isLoadingMore {
+                        ProgressView()
+                    } else {
+                        Text(localeService.t("Cargar más resultados", "Load more results"))
+                            .ccFont(.s14, weight: .semibold)
+                            .foregroundStyle(AppTheme.textPrimary)
+                    }
                 }
+                .padding(.horizontal, 16)
+                .frame(height: 36)
+                .background(AppTheme.cardBackground, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.control)
+                        .strokeBorder(AppTheme.border, lineWidth: 1)
+                )
             }
             .accessibilityLabel(store.isLoadingMore
                 ? localeService.t("Cargando más resultados", "Loading more results")
                 : localeService.t("Cargar más resultados", "Load more results"))
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: AppTheme.Radius.control))
+            .buttonStyle(.plain)
             .disabled(store.isLoadingMore)
             Spacer()
         }
@@ -992,13 +1056,17 @@ struct RankingGenderPicker: View {
     @Binding var gender: UciRankingGender
 
     var body: some View {
-        Picker(LocaleService.t("Género del ránking", "Ranking gender"), selection: $gender) {
-            Text(LocaleService.t("Masculino", "Men")).tag(UciRankingGender.male)
-            Text(LocaleService.t("Femenino", "Women")).tag(UciRankingGender.female)
-        }
-        .pickerStyle(.segmented)
-        .fixedSize()
-        .onChange(of: gender) { _, _ in Haptics.play(.selection) }
+        CCSegmentedControl(
+            title: LocaleService.t("Género del ránking", "Ranking gender"),
+            options: [
+                CCSegmentOption(value: UciRankingGender.male, label: LocaleService.t("Masculino", "Men")),
+                CCSegmentOption(value: UciRankingGender.female, label: LocaleService.t("Femenino", "Women")),
+            ],
+            selection: $gender,
+            fillWidth: false,
+            fontScale: .s12,
+            horizontalPadding: 8
+        )
     }
 }
 
@@ -1018,7 +1086,7 @@ private struct UciRankingKeyPanel: View {
                 VStack(alignment: .leading, spacing: 4) {
                     UciRankingTag(text: item.label, style: item.style)
                     Text(item.text)
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .foregroundStyle(AppTheme.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1026,7 +1094,7 @@ private struct UciRankingKeyPanel: View {
             }
             if let note {
                 Text(note)
-                    .ccFont(.s13)
+                    .ccFont(.s12)
                     .foregroundStyle(AppTheme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1200,46 +1268,72 @@ private struct CxFeedRowView: View {
             CCCard {
                 ZStack(alignment: .trailing) {
                     HStack(alignment: .top, spacing: 10) {
-                        VStack(spacing: 3) {
-                            RaceLogo(CyclocrossPresentation.logo(race), size: 36, placeholder: race.raceClass != "CN")
-                            CountryFlag(countryCode: race.countryCode, width: 18, outlined: true)
+                        let logoUrl = CyclocrossPresentation.logo(race)
+                        let flagSolo = race.raceClass == "CN" && (logoUrl?.isEmpty ?? true)
+                        Group {
+                            if flagSolo {
+                                CountryFlag(countryCode: race.countryCode, width: 28, outlined: true)
+                                    .accessibilityHidden(true)
+                            } else {
+                                RaceLogo(logoUrl, size: 36, placeholder: race.raceClass != "CN")
+                            }
                         }
-                        // Columna del logo aunque no lo haya (Nacionales): el
-                        // nombre arranca a la misma altura en todas las filas.
-                        .frame(width: 36)
+                        .frame(width: 36, height: 36)
 
                         VStack(alignment: .leading, spacing: 3) {
-                            // Una línea, con puntos suspensivos si no cabe.
-                            Text(CyclocrossPresentation.name(race))
-                                .ccFont(.s16, weight: .semibold)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
+                            let badge = CyclocrossPresentation.raceClass(race.raceClass)
+                            HStack(alignment: .center, spacing: 6) {
+                                Text(CyclocrossPresentation.name(race))
+                                    .ccFont(.s16, weight: .semibold)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                if !flagSolo {
+                                    CountryFlag(countryCode: race.countryCode, width: 16, outlined: true)
+                                        .fixedSize()
+                                        .accessibilityHidden(true)
+                                }
+                                if !badge.isEmpty {
+                                    CategoryBadge(category: badge, height: 20)
+                                        .fixedSize()
+                                }
+                            }
 
                             if let subtitleText {
                                 subtitleText
-                                    .ccFont(.s13)
+                                    .ccFont(.s14)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                                     .foregroundStyle(AppTheme.textMuted)
                                     .monospacedDigit()
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
                             }
 
                             Divider().padding(.vertical, 2)
                             ForEach(entry.winners, id: \.category) { item in
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                HStack(alignment: .center, spacing: 8) {
                                     Text(item.category)
                                         .ccFont(.s12, weight: .semibold)
+                                        .monospacedDigit()
                                         .foregroundStyle(AppTheme.textMuted)
-                                        .frame(minWidth: 24, alignment: .leading)
-                                    // Ganador con el marcado del de carretera:
-                                    // nombre en seminegrita y equipo entre
-                                    // paréntesis (`.feed-row__winner` web).
-                                    (FeedTeamText.line(item.winner, team: item.team) + FeedTeamText.tie(item.tie))
-                                        .ccFont(.s13)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
+                                        .frame(width: 26, alignment: .leading)
+                                    HStack(alignment: .center, spacing: 6) {
+                                        (Text(item.winner).fontWeight(.bold) + FeedTeamText.tie(item.tie))
+                                            .ccFont(.s14)
+                                            .foregroundStyle(AppTheme.textPrimary)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                            .layoutPriority(1)
+                                        if let team = item.team, !team.isEmpty {
+                                            Rectangle()
+                                                .fill(AppTheme.border)
+                                                .frame(width: 1, height: 12)
+                                                .accessibilityHidden(true)
+                                            Text(team)
+                                                .ccFont(.s14)
+                                                .foregroundStyle(AppTheme.textMuted)
+                                                .lineLimit(1)
+                                                .truncationMode(.tail)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1328,44 +1422,41 @@ private struct FeedRowView: View {
         CCCard {
                 ZStack(alignment: .trailing) {
                     HStack(alignment: entry.isFeatured ? .top : .center, spacing: 10) {
-                        // Columna izquierda: logo de carrera con la bandera debajo.
-                        VStack(spacing: 3) {
-                            RaceLogo(race.logoUrl, size: 36, placeholder: race.uciCategory != "CN")
-                            // Bandera de la ETAPA: el país propio de la jornada
-                            // (rd.countryCode) prevalece sobre el de la carrera, y
-                            // vence también al hideFlag cuando está fijado (espejo
-                            // de Android y de la web — effectiveCountryCode).
-                            if !race.hideFlag || rd?.countryCode != nil {
-                                CountryFlag(countryCode: rd?.countryCode ?? race.countryCode, width: 18, outlined: true)
+                        let flagSolo = race.uciCategory == "CN" && (race.logoUrl?.isEmpty ?? true)
+                        Group {
+                            if flagSolo {
+                                if !race.hideFlag || rd?.countryCode != nil {
+                                    CountryFlag(countryCode: rd?.countryCode ?? race.countryCode, width: 28, outlined: true)
+                                }
+                            } else {
+                                RaceLogo(race.logoUrl, size: 36, placeholder: race.uciCategory != "CN")
                             }
                         }
-                        // Columna del logo aunque no lo haya (Nacionales): el
-                        // nombre arranca a la misma altura en todas las filas.
-                        .frame(width: 36)
+                        .frame(width: 36, height: 36)
 
                         VStack(alignment: .leading, spacing: 3) {
-                            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                // Una línea, con puntos suspensivos si no cabe;
-                                // el símbolo femenino queda visible.
+                            HStack(alignment: .center, spacing: 6) {
                                 Text(race.localizedName)
                                     .ccFont(.s16, weight: .semibold)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
+                                if !flagSolo && (!race.hideFlag || rd?.countryCode != nil) {
+                                    CountryFlag(countryCode: rd?.countryCode ?? race.countryCode, width: 16, outlined: true)
+                                        .accessibilityHidden(true)
+                                }
                                 if RaceLogic.shouldShowFemaleIndicator(race) {
-                                    Text("♀")
-                                        .ccFont(.s12)
-                                        .foregroundStyle(AppTheme.textMuted)
+                                    FemaleBadge()
                                 }
                             }
 
                             if entry.isGcFinal {
                                 Text(LocaleService.t("General final", "Final GC"))
-                                    .ccFont(.s13, weight: .semibold)
+                                    .ccFont(.s12, weight: .semibold)
                                     .foregroundStyle(AppTheme.textMuted)
                             } else {
                                 if let subtitle = subtitleText {
                                     subtitle
-                                        .ccFont(.s13)
+                                        .ccFont(.s14)
                                         .foregroundStyle(AppTheme.textMuted)
                                         .lineLimit(1)
                                         .truncationMode(.tail)
@@ -1381,7 +1472,7 @@ private struct FeedRowView: View {
                                     // Equipo entre paréntesis y en peso normal
                                     // tras el nombre (`.feed-row__team` web).
                                     (FeedTeamText.line(entry.winner, team: entry.winnerTeam) + FeedTeamText.tie(entry.winnerTie))
-                                        .ccFont(.s13)
+                                        .ccFont(.s14)
                                         .lineLimit(1)
                                         .truncationMode(.tail)
                                 }
@@ -1462,11 +1553,13 @@ private struct FeedRowView: View {
 /// Ganador o líder del feed con su equipo entre paréntesis, en peso normal y
 /// color secundario: espejo de `.feed-row__winner` y `.feed-row__team` web.
 enum FeedTeamText {
-    /// Nombre en seminegrita (`bold`) o normal, y el equipo detrás si se conoce.
+    /// Nombre en negrita (`bold`) o normal, y el equipo detrás sin paréntesis con separador fino.
     static func line(_ name: String, team: String?, bold: Bool = true) -> Text {
-        let nameText = Text(name).fontWeight(bold ? .semibold : .regular)
+        let nameText = Text(name).fontWeight(bold ? .bold : .regular)
         guard let team, !team.isEmpty else { return nameText }
-        return nameText + Text(" (\(team))").fontWeight(.regular).foregroundStyle(AppTheme.textMuted)
+        return nameText
+            + Text("  ·  ").fontWeight(.regular).foregroundStyle(AppTheme.border)
+            + Text(team).fontWeight(.regular).foregroundStyle(AppTheme.textMuted)
     }
 
     /// Rótulo gris del empate en la primera plaza, tras el nombre; vacío sin empate.

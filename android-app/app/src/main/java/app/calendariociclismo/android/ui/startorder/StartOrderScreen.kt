@@ -66,7 +66,8 @@ import app.calendariociclismo.android.data.model.StartOrderRaceDay
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.DetailTopBar
-import app.calendariociclismo.android.ui.startlist.TeamColorBands
+import app.calendariociclismo.android.ui.components.ResultTeamMark
+import app.calendariociclismo.android.ui.components.ResultTeamMarkSize
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.results.ResultsStageContextCard
@@ -433,7 +434,7 @@ private fun StartOrderContent(
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
-        val wide = AdaptiveLayoutPolicy.usesWideDetail(maxWidth.value, adaptiveInfo) && hasStageContext
+        val wide = AdaptiveLayoutPolicy.usesContextColumn(maxWidth.value, adaptiveInfo) && hasStageContext
         val contextColumnWidth = AdaptiveLayoutPolicy.contextColumnDp(maxWidth.value).dp
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -616,7 +617,7 @@ private fun StartOrderTimezoneNote(
     // Nota informativa en texto gris, sin caja (`.so-tz-note`).
     Text(
         stringResource(R.string.start_order_tz_note, userOffset, locationLabel, raceOffset),
-        style = CCText.S13,
+        style = CCText.S12,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -716,11 +717,11 @@ private fun StartOrderRow(
                             .padding(horizontal = 3.dp),
                     )
                 }
-                // Hora en negrita con cifras tabulares, sin espaciado de letras.
+                // Hora en negrita neutra con cifras tabulares, sin espaciado de letras.
                 Text(
                     timeData.first,
                     style = TabularS14Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
             }
@@ -749,7 +750,7 @@ private fun StartOrderRow(
             ) {
                 // El casado usa el nombre de la vista; solo el texto visible se traduce.
                 val matchedTeam = UciResultsLogic.findMatchingTeam(entry.teamName, teams)
-                matchedTeam?.let { TeamColorBands(it) }
+                matchedTeam?.let { ResultTeamMark(it, height = ResultTeamMarkSize.Regular) }
                 Text(
                     if (hasTeam) {
                         TeamNames.localizedName(entry.teamName!!, matchedTeam, LocaleHolder.shouldShowEnglishContent)
@@ -768,7 +769,7 @@ private fun StartOrderRow(
             // recuadro ocupa la columna, sin márgenes que descuadren los huecos.
             Text(
                 entry.dorsal.toString(),
-                style = CCText.S13.copy(fontFeatureSettings = "tnum"),
+                style = CCText.S12.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -804,7 +805,7 @@ private fun StartOrderRow(
                 entry.teamName?.takeIf { it.isNotEmpty() }?.let {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         val matchedTeam = UciResultsLogic.findMatchingTeam(it, teams)
-                        matchedTeam?.let { team -> TeamColorBands(team) }
+                        matchedTeam?.let { team -> ResultTeamMark(team, height = ResultTeamMarkSize.Compact) }
                         Text(
                             TeamNames.localizedName(it, matchedTeam, LocaleHolder.shouldShowEnglishContent),
                             modifier = Modifier.rowTeamLink(matchedTeam?.id, split),

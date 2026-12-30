@@ -5,11 +5,11 @@ import app.calendariociclismo.android.ui.components.DetailTopBar
 import androidx.compose.ui.semantics.role
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCLayout
+import app.calendariociclismo.android.ui.components.CCSegment
 import app.calendariociclismo.android.ui.components.CCSegmentedRow
-import app.calendariociclismo.android.ui.components.CCSegmentedShape
-import app.calendariociclismo.android.ui.components.ccSegmentedColors
 import androidx.compose.material3.FilledTonalButton
 import app.calendariociclismo.android.ui.theme.CCRadius
+import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.theme.neutralFill
 import app.calendariociclismo.android.ui.navigation.Routes
 import android.Manifest
@@ -42,7 +42,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -646,14 +645,13 @@ private fun LocalePreferenceSelector(
 ) {
     val options = listOf(LocalePreference.SPANISH, LocalePreference.ENGLISH)
     CCSegmentedRow(modifier = Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, option ->
-            SegmentedButton(
-                colors = ccSegmentedColors(),
+        options.forEach { option ->
+            CCSegment(
                 selected = option == selected,
                 onClick = { onSelect(option) },
-                shape = CCSegmentedShape,
+                modifier = Modifier.weight(1f),
             ) {
-                Text(option.label)
+                Text(option.label, maxLines = 1)
             }
         }
     }
@@ -757,22 +755,21 @@ private fun ThemePreferenceSelector(
             }
             val optionLabel = stringResource(option.labelRes)
             val themeCd = stringResource(R.string.settings_theme_cd, optionLabel)
-            SegmentedButton(
-                colors = ccSegmentedColors(),
+            CCSegment(
                 selected = option == selected,
                 onClick = { onSelect(option) },
-                shape = CCSegmentedShape,
                 icon = {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
+                        modifier = Modifier.size(16.dp),
                     )
                 },
-                modifier = Modifier.semantics {
+                modifier = Modifier.weight(1f).semantics {
                     contentDescription = themeCd
                 },
             ) {
-                Text(optionLabel)
+                Text(optionLabel, maxLines = 1)
             }
         }
     }
@@ -930,14 +927,15 @@ private fun RaceFollowSection(
                     RaceFollowMode.FOLLOW_ALL to stringResource(R.string.race_follow_mode_all),
                     RaceFollowMode.FOLLOW_RACES to stringResource(R.string.race_follow_mode_races),
                     RaceFollowMode.FOLLOW_FILTERS to stringResource(R.string.race_follow_mode_filters),
-                ).forEachIndexed { idx, (mode, label) ->
-                    SegmentedButton(
-                        colors = ccSegmentedColors(),
+                ).forEach { (mode, label) ->
+                    CCSegment(
                         selected = followMode == mode,
                         onClick = { onModeChange(mode) },
-                        shape = CCSegmentedShape,
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                    )
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                    ) {
+                        Text(label, style = CCText.S12, maxLines = 1)
+                    }
                 }
             }
 

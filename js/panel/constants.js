@@ -1,9 +1,5 @@
 // ─────────────────────────────────────────────────────────────────
-//  PANEL DE ADMINISTRACIÓN — constantes de temporada compartidas
+//  PANEL DE ADMINISTRACIÓN — temporada que usan los destinos de aviso
 // ─────────────────────────────────────────────────────────────────
 
-export const CURRENT_TEAM_SEASON = new Date().getFullYear();
-
 export const MARKET_SEASON = 2027;
-
-export const MARKET_PREV_SEASON = MARKET_SEASON - 1;

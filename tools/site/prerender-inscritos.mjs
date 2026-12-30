@@ -360,6 +360,10 @@ const HEADER = /<header class="site-header" id="siteHeader"([^>]*)>[\s\S]*?<\/he
 const MAIN_OPEN = /<main id="(inscritosContent|startlistContent)"([^>]*)>/;
 const RACE_META = /<meta name="cc:race-id" content="([^"]+)">/;
 const OWN_ATTRS = /\sdata-prerendered="[^"]*"/g;
+const ROBOTS_META = /<meta name="robots" content="[^"]*">/;
+const ROBOTS_INDEX = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+const ROBOTS_NOINDEX = 'noindex, follow';
+const isArchivedYear = year => Number.isInteger(Number(year)) && Number(year) === 2025;
 const attr = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 /**
@@ -367,14 +371,15 @@ const attr = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;
  * tiene la cabecera y el <main> esperados. Sustituye también lo que escribió
  * una pasada anterior.
  */
-function composePage(source, { headerInner, html, fingerprint }) {
+function composePage(source, { headerInner, html, fingerprint, robots }) {
   const header = HEADER.exec(source);
   const main = MAIN_OPEN.exec(source);
   if (!header || !main || header.index > main.index) return null;
   const mainEnd = main.index + main[0].length;
   const close = source.indexOf('</main>', mainEnd);
   if (close < 0) return null;
-  return source.slice(0, header.index)
+  const head = robots ? source.slice(0, header.index).replace(ROBOTS_META, `<meta name="robots" content="${attr(robots)}">`) : source.slice(0, header.index);
+  return head
     + `<header class="site-header" id="siteHeader"${header[1]}>${headerInner}</header>`
     + source.slice(header.index + header[0].length, main.index)
     + `<main id="${main[1]}"${main[2].replace(OWN_ATTRS, '')} data-prerendered="${attr(fingerprint)}">\n${html}\n`
@@ -430,7 +435,7 @@ function prerenderPage(source, { lang, scope, index, render, navHrefs, fingerpri
     return { status: 'fallback', reason: `error: ${error.message}` };
   }
   if (!rendered) return { status: 'fallback', reason: 'sin equipos' };
-  const page = composePage(source, { ...rendered, fingerprint: fingerprint(rendered.html) });
+  const page = composePage(source, { ...rendered, fingerprint: fingerprint(rendered.html), robots: isArchivedYear(input.race?.year) ? ROBOTS_NOINDEX : ROBOTS_INDEX });
   if (!page) return { status: 'fallback', reason: 'plantilla' };
   return { status: 'ok', page, errors: validatePage(page, { riders: rendered.riders, navHrefs }) };
 }

@@ -148,10 +148,10 @@ enum DateFormatting {
         guard let date = parseISO(isoString) else { return nil }
         let f = formatter(
             locale: Locale(identifier: isEnglish ? "en_GB" : "es_ES"),
-            format: "dd/MM/yyyy, HH:mm",
+            format: "dd/MM HH:mm",
             timeZone: timeZone
         )
-        return "\(isEnglish ? "Updated" : "Actualizado"): \(f.string(from: date))"
+        return "\(isEnglish ? "Upd." : "Act."): \(f.string(from: date))"
     }
 
     /// Fecha larga del ránking UCI («martes, 24 de noviembre de 2026»).

@@ -267,7 +267,7 @@ struct TodaySortLabel: View {
             Image(ccSymbol: "arrow.up.arrow.down")
             Text(label)
         }
-        .ccFont(.s13, weight: .semibold)
+        .ccFont(.s12, weight: .semibold)
         .foregroundStyle(AppTheme.textMuted)
     }
 }
@@ -283,7 +283,7 @@ struct RaceFiltersMenuLabel: View {
             Image(ccSymbol: isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
             Text(localeService.t("Filtros", "Filters"))
         }
-        .ccFont(.s13, weight: .semibold)
+        .ccFont(.s12, weight: .semibold)
         // El gris de «Ordenar» (`TodaySortLabel`); con filtros, el acento.
         .foregroundStyle(isActive ? Color.accentColor : AppTheme.textMuted)
         .contentShape(Rectangle())

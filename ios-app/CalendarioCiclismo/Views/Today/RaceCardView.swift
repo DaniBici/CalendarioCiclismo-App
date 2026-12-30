@@ -3,16 +3,17 @@ import SwiftUI
 /// Tarjeta de carrera en la agenda del día (`buildCard` de js/app.js).
 ///
 /// Estructura común a todos los anchos: columna de logotipo (con la bandera
-/// debajo) a la izquierda; a su derecha, el nombre (hasta dos líneas, nunca
-/// cortado) con la hora o los accesos de jornada terminada arriba a la derecha,
-/// la línea de cifras debajo y las etiquetas a todo el ancho a 6 pt de las
-/// cifras. El miniperfil ocupa la banda inferior.
+/// debajo) a la izquierda; a su derecha, el nombre (hasta dos líneas con
+/// categoría, acceso a la competición y ♀ fluyendo en línea tras el texto) con
+/// la hora o los accesos de jornada terminada arriba a la derecha, la línea de
+/// cifras debajo y las etiquetas a todo el ancho a 5 pt de las cifras. El
+/// miniperfil ocupa la banda inferior (40 pt en teléfono, 58 pt en pantallas
+/// anchas).
 ///
-/// Altura única: todas las tarjetas miden lo que una tarjeta completa (nombre,
-/// cifras, una fila de etiquetas y banda del miniperfil), tengan o no perfil,
-/// cifras, etiquetas o botón de competición, como `--road-card-h` de la web. El
-/// contenido se alinea arriba y el perfil queda anclado al pie. Nombre, cifras y
-/// etiquetas ocupan una línea cada uno: las etiquetas que no caben se omiten.
+/// Altura: las tarjetas con miniperfil comparten el alto mínimo de una tarjeta
+/// completa (`heightTemplate` y `RaceCardMinHeightLayout`), anclando el perfil
+/// al pie; las tarjetas sin perfil quedan compactas en una columna y, en dos
+/// columnas, la fila iguala automáticamente el alto de cada pareja.
 ///
 /// Superficie neutra: el color de la carrera solo marca el avance de una
 /// jornada en directo (perfil recorrido o, sin perfil, relleno del 8 % hasta el
@@ -68,7 +69,7 @@ struct RaceCardView: View {
         !isFemaleFilterActive && RaceLogic.shouldShowFemaleIndicator(race)
     }
 
-    /// Teléfono: miniperfil de 36 pt. Pantallas anchas (iPad): 58 pt.
+    /// Teléfono: miniperfil de 40 pt. Pantallas anchas (iPad): 58 pt.
     private var isPhone: Bool { horizontalSizeClass != .regular }
 
     /// URL de live texto (asset tipo live_text).
@@ -164,9 +165,9 @@ struct RaceCardView: View {
         !rd.isCancelledDay && (isTimeTrial || rd.secondaryType == "chrono_climb")
     }
 
-    /// Altura de la banda del miniperfil: 36 pt en teléfono y 58 pt en
+    /// Altura de la banda del miniperfil: 40 pt en teléfono y 58 pt en
     /// pantallas anchas, como `.race-card__profile` de la web.
-    private var miniProfileBandHeight: CGFloat { isPhone ? 36 : 58 }
+    private var miniProfileBandHeight: CGFloat { isPhone ? 40 : 58 }
 
     /// Color de la carrera; sin color definido, el acento global.
     private var raceColor: Color {
@@ -193,6 +194,7 @@ struct RaceCardView: View {
                 summits: rd.profileSummits ?? [],
                 waypoints: rd.profileWaypoints ?? [],
                 tint: raceColor,
+                theme: .of(race: race, raceDay: rd),
                 height: miniProfileBandHeight,
                 primaryType: rd.primaryType,
                 fixedProgress: RaceLogic.profileProgress(
@@ -307,36 +309,21 @@ struct RaceCardView: View {
 
     var body: some View {
         CCCard {
-            // La plantilla fija el alto mínimo de todas las tarjetas; el
-            // contenido recibe ese alto y ancla el miniperfil al pie.
-            RaceCardMinHeightLayout {
-                heightTemplate
-
-                VStack(spacing: 0) {
-                    Group {
-                        if rd.isRestDay {
-                            restDayLayout
-                        } else if useVerticalLayout {
-                            verticalLayout
-                        } else {
-                            standardLayout
-                        }
+            Group {
+                if showsMiniProfile {
+                    // Las tarjetas con perfil comparten el alto mínimo de una
+                    // tarjeta completa y anclan el miniperfil al pie.
+                    RaceCardMinHeightLayout {
+                        heightTemplate
+                        cardContent
                     }
-                    .padding(.horizontal, isPhone ? 16 : 20)
-                    .padding(.top, isPhone ? 14 : 16)
-                    // Con banda de perfil, el contenido deja 12 pt sobre ella.
-                    .padding(.bottom, showsMiniProfile ? 12 : (isPhone ? 14 : 16))
-
-                    // Con el alto único, o en una fila de dos tarjetas estiradas
-                    // al alto de la más alta, el miniperfil queda anclado al pie.
-                    Spacer(minLength: 0)
-
-                    if showsMiniProfile, let profile = rd.elevationProfile {
-                        miniProfileBand(profile)
-                    }
+                } else {
+                    // Sin perfil, la tarjeta queda compacta en una columna y
+                    // se estira para igualar a su pareja en filas de dos columnas.
+                    cardContent
                 }
             }
-            .frame(maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(alignment: .leading) { liveFill }
         }
         // Solo se atenúa la CARRERA cancelada (no se corre en absoluto). Una
@@ -381,40 +368,57 @@ struct RaceCardView: View {
         race.map { [$0.localizedName] } ?? []
     }
 
-    // MARK: - Altura única
+    private var cardContent: some View {
+        VStack(spacing: 0) {
+            Group {
+                if rd.isRestDay {
+                    restDayLayout
+                } else if useVerticalLayout {
+                    verticalLayout
+                } else {
+                    standardLayout
+                }
+            }
+            .padding(.horizontal, isPhone ? 16 : 20)
+            .padding(.top, isPhone ? 12 : 16)
+            // Con banda de perfil, 6 pt de aire en móvil (8 pt en iPad).
+            .padding(.bottom, showsMiniProfile ? (isPhone ? 6 : 8) : (isPhone ? 12 : 16))
+
+            // En tarjetas con perfil o estiradas por su pareja en 2 columnas,
+            // el miniperfil queda anclado al pie.
+            Spacer(minLength: 0)
+
+            if showsMiniProfile, let profile = rd.elevationProfile {
+                miniProfileBand(profile)
+            }
+        }
+    }
+
+    // MARK: - Altura mínima (tarjetas con perfil)
 
     /// Alto mínimo de la fila del nombre: el del botón de competición (20 pt),
     /// igual con y sin él, para que las cifras y las etiquetas queden a la misma
     /// altura en todas las tarjetas (`.race-card__name` de la web).
     private static let nameRowMinHeight: CGFloat = 20
 
-    /// Plantilla invisible de una tarjeta completa: relleno superior, nombre,
-    /// cifras, una fila de etiquetas (la de icono y texto, la más alta), 12 pt
-    /// sobre la banda y la banda del miniperfil. `RaceCardMinHeightLayout` la
-    /// mide con las mismas fuentes que la tarjeta, así que el alto sigue el
-    /// tamaño de letra. Al cambiar el relleno, las separaciones o las fuentes
-    /// del contenido, cambiarlos aquí.
+    /// Plantilla invisible de una tarjeta completa con perfil: relleno superior,
+    /// nombre (dos líneas en móvil, una en iPad, ambos a 16 pt medio), cifras,
+    /// una fila de etiquetas, aire sobre la banda y banda del miniperfil.
     private var heightTemplate: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: "Ag")
-                .ccFont(.s16, weight: .medium)
-                .lineLimit(1)
+            Text(verbatim: isPhone ? "Ag\nAg" : "Ag")
+                .ccFont(.s16, weight: .semibold)
+                .lineLimit(isPhone ? 2 : 1)
                 .frame(minHeight: Self.nameRowMinHeight)
-            // Cifras o, en un descanso, su rótulo con icono: la más alta de las dos.
-            ZStack(alignment: .leading) {
-                Text(verbatim: "Ag")
-                    .ccFont(.s13)
-                    .lineLimit(1)
-                Label { Text(verbatim: "Ag") } icon: { Image(ccSymbol: "moon.zzz") }
-                    .ccFont(.s13, weight: .semibold)
-                    .lineLimit(1)
-            }
-            .padding(.top, 2)
+            Text(verbatim: "Ag")
+                .ccFont(.s14)
+                .lineLimit(1)
+                .padding(.top, 2)
             RaceActionLabel(label: "Ag", icon: "tv")
-                .padding(.top, 6)
-            Color.clear.frame(height: 12 + miniProfileBandHeight)
+                .padding(.top, isPhone ? 5 : 6)
+            Color.clear.frame(height: (isPhone ? 6 : 8) + miniProfileBandHeight)
         }
-        .padding(.top, isPhone ? 14 : 16)
+        .padding(.top, isPhone ? 12 : 16)
         .hidden()
         .accessibilityHidden(true)
     }
@@ -426,51 +430,51 @@ struct RaceCardView: View {
     /// Sin logo, hueco de la marca salvo en los Campeonatos Nacionales.
     private var showsLogoSlot: Bool { hasLogo || (race != nil && race?.uciCategory != "CN") }
 
-    /// Columna izquierda: logotipo en caja de lista con la bandera debajo; sin
-    /// logotipo, solo la bandera (`cardLogoHtml` de la web).
+    /// True cuando la bandera sustituye al logotipo (Campeonatos Nacionales sin logo).
+    private var flagIsLogo: Bool { !showsLogoSlot && showsFlag }
+
+    /// Columna izquierda unificada (6.2): logotipo 36×36 (CN sin logo: bandera 28×21).
     @ViewBuilder
     private var identityColumn: some View {
         if showsLogoSlot || showsFlag {
-            VStack(spacing: 4) {
-                if showsLogoSlot {
-                    RaceLogo(race?.logoUrl, size: 32, placeholder: true)
-                }
-                if showsFlag {
-                    CountryFlag(countryCode: rd.countryCode ?? race?.countryCode, outlined: true)
+            Group {
+                if flagIsLogo {
+                    CountryFlag(countryCode: rd.countryCode ?? race?.countryCode, width: 28, outlined: true)
+                        .accessibilityHidden(true)
+                } else if showsLogoSlot {
+                    RaceLogo(race?.logoUrl, size: 36, placeholder: true)
                 }
             }
-            .frame(width: 32)
+            .frame(width: 36, height: 36)
         }
     }
 
-    /// Nombre de la carrera en una línea; se recorta con puntos suspensivos.
+    /// Nombre de la carrera en hasta dos líneas (16 pt SemiBold), con bandera
+    /// en línea, categoría, botón de competición y ♀ fluyendo tras el texto.
     private var nameRow: some View {
-        HStack(alignment: .center, spacing: 6) {
-            Text(displayRaceName)
-                .ccFont(.s16, weight: .medium)
-                .foregroundStyle(.primary)
-                // Una línea con «…»; con letra de accesibilidad, el nombre entero.
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                .truncationMode(.tail)
+        RaceNameInlineRow(
+            title: displayRaceName,
+            maxLines: dynamicTypeSize.isAccessibilitySize ? 3 : 2,
+            minHeight: Self.nameRowMinHeight
+        ) {
+            HStack(spacing: 6) {
+                if showsFlag && !flagIsLogo {
+                    CountryFlag(countryCode: rd.countryCode ?? race?.countryCode, width: 16, outlined: true)
+                        .fixedSize()
+                        .accessibilityHidden(true)
+                }
+                // La categoría califica a la carrera: junto al nombre, antes del
+                // acceso a la competición (paridad con la web).
+                CategoryBadge(category: race?.uciCategory, height: 20)
+                    .fixedSize()
 
-            // La categoría califica a la carrera: junto al nombre, antes del
-            // acceso a la competición (paridad con la web).
-            CategoryBadge(category: race?.uciCategory, height: 20)
-                .fixedSize()
-                .layoutPriority(1)
+                competitionButton
 
-            competitionButton
-                .layoutPriority(1)
-
-            if showFemaleIndicator {
-                Text("♀")
-                    .ccFont(.s13)
-                    .foregroundStyle(AppTheme.textMuted)
-                    .layoutPriority(1)
-                    .accessibilityLabel(LocaleService.t("Carrera femenina", "Women's race"))
+                if showFemaleIndicator {
+                    FemaleBadge()
+                }
             }
         }
-        .frame(minHeight: Self.nameRowMinHeight)
     }
 
     // MARK: - Rest day layout
@@ -482,7 +486,7 @@ struct RaceCardView: View {
             VStack(alignment: .leading, spacing: 2) {
                 nameRow
                 Label(LocaleService.t("Descanso", "Rest day"), ccSymbol: "moon.zzz")
-                    .ccFont(.s13, weight: .semibold)
+                    .ccFont(.s14, weight: .semibold)
                     .foregroundStyle(AppTheme.textMuted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -491,31 +495,48 @@ struct RaceCardView: View {
 
     // MARK: - Standard layout
 
-    private var standardLayout: some View {
-        HStack(alignment: .top, spacing: 12) {
-            identityColumn
+    private var hasAnyBadge: Bool {
+        if rd.isCancelledDay { return true }
+        guard showsLinkBadges else { return false }
+        let regionBroadcasts = RaceLogic.filterBroadcastsByRegion(
+            item.broadcasts,
+            allowedGroups: RegionService.shared.allowedBroadcastGroups
+        )
+        let regionBlocked = !item.broadcasts.isEmpty && regionBroadcasts.isEmpty
+        let status = rd.tvStatus ?? ""
+        let showLiveText = !(liveTextUrl ?? "").isEmpty && (
+            status == "none" || status == "unavailable_es" || status == "pending"
+                || (status.isEmpty && regionBroadcasts.isEmpty)
+        )
+        let hasTV = !regionBroadcasts.isEmpty || showLiveText || (!regionBlocked && status == "confirmed")
+        return hasTV || showsBibSearch || showsStartlistBadge || hasStartOrder
+    }
 
-            // Nombre y cifras a la izquierda; hora o accesos de jornada
-            // terminada arriba a la derecha, alineados con la primera línea
-            // del nombre; etiquetas a 6 pt de las cifras.
-            RaceCardHeaderLayout {
-                VStack(alignment: .leading, spacing: 2) {
+    private var standardLayout: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                identityColumn
+
+                RaceCardHeaderLayout(badgesTop: isPhone ? 5 : 6) {
                     nameRow
+                        .layoutValue(key: RaceCardHeaderLayout.RoleKey.self, value: .title)
+
                     if let metrics = metricsText {
                         metrics
-                            .ccFont(.s13)
+                            .ccFont(.s14)
                             .foregroundStyle(AppTheme.textMuted)
                             .lineLimit(1)
+                            .layoutValue(key: RaceCardHeaderLayout.RoleKey.self, value: .subtitle)
                     }
+
+                    trailingColumn
+                        .layoutValue(key: RaceCardHeaderLayout.RoleKey.self, value: .trailing)
                 }
-                .layoutValue(key: RaceCardHeaderLayout.RoleKey.self, value: .main)
-
-                trailingColumn
-                    .layoutValue(key: RaceCardHeaderLayout.RoleKey.self, value: .trailing)
-
-                badges
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if hasAnyBadge {
+                badgesRow
+            }
         }
     }
 
@@ -668,7 +689,7 @@ struct RaceCardView: View {
 
             if let metrics = metricsText {
                 metrics
-                    .ccFont(.s13)
+                    .ccFont(.s12)
                     .foregroundStyle(AppTheme.textMuted)
             }
 
@@ -708,35 +729,42 @@ struct RaceCompetitionIdentity: View {
     /// Sin logo, hueco de la marca (no en los Campeonatos Nacionales).
     var logoPlaceholder = false
     private var showsLogo: Bool { (logoUrl?.isEmpty == false) || logoPlaceholder }
-    /// Alto de la columna del logo con la bandera debajo (48 + 4 + 15): el bloque de
-    /// texto de la derecha se centra en vertical respecto a ella mientras quepa.
+    private var flagIsLogo: Bool { !showsLogo && !hideFlag }
     private var leadingColumnHeight: CGFloat {
-        let flag: CGFloat = hideFlag ? 0 : 15
-        return (showsLogo ? 48 : 0) + (showsLogo && !hideFlag ? 4 : 0) + flag
-    }
-    /// Nombre con el símbolo femenino al final del mismo texto: no resta un hueco aparte
-    /// al nombre ni lo desplaza. El símbolo va en color secundario, como en Hoy, Últimos
-    /// resultados, Android y la web.
-    private var nameText: Text {
-        let title = Text(name).font(.cc(.title3)).fontWeight(.bold)
-        guard showFemale else { return title }
-        return title + Text(" ♀").font(.cc(.subheadline)).foregroundStyle(AppTheme.textMuted)
+        (showsLogo || flagIsLogo) ? 48 : 0
     }
     var body: some View {
-        // Logo y bandera arriba aunque el nombre ocupe varias líneas, como en
-        // las tarjetas de Hoy de Ciclocross. Con el bloque de texto más bajo que
-        // la columna del logo y la bandera, se centra en vertical respecto a ella.
+        // Logo 48×48 a la izquierda (o bandera 28×21 si CN sin logo) y bandera
+        // en línea junto al nombre (lámina 13).
         HStack(alignment: .top, spacing: 12) {
-            // Logo con la bandera debajo, como las tarjetas de Hoy: con letra grande
-            // la bandera no resta ancho al nombre.
-            VStack(spacing: 4) {
-                RaceLogo(logoUrl, size: 48, placeholder: logoPlaceholder)
-                if !hideFlag { CountryFlag(countryCode: countryCode) }
+            if showsLogo || flagIsLogo {
+                Group {
+                    if flagIsLogo {
+                        CountryFlag(countryCode: countryCode, width: 28, outlined: true)
+                            .accessibilityHidden(true)
+                    } else {
+                        RaceLogo(logoUrl, size: 48, placeholder: logoPlaceholder)
+                    }
+                }
+                .frame(width: 48, height: 48)
             }
             VStack(alignment: .leading, spacing: 4) {
-                nameText.lineLimit(3).truncationMode(.tail)
-                    .accessibilityLabel(showFemale ? "\(name), \(LocaleService.t("carrera femenina", "women's race"))" : name)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .center, spacing: 6) {
+                    Text(name)
+                        .ccFont(.s20, weight: .bold)
+                        .lineLimit(3)
+                        .truncationMode(.tail)
+                    if !hideFlag && !flagIsLogo, !(countryCode ?? "").isEmpty {
+                        CountryFlag(countryCode: countryCode, width: 18, outlined: true)
+                            .fixedSize()
+                            .accessibilityHidden(true)
+                    }
+                    if showFemale {
+                        FemaleBadge()
+                    }
+                }
+                .accessibilityLabel(showFemale ? "\(name), \(LocaleService.t("carrera femenina", "women's race"))" : name)
+                .accessibilityAddTraits(.isHeader)
                 if let detail { detail.font(.cc(.subheadline)).foregroundStyle(AppTheme.textMuted) }
             }
             .frame(minHeight: leadingColumnHeight, alignment: .leading)
@@ -745,15 +773,234 @@ struct RaceCompetitionIdentity: View {
     }
 }
 
-/// Cabecera de la tarjeta de Hoy: nombre y cifras (`.main`) a la izquierda,
-/// horario o accesos (`.trailing`) arriba a la derecha y las etiquetas en una
-/// sola línea a 6 pt de las cifras: la etiqueta que no cabe, y las que la
-/// siguen, se omiten para que todas las tarjetas midan lo mismo. Cuando el
-/// horario es más alto que las cifras («(sáb.)» bajo la hora), la línea de
-/// etiquetas, que empieza a su altura, dispone solo del ancho de las cifras.
-/// Mismo reparto que `RaceCardHeader` en Android.
+/// Título de carrera en hasta `maxLines` líneas (16 pt medio) con sus badges
+/// (categoría, botón de competición y ♀) fluyendo tras la última palabra, o
+/// cayendo a la línea siguiente si no caben.
+///
+/// Coloca cada palabra y los badges desde el mismo `Layout` de SwiftUI para que
+/// la medición y el pintado compartan exactamente los mismos saltos de línea
+/// (sin el desfase entre CoreText y la regla anti-huérfanas de `SwiftUI.Text`).
+private struct RaceNameInlineRow<Badges: View>: View {
+    let title: String
+    let maxLines: Int
+    let minHeight: CGFloat
+    @ViewBuilder let badges: () -> Badges
+
+    @ScaledMetric(relativeTo: .callout) private var fontSize: CGFloat = AppTheme.TextSize.s16.rawValue
+    @Environment(\.legibilityWeight) private var legibilityWeight
+
+    private var words: [String] {
+        title.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+    }
+
+    private var uiFont: UIFont {
+        CCTypeface.uiFont(fontSize, CCTypeface.legible(.semibold, legibilityWeight))
+    }
+
+    private var spaceWidth: CGFloat {
+        ceil((" " as NSString).size(withAttributes: [.font: uiFont]).width)
+    }
+
+    var body: some View {
+        let wordList = words
+        RaceNameInlineLayout(
+            wordCount: wordList.count,
+            maxLines: maxLines,
+            minHeight: minHeight,
+            spaceWidth: spaceWidth
+        ) {
+            ForEach(Array(wordList.enumerated()), id: \.offset) { _, word in
+                Text(verbatim: word)
+                    .ccFont(.s16, weight: .semibold)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+
+            Text(verbatim: "…")
+                .ccFont(.s16, weight: .semibold)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            HStack(spacing: 0) {
+                badges()
+            }
+            .fixedSize()
+        }
+    }
+}
+
+private struct RaceNameInlineLayout: Layout {
+    let wordCount: Int
+    let maxLines: Int
+    let minHeight: CGFloat
+    let spaceWidth: CGFloat
+    var lineSpacing: CGFloat = 0
+    var badgeGap: CGFloat = 5
+    var wrapGap: CGFloat = 2
+    private static let hiddenOrigin = CGPoint(x: -10_000, y: -10_000)
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = arrange(width: bounds.width, subviews: subviews)
+        for (index, frame) in result.frames.enumerated() {
+            if frame.size == .zero {
+                subviews[index].place(
+                    at: Self.hiddenOrigin,
+                    proposal: ProposedViewSize(width: 0, height: 0)
+                )
+            } else {
+                subviews[index].place(
+                    at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                    proposal: ProposedViewSize(frame.size)
+                )
+            }
+        }
+    }
+
+    private func arrange(width: CGFloat?, subviews: Subviews) -> (size: CGSize, frames: [CGRect]) {
+        let ellipsisIndex = wordCount
+        let badgesIndex = wordCount + 1
+        guard subviews.count == wordCount + 2 else { return (.zero, []) }
+
+        var frames = Array(repeating: CGRect.zero, count: subviews.count)
+        let badgesSize = subviews[badgesIndex].sizeThatFits(.unspecified)
+        let hasBadges = badgesSize.width > 0 && badgesSize.height > 0
+        let wordSizes = (0..<wordCount).map { subviews[$0].sizeThatFits(.unspecified) }
+        let ellipsisSize = subviews[ellipsisIndex].sizeThatFits(.unspecified)
+        let ellipsisW = ceil(ellipsisSize.width)
+        let lineH = ceil(max(wordSizes.map(\.height).max() ?? 0, ellipsisSize.height))
+
+        guard wordCount > 0 else {
+            let h = max(minHeight, hasBadges ? badgesSize.height : 0)
+            if hasBadges {
+                frames[badgesIndex] = CGRect(
+                    origin: CGPoint(x: 0, y: (h - badgesSize.height) / 2),
+                    size: badgesSize
+                )
+            }
+            return (CGSize(width: hasBadges ? badgesSize.width : 0, height: h), frames)
+        }
+
+        guard let width, width.isFinite else {
+            let h = max(minHeight, lineH, hasBadges ? badgesSize.height : 0)
+            let wordY = (h - lineH) / 2
+            var x: CGFloat = 0
+            for i in 0..<wordCount {
+                let w = ceil(wordSizes[i].width)
+                if i > 0 { x += spaceWidth }
+                frames[i] = CGRect(x: x, y: wordY, width: w, height: lineH)
+                x += w
+            }
+            var totalW = x
+            if hasBadges {
+                let bx = x + badgeGap
+                frames[badgesIndex] = CGRect(
+                    origin: CGPoint(x: bx, y: (h - badgesSize.height) / 2),
+                    size: badgesSize
+                )
+                totalW = bx + badgesSize.width
+            }
+            return (CGSize(width: totalW, height: h), frames)
+        }
+
+        let proposedW = max(1, width)
+        var line = 0
+        var x: CGFloat = 0
+        var lineIndices: [[Int]] = [[]]
+        var overflowed = false
+
+        for i in 0..<wordCount {
+            let w = min(ceil(wordSizes[i].width), proposedW)
+            let y = CGFloat(line) * (lineH + lineSpacing)
+            if lineIndices[line].isEmpty {
+                frames[i] = CGRect(x: 0, y: y, width: w, height: lineH)
+                lineIndices[line].append(i)
+                x = w
+            } else if x + spaceWidth + w <= proposedW {
+                frames[i] = CGRect(x: x + spaceWidth, y: y, width: w, height: lineH)
+                lineIndices[line].append(i)
+                x += spaceWidth + w
+            } else if line + 1 < maxLines {
+                line += 1
+                lineIndices.append([])
+                let nextY = CGFloat(line) * (lineH + lineSpacing)
+                frames[i] = CGRect(x: 0, y: nextY, width: w, height: lineH)
+                lineIndices[line].append(i)
+                x = w
+            } else {
+                overflowed = true
+                break
+            }
+        }
+
+        if overflowed {
+            while !lineIndices[line].isEmpty && x + ellipsisW > proposedW {
+                if lineIndices[line].count == 1 {
+                    let onlyIdx = lineIndices[line][0]
+                    let clampedW = max(0, proposedW - ellipsisW)
+                    frames[onlyIdx].size.width = clampedW
+                    x = frames[onlyIdx].maxX
+                    break
+                } else {
+                    let dropped = lineIndices[line].removeLast()
+                    frames[dropped] = .zero
+                    x = lineIndices[line].last.map { frames[$0].maxX } ?? 0
+                }
+            }
+            let lastY = CGFloat(line) * (lineH + lineSpacing)
+            frames[ellipsisIndex] = CGRect(x: x, y: lastY, width: ellipsisW, height: lineH)
+            x += ellipsisW
+        }
+
+        let lineCount = lineIndices.count
+        let textHeight = CGFloat(lineCount) * lineH + CGFloat(max(0, lineCount - 1)) * lineSpacing
+
+        guard hasBadges else {
+            let totalH = max(minHeight, textHeight)
+            let yShift = (lineCount == 1 && totalH > textHeight) ? (totalH - textHeight) / 2 : 0
+            if yShift > 0 {
+                for i in 0...ellipsisIndex where frames[i].size != .zero {
+                    frames[i].origin.y += yShift
+                }
+            }
+            return (CGSize(width: proposedW, height: totalH), frames)
+        }
+
+        let fitsInline = !overflowed && (x + badgeGap + badgesSize.width) <= proposedW
+        if fitsInline {
+            let totalH = max(minHeight, textHeight)
+            let yShift = (lineCount == 1 && totalH > textHeight) ? (totalH - textHeight) / 2 : 0
+            if yShift > 0 {
+                for i in 0...ellipsisIndex where frames[i].size != .zero {
+                    frames[i].origin.y += yShift
+                }
+            }
+            let lastLineTop = yShift + CGFloat(lineCount - 1) * (lineH + lineSpacing)
+            let badgeY = max(0, lastLineTop + (lineH - badgesSize.height) / 2)
+            frames[badgesIndex] = CGRect(origin: CGPoint(x: x + badgeGap, y: badgeY), size: badgesSize)
+            let finalH = max(totalH, badgeY + badgesSize.height)
+            return (CGSize(width: proposedW, height: finalH), frames)
+        } else {
+            // No caben al final de la línea: caen alineados al inicio de la siguiente.
+            let badgeY = textHeight + wrapGap
+            frames[badgesIndex] = CGRect(origin: CGPoint(x: 0, y: badgeY), size: badgesSize)
+            let finalH = max(minHeight, badgeY + badgesSize.height)
+            return (CGSize(width: proposedW, height: finalH), frames)
+        }
+    }
+}
+
+/// Cabecera de la tarjeta de Hoy: título (`.title`) arriba a la izquierda,
+/// horario o accesos (`.trailing`) arriba a la derecha, cifras (`.subtitle`)
+/// debajo (a todo el ancho si el título ya supera al horario) y etiquetas en una
+/// sola línea debajo: la etiqueta que no cabe se omite. Mismo reparto que
+/// `RaceCardHeader` en Android.
 private struct RaceCardHeaderLayout: Layout {
-    enum Role { case main, trailing, badge }
+    enum Role { case title, subtitle, trailing, badge }
 
     struct RoleKey: LayoutValueKey {
         static let defaultValue = Role.badge
@@ -766,7 +1013,8 @@ private struct RaceCardHeaderLayout: Layout {
     }
 
     var columnSpacing: CGFloat = 12
-    var badgesTop: CGFloat = 6
+    var subtitleTop: CGFloat = 2
+    var badgesTop: CGFloat = 5
     var badgeSpacing: CGFloat = 6
     /// Posición de las etiquetas omitidas: lejos de cualquier tarjeta visible.
     private static let hiddenOrigin = CGPoint(x: -10_000, y: -10_000)
@@ -787,7 +1035,8 @@ private struct RaceCardHeaderLayout: Layout {
 
     private func arrange(width: CGFloat?, subviews: Subviews) -> (size: CGSize, frames: [CGRect]) {
         var frames = Array(repeating: CGRect.zero, count: subviews.count)
-        let mainIndex = subviews.firstIndex { $0[RoleKey.self] == .main }
+        let titleIndex = subviews.firstIndex { $0[RoleKey.self] == .title }
+        let subtitleIndex = subviews.firstIndex { $0[RoleKey.self] == .subtitle }
         let trailingIndex = subviews.firstIndex { $0[RoleKey.self] == .trailing }
         let trailingSize = trailingIndex.map { subviews[$0].sizeThatFits(.unspecified) } ?? .zero
         let reserved = trailingSize.width > 0 ? trailingSize.width + columnSpacing : 0
@@ -795,25 +1044,32 @@ private struct RaceCardHeaderLayout: Layout {
         if let width, width.isFinite {
             totalWidth = width
         } else {
-            totalWidth = (mainIndex.map { subviews[$0].sizeThatFits(.unspecified).width } ?? 0) + reserved
+            totalWidth = (titleIndex.map { subviews[$0].sizeThatFits(.unspecified).width } ?? 0) + reserved
         }
         let mainWidth = max(0, totalWidth - reserved)
 
-        var mainHeight: CGFloat = 0
-        if let mainIndex {
-            mainHeight = subviews[mainIndex].sizeThatFits(ProposedViewSize(width: mainWidth, height: nil)).height
-            frames[mainIndex] = CGRect(x: 0, y: 0, width: mainWidth, height: mainHeight)
+        var contentBottom: CGFloat = 0
+        if let titleIndex {
+            let titleHeight = subviews[titleIndex].sizeThatFits(ProposedViewSize(width: mainWidth, height: nil)).height
+            frames[titleIndex] = CGRect(x: 0, y: 0, width: mainWidth, height: titleHeight)
+            contentBottom = titleHeight
         }
         if let trailingIndex {
             frames[trailingIndex] = CGRect(origin: CGPoint(x: totalWidth - trailingSize.width, y: 0), size: trailingSize)
         }
+        if let subtitleIndex {
+            let subY = contentBottom + subtitleTop
+            let subWidth = subY >= trailingSize.height ? totalWidth : mainWidth
+            let subHeight = subviews[subtitleIndex].sizeThatFits(ProposedViewSize(width: subWidth, height: nil)).height
+            frames[subtitleIndex] = CGRect(x: 0, y: subY, width: subWidth, height: subHeight)
+            contentBottom = subY + subHeight
+        }
 
         // Etiquetas en una sola línea, centradas en vertical. Una línea que
-        // empieza a la altura del horario dispone solo del ancho de las cifras.
-        // Las omitidas se colocan fuera de la tarjeta, que recorta su contenido,
-        // y no suman altura.
+        // empieza a la altura del horario dispone solo del ancho principal.
+        // Las omitidas se colocan fuera de la tarjeta y no suman altura.
         var x: CGFloat = 0
-        var y = mainHeight + badgesTop
+        var y = contentBottom + badgesTop
         var rowHeight: CGFloat = 0
         var row: [Int] = []
         var overflowed = false
@@ -840,7 +1096,8 @@ private struct RaceCardHeaderLayout: Layout {
         }
         for i in row { frames[i].origin.y = y + (rowHeight - frames[i].height) / 2 }
 
-        let height = max(trailingSize.height, mainHeight, y + rowHeight)
+        let badgesBottom = row.isEmpty ? contentBottom : y + rowHeight
+        let height = max(trailingSize.height, contentBottom, badgesBottom)
         return (CGSize(width: totalWidth, height: height), frames)
     }
 }

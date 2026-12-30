@@ -37,7 +37,9 @@ struct CyclocrossView: View {
         season: String? = nil,
         showsSettings: Bool = false,
         onSelectRoad: (() -> Void)? = nil,
-        initialDateKey: String? = nil
+        initialDateKey: String? = nil,
+        initialSection: CxTournamentSection = .races,
+        initialCategory: String? = nil
     ) {
         self.tournament = tournament
         self.selectedSeason = season
@@ -45,6 +47,8 @@ struct CyclocrossView: View {
         self.onSelectRoad = onSelectRoad
         self.initialDateKey = initialDateKey
         _model = State(initialValue: CyclocrossAgendaModel(tournamentId: tournament?.id))
+        _section = State(initialValue: initialSection)
+        _generalCategory = State(initialValue: initialCategory ?? "")
     }
     @State private var now = Date()
     @State private var locale = LocaleService.shared
@@ -248,6 +252,17 @@ struct CyclocrossView: View {
 
     /// Navegación de fecha de Hoy: flechas al día con carreras anterior o
     /// siguiente, acceso a Hoy y tira de siete días limitada a la temporada.
+    /// En iPad (`regular`) el botón Hoy cabe junto a la tira de 7 días; en
+    /// iPhone (`compact`, Lámina 06) pasa a la derecha de la fila de fecha para
+    /// no estrechar los siete días.
+    private var showsInlineTodayButton: Bool {
+        horizontalSizeClass == .regular && !model.isShowingCurrentDay
+    }
+
+    private var showsCompactTodayButton: Bool {
+        horizontalSizeClass != .regular && !model.isShowingCurrentDay
+    }
+
     private var dateNavigationBar: some View {
         HStack(spacing: 0) {
             Button {
@@ -267,7 +282,7 @@ struct CyclocrossView: View {
             .opacity(model.canGoToPreviousDay ? 1 : 0.3)
             .accessibilityLabel(CyclocrossPresentation.t("Día anterior", "Previous day"))
 
-            if !model.isShowingCurrentDay {
+            if showsInlineTodayButton {
                 Button {
                     Haptics.play(.navigation)
                     animateNavigation(forward: model.agendaToday >= model.dateKey) { model.goToToday() }
@@ -293,9 +308,9 @@ struct CyclocrossView: View {
                     animateNavigation(forward: newDate > model.dateKey) { model.navigate(to: newDate) }
                 }
             )
-            // Mismo criterio que Hoy: se recrea al aparecer o desaparecer el
-            // botón Hoy y, además, al cambiar de temporada (otros extremos).
-            .id("\(model.season):\(model.isShowingCurrentDay)")
+            // Mismo criterio que Hoy: en iPhone conserva siempre 7 días sin
+            // recrearse; solo cambia en iPad o al cambiar de temporada.
+            .id("\(model.season):\(showsInlineTodayButton)")
 
             Button {
                 Haptics.play(.navigation)
@@ -322,43 +337,67 @@ struct CyclocrossView: View {
 
     /// Fecha del día mostrado, categoría y orden de la lista, como en Hoy de
     /// carretera.
-    private var sortMenuBar: some View {
-        HStack(spacing: 10) {
+    @ViewBuilder private var sortMenuBar: some View {
+        HStack(spacing: 8) {
             Text(DateFormatting.formatDayMonth(model.dateKey))
                 .ccFont(.s14, weight: .medium)
                 .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .frame(minHeight: 32)
-
+            if showsCompactTodayButton {
+                compactTodayButton
+            }
             Spacer(minLength: 0)
-
             filtersMenu
                 .fixedSize()
-
-            Menu {
-                Picker(CyclocrossPresentation.t("Ordenar", "Sort"), selection: Binding(
-                    get: { model.sort },
-                    set: { value in
-                        if value != model.sort { Haptics.play(.selection) }
-                        model.sort = value
-                    }
-                )) {
-                    ForEach(CxAgendaSort.allCases, id: \.self) { mode in
-                        Text(mode.label).tag(mode)
-                    }
-                }
-            } label: {
-                TodaySortLabel(label: model.sort.label)
-            }
-            .tint(AppTheme.textMuted)
-            .accessibilityLabel(CyclocrossPresentation.t("Ordenar carreras por \(model.sort.label)", "Sort races by \(model.sort.label)"))
-            .accessibilityHint(CyclocrossPresentation.t("Cambia el orden", "Changes sort order"))
-            .accessibilityIdentifier("cx_sort_menu")
-            .fixedSize()
+            sortMenuControl
         }
         .padding(.horizontal)
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
+    }
+
+    private var compactTodayButton: some View {
+        Button {
+            Haptics.play(.navigation)
+            animateNavigation(forward: model.agendaToday >= model.dateKey) { model.goToToday() }
+        } label: {
+            Text(CyclocrossPresentation.t("Hoy", "Today"))
+                .ccFont(.s12, weight: .semibold)
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 26)
+                .background(AppTheme.neutralFill, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous))
+                .contentShape(Rectangle())
+                .minimumHitArea(CGSize(width: 44, height: 26))
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel(CyclocrossPresentation.t("Ir al día de hoy", "Go to today"))
+        .accessibilityIdentifier(AccessibilityID.todayButton)
+    }
+
+    private var sortMenuControl: some View {
+        Menu {
+            Picker(CyclocrossPresentation.t("Ordenar", "Sort"), selection: Binding(
+                get: { model.sort },
+                set: { value in
+                    if value != model.sort { Haptics.play(.selection) }
+                    model.sort = value
+                }
+            )) {
+                ForEach(CxAgendaSort.allCases, id: \.self) { mode in
+                    Text(mode.label).tag(mode)
+                }
+            }
+        } label: {
+            TodaySortLabel(label: model.sort.label)
+        }
+        .tint(AppTheme.textMuted)
+        .accessibilityLabel(CyclocrossPresentation.t("Ordenar carreras por \(model.sort.label)", "Sort races by \(model.sort.label)"))
+        .accessibilityHint(CyclocrossPresentation.t("Cambia el orden", "Changes sort order"))
+        .accessibilityIdentifier("cx_sort_menu")
+        .fixedSize()
     }
 
     /// Lista del día con el gesto y la animación de cambio de día de Hoy.
@@ -447,7 +486,7 @@ struct CyclocrossView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 320)
         } else {
-            LazyVStack(spacing: 10) {
+            LazyVStack(spacing: 12) {
                 raceGrid(model.dayRaces.map { CxAgendaRow.race($0, model.dateKey) })
             }
             .padding(.horizontal).padding(.top, 8).padding(.bottom)
@@ -486,7 +525,7 @@ struct CyclocrossView: View {
                     if let error = model.error {
                         VStack {
                             Text(error).foregroundStyle(.red)
-                            Button(CyclocrossPresentation.t("Reintentar", "Retry")) { Task { await model.retry() } }.buttonStyle(.bordered)
+                            Button(CyclocrossPresentation.t("Reintentar", "Retry")) { Task { await model.retry() } }.buttonStyle(.bordered).tint(.primary)
                         }.padding(.horizontal)
                     }
                     // Pantalla de carga completa (sin perfil inferior, como las
@@ -540,7 +579,7 @@ struct CyclocrossView: View {
                 return true
             }
         )
-        return Grid(alignment: .top, horizontalSpacing: 10, verticalSpacing: 10) {
+        return Grid(alignment: .top, horizontalSpacing: 12, verticalSpacing: 12) {
             ForEach(rows) { row in
                 if columns == 1 || row.spansAllColumns {
                     agendaRow(row.items[0]).id(row.items[0].id)
@@ -577,14 +616,20 @@ struct CyclocrossView: View {
 
     /// Día del torneo: la fecha encima de sus pruebas, en una columna.
     private func agendaGroupView(_ group: AgendaGroup) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let header = group.header { agendaRow(header) }
-            ForEach(group.rows) { row in agendaRow(row) }
+        VStack(alignment: .leading, spacing: 12) {
+            if let header = group.header {
+                agendaRow(header)
+                    .lineLimit(1)
+            }
+            ForEach(group.rows) { row in
+                agendaRow(row)
+                    .frame(maxWidth: .infinity, maxHeight: group.rows.count == 1 ? .infinity : nil, alignment: .topLeading)
+            }
         }
     }
 
     /// Lista del torneo: cada día encima de sus pruebas; en pantalla ancha,
-    /// los días se reparten en dos columnas.
+    /// los días se reparten en dos columnas con la misma altura por fila.
     private func agendaList(proxy: ScrollViewProxy) -> some View {
         ScrollView {
             LazyVStack(spacing: 16) {
@@ -592,10 +637,10 @@ struct CyclocrossView: View {
                     if row.spansAllColumns {
                         agendaGroupView(row.items[0]).id(row.id)
                     } else {
-                        HStack(alignment: .top, spacing: 10) {
+                        HStack(alignment: .top, spacing: 12) {
                             ForEach(row.items) { group in
                                 agendaGroupView(group)
-                                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             }
                             // Un día suelto ocupa media fila a la izquierda,
                             // como la web.
@@ -603,6 +648,7 @@ struct CyclocrossView: View {
                                 Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
                             }
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                         .id(row.id)
                     }
                 }
@@ -643,7 +689,7 @@ struct CyclocrossView: View {
     /// Selector de secciones y, en la general, de categorías: los mismos
     /// controles que la ficha de carrera.
     private var tournamentSectionControls: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(CxTournamentSection.allCases) { item in
@@ -668,7 +714,8 @@ struct CyclocrossView: View {
         // En pantalla ancha, las pruebas con su número y fecha ocupan una segunda
         // columna (web: `res-layout--context`); en estrecho no se muestran.
         let roundList = CyclocrossPresentation.roundList(races: data.races, rounds: model.rounds)
-        let wide = !roundList.isEmpty && AdaptiveLayoutPolicy.usesWideDetail(width: generalWidth, isRegular: horizontalSizeClass == .regular)
+        let wide = !roundList.isEmpty && AdaptiveLayoutPolicy.usesContextColumn(width: generalWidth, isRegular: horizontalSizeClass == .regular)
+        let sideWidth = AdaptiveLayoutPolicy.contextColumnWidth(containerWidth: generalWidth)
         let table = CxStandingsTable(rows: rows, state: state, mode: mode, matcher: standingsMatcher, rounds: model.rounds, races: data.races,
                                      bySelection: CyclocrossPresentation.tournamentCompetesBySelection(tournament, category: generalCategory))
             .contentShape(Rectangle())
@@ -680,10 +727,10 @@ struct CyclocrossView: View {
                 HStack(alignment: .top, spacing: AdaptiveLayoutPolicy.spacing * 2) {
                     table
                         .environment(\.resultsTeamColumnWidth, AdaptiveLayoutPolicy.teamColumnWidth(
-                            tableWidth: generalWidth - 32 - AdaptiveLayoutPolicy.spacing * 2 - 300
+                            tableWidth: generalWidth - 32 - AdaptiveLayoutPolicy.spacing * 2 - sideWidth
                         ))
                         .frame(maxWidth: .infinity, alignment: .top)
-                    CxRoundsCard(items: roundList).frame(width: 300, alignment: .top)
+                    CxRoundsCard(items: roundList).frame(width: sideWidth, alignment: .top)
                 }
                 .padding(.horizontal)
                 .padding(.bottom)
@@ -816,7 +863,7 @@ struct CyclocrossView: View {
         switch row {
         case .day(let date):
             // Fecha del día en gris, como en Resultados, Fichajes y Calendario.
-            Text(DateFormatting.formatDateLabel(date)).ccFont(.s13, weight: .semibold).foregroundStyle(AppTheme.textMuted)
+            Text(DateFormatting.formatDateLabel(date)).ccFont(.s14, weight: .semibold).foregroundStyle(AppTheme.textMuted)
                 .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
         case .race(let race, let date): CxRaceCard(race: race, date: date, now: now, round: model.rounds[race.id], showTournamentLink: tournament == nil, disableTap: isHorizontalSwipe, onPlaceholder: { placeholderRace = $0 })
         }
@@ -825,6 +872,7 @@ struct CyclocrossView: View {
 
 struct CxRaceCard: View {
     @Environment(\.stackNavigate) private var navigate
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let race: CxRace
     let date: String
     let now: Date
@@ -836,13 +884,13 @@ struct CxRaceCard: View {
     /// La ficha no tiene nada que mostrar: el toque
     /// abre el aviso de placeholder de Hoy en Carretera en vez de navegar.
     var onPlaceholder: ((CxRace) -> Void)? = nil
+    private var isPhone: Bool { horizontalSizeClass != .regular }
     private var tournament: CxTournament? { showTournamentLink ? race.tournament : nil }
     private var currentRound: CxRound? { round.flatMap { $0.total > 1 ? $0 : nil } }
     private var venue: String? { CyclocrossPresentation.venueLabel(race) }
     private var metaDot: some View { MetaSeparatorView() }
-    /// Ancho de la columna de título, para compactar los badges.
-    @State private var titleWidth: CGFloat = 0
     private var categories: [CxCategory] { CyclocrossLogic.categories(on: date, race: race) }
+    @ScaledMetric(relativeTo: .body) private var categoryColumnMaxWidth: CGFloat = 76
     @State private var region = RegionService.shared
     /// Badge de TV: estado de TV de la prueba o hora de la primera emisión del
     /// día («En directo» con `confirmed_time`), con enlace a la emisión
@@ -904,93 +952,85 @@ struct CxRaceCard: View {
         .disabled(disableTap)
     }
     private var cardView: some View {
-        CCCard {
-            HStack(spacing: 10) {
-            RaceCardIdentity(logoUrl: CyclocrossPresentation.logo(race), countryCode: race.countryCode, stackedFlag: true,
-                             logoPlaceholder: race.raceClass != "CN") {
-                VStack(alignment: .leading, spacing: 3) {
-                    // Paridad web: nombre y hamburguesa de torneo en la
-                    // primera línea.
-                    HStack(alignment: .center, spacing: 5) {
-                        // Una sola línea con puntos suspensivos: altura única
-                        // de card.
-                        Text(CyclocrossPresentation.name(race)).ccFont(.s16, weight: .medium)
-                            .lineLimit(1).truncationMode(.tail)
-                        // La clase califica a la prueba: junto al nombre, antes
-                        // del acceso al torneo (paridad con la web).
-                        CategoryBadge(category: CyclocrossPresentation.raceClass(race.raceClass), height: 20)
-                            .fixedSize().layoutPriority(1)
-                        // El acceso al torneo vive solo en la hamburguesa.
-                        if let tournament {
-                            NavigationLink(value: CxTournamentDestination(tournament, season: race.seasonKey)) {
-                                RaceCompetitionLabel()
-                            }.buttonStyle(.plain).fixedSize()
-                                .accessibilityLabel(CyclocrossPresentation.t("Ver torneo \(tournament.name)", "View series \(tournament.nameEn ?? tournament.name)"))
+        let logoUrl = CyclocrossPresentation.logo(race)
+        let hasLogo = logoUrl.map { !$0.isEmpty } == true
+        let flagIsLogo = !hasLogo && race.raceClass == "CN" && !(race.countryCode ?? "").isEmpty
+        return CCCard {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center, spacing: 12) {
+                    Group {
+                        if flagIsLogo {
+                            CountryFlag(countryCode: race.countryCode, width: 28, outlined: true)
+                                .accessibilityHidden(true)
+                        } else {
+                            RaceLogo(logoUrl, size: 40, placeholder: race.raceClass != "CN")
                         }
                     }
-                    // Alto del acceso al torneo: misma altura de línea con o
-                    // sin él, sin ocupar hueco en la fila.
-                    .frame(minHeight: 20)
-                    metaRow
-                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            } details: {
-                // Altura única de card: badges y cajas con hora, copa, espera
-                // o aspa reservan caja + separación + fila de estado.
-                if usesCategoryBadges {
-                    FlowLayout(spacing: 4) {
+                    .frame(width: 40, height: 40)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        // Paridad web (6.2): logo 40×40 centrado verticalmente + bandera en línea junto al nombre.
+                        HStack(alignment: .center, spacing: 6) {
+                            Text(CyclocrossPresentation.name(race)).ccFont(.s16, weight: .semibold)
+                                .lineLimit(1).truncationMode(.tail)
+                            if !flagIsLogo, !(race.countryCode ?? "").isEmpty {
+                                CountryFlag(countryCode: race.countryCode, width: 16, outlined: true)
+                                    .fixedSize()
+                                    .accessibilityHidden(true)
+                            }
+                            CategoryBadge(category: CyclocrossPresentation.raceClass(race.raceClass), height: 20)
+                                .fixedSize().layoutPriority(1)
+                            if let tournament {
+                                NavigationLink(value: CxTournamentDestination(tournament, season: race.seasonKey)) {
+                                    RaceCompetitionLabel()
+                                }.buttonStyle(.plain).fixedSize()
+                                    .accessibilityLabel(CyclocrossPresentation.t("Ver torneo \(tournament.name)", "View series \(tournament.nameEn ?? tournament.name)"))
+                            }
+                        }
+                        .frame(minHeight: 20)
+                        metaLine.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                if tv != nil || hasSummary || startlistCategory != nil {
+                    FlowLayout(spacing: 6) {
+                        badgesLine(showIcon: true, showLabel: true)
+                    }
+                    .padding(.top, 8)
+                }
+
+                if !categories.isEmpty {
+                    // En dos columnas (iPad), iguala la parte superior para alinear
+                    // el filete de las tarjetas de la misma fila.
+                    Spacer(minLength: 0)
+                    Divider()
+                        .overlay(AppTheme.border)
+                        .padding(.top, 10)
+                        .padding(.bottom, 6)
+                    CxCategoryStripLayout(maxColumnWidth: categoryColumnMaxWidth) {
                         ForEach(categories) { category in
-                            CxCategoryActions(race: race, category: category, now: now,
-                                compact: true, onProgramme: programmeTap, destination: open ? race.id : nil)
+                            let isLive = !usesCategoryBadges && open && CyclocrossPresentation.isCategoryLiveOnCard(
+                                race: race, category: category, date: date, at: now
+                            )
+                            CxCategoryActions(
+                                race: race,
+                                category: category,
+                                now: now,
+                                showSchedule: !usesCategoryBadges,
+                                isLive: isLive,
+                                onProgramme: programmeTap,
+                                destination: open ? race.id : nil
+                            )
                         }
                     }
-                    .frame(minHeight: CxCategoryActions.height, alignment: .top)
-                    .padding(.top, 3)
-                } else {
-                    HStack(spacing: 4) {
-                        ForEach(categories) { category in
-                            CxCategoryActions(race: race, category: category, now: now,
-                                expanded: true, onProgramme: programmeTap, destination: open ? race.id : nil)
-                                .frame(maxWidth: .infinity)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: CxCategoryActions.height, alignment: .top)
-                    .padding(.top, 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            }.padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 8)
+            .padding(.horizontal, isPhone ? 16 : 20)
+            .padding(.vertical, isPhone ? 12 : 16)
             // En la rejilla, la fila toma el alto de la tarjeta más alta.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-    }
-    /// Segunda línea, como la web: torneo · manga · sede a la izquierda y
-    /// TV, Resumen y Dorsales a la derecha, sin fila propia de badges, para
-    /// que todas las tarjetas midan lo mismo. La fila reserva el alto de una
-    /// etiqueta en todas las tarjetas, también en las que no llevan badges:
-    /// centrada en la línea, la etiqueta no desborda sobre el nombre ni sobre
-    /// la primera fila de categorías. Con una columna de título de 320 pt o
-    /// menos (`@container` de la web), Resumen y Dorsales quedan solo con
-    /// icono.
-    private var metaRow: some View {
-        HStack(alignment: .center, spacing: 8) {
-            metaLine.frame(maxWidth: .infinity, alignment: .leading)
-            ZStack(alignment: .trailing) {
-                // Plantilla invisible: fija el alto de la fila con la misma
-                // etiqueta que usan los badges, sin ocupar ancho.
-                RaceActionLabel(label: "", icon: StartlistIcon.name)
-                    .fixedSize()
-                    .hidden()
-                    .frame(width: 0)
-                    .accessibilityHidden(true)
-                if tv != nil || hasSummary || startlistCategory != nil {
-                    badgesLine(showIcon: true, showLabel: titleWidth > 320)
-                        .fixedSize()
-                }
-            }
-        }
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.width
-        } action: { width in
-            titleWidth = width
         }
     }
     private enum MetaPart { case tournament, round, venue }
@@ -1001,7 +1041,7 @@ struct CxRaceCard: View {
         if venue != nil { parts.append(.venue) }
         return parts
     }
-    /// Torneo · manga · sede en una línea. Si no cabe, sale primero la sede
+    /// Torneo | manga | sede en una línea (14 pt). Si no cabe, sale primero la sede
     /// (antes se recorta si le quedan al menos 72 pt), después la manga, y el
     /// primer dato (torneo o sede) se recorta con puntos suspensivos.
     private var metaLine: some View {
@@ -1014,8 +1054,8 @@ struct CxRaceCard: View {
             metaText(Array(parts.prefix(1)), compressVenue: false, truncateFirst: true)
         }
     }
-    /// Una variante de la línea de datos. El torneo, en negrita y color
-    /// principal; la manga, en negrita y gris; la sede, en gris.
+    /// Una variante de la línea de datos. El torneo, en seminegrita y color
+    /// principal; la manga, en seminegrita y gris; la sede, en gris.
     private func metaText(_ parts: [MetaPart], compressVenue: Bool, truncateFirst: Bool = false) -> some View {
         HStack(spacing: 5) {
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
@@ -1025,17 +1065,17 @@ struct CxRaceCard: View {
                 case .tournament:
                     if let tournament {
                         Text(CyclocrossPresentation.t(tournament.name, tournament.nameEn ?? tournament.name))
-                            .ccFont(.s12, weight: .bold).foregroundStyle(AppTheme.textPrimary).lineLimit(1)
+                            .ccFont(.s14, weight: .semibold).foregroundStyle(AppTheme.textPrimary).lineLimit(1)
                             .fixedSize(horizontal: !(first && truncateFirst), vertical: false)
                     }
                 case .round:
                     if let currentRound {
-                        Text("\(currentRound.n)/\(currentRound.total)").ccFont(.s12, weight: .bold).foregroundStyle(AppTheme.textMuted).monospacedDigit()
+                        Text("\(currentRound.n)/\(currentRound.total)").ccFont(.s14, weight: .semibold).foregroundStyle(AppTheme.textMuted).monospacedDigit()
                             .fixedSize()
                     }
                 case .venue:
                     if let venue {
-                        let text = Text(venue).ccFont(.s12).foregroundStyle(AppTheme.textMuted).lineLimit(1)
+                        let text = Text(venue).ccFont(.s14).foregroundStyle(AppTheme.textMuted).lineLimit(1)
                         if first && truncateFirst {
                             text
                         } else if compressVenue && !first {
@@ -1117,101 +1157,120 @@ struct CxRaceCard: View {
     }
 }
 
+/// Tira de columnas de categoría de ancho topeado (`76 pt`, `4.75rem` en web)
+/// alineadas a la izquierda: 2 mangas no se estiran a media tarjeta y 5 mangas
+/// se estrechan proporcionalmente para caber holgadas en iPhone 375 pt.
+private struct CxCategoryStripLayout: Layout {
+    var maxColumnWidth: CGFloat = 76
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let count = CGFloat(subviews.count)
+        let available = proposal.width
+        let columnWidth: CGFloat = if let available, available.isFinite, available > 0 {
+            min(maxColumnWidth, available / count)
+        } else {
+            maxColumnWidth
+        }
+        let childProposal = ProposedViewSize(width: columnWidth, height: nil)
+        let maxHeight = subviews.map { $0.sizeThatFits(childProposal).height }.max() ?? 0
+        let totalWidth = available.flatMap { $0.isFinite ? $0 : nil } ?? (columnWidth * count)
+        return CGSize(width: totalWidth, height: maxHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let count = CGFloat(subviews.count)
+        let columnWidth = min(maxColumnWidth, bounds.width / count)
+        let childProposal = ProposedViewSize(width: columnWidth, height: bounds.height)
+        for (index, subview) in subviews.enumerated() {
+            let x = bounds.minX + CGFloat(index) * columnWidth
+            subview.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: childProposal)
+        }
+    }
+}
+
 struct CxCategoryActions: View {
     let race: CxRace
     let category: CxCategory
     let now: Date
     var selected = false
-    /// Indicador compacto (badge de Hoy) para pruebas aún sin horarios.
-    var compact = false
-    /// Reparte el cuadro por el ancho disponible en la fila con horarios.
-    var expanded = false
+    /// Muestra la segunda línea (hora, trofeo, espera o aspa). En pruebas sin
+    /// horarios o placeholder queda a `false`: misma tira tipográfica sin hora.
+    var showSchedule = true
+    /// Foco de estado: únicamente la manga en marcha (`live`) hoy.
+    var isLive = false
     var onProgramme: () -> Void
     var onResults: (() -> Void)? = nil
     var destination: String? = nil
-    /// Caja de categoría, separación y fila de estado (hora, copa, espera o
-    /// aspa). La fila reserva siempre el objetivo táctil de la copa para que
-    /// todas las cards tengan la misma altura.
-    static let boxHeight: CGFloat = 24
     static let statusSpacing: CGFloat = 2
-    static let statusRowHeight: CGFloat = 24
-    static var height: CGFloat { boxHeight + statusSpacing + statusRowHeight }
+    /// Altura mínima de la segunda línea (hora, trofeo, espera o aspa).
+    static let statusRowHeight: CGFloat = 20
+    /// Altura mínima de la columna en pruebas sin horarios (paridad web: 20 px).
+    static let noScheduleMinHeight: CGFloat = 20
+    /// Altura táctil cómoda de cada columna tipográfica (~44 pt).
+    static let columnMinHeight: CGFloat = 44
+    static var height: CGFloat { columnMinHeight }
     private var phase: CxCategoryCardState { CyclocrossPresentation.categoryCardState(race: race, category: category, at: now) }
+    private var isLiveFocus: Bool { showSchedule && isLive && phase == .time }
     var body: some View {
-        if compact {
-            // Los dorsales van en la fila de badges de la tarjeta, no en la
-            // categoría.
+        // Tira tipográfica limpia sin cajas grises: sigla arriba y, cuando hay
+        // horarios o resultados, hora, trofeo, espera o aspa debajo, como un
+        // único objetivo táctil.
+        Group {
             if let destination {
-                NavigationLink(value: CxDestination(raceId: destination, anchor: phase == .results ? "resultados-" + category.category : category.category, title: CyclocrossPresentation.name(race))) { categoryBadge }.buttonStyle(CxCategoryBoxStyle(selected: selected))
+                NavigationLink(value: CxDestination(raceId: destination, anchor: columnAnchor, title: CyclocrossPresentation.name(race))) { column }
             } else {
-                Button(action: phase == .results ? onResults ?? onProgramme : onProgramme) { categoryBadge }.buttonStyle(CxCategoryBoxStyle(selected: selected))
+                Button(action: phase == .results ? onResults ?? onProgramme : onProgramme) { column }
             }
-        } else {
-            // Con horarios: la caja solo lleva el código (mismo ancho, menos
-            // alta); hora o copa van debajo, fuera de la caja, con la
-            // tipografía de salida/meta de Hoy en Carretera. Caja y fila de
-            // estado forman un único objetivo táctil que abre los dorsales de
-            // la categoría mientras muestra la hora y tiene lista, sus
-            // resultados con la copa o, si no, la categoría: ninguna zona de
-            // la columna cae en la tarjeta.
-            Group {
-                if let destination {
-                    NavigationLink(value: CxDestination(raceId: destination, anchor: columnAnchor, title: CyclocrossPresentation.name(race))) { column }
-                } else {
-                    Button(action: phase == .results ? onResults ?? onProgramme : onProgramme) { column }
-                }
-            }
-            .buttonStyle(CxCategoryColumnStyle(selected: selected))
-            .frame(maxWidth: expanded ? .infinity : nil)
         }
+        .buttonStyle(CxCategoryColumnStyle(selected: selected))
     }
     private var columnAnchor: String {
         if phase == .results { return "resultados-" + category.category }
-        return CyclocrossPresentation.categoryOpensStartlist(race: race, category: category, at: now)
+        return showSchedule && CyclocrossPresentation.categoryOpensStartlist(race: race, category: category, at: now)
             ? "inscritos-" + category.category : category.category
     }
     private var column: some View {
-        VStack(spacing: Self.statusSpacing) {
-            categoryTile
-            scheduleUnderBox.frame(height: Self.statusRowHeight)
+        VStack(alignment: .leading, spacing: showSchedule ? Self.statusSpacing : 0) {
+            Text(category.category)
+                .ccFont(.s12, weight: .semibold)
+                .foregroundStyle(isLiveFocus ? AppTheme.accentText : AppTheme.textMuted)
+                .lineLimit(1)
+            if showSchedule {
+                scheduleUnderBox
+                    .frame(minHeight: Self.statusRowHeight, alignment: .leading)
+            }
         }
-        .frame(maxWidth: expanded ? .infinity : nil)
+        .padding(.vertical, showSchedule ? 0 : 2)
+        .padding(.trailing, 8)
+        .frame(maxWidth: .infinity, minHeight: showSchedule ? Self.columnMinHeight : Self.noScheduleMinHeight, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CyclocrossPresentation.category(category.category) + ": " + tileDescription)
     }
-    /// Hora, copa, espera o cancelación bajo la caja de categoría.
+    /// Hora, copa, espera o cancelación bajo la sigla de categoría.
     @ViewBuilder private var scheduleUnderBox: some View {
         switch phase {
         case .results:
-            // Copa de Hoy en Carretera: trofeo secundario de la columna.
-            Image(ccSymbol: "trophy").font(.cc(.body)).foregroundStyle(AppTheme.textMuted)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .awaiting: WaitingResultsLabel()
-        case .cancelled: CxCancelledCross()
+            // Copa de Hoy en Carretera: trofeo secundario de la columna (16 pt).
+            Image(ccSymbol: "trophy")
+                .font(.cc(.body))
+                .foregroundStyle(AppTheme.textMuted)
+        case .awaiting:
+            WaitingResultsLabel()
+        case .cancelled:
+            CxCancelledCross()
         case .time:
             Text(CyclocrossPresentation.localTime(category.startTimeUtc) ?? "-")
-                .ccFont(.s16, weight: .semibold).monospacedDigit().foregroundStyle(AppTheme.textPrimary)
+                .ccFont(.s14, weight: isLiveFocus ? .bold : .semibold)
+                .monospacedDigit()
+                .foregroundStyle(isLiveFocus ? AppTheme.accentText : Color.primary)
                 // Una línea en la fila de estado: con seis categorías la hora
                 // reduce el cuerpo en lugar de recortarse.
-                .lineLimit(1).minimumScaleFactor(0.7)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
-    }
-    private var categoryBadge: some View {
-        Text(category.category)
-            .ccFont(.s12, weight: .semibold)
-            .padding(.horizontal, 8)
-            .frame(height: Self.boxHeight)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(CyclocrossPresentation.category(category.category) + ": " + tileDescription)
-    }
-    @ViewBuilder private var categoryTile: some View {
-        Text(category.category)
-            .ccFont(.s12, weight: .semibold)
-            .lineLimit(1)
-            .padding(.horizontal, 5)
-            .frame(minWidth: 40, maxWidth: expanded ? .infinity : nil, minHeight: Self.boxHeight, maxHeight: Self.boxHeight)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(CyclocrossPresentation.category(category.category) + ": " + tileDescription)
     }
     private var tileDescription: String {
         switch phase {
@@ -1223,15 +1282,14 @@ struct CxCategoryActions: View {
     }
 }
 
-/// Aspa roja de una categoría cancelada: ocupa la mitad central del hueco,
-/// con trazo grueso y extremos redondeados como la X del emblema de
-/// ciclocross, y la altura del horario o de la copa. El estado ya figura en
-/// la etiqueta accesible de la caja de categoría.
+/// Aspa roja de una categoría cancelada (`14×10`, paridad con `.cx-category-cross`
+/// de `css/ciclocross.css`), alineada a la izquierda en la fila de estado.
 private struct CxCancelledCross: View {
     var body: some View {
         CxCrossShape()
             .stroke(AppTheme.red, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-            .frame(maxWidth: .infinity).frame(height: 14)
+            .frame(width: 14, height: 10)
+            .padding(.leading, 2)
             .padding(.vertical, 5)
             .accessibilityHidden(true)
     }
@@ -1239,46 +1297,23 @@ private struct CxCancelledCross: View {
 
 private struct CxCrossShape: Shape {
     func path(in rect: CGRect) -> Path {
-        let box = rect.insetBy(dx: rect.width / 4, dy: 0)
         var path = Path()
-        path.move(to: CGPoint(x: box.minX, y: box.minY)); path.addLine(to: CGPoint(x: box.maxX, y: box.maxY))
-        path.move(to: CGPoint(x: box.maxX, y: box.minY)); path.addLine(to: CGPoint(x: box.minX, y: box.maxY))
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY)); path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.move(to: CGPoint(x: rect.maxX, y: rect.minY)); path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
         return path
     }
 }
 
-// MARK: - Caja de categoría
+// MARK: - Columna de categoría
 
-/// Caja de categoría de la agenda (ME, WE, MJ…): gris neutro con texto
-/// principal y radio de control; al pulsar, gris más intenso
-/// (`.cx-category-box` de `css/ciclocross.css`).
-struct CxCategoryBoxStyle: ButtonStyle {
-    var selected = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(AppTheme.textPrimary)
-            .background(
-                configuration.isPressed || selected ? AppTheme.neutralFillPressed : AppTheme.neutralFill,
-                in: RoundedRectangle(cornerRadius: AppTheme.Radius.control)
-            )
-            .contentShape(Rectangle())
-    }
-}
-
-/// Columna de categoría de la agenda (caja y fila de estado): el objetivo
-/// táctil abarca toda la columna y la superficie gris solo la caja superior.
+/// Columna tipográfica de categoría de la agenda: sin fondo ni caja; el objetivo
+/// táctil abarca toda la columna y solo atenúa ligeramente al pulsar.
 struct CxCategoryColumnStyle: ButtonStyle {
     var selected = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(AppTheme.textPrimary)
-            .background(alignment: .top) {
-                RoundedRectangle(cornerRadius: AppTheme.Radius.control)
-                    .fill(configuration.isPressed || selected ? AppTheme.neutralFillPressed : AppTheme.neutralFill)
-                    .frame(height: CxCategoryActions.boxHeight)
-            }
+            .opacity(configuration.isPressed ? 0.6 : 1)
             .contentShape(Rectangle())
     }
 }

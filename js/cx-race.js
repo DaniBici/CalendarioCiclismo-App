@@ -14,9 +14,12 @@ import './race-assets.js';
 import './shared/action-rail.js'; // Flechas de la tira de documentos.
 import {limitScrollToStickyStart} from './results/dom.js';
 import {cxOpenTvEmbed} from './cx/tv-modal.js';
-import {bindVideoFacades} from './video-facade.js';
+import {videoFacade} from './video-facade.js';
+import {bindStageVideos} from './stage/videos-panel.js';
 import {applyPrerenderedHtml} from './html-fingerprint.js';
 import {CX_PANEL_ATTRIBUTES,cxRaceModel,cxRaceSelection,cxRaceSectionHref,cxRaceSkeletonHtml,cxRaceSectionHtml,cxRacePanelHtml,cxRaceContextHtml,cxRacePageHtml} from './cx-race-html.js';
+import {cargarAlcance} from './equipos-alcance.js';
+import {setLinkAlcance} from './shared/urls.js';
 
 // Ficha de carrera CX: modelo y HTML en js/cx-race-html.js, común con el
 // build (tools/site/prerender-cx.mjs), que escribe la sección de cada URL.
@@ -56,12 +59,15 @@ async function findRace() {
   const columns=lang==='en'?['slugEn','slug']:['slug'];
   return pickByPreference(await cxQuery(base().or(orEqFilter(columns,slug)).limit(4)),columns,slug);
 }
-function seo(race) {
+function seo(race,model) {
   // La raíz conserva su canonical aunque abra resultados por defecto. Las
   // vistas ?view= comparten la URL indexable de la jornada, sin duplicados.
   const canonicalPage=cxRacePageLocation(location.pathname).page;
   const {title,description}=cxRaceSeo(race,canonicalPage,seoLongDateWeekday,lang);
   document.title=title;setMeta('description',description);setMetaProperty('og:description',description);setMeta('twitter:description',description);setMetaProperty('og:title',title);setMeta('twitter:title',title);setMetaProperty('og:url',`${location.origin}${cxRacePageUrl(race,lang,canonicalPage)}`);
+  const emptySubpage=(canonicalPage==='startlist'&&model&&!model.hasStartlist)
+    ||(canonicalPage==='results'&&model&&!model.publishedCategories.length);
+  setMeta('robots',emptySubpage?'noindex, follow':'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
   document.querySelector('link[rel=canonical]')?.setAttribute('href',`${location.origin}${cxRacePageUrl(race,lang,canonicalPage)}`);
   // Las carreras nacionales no tienen versión en inglés.
   for(const language of cxIsHidden(race,'en')?['es','x-default']:['es','en','x-default']) {
@@ -79,8 +85,10 @@ try {
   } else {
   // Todo depende solo de la carrera (y de su torneo, ya embebido): un único round-trip.
   const tournament=race.cx_tournaments,filters=tournament?{tournamentId:tournament.id,seasonKey:race.seasonKey}:null;
+  const alcancePromise=cargarAlcance();
   const [broadcasts,videos,inscritos,results,teamRows,rounds,docAssets,[states,standings,tournamentRaceRows]]=await Promise.all([cxAllRows(supabase,'cx_broadcasts','*',{raceId:race.id}),cxAllRows(supabase,'cx_videos','*',{raceId:race.id}),cxAllRows(supabase,'cx_startlist_riders','*',{raceId:race.id}),cxAllRows(supabase,'cx_results','*',{raceId:race.id}),cxAllRows(supabase,'cx_teams','id,name,nameAliases,uciCode,colorHex,headerBg,headerText,badgeTorsoCenter,badgeTorsoSides,badgeInnerCircle,badgeShorts'),cxSeasonRounds(supabase,race.seasonKey).then(map=>map,()=>null),cxAllRows(supabase,'assets','id,type,url',{cxRaceId:race.id}),
     filters?Promise.all([cxAllRows(supabase,'cx_standings_state','*',filters,'category'),cxAllRows(supabase,'cx_tournament_standings','*',filters),cxAllRows(supabase,'cx_races','id,name,nameEn,slug,slugEn,class,countryCode',{tournamentId:tournament.id,editorialStatus:'published'})]):[[],[],[]]]);
+  setLinkAlcance(await alcancePromise);
   const model=cxRaceModel(race,{broadcasts,videos,inscritos,results,teamRows,rounds,docAssets,states,standings,tournamentRaceRows});
   const {categories,multiDate}=model;
   const currentHash=()=>{try{return decodeURIComponent(location.hash.slice(1));}catch{return '';}};
@@ -101,6 +109,27 @@ try {
   } else {
     root.innerHTML=cxRacePageHtml(model,cxRaceSelection(model,{pathname:location.pathname,search:location.search,hash:currentHash()}));
   }
+  // Acceso «Ampliar ↗» en los paneles de mapa; la cabecera y la sede ya vienen
+  // resueltas desde cx-race-html.js (prerender) sin ocultarse tras cargar.
+  const enhanceCxRaceChrome=()=>{
+    const expandText=lang==='en'?'Expand':'Ampliar';
+    const expandAria=lang==='en'?'Expand map':'Ampliar mapa';
+    for(const panel of root.querySelectorAll('#cx-map, .cx-context-map')) {
+      const heading=panel.querySelector('.stage-profile-heading');
+      const preview=panel.querySelector('a.cx-map-preview[href]');
+      if(!heading||!preview||heading.querySelector('.cx-map-expand'))continue;
+      const a=document.createElement('a');
+      a.className='cx-map-expand';
+      a.href=preview.href;
+      a.target='_blank';
+      a.rel='noopener';
+      a.dataset.cxMapOpen='';
+      a.setAttribute('aria-label',expandAria);
+      a.innerHTML=`${expandText} <span aria-hidden="true">↗</span>`;
+      heading.append(a);
+    }
+  };
+  enhanceCxRaceChrome();
   cxWireStandingsScroll(root);
   mountMobileTopbar({
     title: t('cx.title'),
@@ -114,18 +143,29 @@ try {
     const context=img.closest('.cx-results-context');context.classList.add('cx-results-context--pending');
     const ready=()=>{sized.disconnect();context.classList.remove('cx-results-context--pending');};
     const sized=new ResizeObserver(()=>{if(img.naturalWidth)ready();});
-    sized.observe(img);img.addEventListener('error',ready,{once:true});
+    sized.observe(img);img.addEventListener('load',ready,{once:true});img.addEventListener('error',ready,{once:true});
   }
   // Secciones y categorías quedan fijas; la fila de columnas de las tablas
-  // se fija debajo (--res-tabs-h, como en resultados de carretera).
+  // se fija debajo (--res-tabs-h) y la columna lateral (Mapa y Horarios)
+  // alinea su arranque con el pie de las pestañas de sección (--cx-section-nav-h).
   const stickyNav=root.querySelector('[data-cx-sticky-nav]');
+  const syncStickyNav=()=>{
+    if(!stickyNav)return;
+    const stickyRect=stickyNav.getBoundingClientRect();
+    document.documentElement?.style.setProperty('--res-tabs-h',`${Math.ceil(stickyRect.height)}px`);
+    const sectionNav=stickyNav.querySelector('.cx-section-nav');
+    const sectionH=sectionNav&&!sectionNav.hidden?Math.ceil(sectionNav.getBoundingClientRect().bottom-stickyRect.top):0;
+    root.style.setProperty('--cx-section-nav-h',`${sectionH}px`);
+    const activeCatNav=stickyNav.querySelector('.cx-category-nav:not([hidden])');
+    const catH=activeCatNav?Math.ceil(activeCatNav.getBoundingClientRect().height+(parseFloat(getComputedStyle(activeCatNav).marginBottom)||0)):0;
+    root.style.setProperty('--cx-cat-nav-h',`${catH}px`);
+  };
   if(stickyNav){
-    const syncStickyNav=()=>document.documentElement?.style.setProperty('--res-tabs-h',`${Math.ceil(stickyNav.getBoundingClientRect().height)}px`);
     syncStickyNav();
     if(typeof ResizeObserver!=='undefined')new ResizeObserver(syncStickyNav).observe(stickyNav);
   }
-  // Vídeos: miniatura con botón; el reproductor se crea al pulsarla (js/video-facade.js).
-  bindVideoFacades(root);
+  // Vídeos: acordeón con miniatura y reproductor al pulsar (js/stage/videos-panel.js).
+  bindStageVideos(root);
   // Sección y categoría de la URL (cxRaceSelection, la misma que pinta el
   // HTML): al navegar dentro de la ficha se alternan sin repintar.
   // Bloques del programa a los que enlazan los materiales de Próximas.
@@ -140,6 +180,12 @@ try {
     const {page,selected,legacyGeneral}=selection;
     if(legacyGeneral!=null)history.replaceState(null,'',cxRacePageUrl(race,lang,'general',legacyGeneral));
     const codes=categories.map(c=>c.category);
+    if(page!=='videos') {
+      root.querySelectorAll('[data-cx-section="videos"] details.video-fold').forEach(fold=>{
+        const frame=fold.querySelector('iframe.video-frame');
+        if(frame&&fold.dataset.src)frame.replaceWith(videoFacade(fold.dataset.src,fold.dataset.title||''));
+      });
+    }
     for(const node of root.querySelectorAll('[data-cx-section]'))node.hidden=node.dataset.cxSection!==page;
     for(const node of root.querySelectorAll('[data-cx-section-link]')) {
       const key=node.dataset.cxSectionLink,active=key===page;
@@ -159,7 +205,8 @@ try {
       node.classList.toggle('res-stage-btn--active',active);
       if(active)node.setAttribute('aria-current','page');else node.removeAttribute('aria-current');
     }
-    seo(race);
+    syncStickyNav();
+    seo(race,model);
     revealFocus();
   };
   root.addEventListener('click',event=>{

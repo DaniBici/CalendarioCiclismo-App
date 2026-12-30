@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { acnCategories, acnContextEvent, acnSeconds, acnSplitName, acnTarget, buildAcnCxDocument, parseAcnTable } from '../results-fetchers/acn-cx-fetch.mjs';
+import { acnCategories, acnContextEvent, acnLiveFinishRows, acnSeconds, acnSplitName, acnTarget, buildAcnCxDocument, parseAcnTable } from '../results-fetchers/acn-cx-fetch.mjs';
 
 const fixture = name => JSON.parse(readFileSync(new URL(`./fixtures/chronorace-bollekescross-2026-${name}.json`, import.meta.url), 'utf8'));
 
@@ -105,6 +105,42 @@ describe('ACN Timing CX', () => {
     expect(mj.rows[0]).toMatchObject({ rank: 1, riderDisplay: 'Emiel Osaer', uciLicenseId: '10074876708', timeSeconds: '2316' });
     expect(mj.rows.filter(row => row.irm === 'LAP').map(row => row.rank)).toEqual([42, 43]);
     expect(mj.rows.filter(row => row.irm === 'DNF')).toHaveLength(2);
+  });
+
+  it('filtra llegadas completas en modo live de meta y bloquea penúltima vuelta o ralentización por lluvia', () => {
+    const mjTable = fixture('mj');
+    const event = acnContextEvent(fixture('tree'), '20261115_x2o');
+    const build = tbl => buildAcnCxDocument({ event, ctx: '20261115_x2o', raceId: 'race', seasonKey: '2026-27', dateKey: '2026-11-15',
+      sourceUrl: 'https://prod.chronorace.be/angular/results.html#/uci/event/20261115_x2o', source: 'acn',
+      tables: [{ category: 'MJ', key: 'RES34', groupId: '197998_34', name: 'Men Junior', table: tbl }] }).categories[0];
+
+    // En la llegada (6 vueltas de 40 min), 12 corredores ya en meta y el resto temporalmente en -1 LAP / DNF.
+    const liveTable = structuredClone(mjTable);
+    const liveRows = liveTable.Groups[0].SlaveRows;
+    for (let i = 12; i < 41; i++) { liveRows[i][4] = '5'; liveRows[i][17] = '<b>-1 LAP</b><br/>'; }
+    const liveManga = build(liveTable);
+    expect(liveManga.winnerLaps).toBe(6);
+    expect(liveManga.winnerLapSeconds).toEqual([386, 387, 376, 382, 385, 387]);
+    const filtered = acnLiveFinishRows(liveManga, 40);
+    expect(filtered).toHaveLength(12);
+    expect(filtered.map(r => r.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(filtered.every(r => r.timeSeconds != null && r.irm == null)).toBe(true);
+
+    // Penúltima vuelta (5 de 6 vueltas, 32:09 = 80,4 % de 40 min): supera el 80 % pero no alcanza duración - vuelta/2 ni 6 vueltas.
+    const penult = structuredClone(mjTable);
+    penult.Groups[0].SlaveRows = [structuredClone(penult.Groups[0].SlaveRows[0])];
+    penult.Groups[0].SlaveRows[0][4] = '5';
+    penult.Groups[0].SlaveRows[0][11] = null;
+    penult.Groups[0].SlaveRows[0][17] = '<b>32:09</b><br/>-';
+    expect(acnLiveFinishRows(build(penult), 40)).toBeNull();
+
+    // Ralentización por lluvia/barro en penúltima vuelta: vueltas 1-2 de 6:26 (estiman 6 vueltas), pero tras 5 vueltas va en 37:30 (> 40 - vuelta/2).
+    const mud = structuredClone(penult);
+    mud.Groups[0].SlaveRows[0][8] = '<small>8:00 (1)<br/>21:06 (1)</small>';
+    mud.Groups[0].SlaveRows[0][9] = '<small>8:12 (1)<br/>29:18 (1)</small>';
+    mud.Groups[0].SlaveRows[0][10] = '<small>8:12 (1)<br/>37:30 (1)</small>';
+    mud.Groups[0].SlaveRows[0][17] = '<b>37:30</b><br/>-';
+    expect(acnLiveFinishRows(build(mud), 40)).toBeNull();
   });
 });
 

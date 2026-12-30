@@ -85,6 +85,8 @@ struct ProfileReadout: View {
                         selection.pressedRowID = nil
                     }
                     .buttonStyle(.borderless)
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .tint(.primary)
                     .fontWeight(.semibold)
                 }
                 .fixedSize()
@@ -95,7 +97,7 @@ struct ProfileReadout: View {
                     .fontWeight(.bold)
             }
         }
-        .ccFont(.s13)
+        .ccFont(.s12)
         .monospacedDigit()
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: alignment)
@@ -464,11 +466,11 @@ private struct SummitRow: View {
                 }
                 if let s = stats {
                     Text("\(ProfileFormat.km(s.lengthKm)) km \(LocaleService.t("al", "at")) \(ProfileFormat.gradient(s.avgGradient)) %")
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .foregroundStyle(AppTheme.textMuted)
                 } else if let alt = summit.altitude {
                     Text("\(ProfileFormat.meters(Double(alt))) m")
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .foregroundStyle(AppTheme.textMuted)
                 }
             }
@@ -508,7 +510,7 @@ private struct WaypointRow: View {
                     Text(name)
                         .ccFont(.s14)
                     Text(typeLabel)
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .foregroundStyle(AppTheme.textMuted)
                 } else {
                     Text(typeLabel)
@@ -523,7 +525,7 @@ private struct WaypointRow: View {
                     .foregroundStyle(AppTheme.textMuted)
                 if let len = marker.lengthKm {
                     Text("\(ProfileFormat.km(len)) km")
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .foregroundStyle(AppTheme.textMuted)
                 }
             }

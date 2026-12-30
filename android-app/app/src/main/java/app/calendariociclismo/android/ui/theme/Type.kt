@@ -68,21 +68,21 @@ internal fun ccTextStyle(
 )
 
 /**
- * Estilos Material 3 sobre la escala común de siete tamaños ([CCText]):
- * 12, 13, 14, 16, 20, 28 y 36 sp.
+ * Estilos Material 3 sobre la escala común solo de pares ([CCText]):
+ * 12, 14, 16, 20, 28 y 36 sp.
  */
 val CCTypography = Typography(
     headlineLarge  = ccTextStyle(FontWeight.Bold,     36.sp, 42.sp),
     headlineMedium = ccTextStyle(FontWeight.Bold,     28.sp, 34.sp),
-    headlineSmall  = ccTextStyle(FontWeight.SemiBold, 20.sp, 26.sp),
-    titleLarge     = ccTextStyle(FontWeight.SemiBold, 20.sp, 26.sp),
+    headlineSmall  = ccTextStyle(FontWeight.Bold,     20.sp, 26.sp),
+    titleLarge     = ccTextStyle(FontWeight.Bold,     20.sp, 26.sp),
     titleMedium    = ccTextStyle(FontWeight.SemiBold, 16.sp, 22.sp),
     titleSmall     = ccTextStyle(FontWeight.SemiBold, 14.sp, 20.sp),
     bodyLarge      = ccTextStyle(FontWeight.Normal,   16.sp, 22.sp),
     bodyMedium     = ccTextStyle(FontWeight.Normal,   14.sp, 20.sp),
     bodySmall      = ccTextStyle(FontWeight.Normal,   12.sp, 16.sp),
     labelLarge     = ccTextStyle(FontWeight.Medium,   14.sp, 18.sp),
-    labelMedium    = ccTextStyle(FontWeight.Medium,   13.sp, 18.sp),
+    labelMedium    = ccTextStyle(FontWeight.Medium,   12.sp, 16.sp),
     labelSmall     = ccTextStyle(FontWeight.Medium,   12.sp, 16.sp),
 )
 

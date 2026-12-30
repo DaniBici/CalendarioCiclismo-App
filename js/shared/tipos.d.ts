@@ -47,6 +47,8 @@ interface RaceDay {
   startLocationEn?: string | null;
   finishLocation?: string | null;
   finishLocationEn?: string | null;
+  distanceKm?: number | null;
+  elevationProfile?: { elevationGain?: number | null } | null;
   startOrderImportedAt?: string | null;
   profileNotViewable?: boolean | null;
   routeGpxUrl?: string | null;

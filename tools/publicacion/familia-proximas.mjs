@@ -21,12 +21,12 @@ const RUTAS = { 'prox-home': ['', 'en'], 'prox-hub': ['proximas', 'en/upcoming']
 // SEO de `/ciclocross/`: el de la disciplina, distinto del de `/proximas/ciclocross/`.
 const SEO_CICLOCROSS = {
   es: {
-    title: 'Ciclocross: calendario, horarios y TV de las próximas carreras - Calendario Ciclismo App',
-    desc: 'Calendario de ciclocross UCI 2026-27: próximas carreras con horarios por categoría, dorsales, libro de ruta, mapa y TV. Copa del Mundo, Superprestige, X2O y Copa de España.',
+    title: 'Ciclocross hoy: horarios, dónde ver y resultados - Calendario Ciclismo',
+    desc: 'Ciclocross hoy y próximas carreras 2026-27: horarios por categoría, dónde ver en TV, dorsales y resultados de Copa del Mundo, Superprestige y X2O.',
   },
   en: {
-    title: 'Cyclocross: Calendar, Schedule and TV for Upcoming Races - Calendario Ciclismo App',
-    desc: 'UCI cyclocross calendar 2026-27: upcoming races with schedules by category, startlists, technical guide, map and TV. World Cup, Superprestige, X2O and Spanish Cup.',
+    title: 'Cyclocross Today: Schedule, TV and Results - Calendario Ciclismo',
+    desc: 'Cyclocross today and upcoming 2026-27 UCI races: schedule by category, how to watch on TV, startlists and results for World Cup, Superprestige and X2O.',
   },
 };
 const escAttr = texto => texto.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
@@ -83,7 +83,7 @@ export async function crearFamiliaProximas({ lang, t, headerHtml, pie, huella, r
       lang, todayKey: hoy,
       // «Calendario completo»: en ciclocross, la agenda de Hoy de ciclocross; en carretera, Calendario.
       calendarHref: cx ? (en ? '/en/today/cyclocross/' : '/hoy/ciclocross/') : (en ? '/en/calendar/' : '/calendario/'),
-      resultsHref: cx ? (en ? '/en/results/cyclocross/' : '/resultados/ciclocross/') : (en ? '/en/results/' : '/resultados/'),
+      resultsHref: vista.proximasResultsHref(cx ? 'cx' : 'road', lang, hoy),
     };
     let cuerpo, franja;
     if (cx) {

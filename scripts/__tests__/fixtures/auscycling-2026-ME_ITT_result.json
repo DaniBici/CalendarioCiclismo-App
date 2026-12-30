@@ -1,0 +1,774 @@
+{
+ "api": "metarace.report",
+ "apiversion": "1.3.1",
+ "libversion": "2.1.22a1",
+ "report": {
+  "canonical": "./ME_ITT_result.json",
+  "customlinks": [],
+  "eventid": null,
+  "indexlink": null,
+  "keywords": [],
+  "meetcode": null,
+  "nextlink": null,
+  "pagemarks": false,
+  "prevlink": null,
+  "provisional": false,
+  "reportstatus": "final",
+  "resultlink": null,
+  "sections": [
+   "result",
+   "resultmeta",
+   "decisions",
+   "intermediatesplit",
+   "intermediatesplit43048",
+   "intermediatesplit75434"
+  ],
+  "serialno": "1768000373",
+  "shortname": null,
+  "startlink": "ME_ITT_startlist",
+  "strings": {
+   "commstr": "PCP: Greg Griffiths",
+   "datestr": "Date: Thursday, 8th January 2026",
+   "diststr": "Distance: 39.1\u2006km",
+   "docstr": "Perth High Performance Centre",
+   "host": "",
+   "orgstr": "Organiser: AusCycling",
+   "subtitle": "Men Elite Individual Time Trial",
+   "timestamp": "Saturday, January 10 2026 7:12:53\u2006am",
+   "title": "Westbridge Funds Road National Championships",
+   "watermark": "Report: 1.3.1; Library: 2.1.22a1; Template: 20250710 'Generic Mid-Title A4 Paper' "
+  }
+ },
+ "sections": {
+  "decisions": {
+   "bullet": "\u2022",
+   "colheader": null,
+   "count": 0,
+   "footer": null,
+   "heading": null,
+   "height": 0,
+   "lines": [],
+   "sectionid": "decisions",
+   "status": null,
+   "subheading": null,
+   "type": "bullet",
+   "units": null
+  },
+  "intermediatesplit": {
+   "colheader": [
+    null,
+    null,
+    null,
+    "Inter",
+    "Gap",
+    " Avg"
+   ],
+   "count": 17,
+   "footer": null,
+   "heading": "Intermediate Split at 29.10km",
+   "height": 244.62992125984252,
+   "lines": [
+    [
+     "1.",
+     "19",
+     "Jay VINE (UAE Team Emirates)",
+     "35:16.30",
+     "",
+     "49.3\u2006km/h"
+    ],
+    [
+     "2.",
+     "4",
+     "Kelland O'BRIEN (Team Jayco AlUla)",
+     "35:35.08",
+     "+18.78",
+     "48.9\u2006km/h"
+    ],
+    [
+     "3.",
+     "37",
+     "Oliver BLEDDYN (Team Brennan)",
+     "35:36.03",
+     "+19.73",
+     "48.9\u2006km/h"
+    ],
+    [
+     "4.",
+     "5",
+     "Ben O'CONNOR (Team Jayco AlUla)",
+     "35:44.68",
+     "+28.38",
+     "48.7\u2006km/h"
+    ],
+    [
+     "5.",
+     "42",
+     "Conor LEAHY (Team Brennan)",
+     "36:09.39",
+     "+53.09",
+     "48.1\u2006km/h"
+    ],
+    [
+     "6.",
+     "3",
+     "Hamish MCKENZIE (Team Jayco AlUla)",
+     "36:15.06",
+     "+58.76",
+     "48.0\u2006km/h"
+    ],
+    [
+     "7.",
+     "22",
+     "Oscar CHAMBERLAIN (Decathlon CMA CGM Team)",
+     "36:43.43",
+     "+1:27.13",
+     "47.4\u2006km/h"
+    ],
+    [
+     "8.",
+     "2",
+     "Lucas PLAPP (Team Jayco AlUla)",
+     "36:50.76",
+     "+1:34.46",
+     "47.2\u2006km/h"
+    ],
+    [
+     "9.",
+     "88",
+     "Leighton COOK (Falcons Pedal Mafia Racing)",
+     "37:48.62",
+     "+2:32.32",
+     "46.0\u2006km/h"
+    ],
+    [
+     "10.",
+     "14",
+     "Tali LANE WELSH (CCACHE X BODYWRAP)",
+     "37:58.18",
+     "+2:41.88",
+     "45.8\u2006km/h"
+    ],
+    [
+     "11.",
+     "81",
+     "Jarred ANDERSON (South Perth)",
+     "38:07.41",
+     "+2:51.11",
+     "45.6\u2006km/h"
+    ],
+    [
+     "12.",
+     "95",
+     "Nicholas THOMPSON (Falcons Pedal Mafia Racing)",
+     "38:24.31",
+     "+3:08.01",
+     "45.3\u2006km/h"
+    ],
+    [
+     "13.",
+     "11",
+     "Max CAMPBELL (CCACHE X BODYWRAP)",
+     "38:28.21",
+     "+3:11.91",
+     "45.2\u2006km/h"
+    ],
+    [
+     "14.",
+     "43",
+     "Tristan SAUNDERS (Team Brennan)",
+     "38:48.36",
+     "+3:32.06",
+     "44.8\u2006km/h"
+    ],
+    [
+     "15.",
+     "15",
+     "James MORIARTY (CCACHE X BODYWRAP)",
+     "38:48.84",
+     "+3:32.54",
+     "44.8\u2006km/h"
+    ],
+    [
+     "16.",
+     "68",
+     "Simon BILLEAU (Midland)",
+     "40:03.06",
+     "+4:46.76",
+     "43.4\u2006km/h"
+    ],
+    [
+     "17.",
+     "78",
+     "Aston FREETH (New Energy Racing)",
+     "40:25.33",
+     "+5:09.03",
+     "43.0\u2006km/h"
+    ]
+   ],
+   "prizes": null,
+   "sectionid": "intermediatesplit",
+   "status": null,
+   "subheading": null,
+   "type": "section",
+   "units": null
+  },
+  "intermediatesplit43048": {
+   "colheader": [
+    null,
+    null,
+    null,
+    "Inter",
+    "Gap",
+    " Avg"
+   ],
+   "count": 18,
+   "footer": null,
+   "heading": "Intermediate Split at 19.40km",
+   "height": 257.38582677165357,
+   "lines": [
+    [
+     "1.",
+     "19",
+     "Jay VINE (UAE Team Emirates)",
+     "23:39.45",
+     "",
+     "48.2\u2006km/h"
+    ],
+    [
+     "2.",
+     "5",
+     "Ben O'CONNOR (Team Jayco AlUla)",
+     "23:53.35",
+     "+13.90",
+     "47.7\u2006km/h"
+    ],
+    [
+     "3.",
+     "4",
+     "Kelland O'BRIEN (Team Jayco AlUla)",
+     "23:54.87",
+     "+15.42",
+     "47.7\u2006km/h"
+    ],
+    [
+     "4.",
+     "37",
+     "Oliver BLEDDYN (Team Brennan)",
+     "23:55.26",
+     "+15.81",
+     "47.7\u2006km/h"
+    ],
+    [
+     "5.",
+     "3",
+     "Hamish MCKENZIE (Team Jayco AlUla)",
+     "24:15.91",
+     "+36.46",
+     "47.0\u2006km/h"
+    ],
+    [
+     "6.",
+     "42",
+     "Conor LEAHY (Team Brennan)",
+     "24:18.67",
+     "+39.22",
+     "46.9\u2006km/h"
+    ],
+    [
+     "7.",
+     "2",
+     "Lucas PLAPP (Team Jayco AlUla)",
+     "24:22.02",
+     "+42.57",
+     "46.8\u2006km/h"
+    ],
+    [
+     "8.",
+     "22",
+     "Oscar CHAMBERLAIN (Decathlon CMA CGM Team)",
+     "24:40.99",
+     "+1:01.54",
+     "46.2\u2006km/h"
+    ],
+    [
+     "9.",
+     "88",
+     "Leighton COOK (Falcons Pedal Mafia Racing)",
+     "25:12.91",
+     "+1:33.46",
+     "45.2\u2006km/h"
+    ],
+    [
+     "10.",
+     "14",
+     "Tali LANE WELSH (CCACHE X BODYWRAP)",
+     "25:23.60",
+     "+1:44.15",
+     "44.9\u2006km/h"
+    ],
+    [
+     "11.",
+     "95",
+     "Nicholas THOMPSON (Falcons Pedal Mafia Racing)",
+     "25:32.73",
+     "+1:53.28",
+     "44.6\u2006km/h"
+    ],
+    [
+     "12.",
+     "81",
+     "Jarred ANDERSON (South Perth)",
+     "25:34.96",
+     "+1:55.51",
+     "44.6\u2006km/h"
+    ],
+    [
+     "13.",
+     "11",
+     "Max CAMPBELL (CCACHE X BODYWRAP)",
+     "25:47.81",
+     "+2:08.36",
+     "44.2\u2006km/h"
+    ],
+    [
+     "14.",
+     "43",
+     "Tristan SAUNDERS (Team Brennan)",
+     "25:50.02",
+     "+2:10.57",
+     "44.1\u2006km/h"
+    ],
+    [
+     "15.",
+     "15",
+     "James MORIARTY (CCACHE X BODYWRAP)",
+     "26:16.04",
+     "+2:36.59",
+     "43.4\u2006km/h"
+    ],
+    [
+     "16.",
+     "68",
+     "Simon BILLEAU (Midland)",
+     "26:41.56",
+     "+3:02.11",
+     "42.7\u2006km/h"
+    ],
+    [
+     "17.",
+     "60",
+     "Mitchell MULHERN (Hamilton Wheelers)",
+     "26:55.74",
+     "+3:16.29",
+     "42.3\u2006km/h"
+    ],
+    [
+     "18.",
+     "78",
+     "Aston FREETH (New Energy Racing)",
+     "27:10.51",
+     "+3:31.06",
+     "42.0\u2006km/h"
+    ]
+   ],
+   "prizes": null,
+   "sectionid": "intermediatesplit43048",
+   "status": null,
+   "subheading": null,
+   "type": "section",
+   "units": null
+  },
+  "intermediatesplit75434": {
+   "colheader": [
+    null,
+    null,
+    null,
+    "Inter",
+    "Gap",
+    " Avg"
+   ],
+   "count": 19,
+   "footer": null,
+   "heading": "Intermediate Split at 9.70km",
+   "height": 270.1417322834646,
+   "lines": [
+    [
+     "1.",
+     "5",
+     "Ben O'CONNOR (Team Jayco AlUla)",
+     "11:55.45",
+     "",
+     "50.3\u2006km/h"
+    ],
+    [
+     "2.",
+     "19",
+     "Jay VINE (UAE Team Emirates)",
+     "12:01.04",
+     "+5.59",
+     "49.9\u2006km/h"
+    ],
+    [
+     "3.",
+     "37",
+     "Oliver BLEDDYN (Team Brennan)",
+     "12:03.07",
+     "+7.62",
+     "49.8\u2006km/h"
+    ],
+    [
+     "4.",
+     "4",
+     "Kelland O'BRIEN (Team Jayco AlUla)",
+     "12:09.15",
+     "+13.70",
+     "49.4\u2006km/h"
+    ],
+    [
+     "5.",
+     "2",
+     "Lucas PLAPP (Team Jayco AlUla)",
+     "12:09.24",
+     "+13.79",
+     "49.4\u2006km/h"
+    ],
+    [
+     "6.",
+     "3",
+     "Hamish MCKENZIE (Team Jayco AlUla)",
+     "12:18.48",
+     "+23.03",
+     "48.7\u2006km/h"
+    ],
+    [
+     "7.",
+     "42",
+     "Conor LEAHY (Team Brennan)",
+     "12:22.80",
+     "+27.35",
+     "48.5\u2006km/h"
+    ],
+    [
+     "8.",
+     "22",
+     "Oscar CHAMBERLAIN (Decathlon CMA CGM Team)",
+     "12:35.64",
+     "+40.19",
+     "47.6\u2006km/h"
+    ],
+    [
+     "9.",
+     "43",
+     "Tristan SAUNDERS (Team Brennan)",
+     "12:43.53",
+     "+48.08",
+     "47.1\u2006km/h"
+    ],
+    [
+     "10.",
+     "87",
+     "Matthew BURTON (Velofit Australia)",
+     "12:44.20",
+     "+48.75",
+     "47.1\u2006km/h"
+    ],
+    [
+     "11.",
+     "88",
+     "Leighton COOK (Falcons Pedal Mafia Racing)",
+     "12:48.77",
+     "+53.32",
+     "46.8\u2006km/h"
+    ],
+    [
+     "12.",
+     "14",
+     "Tali LANE WELSH (CCACHE X BODYWRAP)",
+     "12:49.63",
+     "+54.18",
+     "46.8\u2006km/h"
+    ],
+    [
+     "13.",
+     "95",
+     "Nicholas THOMPSON (Falcons Pedal Mafia Racing)",
+     "12:50.88",
+     "+55.43",
+     "46.7\u2006km/h"
+    ],
+    [
+     "14.",
+     "11",
+     "Max CAMPBELL (CCACHE X BODYWRAP)",
+     "13:05.31",
+     "+1:09.86",
+     "45.8\u2006km/h"
+    ],
+    [
+     "15.",
+     "81",
+     "Jarred ANDERSON (South Perth)",
+     "13:05.82",
+     "+1:10.37",
+     "45.8\u2006km/h"
+    ],
+    [
+     "16.",
+     "60",
+     "Mitchell MULHERN (Hamilton Wheelers)",
+     "13:18.74",
+     "+1:23.29",
+     "45.1\u2006km/h"
+    ],
+    [
+     "17.",
+     "68",
+     "Simon BILLEAU (Midland)",
+     "13:30.61",
+     "+1:35.16",
+     "44.4\u2006km/h"
+    ],
+    [
+     "18.",
+     "15",
+     "James MORIARTY (CCACHE X BODYWRAP)",
+     "13:32.27",
+     "+1:36.82",
+     "44.3\u2006km/h"
+    ],
+    [
+     "19.",
+     "78",
+     "Aston FREETH (New Energy Racing)",
+     "13:50.16",
+     "+1:54.71",
+     "43.4\u2006km/h"
+    ]
+   ],
+   "prizes": null,
+   "sectionid": "intermediatesplit75434",
+   "status": null,
+   "subheading": null,
+   "type": "section",
+   "units": null
+  },
+  "result": {
+   "colheader": null,
+   "count": 22,
+   "footer": null,
+   "heading": "Result",
+   "height": 295.65354330708664,
+   "lines": [
+    [
+     "1.",
+     "19",
+     "Jay VINE (UAE Team Emirates)",
+     "",
+     "46:52.82",
+     null
+    ],
+    [
+     "2.",
+     "37",
+     "Oliver BLEDDYN (Team Brennan)",
+     "",
+     "47:24.52",
+     "+31.7"
+    ],
+    [
+     "3.",
+     "4",
+     "Kelland O'BRIEN (Team Jayco AlUla)",
+     "",
+     "47:33.79",
+     "+40.9"
+    ],
+    [
+     "4.",
+     "5",
+     "Ben O'CONNOR (Team Jayco AlUla)",
+     "",
+     "48:03.45",
+     "+1:10.6"
+    ],
+    [
+     "5.",
+     "42",
+     "Conor LEAHY (Team Brennan)",
+     "",
+     "48:11.26",
+     "+1:18.4"
+    ],
+    [
+     "6.",
+     "3",
+     "Hamish MCKENZIE (Team Jayco AlUla)",
+     "",
+     "48:22.44",
+     "+1:29.6"
+    ],
+    [
+     "7.",
+     "22",
+     "Oscar CHAMBERLAIN (Decathlon CMA CGM Team)",
+     "",
+     "48:51.42",
+     "+1:58.6"
+    ],
+    [
+     "8.",
+     "2",
+     "Lucas PLAPP (Team Jayco AlUla)",
+     "",
+     "49:36.91",
+     "+2:44.0"
+    ],
+    [
+     "9.",
+     "87",
+     "Matthew BURTON (Velofit Australia)",
+     "",
+     "50:02.06",
+     "+3:09.2"
+    ],
+    [
+     "10.",
+     "14",
+     "Tali LANE WELSH (CCACHE X BODYWRAP)",
+     "",
+     "50:39.48",
+     "+3:46.6"
+    ],
+    [
+     "11.",
+     "88",
+     "Leighton COOK (Falcons Pedal Mafia Racing)",
+     "",
+     "50:42.65",
+     "+3:49.8"
+    ],
+    [
+     "12.",
+     "81",
+     "Jarred ANDERSON (South Perth)",
+     "",
+     "50:52.11",
+     "+3:59.2"
+    ],
+    [
+     "13.",
+     "11",
+     "Max CAMPBELL (CCACHE X BODYWRAP)",
+     "",
+     "51:09.96",
+     "+4:17.1"
+    ],
+    [
+     "14.",
+     "12",
+     "Alastair CHRISTIE-JOHNSTON (CCACHE X BODYWRAP)",
+     "",
+     "51:15.03",
+     "+4:22.2"
+    ],
+    [
+     "15.",
+     "95",
+     "Nicholas THOMPSON (Falcons Pedal Mafia Racing)",
+     "",
+     "51:16.48",
+     "+4:23.6"
+    ],
+    [
+     "16.",
+     "32",
+     "Kane RICHARDS (Roojai Insurance Winspace)",
+     "",
+     "51:21.65",
+     "+4:28.8"
+    ],
+    [
+     "17.",
+     "43",
+     "Tristan SAUNDERS (Team Brennan)",
+     "",
+     "51:40.95",
+     "+4:48.1"
+    ],
+    [
+     "18.",
+     "15",
+     "James MORIARTY (CCACHE X BODYWRAP)",
+     "",
+     "51:43.77",
+     "+4:50.9"
+    ],
+    [
+     "19.",
+     "68",
+     "Simon BILLEAU (Midland)",
+     "",
+     "53:25.85",
+     "+6:33.0"
+    ],
+    [
+     "20.",
+     "78",
+     "Aston FREETH (New Energy Racing)",
+     "",
+     "53:41.02",
+     "+6:48.2"
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "dnf",
+     "60",
+     "Mitchell MULHERN (Hamilton Wheelers)",
+     "",
+     null,
+     null
+    ]
+   ],
+   "prizes": null,
+   "sectionid": "result",
+   "status": null,
+   "subheading": null,
+   "type": "section",
+   "units": null
+  },
+  "resultmeta": {
+   "bullet": "\u2022",
+   "colheader": null,
+   "count": 3,
+   "footer": null,
+   "heading": null,
+   "height": 38.267716535433074,
+   "lines": [
+    [
+     null,
+     "Average speed of the winner: 50.0\u2006km/h"
+    ],
+    [
+     null,
+     "Number of starters: 21"
+    ],
+    [
+     null,
+     "Riders abandoning the event: 1"
+    ]
+   ],
+   "sectionid": "resultmeta",
+   "status": null,
+   "subheading": null,
+   "type": "bullet",
+   "units": null
+  }
+ }
+}

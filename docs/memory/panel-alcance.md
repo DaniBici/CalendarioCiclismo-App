@@ -1,25 +1,21 @@
 # Panel de administración
 
-El panel (`panel/app.html`, entrada `js/panel/main.js`) tiene cuatro secciones:
-Métricas, Fichajes, Notificaciones y Resultados. La gestión de datos se hace
-casi en exclusiva con agentes y las skills `cc-*` (`AGENTS.md`). Dani lo decidió
-el 2026-12-12, tras el alcance reducido que regía desde el 2026-11-01; ese mismo
-día se retiró el código del resto de secciones. Una función nueva de estas
-cuatro secciones se añade también al panel, como las relegaciones del editor de
-la clasificación.
+El panel (`panel/app.html`, entrada `js/panel/main.js`) tiene dos secciones:
+Métricas y Notificaciones. La gestión de datos se hace con los agentes y las
+skills `cc-*` (`AGENTS.md`). Dani lo decidió el 2026-12-26: se retiraron
+Fichajes, Resultados y el cajón lateral. Hasta ese día el panel tenía cuatro
+secciones, desde el recorte del 2026-12-12.
 
 ## Secciones
 
 | Sección | Hash | Contenido |
 | --- | --- | --- |
-| Métricas | `#analytics` | Vista inicial cuando el hash no selecciona otra, también al pulsar el logo. Informes de la Edge Function `ga-analytics` (`js/panel/analytics.js`, `docs/memory/analytics.md`). |
-| Fichajes | `#fichajes` | Mercado de la temporada `MARKET_SEASON` (`js/panel/fichajes.js`, `team-situation.js`) con los editores de equipo (`teams.js`, `team-roster.js`) y de corredor (`riders.js`, `rider-merge.js`) que abre. |
-| Notificaciones | `#notifications` | Un solo formulario con los destinos de carretera y de ciclocross; el destino decide la categoría (`cxRace` o la pestaña Ciclocross, `cyclocross`; el resto, `general`). Programadas e historial reúnen ambas categorías y solo los avisos creados en el panel, sin los automáticos de manga (`cx_auto_dispatch`). `js/panel/notifications.js`, `docs/memory/push-notifications.md`. |
-| Resultados | `#agenda` | Agenda de las jornadas de carretera del día, con el icono de trofeo. Al elegir una jornada se abre su editor: cabecera, botón «Ver» y clasificaciones (enlace UCI, política de sincronización, volcado manual y editor de clasificación con su bloque «Relegaciones»). `js/panel/agenda.js`, `jornada-editor.js`, `results*.js`, `uci-link.js`. |
+| Métricas | `#analytics` | Vista inicial, también al pulsar la marca. El rango al entrar es Hoy. Informes de la Edge Function `ga-analytics` (`js/panel/analytics.js`, `docs/memory/analytics.md`). |
+| Notificaciones | `#notifications` | Un solo formulario con los destinos de carretera y de ciclocross; el destino decide la categoría (`cxRace` o la pestaña Ciclocross, `cyclocross`; el resto, `general`). Programadas e historial reúnen ambas categorías y solo los avisos creados en el panel, sin los automáticos de manga (`cx_auto_dispatch`). Las carreras, los equipos y los corredores de los desplegables se cargan en `js/panel/notifications.js`. `docs/memory/push-notifications.md`. |
 
-El enlace profundo `?edit=<raceDayId>` (botón de la jornada pública) abre el
-editor de esa jornada en Resultados. Cualquier otro hash, incluidos los de las
-secciones retiradas, abre Métricas.
+La cabecera lleva el conmutador entre las dos secciones, el acceso a la
+verificación en dos pasos y Salir. Cualquier otro hash, incluidos `#fichajes`
+y `#agenda`, abre Métricas. El enlace `?edit=` ya no abre un editor.
 
 ## Lo que se hace fuera del panel
 
@@ -29,14 +25,15 @@ secciones retiradas, abre Métricas.
 | Documentos, logos y mapas | `cc-assets` |
 | Emisiones de TV y vídeos | `cc-broadcasts`, `cc-videos` |
 | Inscritos, equipos, corredores y orden de salida | `cc-startlists-corredores` |
+| Mercado de fichajes | `cc-fichajes` |
 | Ciclocross: calendario, carreras, inscritos, resultados y generales | `cc-cx-carreras`, `cc-cx-resultados` |
+| Resultados de carretera | `cc-resultados-pdf`, `cc-resultados-automaticos`, `cc-saneo-resultados`, `cc-reparacion-resultados` |
 | Cintillo «Hoy» y challenges | SQL (`docs/memory/today-highlights.md`) |
 | Monitor de automatizaciones | `select private.get_automation_monitor()` por SQL (`docs/runbooks/results-vps.md`) |
 
 ## Implementación
 
-- `js/panel/navigation.js` fija las cuatro vistas y su orden en el rail.
-- La agenda de Resultados no crea jornadas ni muestra destacados.
-- `css/panel.css` solo contiene los estilos de estas vistas, del cajón y de la
-  pantalla de acceso (`panel/index.html`).
+- `js/panel/navigation.js` fija las dos vistas. Métricas es la inicial.
+- `css/panel.css` contiene los estilos de estas vistas, del diálogo de
+  verificación en dos pasos y de la pantalla de acceso (`panel/index.html`).
 - El panel no se empaqueta con el sitio público (`tools/site/bundle_assets.mjs`).

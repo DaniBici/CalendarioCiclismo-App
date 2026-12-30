@@ -142,6 +142,13 @@ struct CxRound: Equatable, Sendable {
     let total: Int
 }
 
+/// Evidencia mínima de resultados de una categoría CX (JSONB `resultsEvidence`).
+/// `partial == true` marca una clasificación live de meta todavía en curso.
+struct CxResultsEvidence: Codable, Sendable, Equatable {
+    let partial: Bool?
+    let inputSource: String?
+}
+
 struct CxCategory: Codable, Sendable, Identifiable {
     var id: String { category }
     let category: String
@@ -150,6 +157,7 @@ struct CxCategory: Codable, Sendable, Identifiable {
     let sortOrder: Int
     let isCancelled: Bool
     let resultsStatus: String
+    var resultsEvidence: CxResultsEvidence? = nil
     let winnerName: String?
     /// Empate en la primera plaza: `winnerName` lleva los nombres unidos por « / ».
     var winnerTie: String? = nil
@@ -308,6 +316,7 @@ struct CxResult: Codable, Sendable, Identifiable {
     let bonusSeconds: Int?
     let irm: String?
     var rankTie: String? = nil
+    var globalRiderId: String? = nil
     let sortOrder: Int
 }
 

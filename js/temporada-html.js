@@ -9,7 +9,7 @@ import { roadRaceMatches, roadFiltersActive, femaleMarkCat, showsChampionships }
 import { t, getLang } from './i18n.js';
 import { hasRenderableElevationProfile } from './stage/profile-availability.js';
 import { hasModalData } from './race-data-modal.js';
-import { CAMP, campUrl, campTitle, isOnChampionshipsPage } from './campeonatos-config.js';
+import { CAMP, campUrl, campTitle, isOnChampionshipsPage, championshipBaseName, championshipGroupId } from './campeonatos-config.js';
 import { LOGO_ONERROR, logoPlaceholderHtml } from './components/logo-placeholder.js';
 
 export const S = {
@@ -282,10 +282,6 @@ function _applyCountryFilterCG(challengeGroups) {
   return challengeGroups.filter(cg => tNormalizeCC(cg.countryCode || '') === S.activeCountry);
 }
 
-// Nombre del campeonato sin la prueba: «Campeonato de Asia CRI femenino» →
-// «Campeonato de Asia»; «Asian Championships - Women's Elite ITT» → «Asian Championships».
-const championshipBaseName = name => (name || '').replace(/\s+(?:-\s|(?:CRI|CRE|línea|[Mm]en's|[Ww]omen's)\b).*$/, '');
-
 // Pruebas que se agrupan: campeonatos continentales, mundiales y nacionales, Juegos
 // Olímpicos, continentales y regionales, y las
 // que llevan «Panamericano» o «Juegos» en el nombre.
@@ -317,7 +313,7 @@ function _buildChampionshipGroups(races) {
   return [...byEvent].filter(([, members]) => members.length > 1).map(([key, members]) => {
     const [first] = members;
     return {
-      id: key.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase(),
+      id: championshipGroupId(first.year, first.uciCategory, first.name, first.uciCategory === 'CN' && (first.startDate || '').slice(5) > CAMP.QUERY_END.slice(5)),
       name: championshipBaseName(raceName(first)),
       gender: members.every(r => r.gender === first.gender) ? first.gender : null,
       uciCategory: first.uciCategory,
@@ -498,7 +494,7 @@ function renderRaceRow(race, name = raceName(race)) {
       ? `<img class="t-race__logo" src="${race.logoUrl}" alt="" loading="lazy" ${LOGO_ONERROR}>`
       : logoPlaceholderHtml('t-race__logo-empty')
     }
-    <span class="t-race__name${race.isCancelled ? ' t-race__name--cancelled' : ''}">${cleanFeminineName(name, femaleMarkCat(S.filters))}${isFemale ? femaleMark({ cls: 't-race__female', style: 'font-size:0.75em;opacity:0.7;font-weight:400' }) : ''}</span>
+    <span class="t-race__name${race.isCancelled ? ' t-race__name--cancelled' : ''}"><span class="t-race__name-text">${cleanFeminineName(name, femaleMarkCat(S.filters))}</span>${isFemale ? femaleMark() : ''}</span>
     <span class="t-race__dates">${dateStr}</span>
     ${cat ? `<span class="t-race__cat">${categoryBadge(cat)}</span>` : ''}
   `;
@@ -539,9 +535,7 @@ function renderChallengeGroup(cg) {
 
   const showFemale = needsFemaleMark(cg, femaleMarkCat(S.filters));
   const displayName = cleanFeminineName(cg.name, femaleMarkCat(S.filters));
-  const femaleSuffix = showFemale
-    ? femaleMark({ cls: 't-race__female', style: 'font-size:0.75em;opacity:0.7;font-weight:400' })
-    : '';
+  const femaleSuffix = showFemale ? femaleMark() : '';
 
   const noLogo = cat === 'CN';
 
@@ -549,13 +543,13 @@ function renderChallengeGroup(cg) {
     _firstDateKey(a).localeCompare(_firstDateKey(b)) || raceName(a).localeCompare(raceName(b)));
 
   return `<div class="t-challenge">
-    <button type="button" class="t-race t-race--challenge${noLogo ? ' t-race--no-logo' : ''}" style="${colorStyle}" data-cgid="${cg.id}" aria-expanded="${expanded}" aria-controls="${panelId}">
+    <button type="button" class="t-race t-race--challenge${noLogo ? ' t-race--no-logo' : ''}" id="cg-${cg.id}" style="${colorStyle}" data-cgid="${cg.id}" aria-expanded="${expanded}" aria-controls="${panelId}">
       <span class="t-race__flag">${flag}</span>
       ${noLogo ? '' : cg.logoUrl
         ? `<img class="t-race__logo" src="${cg.logoUrl}" alt="" loading="lazy" ${LOGO_ONERROR}>`
         : logoPlaceholderHtml('t-race__logo-empty')
       }
-      <span class="t-race__name t-race__name--group"><span class="t-race__name-text">${displayName}${femaleSuffix}</span>${CHEVRON_SVG}</span>
+      <span class="t-race__name t-race__name--group"><span class="t-race__name-text">${displayName}</span>${femaleSuffix}${CHEVRON_SVG}</span>
       <span class="t-race__dates">${dateStr}</span>
       ${cat ? `<span class="t-race__cat">${categoryBadge(cat)}</span>` : ''}
     </button>

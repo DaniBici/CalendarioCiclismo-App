@@ -8,6 +8,10 @@ import { sportsoftCompetitionKey, sportsoftRaceUrl } from './sportsoft-cx-fetch.
 
 const CATEGORIES=new Set(['ME','WE','MU','WU','MJ','WJ']);
 const MADRID_DATE=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'});
+// Proveedores con clasificación live de meta (`acn` y `chronorace_xco`): cadencia de 1 min
+// alrededor del final estimado mientras la manga no sea oficial; fuera de ese tramo rige el enlace.
+const LIVE_ARRIVAL_BEFORE_MS=10*60000;
+const LIVE_ARRIVAL_AFTER_MS=30*60000;
 
 function madridDate(value) {
   const parts=Object.fromEntries(MADRID_DATE.formatToParts(new Date(value)).map(part=>[part.type,part.value]));
@@ -16,9 +20,11 @@ function madridDate(value) {
 function nextCivilDate(date) {
   const value=new Date(`${date}T12:00:00Z`);value.setUTCDate(value.getUTCDate()+1);return value.toISOString().slice(0,10);
 }
+// Margen frente al jitter de systemd (el disparo cae en :01-:04 y lastFetchAt se graba al terminar, en :05-:11).
+const INTERVAL_GRACE_MS=15000;
 function intervalPending(manga,at,interval) {
   const last=manga.resultsLastFetchAt?Date.parse(manga.resultsLastFetchAt):NaN;
-  return Number.isFinite(last)&&at-last<interval*60000;
+  return Number.isFinite(last)&&at-last<Math.max(0,interval*60000-INTERVAL_GRACE_MS);
 }
 
 /** Solo decide; nunca cambia resultsStatus ni deduce una llegada desde una fecha. */
@@ -84,7 +90,9 @@ export function cxSyncDecision(race,manga,link,{now=new Date(),manual=false}={})
     const window={estimatedEndTimeUtc:timing.estimatedEndTimeUtc,windowStart:new Date(windowStart).toISOString(),windowEnd:new Date(windowEnd).toISOString(),temporalState:timing.temporalState};
     if(at<windowStart)return {...skip('Ventana aún no abierta'),...window};
     if(at>windowEnd)return {...skip('Ventana agotada; revisar pendientes',manga.resultsStatus!=='official'),...window};
-    if(intervalPending(manga,at,interval))return {...skip('Intervalo de categoría aún no vencido'),...window};
+    const arrivalLive=(acnLink||chronoraceXcoLink)&&manga.resultsStatus!=='official'&&at>=end-LIVE_ARRIVAL_BEFORE_MS&&at<=end+LIVE_ARRIVAL_AFTER_MS;
+    const effectiveInterval=arrivalLive?Math.min(interval,1):interval;
+    if(intervalPending(manga,at,effectiveInterval))return {...skip('Intervalo de categoría aún no vencido'),...window};
     return {due:true,reason:'Ventana de recogida activa',...window};
   }
 

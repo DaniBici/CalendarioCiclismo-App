@@ -13,6 +13,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.scaledByFont
 import app.calendariociclismo.android.ui.month.CalendarChampionshipsMark
 import app.calendariociclismo.android.ui.components.RoadFiltersMenu
 import app.calendariociclismo.android.util.RoadRaceFilter
@@ -85,6 +86,7 @@ import app.calendariociclismo.android.ui.calendar.CalendarNavigation
 import app.calendariociclismo.android.ui.calendar.CalendarStart
 import app.calendariociclismo.android.ui.components.CCCard
 import app.calendariociclismo.android.ui.components.CategoryBadge
+import app.calendariociclismo.android.ui.components.FemaleBadge
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.components.RouteLoadingView
@@ -598,7 +600,7 @@ private fun MonthPage(
             item(key = "header-$groupMonth") {
                 Text(
                     text = DateFormatting.formatMonthYear(year, groupMonth),
-                    style = CCText.S13,
+                    style = CCText.S12,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -699,12 +701,9 @@ private fun SeasonRowLayout(
     logo: @Composable () -> Unit,
     trailing: @Composable () -> Unit,
 ) {
-    val femaleColor = MaterialTheme.colorScheme.tertiary
     val femaleCd = stringResource(R.string.season_female_indicator_cd)
-    val nameText = buildAnnotatedString {
-        append(name)
-        if (showFemale) withStyle(SpanStyle(color = femaleColor)) { append(" \u2640") }
-    }
+    // Columna fija tabular de fecha a la izquierda (lámina 07 e iOS SeasonView).
+    val dateColWidth = 68.dp.scaledByFont(1.35f)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -712,40 +711,48 @@ private fun SeasonRowLayout(
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .heightIn(min = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (showFlag) CountryFlag(countryCode = countryCode)
-        // Hueco fijo del logo aunque la carrera no tenga: misma altura y mismo
-        // arranque del nombre en todas las filas, salvo las CN.
-        if (showLogo) Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { logo() }
-        Text(
-            text = nameText,
-            style = CCText.S14,
-            fontWeight = FontWeight.Medium,
-            textDecoration = if (cancelled) TextDecoration.LineThrough else null,
-            // Una sola línea por fila: el nombre se recorta antes que partir
-            // la fila en dos.
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { if (showFemale) contentDescription = "$name, $femaleCd" },
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Box(
+            modifier = Modifier.width(dateColWidth),
+            contentAlignment = Alignment.CenterStart,
         ) {
             if (dates.isNotEmpty()) {
                 Text(
                     text = dates,
-                    style = CCText.S13,
-                    fontWeight = FontWeight.SemiBold,
+                    style = CCText.S12.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    softWrap = false,
                 )
             }
-            CategoryBadge(category = category)
         }
+        // Hueco fijo del logo aunque la carrera no tenga: misma altura y mismo
+        // arranque del nombre en todas las filas, salvo las CN.
+        if (showLogo) Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { logo() }
+        if (showFlag) CountryFlag(countryCode = countryCode)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .semantics { if (showFemale) contentDescription = "$name, $femaleCd" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = name,
+                style = CCText.S14,
+                fontWeight = FontWeight.Medium,
+                textDecoration = if (cancelled) TextDecoration.LineThrough else null,
+                // Una sola línea por fila: el nombre se recorta antes que partir
+                // la fila en dos.
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (showFemale) FemaleBadge()
+        }
+        CategoryBadge(category = category)
         trailing()
     }
 }

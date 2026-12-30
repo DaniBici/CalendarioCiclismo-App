@@ -44,6 +44,26 @@ final class CyclocrossTests: XCTestCase {
         XCTAssertNotNil(vm[4].rankBadge)
     }
 
+    @MainActor
+    func testChasingGroupSameTimeCollapsesToSameTimeLabel() throws {
+        let input = """
+        [{"id":1,"raceId":"besancon","category":"WE","rank":1,"riderDisplay":"Zoe Backstedt","timeText":"0:47:47","timeSeconds":2867,"sortOrder":0},
+        {"id":2,"raceId":"besancon","category":"WE","rank":2,"riderDisplay":"Lucinda Brand","timeText":"0:48:21","gapText":"+0:34","timeSeconds":2901,"sortOrder":1},
+        {"id":3,"raceId":"besancon","category":"WE","rank":3,"riderDisplay":"Lison Desprez","timeText":"0:48:21","gapText":"+0:34","timeSeconds":2901,"sortOrder":2},
+        {"id":4,"raceId":"besancon","category":"WE","rank":4,"riderDisplay":"Axel Martineau","timeText":"0:50:20","gapText":"+2:33","timeSeconds":3020,"sortOrder":3},
+        {"id":5,"raceId":"besancon","category":"WE","rank":5,"riderDisplay":"Mathiz Tielens","timeText":"0:50:20","gapText":"+2:33","timeSeconds":3020,"sortOrder":4},
+        {"id":6,"raceId":"besancon","category":"WE","rank":6,"riderDisplay":"Tommaso Cingolani","timeText":"0:50:20","gapText":"+2:33","timeSeconds":3020,"sortOrder":5}]
+        """
+        let rows = try JSONDecoder().decode([CxResult].self, from: Data(input.utf8))
+        let vms = CyclocrossPresentation.resultRows(rows, matcher: UciResultsLogic.TeamMatcher(teams: []))
+        let es = UciResultsLogic.displayRows(vms, sameTimeLabel: "m.t.")
+        XCTAssertEqual(es.map(\.value), ["47:47", "+34\"", "m.t.", "+2'33\"", "m.t.", "m.t."])
+        XCTAssertEqual(es.map(\.kind), [.winnerTime, .gap, .sameTime, .gap, .sameTime, .sameTime])
+        let en = UciResultsLogic.displayRows(vms, sameTimeLabel: "s.t.")
+        XCTAssertEqual(en[2].value, "s.t.")
+        XCTAssertEqual(en[4].value, "s.t.")
+    }
+
     func testResultsKeepTextBibsBigIntegersUnknownBonusesAndDurationsOver24Hours() throws {
         let text = """
         {"id":9007199254740993,"raceId":"cx-1","category":"ME","bib":"A12","riderDisplay":"Corredor local","sortOrder":0,"timeSeconds":90061,"bonusSeconds":null,"irm":"DF"}

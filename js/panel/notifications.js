@@ -9,11 +9,41 @@ import {
 import { confirmDialog } from '../components/dialog.js';
 import { cxAllRows } from '../services/cx-data.js';
 import { cxDateInSeason } from '../cx/season.js';
-import { panelState } from './state.js';
+import { fetchAllRows } from '../services/paged-query.js';
 import { MARKET_SEASON } from './constants.js';
 import { formatCount, showToast, toSlug, uciRankSimple } from './helpers.js';
 import { getAuthHeaders, R2_PUBLIC_BASE, r2PutObject } from './uploads.js';
-import { ensureRaceYearLoaded } from './agenda.js';
+
+// Carreras de carretera para los destinos del aviso. Antes vivían en la
+// agenda de Resultados; aquí solo hacen falta el año en curso y el siguiente.
+const pushRaces = [];
+const loadedPushYears = new Set();
+const loadingPushYears = new Map();
+
+async function ensureRaceYearLoaded(year) {
+  const normalizedYear = Number(year);
+  if (!Number.isInteger(normalizedYear)) return [];
+  if (loadedPushYears.has(normalizedYear)) {
+    return pushRaces.filter(race => Number(race.year) === normalizedYear);
+  }
+  if (loadingPushYears.has(normalizedYear)) return loadingPushYears.get(normalizedYear);
+  const request = fetchAllRows(() => supabase
+    .from('races')
+    .select('id,name,countryCode,year,uciCategory,startlistImportedAt')
+    .eq('year', normalizedYear)
+    .order('id'), 2000)
+    .then(rows => {
+      for (let i = pushRaces.length - 1; i >= 0; i--) {
+        if (Number(pushRaces[i].year) === normalizedYear) pushRaces.splice(i, 1);
+      }
+      pushRaces.push(...rows);
+      loadedPushYears.add(normalizedYear);
+      return rows;
+    })
+    .finally(() => loadingPushYears.delete(normalizedYear));
+  loadingPushYears.set(normalizedYear, request);
+  return request;
+}
 
 // ═════════════════════════════════════════════════════════════════
 //  VISTA DE NOTIFICACIONES PUSH
@@ -27,7 +57,7 @@ async function fillCxRaceSelect(client, node, { isCurrent = () => true } = {}) {
     .sort((a, b) => b.dateKey.localeCompare(a.dateKey) || a.name.localeCompare(b.name));
   if (!isCurrent()) return;
   node.innerHTML = '<option value="">Seleccionar carrera CX</option>'
-    + rows.map(r => `<option value="${esc(r.id)}">${esc(`${r.dateKey} · ${r.name} · ${r.seasonKey}`)}</option>`).join('');
+    + rows.map(r => `<option value="${esc(r.id)}">${esc(`${r.dateKey} | ${r.name} | ${r.seasonKey}`)}</option>`).join('');
 }
 
 const SEND_PUSH_FN = `${SUPABASE_URL}/functions/v1/send-push`;
@@ -340,7 +370,7 @@ export async function setupNotificationsView() {
   function populatePushRaceList(query) {
     const q = (query || '').toLowerCase();
     const year = new Date().getFullYear();
-    let filtered = panelState.allRaces.filter(r => [year, year + 1].includes(Number(r.year || year)));
+    let filtered = pushRaces.filter(r => [year, year + 1].includes(Number(r.year || year)));
     if (q) filtered = filtered.filter(r => r.name?.toLowerCase().includes(q));
     filtered.sort((a, b) => uciRankSimple(a.uciCategory) - uciRankSimple(b.uciCategory)
       || Number(a.year || year) - Number(b.year || year));
@@ -427,12 +457,22 @@ export async function setupNotificationsView() {
     const teamLabel = document.getElementById('push-teamSelectorLabel');
     if (teamLabel) teamLabel.textContent = t === 'teamPage' ? 'Equipo (ficha)' : 'Equipo (Mercado de Fichajes)';
     if (t === 'race' || stageLike) {
+      const year = new Date().getFullYear();
       populatePushRaceList('');
-      void ensureRaceYearLoaded(new Date().getFullYear() + 1)
+      void Promise.all([ensureRaceYearLoaded(year), ensureRaceYearLoaded(year + 1)])
         .then(() => { if (typeSelect.value === t) populatePushRaceList(raceSearch.value); })
-        .catch(error => console.warn('[push] Carreras de la temporada siguiente:', error));
+        .catch(error => console.warn('[push] Carreras para el aviso:', error));
     }
-    if (t === 'startlist') populatePushStartlistRaceList('');
+    if (t === 'startlist') {
+      populatePushStartlistRaceList('');
+      void ensureRaceYearLoaded(new Date().getFullYear())
+        .then(() => {
+          if (typeSelect.value === 'startlist') {
+            populatePushStartlistRaceList(document.getElementById('push-startlistSearch')?.value || '');
+          }
+        })
+        .catch(error => console.warn('[push] Carreras con inscritos:', error));
+    }
     if (isTeamLike) populatePushTeamList(teamSearch.value);
     if (t === 'rider') populatePushRiderList(riderSearch.value);
     // Resetear el selector de jornada al cambiar de tipo stage-like.
@@ -472,7 +512,7 @@ export async function setupNotificationsView() {
           : rd.dateKey;
         const route = [rd.startLocation, rd.finishLocation].filter(Boolean).join(' → ');
         const typeLabel = stageLabel(rd.primaryType);
-        return `<option value="${esc(rd.id)}">${esc(label)} · ${esc(rd.dateKey)}${route ? ` · ${esc(route)}` : ''}${typeLabel ? ` · ${esc(typeLabel)}` : ''}</option>`;
+        return `<option value="${esc(rd.id)}">${esc(label)} | ${esc(rd.dateKey)}${route ? ` | ${esc(route)}` : ''}${typeLabel ? ` | ${esc(typeLabel)}` : ''}</option>`;
       }).join('');
     } catch (err) {
       stageSelect.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
@@ -483,7 +523,7 @@ export async function setupNotificationsView() {
   function populatePushStartlistRaceList(query) {
     const q = (query || '').toLowerCase();
     const year = new Date().getFullYear();
-    let filtered = panelState.allRaces.filter(r => (r.startlistImportedAt != null) && (r.year || year) === year);
+    let filtered = pushRaces.filter(r => (r.startlistImportedAt != null) && (r.year || year) === year);
     if (q) filtered = filtered.filter(r => r.name?.toLowerCase().includes(q));
     filtered.sort((a, b) => uciRankSimple(a.uciCategory) - uciRankSimple(b.uciCategory));
     const sel = document.getElementById('push-deepLinkStartlist');
@@ -623,7 +663,7 @@ async function _loadPushDebugDevices() {
       if (r.language) flags.push(r.language.toUpperCase());
       if (r.region)   flags.push(r.region);
       if (isActive === false) flags.push('inactivo');
-      const label = `…${tail} · ${flags.join(' · ')} · ${dateStr}`;
+      const label = `…${tail} | ${flags.join(' | ')} | ${dateStr}`;
       const opt = document.createElement('option');
       opt.value = token;
       opt.textContent = label;
@@ -1139,7 +1179,7 @@ async function loadPushHistory() {
           <div class="u-fw-600 u-fs-3">${esc(n.title)}${platformsBadge}</div>
           ${n.subtitle ? `<div class="u-fs-2 u-c-muted">${esc(n.subtitle)}</div>` : ''}
           ${n.category === 'cyclocross' ? `<div class="u-fs-2 u-c-muted">${esc(cxPushAudienceLabel(n.cxRaceId))}</div>` : ''}
-          <div class="u-fs-1 u-c-dim u-mt-025">${date} · ${formatCount(n.recipientCount)} destinatarios${dlLabel}</div>
+          <div class="u-fs-1 u-c-dim u-mt-025">${date}<span class="sep" aria-hidden="true">|</span>${formatCount(n.recipientCount)} destinatarios${dlLabel}</div>
         </div>
       </div>`;
     }).join('');

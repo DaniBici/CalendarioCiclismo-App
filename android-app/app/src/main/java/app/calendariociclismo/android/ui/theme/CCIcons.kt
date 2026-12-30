@@ -107,6 +107,8 @@ object CCIcons {
     val AssetPorts: ImageVector by lazy { icon("AssetPorts", 0, "m8 3-4 4 4 4", "m16 3 4 4-4 4", "M4,7 L20,7", "m8 17-4 4 4 4", "m16 17 4 4-4 4", "M4,21 L20,21") }
     val AssetSterrato: ImageVector by lazy { icon("AssetSterrato", 0, "M11.5,15 A4.5 3 0 1 1 2.5,15 A4.5 3 0 1 1 11.5,15 Z", "M21,15 A4 2.8 0 1 1 13,15 A4 2.8 0 1 1 21,15 Z", "M17,9 A4.5 3 0 1 1 8,9 A4.5 3 0 1 1 17,9 Z") }
     // Próximas: reloj (Horarios / botón Hoy) y recorrido (puntos unidos, Lucide `route`).
+    // Alineación del equipo en Calendario previsto: Lucide `users`.
+    val Users: ImageVector by lazy { icon("Users", 0, "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M13,7 A4 4 0 1 1 5,7 A4 4 0 1 1 13,7 Z", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75") }
     val Clock: ImageVector by lazy { icon("Clock", 0, "M22,12 A10 10 0 1 1 2,12 A10 10 0 1 1 22,12 Z", "M12 6v6l4 2") }
     val Route: ImageVector by lazy { icon("Route", 0, "M9,19 A3 3 0 1 1 3,19 A3 3 0 1 1 9,19 Z", "M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15", "M21,5 A3 3 0 1 1 15,5 A3 3 0 1 1 21,5 Z") }
     // Tiempo: los iconos de la columna «Tiempo» de la web (`PATHS` de js/stage/weather.js).

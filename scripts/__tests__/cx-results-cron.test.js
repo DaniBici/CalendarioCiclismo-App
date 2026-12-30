@@ -93,6 +93,29 @@ describe('recogida CX sin inferir publicación ni identidades',()=>{
     const unchanged=await collectCxRace(collectorClient([context],{unchanged:true}),context.race.id,{now,fetchCompetition:async()=>document});
     expect(unchanged.rowsChanged).toBe(0);expect(unchanged.imported[0]).toMatchObject({status:'official',unchanged:true});
   });
+  it('no sobrescribe con DataRide una manga ya oficial de chronorace_xco, ni siquiera ante cierre concurrente',async()=>{
+    const {context,document}=fixture();
+    Object.assign(context.categories[0],{resultsProvider:'chronorace_xco',resultsStatus:'official'});
+    const client=collectorClient([context]);let calls=0;
+    const kept=await collectCxRace(client,context.race.id,{now,fetchCompetition:async()=>{calls++;return document;}});
+    expect(kept).toMatchObject({status:'ok',rowsFound:0,rowsChanged:0,reviews:[]});
+    expect(kept.skipped[0].reason).toContain('Chronorace');
+    expect(calls).toBe(0);expect(client.ingests).toHaveLength(0);
+
+    // Con otra manga pendiente, solo pide la pendiente y protege la que cierre Chronorace durante la red.
+    const mixed=fixture('mixed');
+    Object.assign(mixed.context.categories[0],{resultsProvider:'chronorace_xco',resultsStatus:'official'});
+    mixed.context.categories.push({...fixture('mixed').context.categories[0],category:'WE'});
+    mixed.document.categories.push({...mixed.document.categories[0],category:'WE'});
+    const freshMixed=structuredClone(mixed.context);
+    Object.assign(freshMixed.categories[1],{resultsProvider:'chronorace_xco',resultsStatus:'official'});
+    const concClient=collectorClient([mixed.context,freshMixed]);let requested;
+    const conc=await collectCxRace(concClient,'mixed',{now,fetchCompetition:async options=>{requested=options;return mixed.document;}});
+    expect(requested.categories).toEqual(['WE']);
+    expect(conc).toMatchObject({status:'ok',rowsChanged:0,reviews:[]});
+    expect(conc.skipped.map(item=>item.category)).toEqual(['ME','WE']);
+    expect(concClient.ingests).toHaveLength(0);
+  });
 });
 
 // Las sentencias propias de la pasada llegan en un orden fijo: candidatos, bloqueo
@@ -339,6 +362,72 @@ describe('recogida CX desde ACN Timing',()=>{
       expect(fitClient.ingests).toHaveLength(1);
     }
   });
+  it('publica live de meta provisional solo con llegadas completas y al estabilizarse importa la tabla completa',async()=>{
+    const {context}=acnFixture('live-finish');context.link=null;
+    context.categories[0].durationMinutes=60;
+    context.riders.men.push(
+      {id:'rider-2',firstName:'B',lastName:'Segundo',nationality:'BE',birthDate:'2000-01-01',verified:true},
+      {id:'rider-3',firstName:'C',lastName:'Tercero',nationality:'NL',birthDate:'2000-01-01',verified:true},
+      {id:'rider-4',firstName:'D',lastName:'Doblado',nationality:'FR',birthDate:'2000-01-01',verified:true},
+      {id:'rider-5',firstName:'E',lastName:'Retirado',nationality:'IT',birthDate:'2000-01-01',verified:true},
+    );
+    const event={EventId:2156533144205845,Title:'Superprestige - Zolder',Location:'Zolder',Country:'BEL',StartDate:'2026-11-01T00:00:00',EndDate:'2026-11-01T00:00:00'};
+    const makeFetch=(updatedAt,rows)=>async()=>({event,ctx:'20261101_hg',eventDate:'2026-11-01',skipped:[],
+      tables:[{category:'ME',key:'RES31',groupId:'1_31',name:'Men Elite',
+        table:{Version:ticks(updatedAt),TableDefinition:{Columns:acnColumns},Groups:[{SlaveRows:rows}]}}]});
+
+    // Pasada 1 (30 s desde última actualización): 2 llegadas en vuelta 9 (58:23) + 2 transitorios -1 LAP + 1 DNF.
+    const pass1Rows=[
+      ['1.',1,'<b>PRUEBA A</b><br/><font size="-2">10000000001 - TEAM A</font>','flags/esp.png','9','<b>58:23</b><br/>-'],
+      ['2.',2,'<b>SEGUNDO B</b><br/><font size="-2">10000000002 - TEAM B</font>','flags/bel.png','9','<b>58:42</b><br/>+0:19'],
+      ['3.',3,'<b>TERCERO C</b><br/><font size="-2">10000000003 - TEAM C</font>','flags/ned.png','8','<b>-1 LAP</b><br/>'],
+      ['4.',4,'<b>DOBLADO D</b><br/><font size="-2">10000000004 - TEAM D</font>','flags/fra.png','8','<b>-1 LAP</b><br/>'],
+      ['',5,'<b>RETIRADO E</b><br/><font size="-2">10000000005 - TEAM E</font>','flags/ita.png','4','<b>DNF</b><br/>'],
+    ];
+    const client1=collectorClient([context]);
+    const live1=await collectCxAcnRace(client1,'live-finish',{now,fetchTables:makeFetch('2026-11-01T14:49:30Z',pass1Rows)});
+    expect(live1).toMatchObject({provider:'acn',status:'ok',rowsFound:2,rowsMatched:2,rowsChanged:2,reviews:[]});
+    expect(live1.pending[0].reason).toContain('live de meta');
+    expect(client1.ingests).toHaveLength(1);
+    expect(client1.ingests[0].status).toBe('provisional');
+    expect(client1.ingests[0].imports[0].evidence).toMatchObject({partial:true,lockAutomatic:false});
+    expect(client1.ingests[0].imports[0].rows.map(r=>[r.rank,r.timeSeconds,r.irm])).toEqual([[1,'3503',null],[2,'3522',null]]);
+
+    // Pasada 2 (1 min después): entra el 3.º en meta; se vuelve a publicar provisional con 3 filas sin LAP ni DNF.
+    const pass2Rows=[
+      pass1Rows[0],pass1Rows[1],
+      ['3.',3,'<b>TERCERO C</b><br/><font size="-2">10000000003 - TEAM C</font>','flags/ned.png','9','<b>58:50</b><br/>+0:27'],
+      pass1Rows[3],pass1Rows[4],
+    ];
+    const ctxAfter1=structuredClone(context);
+    Object.assign(ctxAfter1.categories[0],{resultsProvider:'acn',resultsStatus:'provisional'});
+    const client2=collectorClient([ctxAfter1]);
+    const live2=await collectCxAcnRace(client2,'live-finish',{now:new Date('2026-11-01T14:51:00Z'),fetchTables:makeFetch('2026-11-01T14:50:40Z',pass2Rows)});
+    expect(live2).toMatchObject({status:'ok',rowsFound:3,rowsChanged:3});
+    expect(client2.ingests[0].imports[0].rows).toHaveLength(3);
+    expect(client2.ingests[0].imports[0].evidence).toMatchObject({partial:true,lockAutomatic:false});
+
+    // Pasada 3 (>= 2 min sin cambios): importa la tabla completa con doblados y DNF, sin marca partial.
+    const client3=collectorClient([ctxAfter1]);
+    const final=await collectCxAcnRace(client3,'live-finish',{now:new Date('2026-11-01T14:53:00Z'),fetchTables:makeFetch('2026-11-01T14:50:40Z',pass2Rows)});
+    expect(final).toMatchObject({status:'ok',rowsFound:5,rowsChanged:5,pending:[]});
+    expect(client3.ingests[0].status).toBe('provisional');
+    expect(client3.ingests[0].imports[0].evidence.partial).toBeUndefined();
+    expect(client3.ingests[0].imports[0].rows.map(r=>[r.rank,r.irm])).toEqual([[1,null],[2,null],[3,null],[4,'LAP'],[null,'DNF']]);
+
+    // Protecciones: en modo live nunca sobrescribe oficial ni bloqueada.
+    const locked=structuredClone(context);locked.categories[0].resultsLockedAt=now.toISOString();
+    const lockedClient=collectorClient([locked]);
+    expect((await collectCxAcnRace(lockedClient,'live-finish',{now,fetchTables:makeFetch('2026-11-01T14:49:30Z',pass1Rows)})).status).toBe('skipped');
+    expect(lockedClient.ingests).toHaveLength(0);
+
+    const officialConcurrent=structuredClone(context);
+    Object.assign(officialConcurrent.categories[0],{resultsProvider:'dataride',resultsStatus:'official'});
+    const concClient=collectorClient([context,officialConcurrent]);
+    const conc=await collectCxAcnRace(concClient,'live-finish',{now,fetchTables:makeFetch('2026-11-01T14:49:30Z',pass1Rows)});
+    expect(conc.skipped[0].reason).toContain('DataRide');
+    expect(concClient.ingests).toHaveLength(0);
+  });
   it('una carrera solo con enlace de cronometraje se recoge por ACN desde collectCxRace',async()=>{
     const {context,fetchTables}=acnFixture('only-acn');context.link=null;
     const client=collectorClient([context]);let dataRide=0;
@@ -509,7 +598,9 @@ function chronoraceXcoFixture(id='own-xco'){
   context.categories.push({...context.categories[0],category:'WJ',startTimeUtc:'2025-11-09T14:30:00Z'});
   context.timingLink={raceId:id,provider:'chronorace_xco',ctx:'20251108_uec',categoryKeys:{},
     syncEnabled:true,syncStartOffsetMinutes:-20,syncStopOffsetMinutes:180,syncIntervalMinutes:1};
-  const me=read('me'),wj=read('wj');wj.overview.Status='Running';
+  const me=read('me'),wj=read('wj');
+  wj.overview.Status='Running';wj.overview.AllPassed=false;wj.overview.FirstFinished=false;
+  for(const row of wj.overview.OverviewData)row.LapDetails=(row.LapDetails||[]).filter(lap=>lap.LapNr<wj.overview.MaxLaps);
   const urls=[];
   const fetchJson=async url=>{urls.push(url);
     if(url.includes('/dh?key=cms'))return read('tree');
@@ -547,6 +638,48 @@ describe('recogida CX desde el visor UCI de Chronorace',()=>{
     const only=chronoraceXcoFixture('only');const client=collectorClient([only.context]);let acn=0;
     const value=await collectCxRace(client,'only',{now:at,fetchJson:only.fetchJson,fetchTables:async()=>{acn++;}});
     expect(value).toMatchObject({provider:'chronorace_xco',rowsFound:27});expect(acn).toBe(0);
+  });
+  it('publica live de meta provisional cuando el líder cruza MaxLaps, cierra oficial al terminar y nunca degrada oficial ni bloqueada',async()=>{
+    const read=name=>JSON.parse(readFileSync(new URL(`./fixtures/chronorace-xco-uec-2025-${name}.json`,import.meta.url),'utf8'));
+    const liveFixture=chronoraceXcoFixture('live-xco');
+    liveFixture.context.categories=[liveFixture.context.categories[0]];
+    const arrivals=read('me');
+    arrivals.overview.Status='Arrivals';arrivals.overview.AllPassed=false;
+    for(const row of arrivals.overview.OverviewData.slice(10))row.LapDetails=(row.LapDetails||[]).filter(lap=>lap.LapNr<arrivals.overview.MaxLaps);
+    const fetchArrivals=async url=>url.includes('/dh?key=cms')?read('tree'):url.includes('/overview/')?arrivals.overview:arrivals.registration;
+
+    const liveClient=collectorClient([liveFixture.context]);
+    const live=await collectCxChronoraceXcoRace(liveClient,'live-xco',{now:at,fetchJson:fetchArrivals});
+    expect(live).toMatchObject({provider:'chronorace_xco',rowsFound:10,rowsChanged:10});
+    expect(live.pending[0].reason).toContain('live de meta');
+    expect(liveClient.ingests).toHaveLength(1);
+    expect(liveClient.ingests[0].status).toBe('provisional');
+    expect(liveClient.ingests[0].imports[0].rows).toHaveLength(10);
+    expect(liveClient.ingests[0].imports[0].evidence).toMatchObject({partial:true,lockAutomatic:false});
+    expect(liveClient.ingests[0].imports[0].evidence.officialReviewed).toBeUndefined();
+
+    // Cuando cierra (Status=Finished && AllPassed), promueve a official con todas las filas (incluyendo R80 y DNS).
+    const afterLive=structuredClone(liveFixture.context);
+    Object.assign(afterLive.categories[0],{resultsProvider:'chronorace_xco',resultsStatus:'provisional'});
+    const closeClient=collectorClient([afterLive]);
+    const closed=await collectCxChronoraceXcoRace(closeClient,'live-xco',{now:new Date('2025-11-09T15:15:00Z'),fetchJson:liveFixture.fetchJson});
+    expect(closed).toMatchObject({provider:'chronorace_xco',rowsFound:27,rowsChanged:27});
+    expect(closeClient.ingests[0].status).toBe('official');
+    expect(closeClient.ingests[0].imports[0].evidence).toMatchObject({officialReviewed:true});
+    expect(closeClient.ingests[0].imports[0].evidence.partial).toBeUndefined();
+
+    // Una lectura live nunca degrada una categoría ya oficial (ni siquiera de chronorace_xco) ni una bloqueada.
+    const alreadyOfficial=structuredClone(liveFixture.context);
+    Object.assign(alreadyOfficial.categories[0],{resultsProvider:'chronorace_xco',resultsStatus:'official'});
+    const offClient=collectorClient([alreadyOfficial]);
+    const kept=await collectCxChronoraceXcoRace(offClient,'live-xco',{now:at,fetchJson:fetchArrivals});
+    expect(kept.skipped[0].reason).toContain('no los degrada');
+    expect(offClient.ingests).toHaveLength(0);
+
+    const locked=structuredClone(liveFixture.context);locked.categories[0].resultsLockedAt=at.toISOString();
+    const lockedClient=collectorClient([locked]);
+    expect((await collectCxChronoraceXcoRace(lockedClient,'live-xco',{now:at,fetchJson:fetchArrivals})).status).toBe('skipped');
+    expect(lockedClient.ingests).toHaveLength(0);
   });
 });
 

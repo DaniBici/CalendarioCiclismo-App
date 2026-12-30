@@ -14,8 +14,8 @@ import { buildRiderIndex, prepareEntries, searchEntries } from '../services/sear
 const ALCANCE = crearAlcance({
   season: 2027,
   teams: [
-    { teamId: 'uae', slug: 'uae-team-emirates-xrg', name: 'UAE Team Emirates XRG', category: 'WT', gender: 'male' },
-    { teamId: 'mov-we', slug: 'movistar-team-we', name: 'Movistar Team', category: 'WWT', gender: 'female' },
+    { teamId: 'uae', slug: 'uae-team-emirates-xrg-2027', name: 'UAE Team Emirates XRG', category: 'WT', gender: 'male' },
+    { teamId: 'mov-we', slug: 'movistar-team-we-2027', name: 'Movistar Team', category: 'WWT', gender: 'female' },
   ],
   riders: ['pogacar-tadej', 'van-der-poel-mathieu'],
 });
@@ -34,8 +34,8 @@ describe('enlaces a Equipos y Corredores (6.0)', () => {
     expect(riderLinkUrl('pogacar-tadej')).toBeNull();
 
     setLinkAlcance(ALCANCE);
-    expect(teamLinkUrl('uae')).toBe('/equipos/uae-team-emirates-xrg/');
-    expect(teamLinkUrl({ id: 'uae' })).toBe('/equipos/uae-team-emirates-xrg/');
+    expect(teamLinkUrl('uae')).toBe('/equipos/uae-team-emirates-xrg-2027/');
+    expect(teamLinkUrl({ id: 'uae' })).toBe('/equipos/uae-team-emirates-xrg-2027/');
     expect(teamLinkUrl('equipo-continental')).toBeNull();
     expect(riderLinkUrl('pogacar-tadej')).toBe('/corredores/pogacar-tadej/');
     expect(riderLinkUrl('corredor-retirado')).toBeNull();
@@ -63,35 +63,49 @@ describe('enlaces a Equipos y Corredores (6.0)', () => {
     };
 
     const html = inscritosHtml(RACE, data);
-    expect(html).toContain('href="/equipos/uae-team-emirates-xrg/"');
+    expect(html).toContain('href="/equipos/uae-team-emirates-xrg-2027/"');
     expect(html).toContain('href="/corredores/pogacar-tadej/"');
     expect(html).not.toContain('href="/corredores/sin-ficha/"');
     expect(html).not.toContain('href="/equipos/cont/"');
 
     const placeholder = inscritosHtml(RACE, { ...data, raceDays: [] });
-    expect(placeholder).toContain('href="/equipos/uae-team-emirates-xrg/"');
+    expect(placeholder).toContain('href="/equipos/uae-team-emirates-xrg-2027/"');
     expect(placeholder).toContain('href="/corredores/pogacar-tadej/"');
     expect(placeholder).not.toContain('href="/corredores/sin-ficha/"');
     expect(placeholder).not.toContain('href="/equipos/cont/"');
     expect(placeholder).not.toContain('/competicion/');
   });
 
-  it('ordenSalidaHtml enlaza corredor y equipo dentro de alcance', () => {
+  it('ordenSalidaHtml enlaza corredor (vía globalRiderIds) y equipo (incl. edición especial y móvil/CRE)', () => {
     setLinkAlcance(ALCANCE);
     const { html } = ordenSalidaHtml({
       rd: { id: 'd1', raceId: 'race-1', slug: 'etapa-1', dateKey: '2027-07-01', stageNumber: 1, primaryType: 'itt', timezone: 'Europe/Madrid' },
       race: RACE,
       entries: [
-        { dorsal: 1, riderId: 'pogacar-tadej', riderName: 'Tadej Pogačar', teamName: 'UAE Team Emirates XRG', countryCode: 'SI', startTime: '14:00:00' },
-        { dorsal: 2, riderId: 'sin-ficha', riderName: 'Juan Nadie', teamName: 'Continental FC', countryCode: 'ES', startTime: '14:01:00' },
+        { dorsal: 1, riderId: 'sl_row_1', riderName: 'Tadej Pogačar', teamName: 'UAE Team Emirates XRG', countryCode: 'SI', startTime: '14:00:00' },
+        { dorsal: 2, riderId: 'sl_row_2', riderName: 'Juan Nadie', teamName: 'Continental FC', countryCode: 'ES', startTime: '14:01:00' },
       ],
+      globalRiderIds: new Map([['sl_row_1', 'pogacar-tadej']]),
       startlistRows: [
-        { teamName: 'UAE Team Emirates XRG', teamId: 'uae', team: { id: 'uae', name: 'UAE Team Emirates XRG' } },
+        { teamName: 'UAE Team Emirates XRG', teamId: 'uae_tour', team: { id: 'uae_tour', parentTeamId: 'uae', name: 'UAE Team Emirates XRG' } },
       ],
     });
     expect(html).toContain('href="/corredores/pogacar-tadej/"');
-    expect(html).toContain('href="/equipos/uae-team-emirates-xrg/"');
-    expect(html).not.toContain('/corredores/sin-ficha/');
+    expect(html).toContain('href="/equipos/uae-team-emirates-xrg-2027/"');
+    expect(html).toMatch(/class="so-rider-team"[^>]*>.*?href="\/equipos\/uae-team-emirates-xrg-2027\/"/);
+    expect(html).not.toContain('/corredores/sl_row_2/');
+
+    const ttt = ordenSalidaHtml({
+      rd: { id: 'd2', raceId: 'race-1', slug: 'etapa-2', dateKey: '2027-07-02', stageNumber: 2, primaryType: 'ttt', timezone: 'Europe/Madrid' },
+      race: RACE,
+      entries: [
+        { dorsal: 0, teamName: 'UAE Team Emirates XRG', startTime: '17:05:00' },
+      ],
+      startlistRows: [
+        { teamName: 'UAE Team Emirates XRG', teamId: 'uae_tour', team: { id: 'uae_tour', parentTeamId: 'uae', name: 'UAE Team Emirates XRG' } },
+      ],
+    });
+    expect(ttt.html).toContain('href="/equipos/uae-team-emirates-xrg-2027/"');
   });
 
   it('rankingBodyHtml enlaza los equipos del ránking UCI que tienen ficha', () => {
@@ -100,7 +114,7 @@ describe('enlaces a Equipos y Corredores (6.0)', () => {
       { gender: 'male', rank: 1, teamId: 'uae', teamCategory: 'WT', displayName: 'UAE Team Emirates XRG', sourceName: 'UAE', countryCode: 'AE', points: 25000, seasonYear: 2027 },
       { gender: 'male', rank: 2, teamId: 'fuera', teamCategory: 'CT', displayName: 'Team Fuera', sourceName: 'FUERA', countryCode: 'ES', points: 1000, seasonYear: 2027 },
     ], 'male', false);
-    expect(html).toContain('href="/equipos/uae-team-emirates-xrg/"');
+    expect(html).toContain('href="/equipos/uae-team-emirates-xrg-2027/"');
     expect(html).not.toContain('/equipos/fuera/');
   });
 
@@ -160,7 +174,7 @@ describe('enlaces a Equipos y Corredores (6.0)', () => {
       ],
     };
     const html = teamViewHtml(market, 'uae', [], { rosterError: false, squadOrder: 'contract' });
-    expect(html).toContain('href="/equipos/uae-team-emirates-xrg/"');
+    expect(html).toContain('href="/equipos/uae-team-emirates-xrg-2027/"');
     expect(html).toContain('tr-row--stretched');
     expect(html).toContain('class="tr-row__cover"');
     expect(html).toContain('href="/corredores/pogacar-tadej/"');

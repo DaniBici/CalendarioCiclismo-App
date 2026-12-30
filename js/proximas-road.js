@@ -12,13 +12,13 @@ import {countryFlag} from './shared/countries.js';
 import {categoryBadge} from './shared/uci-category.js';
 import {raceUrl,jornadaUrl,perfilUrl,startlistUrl,startOrderUrl,placeholderStartlistUrl} from './shared/urls.js';
 import {t} from './i18n.js';
-import {roadSpan,roadMaterials,roadStandings,startOrderDay,isStageRace,liveDays,stagesOnDate} from './services/proximas-road.js';
+import {roadSpan,roadMaterials,roadStandings,roadVideoDay,startOrderDay,isStageRace,liveDays,stagesOnDate} from './services/proximas-road.js';
 import {proximasHtml,esc,spanText} from './proximas-html.js';
 
 const CHAMPIONSHIP=['CN','CC','WC','JO','JC','JR'];
 const flagIsLogo=race=>!race.logoUrl&&CHAMPIONSHIP.includes(race.uciCategory);
 const showsFlag=race=>!race.hideFlag&&!!race.countryCode;
-const flagLogo=race=>{const url=flagIconUrl(String(race.countryCode||'').toLowerCase());return url?`<img class="prox-flag-logo flag-img--outlined" src="${esc(url)}" alt="" loading="lazy" decoding="async">`:'';};
+const flagLogo=race=>{const url=flagIconUrl(String(race.countryCode||'').toLowerCase());return url?`<img class="prox-flag-logo flag-img--outlined" width="28" height="21" src="${esc(url)}" alt="" loading="lazy" decoding="async">`:'';};
 const smallFlag=race=>showsFlag(race)?countryFlag(race.countryCode,{outline:true}):'';
 
 function logoSlot(race) {
@@ -31,7 +31,7 @@ const dayStagesText=list=>list.every(({n})=>n!==0)
   ?`${t('stage.stage')} ${list.map(({n,suffix})=>`${n}${suffix}`).join('/')}`
   :list.map(({n,suffix})=>stageLabel(n,suffix)).join('/');
 
-function roadAdapter(lang) {
+function roadAdapter(lang,currentToday='') {
   const en=lang==='en';
   const name=race=>(en&&race.nameEn)||race.name||'';
   // Una sola jornada: la ficha de la jornada; varias: la de la competición.
@@ -61,31 +61,58 @@ function roadAdapter(lang) {
     const daySlug=last&&(en?(last.slugEn||last.slug):last.slug);
     return daySlug&&daySlug.startsWith(`${raceSlug}-`)?`${base}${encodeURIComponent(daySlug.slice(raceSlug.length+1))}/`:base;
   };
-  // TV y Vídeos llevan a lo mismo: la jornada si es una sola, la prueba si tiene varias.
+  // Vídeos (y fallback sin jornadas): la jornada si es una sola, la prueba si tiene varias.
   const dayOrRace=race=>single(race)?jornadaUrl(single(race)):raceUrl(openTarget(race));
-  // En una prueba por etapas, el material lleva a la jornada que lo tiene: la
-  // siguiente desde hoy o, si ya pasó, la última que lo tenga. TV y perfil
-  // aterrizan en su panel (#tv, #pfeProfile).
+  // En una prueba por etapas:
+  // - Perfil solo lleva a la jornada cuando hoy es día de carrera (con perfil);
+  //   en pruebas de un día abre siempre su perfil.
+  // - TV nunca abre la competición: lleva a la jornada en curso si hoy es día
+  //   de competición con TV, a la primera jornada pendiente con TV si aún no se
+  //   ha disputado (o en día de descanso) y, en pruebas de un día, siempre a su
+  //   única jornada (#tv).
   const todayKey=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
-  const materialDay=(race,pick)=>{
-    const list=days(race).filter(pick).sort((a,b)=>
-      String(a.dateKey||'').localeCompare(String(b.dateKey||''))||String(a.id).localeCompare(String(b.id)));
-    const today=todayKey(),now=Date.now();
-    // Dobles sectores: el día de hoy lleva al sector cuya meta (+30 min) aún no ha pasado.
-    const todays=list.filter(day=>day.dateKey===today);
-    const live=todays.find(day=>{const end=Date.parse(day.estimatedFinishTimeUtc);return !Number.isFinite(end)||end+30*60000>=now;});
-    return live||todays.at(-1)||list.find(day=>String(day.dateKey||'')>=today)||list.at(-1)||null;
+  const sortDays=list=>[...list].sort((a,b)=>
+    String(a.dateKey||'').localeCompare(String(b.dateKey||''))
+    ||((a.stageNumber??0)-(b.stageNumber??0))
+    ||String(a.id).localeCompare(String(b.id)));
+  const materialDay=(race,pick,{allowUpcoming=false}={})=>{
+    const list=sortDays(days(race).filter(pick));
+    const today=currentToday||todayKey(),now=Date.now();
+    const todayDays=list.filter(day=>day.dateKey===today);
+    if(todayDays.length){
+      // Dobles sectores y etapas de hoy ya terminadas: prioriza las pendientes sin clasificación.
+      const pendingToday=todayDays.filter(day=>!day.hasResults);
+      const live=pendingToday.find(day=>{const end=Date.parse(day.estimatedFinishTimeUtc);return !Number.isFinite(end)||end+30*60000>=now;});
+      const chosen=live||pendingToday.at(-1);
+      if(chosen)return chosen;
+      if(allowUpcoming){
+        const nextPending=list.find(day=>!day.hasResults&&String(day.dateKey||'')>today);
+        if(nextPending)return nextPending;
+      }
+      return todayDays.at(-1);
+    }
+    const one=single(race);
+    if(one&&pick(one))return one;
+    if(allowUpcoming){
+      return list.find(day=>!day.hasResults&&String(day.dateKey||'')>today)
+        ||list.find(day=>String(day.dateKey||'')>=today)
+        ||list.at(-1)
+        ||null;
+    }
+    return null;
   };
-  const tvDay=race=>materialDay(race,day=>['confirmed_time','confirmed_notime'].includes(day.tvStatus));
-  const routeDay=race=>materialDay(race,day=>day.hasRoute);
+  const tvDay=race=>materialDay(race,day=>['confirmed_time','confirmed_notime'].includes(day.tvStatus),{allowUpcoming:true})
+    ||single(race)
+    ||sortDays(days(race))[0]
+    ||null;
   const profileDay=race=>materialDay(race,day=>day.hasProfile);
   const href={
     list:race=>startlistUrl(race.isGroup?(race.members?.find(m=>m.startlistImportedAt)||race):race),
     startOrder:race=>startOrderUrl(startOrderDay(race)),
-    route:race=>{const day=routeDay(race);return day?jornadaUrl(day):single(race)?jornadaUrl(single(race)):raceUrl(openTarget(race));},
-    profile:race=>{const day=profileDay(race);return day?perfilUrl(day)+'#pfeProfile':single(race)?perfilUrl(single(race)):raceUrl(openTarget(race));},
-    tv:race=>{const day=tvDay(race)||single(race);return day?jornadaUrl(day)+'#tv':dayOrRace(race);},
-    videos:dayOrRace,
+    route:race=>raceUrl(openTarget(race)),
+    profile:race=>{const day=profileDay(race);return day?perfilUrl(day)+'#pfeProfile':single(race)?perfilUrl(single(race))+'#pfeProfile':raceUrl(openTarget(race));},
+    tv:race=>{const day=tvDay(race);return day?jornadaUrl(day)+'#tv':dayOrRace(race);},
+    videos:race=>{const day=roadVideoDay(race);return day?jornadaUrl(day)+'#videos':dayOrRace(race);},
   };
   return {
     span:roadSpan,
@@ -100,16 +127,17 @@ function roadAdapter(lang) {
       return event?event.charAt(0).toUpperCase()+event.slice(1):full;
     },
     badge:race=>categoryBadge(race.uciCategory,!race.isGroup&&needsFemaleMark(race)),
-    cardLogo:race=>`${logoSlot(race)}${flagIsLogo(race)||!showsFlag(race)?'':`<span>${smallFlag(race)}</span>`}`,
+    cardLogo:logoSlot,
+    cardFlag:race=>flagIsLogo(race)||!showsFlag(race)?'':smallFlag(race),
     rowLogo:logoSlot,
-    // Bajo la cabecera de un día, la etapa de ese día («Etapa 3», «Etapa 3A/3B», «Prólogo», «Descanso»); sin día (la
-    // destacada de «Más adelante») o sin jornada numerada ese día, el recuento de etapas.
-    subParts(race,{date='',span=true}={}) {
+    // Bajo la cabecera de hoy (`date === todayKey`), la etapa de ese día («Etapa 3», «Etapa 3A/3B», «Prólogo», «Descanso»);
+    // en días futuros, sin día (la destacada de «Más adelante») o sin jornada numerada ese día, el recuento de etapas.
+    subParts(race,{date='',span=true,todayKey:currentToday=''}={}) {
       const {start,end}=roadSpan(race),stages=days(race).length;
       const parts=[];
       if(span&&start!==end)parts.push({html:esc(spanText(start,end)),cls:'prox-strong'});
       if(isStageRace(race)&&stages) {
-        const today=date?stagesOnDate(race,date):null;
+        const today=date&&date===(currentToday||todayKey())?stagesOnDate(race,date):null;
         parts.push({html:esc(today==='rest'?t('stage.restDay'):today?dayStagesText(today):stages===1?t('next.stage'):t('next.stages',{n:stages}))});
       }
       return parts;
@@ -119,20 +147,24 @@ function roadAdapter(lang) {
     rowPlace:()=>'',
     rowFlag:race=>flagIsLogo(race)?'':smallFlag(race),
     flagBesideBadge:true,
-    materials:race=>roadMaterials(race).map(m=>({
+    materials:race=>roadMaterials(race,currentToday&&currentToday!==todayKey()?new Date(`${currentToday}T12:00:00`):new Date()).map(m=>({
       key:m.key,
       href:href[m.key](race),
-      label:m.key==='list'?t(`next.mat.${m.kind}`):m.key==='profile'?t(m.plural?'next.mat.profiles':'next.mat.profile'):m.key==='videos'?t('videos.title'):m.key==='startOrder'?t('assets.startOrder'):t(`next.mat.${m.key}`),
+      label:m.key==='list'?t(`next.mat.${m.kind}`):m.key==='profile'?t('next.mat.profile'):m.key==='videos'?t('videos.title'):m.key==='startOrder'?t('assets.startOrder'):t(`next.mat.${m.key}`),
     })),
     resultsHref,
     // Sin jornadas publicadas no hay ficha (el enlace, si lo hay, es la lista de inscritos) ni página de resultados.
     hasPage:race=>hasInfo(race),
     // Mismo trofeo y sitio; solo cambia el texto.
     resultsLabel:race=>roadStandings(race)?t('stage.previousResults'):t('next.mat.results'),
-    nationalLabel:count=>count===1?t('next.roadMoreOne'):t('next.roadMore',{n:count}),
+    nationalLabel(count,list=[]) {
+      const champs=list.filter(race=>CHAMPIONSHIP.includes(race.uciCategory)).length;
+      if(champs&&champs===count)return count===1?t('next.champOne'):t('next.champMore',{n:count});
+      return count===1?t('next.roadMoreOne'):t('next.roadMore',{n:count});
+    },
     dayUrl:date=>`${en?'/en/today/road/':'/hoy/carretera/'}?date=${date}`,
   };
 }
 
 /** Cuerpo de Próximas de carretera. `data`: resultado de proximasRoad(). */
-export const proximasRoadHtml=(data,options)=>proximasHtml(data,roadAdapter(options.lang),options);
+export const proximasRoadHtml=(data,options)=>proximasHtml(data,roadAdapter(options.lang,options.todayKey),options);

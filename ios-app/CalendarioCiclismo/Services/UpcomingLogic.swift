@@ -234,8 +234,15 @@ struct UpcomingDaySection<Item: Identifiable>: Identifiable {
 
 struct UpcomingLaterSection<Item> {
     let feature: [Item]
+    let featureGrouped: [Item]
     let rows: [Item]
     var isEmpty: Bool { feature.isEmpty && rows.isEmpty }
+
+    init(feature: [Item], featureGrouped: [Item] = [], rows: [Item]) {
+        self.feature = feature
+        self.featureGrouped = featureGrouped
+        self.rows = rows
+    }
 }
 
 struct UpcomingSections<Item: Identifiable> {
@@ -256,8 +263,46 @@ enum UpcomingLogic {
     static let recentDays = 3
     static let maxRows = 10
     static let maxRecent = 5
+    static let maxChampionshipsPerDay = 5
     static let roadWeekMinCards = 4
     static let roadRecentMin = 3
+
+    /// Limita los campeonatos de un mismo día a `maxChampionshipsPerDay` (5),
+    /// manteniendo el resto de pruebas sin tope y devolviendo los campeonatos sobrantes.
+    private static func capChampionships<T>(_ list: [T], isChampionship: (T) -> Bool) -> (kept: [T], overflow: [T]) {
+        var kept: [T] = []
+        var overflow: [T] = []
+        var champs = 0
+        for item in list {
+            if isChampionship(item) {
+                if champs < maxChampionshipsPerDay {
+                    kept.append(item)
+                    champs += 1
+                } else {
+                    overflow.append(item)
+                }
+            } else {
+                kept.append(item)
+            }
+        }
+        return (kept, overflow)
+    }
+
+    /// Limita a `maxChampionshipsPerDay` campeonatos por fecha de inicio en una lista plana («Más adelante»).
+    private static func capRowsChampionships<T>(_ list: [T], isChampionship: (T) -> Bool, dateOf: (T) -> String) -> [T] {
+        var byDate: [String: Int] = [:]
+        var kept: [T] = []
+        for item in list {
+            if isChampionship(item) {
+                let key = dateOf(item)
+                let count = byDate[key] ?? 0
+                if count >= maxChampionshipsPerDay { continue }
+                byDate[key] = count + 1
+            }
+            kept.append(item)
+        }
+        return kept
+    }
 
     // MARK: Fechas
 
@@ -305,6 +350,11 @@ enum UpcomingLogic {
     private static func cxCompare(_ a: CxRace, _ b: CxRace) -> Bool {
         let ra = CyclocrossLogic.classRank(a), rb = CyclocrossLogic.classRank(b)
         if ra != rb { return ra < rb }
+        if a.raceClass == "CN" && b.raceClass == "CN" {
+            let ca = ChampionshipsConfig.cxCountryIndex(a.countryCode)
+            let cb = ChampionshipsConfig.cxCountryIndex(b.countryCode)
+            if ca != cb { return ca < cb }
+        }
         if a.dateKey != b.dateKey { return a.dateKey < b.dateKey }
         return a.name.localizedCompare(b.name) == .orderedAscending
     }
@@ -313,6 +363,39 @@ enum UpcomingLogic {
         let sa = cxSpan(a).start, sb = cxSpan(b).start
         if sa != sb { return sa < sb }
         return cxCompare(a, b)
+    }
+
+    @MainActor
+    static func cxGroupedLabel(_ items: [CxRace]) -> String {
+        let count = items.count
+        let champs = items.filter { cxIsChampionship($0) }.count
+        if champs > 0 && champs == count {
+            return count == 1
+                ? LocaleService.t("1 campeonato más", "1 more championship")
+                : LocaleService.t("\(count) campeonatos más", "\(count) more championships")
+        }
+        if champs > 0 {
+            return count == 1
+                ? LocaleService.t("1 prueba más", "1 more race")
+                : LocaleService.t("\(count) pruebas más", "\(count) more races")
+        }
+        return count == 1
+            ? LocaleService.t("1 prueba nacional más", "1 more national race")
+            : LocaleService.t("\(count) pruebas nacionales más", "\(count) more national races")
+    }
+
+    @MainActor
+    static func roadGroupedLabel(_ items: [UpcomingRoadEvent]) -> String {
+        let count = items.count
+        let champs = items.filter { roadIsChampionship($0) }.count
+        if champs > 0 && champs == count {
+            return count == 1
+                ? LocaleService.t("1 campeonato más", "1 more championship")
+                : LocaleService.t("\(count) campeonatos más", "\(count) more championships")
+        }
+        return count == 1
+            ? LocaleService.t("1 prueba más", "1 more race")
+            : LocaleService.t("\(count) pruebas más", "\(count) more races")
     }
 
     @MainActor
@@ -333,19 +416,19 @@ enum UpcomingLogic {
         }
         var week = byDay.keys.sorted().map { date -> UpcomingDaySection<CxRace> in
             let list = (byDay[date] ?? []).sorted(by: cxCompare)
-            let withCard = list.filter { cxTier($0) < 4 }.count
+            let capped = capChampionships(list.filter { cxTier($0) < 4 }, isChampionship: cxIsChampionship)
             let promotedIds: Set<String>
             if filtered {
-                let needed = max(0, 2 - withCard)
+                let needed = max(0, 2 - capped.kept.count)
                 promotedIds = Set(list.filter { cxTier($0) == 4 }.prefix(needed).map(\.id))
             } else {
                 promotedIds = []
             }
-            let isCard: (CxRace) -> Bool = { cxTier($0) < 4 || promotedIds.contains($0.id) }
+            let cardIds = Set(capped.kept.map(\.id)).union(promotedIds)
             return UpcomingDaySection(
                 date: date,
-                cards: list.filter(isCard),
-                grouped: list.filter { !isCard($0) }
+                cards: list.filter { cardIds.contains($0.id) },
+                grouped: list.filter { !cardIds.contains($0.id) }
             )
         }
 
@@ -363,16 +446,24 @@ enum UpcomingLogic {
         var weekIsNext = false
         // Sin pruebas de hoy al domingo, la destacada de «Más adelante» sube a «Próxima cita» y no se repite abajo.
         if week.isEmpty && !feature.isEmpty {
-            week = [UpcomingDaySection(date: cxSpan(feature[0]).start, cards: feature, grouped: [])]
+            let capped = capChampionships(feature, isChampionship: cxIsChampionship)
+            week = [UpcomingDaySection(date: cxSpan(feature[0]).start, cards: capped.kept, grouped: capped.overflow)]
             weekIsNext = true
             let promotedIds = Set(feature.map(\.id))
             eligible = eligible.filter { !promotedIds.contains($0.id) }
             feature = pickFeature(from: eligible)
         }
         let featureIds = Set(feature.map(\.id))
+        let featureCapped = capChampionships(feature, isChampionship: cxIsChampionship)
+        let laterRows = capRowsChampionships(
+            eligible.filter { !featureIds.contains($0.id) },
+            isChampionship: cxIsChampionship,
+            dateOf: { cxSpan($0).start }
+        )
         let later = UpcomingLaterSection(
-            feature: feature,
-            rows: Array(eligible.filter { !featureIds.contains($0.id) }.prefix(maxRows))
+            feature: featureCapped.kept,
+            featureGrouped: featureCapped.overflow,
+            rows: Array(laterRows.prefix(maxRows))
         )
 
         // Recientes: últimos 3 días, mayor nivel primero; con menos de maxRecent, se completa con las últimas terminadas
@@ -425,11 +516,12 @@ enum UpcomingLogic {
         }
     }
 
-    /// Prueba CX completa: todas sus categorías canceladas o con resultados publicados.
-    /// Sin categorías no se da por completa.
+    /// Prueba CX completa: no cancelada, con al menos una categoría activa y todas con resultados publicados.
     static func cxIsComplete(_ race: CxRace) -> Bool {
-        !race.categories.isEmpty && race.categories.allSatisfy {
-            $0.isCancelled || CyclocrossLogic.publishedResultsStatuses.contains($0.resultsStatus)
+        guard !race.isCancelled else { return false }
+        let active = race.categories.filter { !$0.isCancelled }
+        return !active.isEmpty && active.allSatisfy {
+            CyclocrossLogic.publishedResultsStatuses.contains($0.resultsStatus)
         }
     }
 
@@ -460,23 +552,53 @@ enum UpcomingLogic {
         )
     }
 
+    /// Carretera completa: todas sus jornadas en vivo tienen clasificación.
+    /// En una vuelta por etapas, si aún quedan días sin publicar hasta `endDate`
+    /// (`todayKey < event.endDate` y ninguna jornada publicada alcanza `endDate`),
+    /// todavía no ha terminado.
+    static func roadComplete(_ event: UpcomingRoadEvent, resultDayIds: Set<String>, todayKey: String) -> Bool {
+        let live = event.liveDays
+        guard !live.isEmpty, live.allSatisfy({ resultDayIds.contains($0.id) }) else { return false }
+        guard event.isStageRace else { return true }
+        return todayKey >= event.endDate || event.days.contains { $0.dateKey >= event.endDate }
+    }
+
+    private static func roadTodayLiveStages(_ event: UpcomingRoadEvent, todayKey: String) -> [UpcomingRoadDay] {
+        event.liveDays.filter { $0.dateKey == todayKey }
+    }
+
+    private static func roadTodayStagesFinished(_ event: UpcomingRoadEvent, resultDayIds: Set<String>, todayKey: String) -> Bool {
+        let todayLive = roadTodayLiveStages(event, todayKey: todayKey)
+        return !todayLive.isEmpty && todayLive.allSatisfy { resultDayIds.contains($0.id) }
+    }
+
     /// Carretera: completa cuando todas sus jornadas en vivo (sin descanso ni cancelación)
     /// tienen clasificación. La ventana cierra en la meta estimada de la última jornada en vivo.
-    static func roadCoverage(_ event: UpcomingRoadEvent, resultDayIds: Set<String>, videoDayIds: Set<String>, now: Date) -> UpcomingCoverage {
+    static func roadCoverage(
+        _ event: UpcomingRoadEvent,
+        resultDayIds: Set<String>,
+        videoDayIds: Set<String>,
+        todayKey: String,
+        now: Date
+    ) -> UpcomingCoverage {
         let live = event.liveDays
         let last = live.max { a, b in (a.dateKey, a.stageNumber ?? 0) < (b.dateKey, b.stageNumber ?? 0) }
         let finishText = last?.estimatedFinishTimeUtc
         let finish = finishText.flatMap { DateFormatting.parseISO($0) }.map { $0.addingTimeInterval(30 * 60) }
         return UpcomingCoverage(
-            complete: !live.isEmpty && live.allSatisfy { resultDayIds.contains($0.id) },
+            complete: roadComplete(event, resultDayIds: resultDayIds, todayKey: todayKey),
             hasVideos: event.days.contains { videoDayIds.contains($0.id) },
             windowClosed: finish.map { now >= $0 } ?? false
         )
     }
 
     /// Materiales de una prueba CX en el orden de la web: Dorsales, Horarios, Libro de ruta, Mapa, TV o Vídeos.
+    /// Con todas las categorías ya resueltas, se ocultan todos salvo Vídeos (y Resultados en la tarjeta).
     @MainActor
     static func cxMaterials(_ race: CxRace, coverage: UpcomingCoverage) -> [UpcomingMaterial] {
+        if coverage.complete {
+            return coverage.hasVideos ? [UpcomingMaterial(kind: .videos, label: LocaleService.t("Vídeos", "Videos"))] : []
+        }
         let activeCategories = race.categories.filter { !$0.isCancelled }
         let docTypes = Set((race.assets ?? []).compactMap(\.type))
         var result: [UpcomingMaterial] = []
@@ -763,11 +885,14 @@ enum UpcomingLogic {
 
     private enum Either<L, R> { case left(L), right(R) }
 
+    static func roadIsChampionship(_ event: UpcomingRoadEvent) -> Bool {
+        guard let cat = event.uciCategory else { return false }
+        return groupedChampionshipCategories.contains(cat)
+    }
+
     private static func roadByDate(_ a: UpcomingRoadEvent, _ b: UpcomingRoadEvent) -> Bool {
         if a.startDate != b.startDate { return a.startDate < b.startDate }
-        let ta = roadTier(a), tb = roadTier(b)
-        if ta != tb { return ta < tb }
-        return a.name.localizedCompare(b.name) == .orderedAscending
+        return roadCompare(a, b)
     }
 
     private static func roadCompare(_ a: UpcomingRoadEvent, _ b: UpcomingRoadEvent) -> Bool {
@@ -776,6 +901,11 @@ enum UpcomingLogic {
         let ra = RaceLogic.categoryRank(category: a.uciCategory, name: a.name, country: a.countryCode)
         let rb = RaceLogic.categoryRank(category: b.uciCategory, name: b.name, country: b.countryCode)
         if ra != rb { return ra < rb }
+        if a.uciCategory == "CN" && b.uciCategory == "CN" {
+            let ca = ChampionshipsConfig.countryIndex(a.countryCode)
+            let cb = ChampionshipsConfig.countryIndex(b.countryCode)
+            if ca != cb { return ca < cb }
+        }
         let fa = a.gender == "female" ? 1 : 0
         let fb = b.gender == "female" ? 1 : 0
         if fa != fb { return fa < fb }
@@ -805,10 +935,12 @@ enum UpcomingLogic {
         }
         var week = byDay.keys.sorted().map { date -> UpcomingDaySection<UpcomingRoadEvent> in
             let list = (byDay[date] ?? []).sorted(by: roadCompare)
+            let capped = capChampionships(list.filter { roadTier($0) <= cardTier }, isChampionship: roadIsChampionship)
+            let cardIds = Set(capped.kept.map(\.id))
             return UpcomingDaySection(
                 date: date,
-                cards: list.filter { roadTier($0) <= cardTier },
-                grouped: list.filter { roadTier($0) > cardTier }
+                cards: list.filter { cardIds.contains($0.id) },
+                grouped: list.filter { !cardIds.contains($0.id) }
             )
         }
 
@@ -827,16 +959,24 @@ enum UpcomingLogic {
         var weekIsNext = false
         // Sin pruebas de hoy al domingo, la destacada de «Más adelante» sube a «Próxima cita» y no se repite abajo.
         if week.isEmpty && !feature.isEmpty {
-            week = [UpcomingDaySection(date: feature[0].startDate, cards: feature, grouped: [])]
+            let capped = capChampionships(feature, isChampionship: roadIsChampionship)
+            week = [UpcomingDaySection(date: feature[0].startDate, cards: capped.kept, grouped: capped.overflow)]
             weekIsNext = true
             let promotedIds = Set(feature.map(\.id))
             eligible = eligible.filter { !promotedIds.contains($0.id) }
             feature = pickFeature(from: eligible)
         }
         let featureIds = Set(feature.map(\.id))
+        let featureCapped = capChampionships(feature, isChampionship: roadIsChampionship)
+        let laterRows = capRowsChampionships(
+            eligible.filter { !featureIds.contains($0.id) },
+            isChampionship: roadIsChampionship,
+            dateOf: { $0.startDate }
+        )
         let later = UpcomingLaterSection(
-            feature: feature,
-            rows: Array(eligible.filter { !featureIds.contains($0.id) }.prefix(maxRows))
+            feature: featureCapped.kept,
+            featureGrouped: featureCapped.overflow,
+            rows: Array(laterRows.prefix(maxRows))
         )
 
         // Recientes
@@ -865,16 +1005,29 @@ enum UpcomingLogic {
         return UpcomingSections(week: week, weekIsNext: weekIsNext, later: later, recent: recent)
     }
 
-    /// Materiales de carretera en orden: Inscritos/Dorsales, Recorrido, Perfil(es), TV o Vídeos.
-    /// Con la prueba en marcha (hoy entre la salida y la llegada), «Perfil» en
-    /// singular: lleva al perfil de la jornada del día, no a la competición.
-    /// En una prueba por etapas, la lista solo hasta su segundo día; el orden de
-    /// salida, justo detrás, el de hoy o el siguiente (`roadStartOrderDay`).
+    /// Materiales de carretera en orden: Inscritos/Dorsales, Orden de salida, Recorrido, Perfil(es), TV o Vídeos.
+    /// En cualquier prueba (un día o último día de vuelta por etapas) ya resuelta con todos sus resultados publicados,
+    /// se ocultan todos los materiales salvo Vídeos (y Resultados en la tarjeta).
+    /// En un día intermedio ya terminado de una vuelta por etapas, se ocultan los materiales del día acabado (TV,
+    /// orden de salida ya disputado y Dorsales al cerrar el 2.º día) y siguen solo los de las etapas pendientes
+    /// (o Vídeos si la etapa terminada hoy tiene vídeo).
     @MainActor
-    static func roadMaterials(_ event: UpcomingRoadEvent, coverage: UpcomingCoverage, todayKey: String) -> [UpcomingMaterial] {
+    static func roadMaterials(
+        _ event: UpcomingRoadEvent,
+        coverage: UpcomingCoverage,
+        resultDayIds: Set<String>,
+        videoDayIds: Set<String>,
+        todayKey: String
+    ) -> [UpcomingMaterial] {
+        if !event.isGroup && coverage.complete {
+            return coverage.hasVideos ? [UpcomingMaterial(kind: .videos, label: LocaleService.t("Vídeos", "Videos"))] : []
+        }
         let days = event.liveDays
+        let stageRace = event.isStageRace
+        let todayFinished = stageRace && roadTodayStagesFinished(event, resultDayIds: resultDayIds, todayKey: todayKey)
+        let activeDays = stageRace ? days.filter { !resultDayIds.contains($0.id) && $0.dateKey >= todayKey } : days
         var result: [UpcomingMaterial] = []
-        if event.startlistImportedAt != nil && (!event.isStageRace || todayKey <= addDays(event.startDate, 1)) {
+        if event.startlistImportedAt != nil && (!stageRace || (todayFinished ? todayKey < addDays(event.startDate, 1) : todayKey <= addDays(event.startDate, 1))) {
             let provisional = event.startlistProvisional
             result.append(UpcomingMaterial(
                 kind: .list,
@@ -882,32 +1035,56 @@ enum UpcomingLogic {
                 isProvisionalList: provisional
             ))
         }
-        if roadStartOrderDay(event, todayKey: todayKey) != nil {
+        if roadStartOrderDay(event, resultDayIds: resultDayIds, todayKey: todayKey) != nil {
             result.append(UpcomingMaterial(kind: .startOrder, label: LocaleService.t("Orden de salida", "Start order")))
         }
-        if days.contains(where: \.hasRoute) {
+        if stageRace && activeDays.contains(where: \.hasRoute) {
             result.append(UpcomingMaterial(kind: .route, label: LocaleService.t("Recorrido", "Route")))
         }
-        let profileCount = days.filter(\.hasProfile).count
-        if profileCount > 0 {
-            let underway = todayKey >= event.startDate && todayKey <= event.endDate
-            let plural = event.isGroup || (profileCount > 1 && !underway)
+        // En vueltas por etapas, Perfil solo existe en días de carrera; siempre en singular.
+        let hasProfile = stageRace
+            ? activeDays.contains { $0.dateKey == todayKey && $0.hasProfile }
+            : activeDays.contains(where: \.hasProfile)
+        if hasProfile {
             result.append(UpcomingMaterial(
                 kind: .profile,
-                label: plural ? LocaleService.t("Perfiles", "Profiles") : LocaleService.t("Perfil", "Profile"),
-                isPluralProfile: plural
+                label: LocaleService.t("Perfil", "Profile")
             ))
         }
-        let hasTv = days.contains(where: { $0.tvStatus == "confirmed_time" || $0.tvStatus == "confirmed_notime" })
-        result += broadcastMaterials(hasTv: hasTv, coverage: coverage)
+        if todayFinished {
+            if roadTodayLiveStages(event, todayKey: todayKey).contains(where: { videoDayIds.contains($0.id) }) {
+                result.append(UpcomingMaterial(kind: .videos, label: LocaleService.t("Vídeos", "Videos")))
+            }
+        } else {
+            let hasTv = activeDays.contains(where: { $0.tvStatus == "confirmed_time" || $0.tvStatus == "confirmed_notime" })
+            result += broadcastMaterials(hasTv: hasTv, coverage: coverage)
+        }
         return result
     }
 
-    /// Jornada con orden de salida de hoy o la siguiente que lo tenga.
-    static func roadStartOrderDay(_ event: UpcomingRoadEvent, todayKey: String) -> UpcomingRoadDay? {
+    /// Jornada con orden de salida de hoy o la siguiente pendiente que lo tenga.
+    static func roadStartOrderDay(_ event: UpcomingRoadEvent, resultDayIds: Set<String> = [], todayKey: String) -> UpcomingRoadDay? {
         event.liveDays
-            .filter { $0.hasStartOrder && $0.dateKey >= todayKey }
+            .filter { $0.hasStartOrder && !resultDayIds.contains($0.id) && $0.dateKey >= todayKey }
             .min { a, b in (a.dateKey, a.stageNumber ?? 0) < (b.dateKey, b.stageNumber ?? 0) }
+    }
+
+    /// Jornada de vídeo a la que lleva «Vídeos»: en un día intermedio ya terminado con vídeo propio, esa etapa;
+    /// en una prueba de un día, su jornada; con la vuelta completa, nil (abre la competición).
+    static func roadVideoDay(
+        _ event: UpcomingRoadEvent,
+        resultDayIds: Set<String>,
+        videoDayIds: Set<String>,
+        todayKey: String
+    ) -> UpcomingRoadDay? {
+        if event.isStageRace
+            && !roadComplete(event, resultDayIds: resultDayIds, todayKey: todayKey)
+            && roadTodayStagesFinished(event, resultDayIds: resultDayIds, todayKey: todayKey) {
+            return roadTodayLiveStages(event, todayKey: todayKey)
+                .filter { videoDayIds.contains($0.id) }
+                .max { a, b in (a.dateKey, a.stageNumber ?? 0) < (b.dateKey, b.stageNumber ?? 0) }
+        }
+        return event.singleDay
     }
 
     /// «Así está la carrera»: prueba por etapas en curso con clasificaciones de
@@ -920,13 +1097,17 @@ enum UpcomingLogic {
             && !days.contains { $0.dateKey == todayKey && resultDayIds.contains($0.id) }
     }
 
-    /// Jornada concreta a la que lleva un material de la prueba: la siguiente
-    /// desde hoy que lo tenga o, si ya pasó, la última que lo tenga. En una
-    /// prueba por etapas, TV, Recorrido y Perfil no deben abrir la competición
-    /// sino la jornada donde aparece el material.
+    /// Jornada concreta a la que lleva un material de la prueba (TV y Perfil):
+    /// - Perfil: únicamente si hoy es día de carrera (`dateKey == todayKey`) con
+    ///   perfil, o en una prueba de un día (`singleDay`).
+    /// - TV: nunca abre la competición; lleva a la jornada de hoy en curso
+    ///   cuando hay día de competición con TV, a la primera jornada pendiente
+    ///   con TV si aún no se ha disputado (o en día de descanso) y, en pruebas
+    ///   de un día, siempre a su única jornada.
     static func roadMaterialDay(
         _ event: UpcomingRoadEvent,
         kind: UpcomingMaterialKind,
+        resultDayIds: Set<String> = [],
         todayKey: String,
         now: Date = Date()
     ) -> UpcomingRoadDay? {
@@ -934,8 +1115,6 @@ enum UpcomingLogic {
             switch kind {
             case .tv:
                 return day.tvStatus == "confirmed_time" || day.tvStatus == "confirmed_notime"
-            case .route:
-                return day.hasRoute
             case .profile:
                 return day.hasProfile
             default:
@@ -945,14 +1124,33 @@ enum UpcomingLogic {
             if a.dateKey != b.dateKey { return a.dateKey < b.dateKey }
             return (a.stageNumber ?? 0) < (b.stageNumber ?? 0)
         }
-        // Hoy, y en dobles sectores el que sigue en curso: el primero cuya meta
-        // (+30 min) no ha pasado; si todos acabaron, el último de hoy.
-        let todays = days.filter { $0.dateKey == todayKey }
-        let live = todays.first { day in
-            guard let end = day.estimatedFinishTimeUtc.flatMap(DateFormatting.parseISO) else { return true }
-            return end.addingTimeInterval(30 * 60) >= now
+        let todayDays = days.filter { $0.dateKey == todayKey }
+        if !todayDays.isEmpty {
+            // Dobles sectores y etapas de hoy ya terminadas: prioriza las pendientes sin clasificación.
+            let pendingToday = todayDays.filter { !resultDayIds.contains($0.id) }
+            let live = pendingToday.first { day in
+                guard let end = day.estimatedFinishTimeUtc.flatMap(DateFormatting.parseISO) else { return true }
+                return end.addingTimeInterval(30 * 60) >= now
+            }
+            if let chosen = live ?? pendingToday.last {
+                return chosen
+            }
+            if kind == .tv, let nextPending = days.first(where: { !resultDayIds.contains($0.id) && $0.dateKey > todayKey }) {
+                return nextPending
+            }
+            return todayDays.last
         }
-        return live ?? todays.last ?? days.first { $0.dateKey >= todayKey } ?? days.last
+        // Prueba de un día: su única jornada, aunque aún no sea el día de carrera.
+        if let single = event.singleDay, days.contains(where: { $0.id == single.id }) {
+            return single
+        }
+        if kind == .tv {
+            // Vueltas aún no iniciadas o días sin etapa: primera jornada pendiente con TV (p. ej. Etapa 1).
+            return days.first(where: { !resultDayIds.contains($0.id) && $0.dateKey > todayKey })
+                ?? days.first(where: { $0.dateKey >= todayKey })
+                ?? days.last
+        }
+        return nil
     }
 
     static func roadFlagIsLogo(_ event: UpcomingRoadEvent) -> Bool {
@@ -1109,12 +1307,13 @@ enum UpcomingLogic {
         isUnderway(startDateKey: startDateKey, todayKey: todayKey) ? LocaleService.t("En marcha", "Underway") : nil
     }
 
-    /// Cuenta atrás relativa a hoy («Hoy», «Mañana», «En 3 días», «Hace 1 día»).
+    /// Cuenta atrás relativa a hoy («Hoy», «Mañana», «Pasado mañana», «En 3 días», «Hace 1 día»).
     @MainActor
     static func whenText(dateKey: String, todayKey: String) -> String {
         let diff = dayDiff(from: todayKey, to: dateKey)
         if diff == 0 { return LocaleService.t("Hoy", "Today") }
         if diff == 1 { return LocaleService.t("Mañana", "Tomorrow") }
+        if diff == 2 { return LocaleService.t("Pasado mañana", "In 2 days") }
         if diff == -1 { return LocaleService.t("Hace 1 día", "1 day ago") }
         if diff > 0 { return LocaleService.t("En \(diff) días", "In \(diff) days") }
         return LocaleService.t("Hace \(-diff) días", "\(-diff) days ago")

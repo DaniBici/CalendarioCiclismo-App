@@ -62,7 +62,7 @@ private struct ResultsBandCell: View {
                 .background {
                     ZStack {
                         AppTheme.railBackground
-                        if selected { raceAccent?.fill ?? Color.accentColor.opacity(0.15) }
+                        if selected { raceAccent?.fill ?? AppTheme.brandSoft }
                     }
                 }
                 .contentShape(Rectangle())
@@ -252,8 +252,8 @@ private struct ResultsBandTab: View {
             VStack(spacing: 0) {
                 (tint ?? Color.clear).frame(height: 3)
                 Text(label)
-                    .ccFont(.s13, weight: selected ? .bold : .semibold)
-                    .foregroundStyle(selected ? raceAccent?.ink ?? Color.primary : AppTheme.textMuted)
+                    .ccFont(.s14, weight: selected ? .bold : .semibold)
+                    .foregroundStyle(selected ? raceAccent?.ink ?? AppTheme.accentText : AppTheme.textMuted)
                     .lineLimit(1)
                     // Sin truncar: un rótulo más ancho que el 1/n («Montaña»)
                     // toma su ancho y las demás pestañas se reparten el resto;
@@ -262,10 +262,10 @@ private struct ResultsBandTab: View {
                     .padding(.horizontal, 8)
                     .frame(minWidth: 44, maxWidth: .infinity, minHeight: 39, maxHeight: .infinity)
                 Rectangle()
-                    .fill(selected ? raceAccent?.ink ?? Color.accentColor : Color.clear)
+                    .fill(selected && raceAccent == nil ? AppTheme.accentText : Color.clear)
                     .frame(height: 2)
             }
-            .background(selected ? raceAccent?.fill ?? AppTheme.railBackground : AppTheme.railBackground)
+            .background(selected ? raceAccent?.fill ?? AppTheme.brandSoft : AppTheme.railBackground)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -468,6 +468,7 @@ extension EnvironmentValues {
 /// carril con desplazamiento y flechas de siempre.
 struct ResultsFittingRail<Content: View>: View {
     let height: CGFloat
+    var framed: Bool = false
     @ViewBuilder let content: () -> Content
     /// Con letra grande la tira crece con ella (las celdas, `ActionStripTile`, también).
     @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
@@ -481,8 +482,8 @@ struct ResultsFittingRail<Content: View>: View {
                 .padding(.trailing, -1)
                 .frame(maxWidth: .infinity)
                 .frame(height: height * textScale)
-                .ccCardSurface()
-            ResultsScrollRail(height: height, spacing: 0, framed: true) { content() }
+                .modifier(ResultsRailSurface(framed: framed))
+            ResultsScrollRail(height: height, spacing: 0, framed: framed) { content() }
         }
     }
 }
@@ -496,7 +497,7 @@ struct ResultsScrollRail<Content: View>: View {
     var framed = false
     /// En la variante enmarcada (tira de acciones) el alto crece con la letra, como sus celdas.
     @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
-    private var railHeight: CGFloat { framed ? height * textScale : height }
+    private var railHeight: CGFloat { height * textScale }
     /// Elemento que debe quedar a la vista (p. ej. la pestaña activa tras
     /// cambiarla con un deslizamiento).
     var scrollTarget: AnyHashable? = nil
@@ -589,9 +590,10 @@ struct ResultsScrollRail<Content: View>: View {
             // Crece con la letra, como los rótulos de la banda.
             Image(ccSymbol: forward ? "chevron.right" : "chevron.left")
                 .ccFont(.s14, weight: .semibold)
-                .frame(width: 44)
+                .frame(width: framed ? 44 : 28)
                 .frame(maxHeight: .infinity)
-                .background(AppTheme.railBackground)
+                .minimumHitArea(CGSize(width: 44, height: 44))
+                .background(framed ? AppTheme.railBackground : Color.clear)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -629,7 +631,7 @@ struct ResultsClassificationTab: View {
                 .padding(.horizontal, 10)
 
                 Text(label)
-                    .ccFont(.s13, weight: selected ? .bold : .semibold)
+                    .ccFont(.s14, weight: selected ? .bold : .semibold)
                     .foregroundStyle(selected ? Color.primary : AppTheme.textMuted)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 39)
@@ -653,22 +655,26 @@ struct ResultsPublicationStatus: View {
     private var isOfficial: Bool { stage.publicationStatus == "official" }
 
     var body: some View {
-        HStack(spacing: 12) {
-            if showClassificationLabel {
-                Text(classificationLabel)
-                    .ccFont(.s16, weight: .semibold)
-                    .foregroundStyle(.primary)
+        HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                if showClassificationLabel {
+                    Text(classificationLabel)
+                        .ccFont(.s16, weight: .semibold)
+                        .foregroundStyle(.primary)
+                }
+                Text(isOfficial
+                     ? LocaleService.t("Oficial", "Official")
+                     : LocaleService.t("Provisional", "Provisional"))
+                    .ccFont(.s12)
+                    .foregroundStyle(AppTheme.textMuted)
             }
-            Text(isOfficial
-                 ? LocaleService.t("Oficial", "Official")
-                 : LocaleService.t("Provisional", "Provisional"))
-                .ccFont(.s13)
-                .foregroundStyle(AppTheme.textMuted)
             if !isOfficial, UciResultsLogic.classificationIsUpdating(stage) {
                 // Solo el indicador giratorio, sin texto, sobre el acento
-                // atenuado con 6 de relleno y sin radio, como la web.
+                // atenuado con 6 de relleno (28 pt totales) y sin radio, como la web.
                 ProgressView()
                     .controlSize(.mini)
+                    .scaleEffect(0.8)
+                    .frame(width: 16, height: 16)
                     .tint(.accentColor)
                     .padding(6)
                     .background(Color.accentColor.opacity(0.12))
@@ -680,6 +686,7 @@ struct ResultsPublicationStatus: View {
             }
             Spacer(minLength: 0)
         }
+        .frame(minHeight: 28)
         .accessibilityElement(children: .combine)
     }
 }
@@ -695,7 +702,7 @@ struct ResultsLastUpdate: View {
         if stage.publicationStatus != "official", let raw = stage.lastSyncedAt,
            let time = DateFormatting.formatResultsSyncedAt(raw, timeOnly: live) {
             Text((live ? LocaleService.t("Act", "Upd") : LocaleService.t("Última actualización", "Last update")) + ": " + time)
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -921,7 +928,7 @@ struct ResultsTableView: View {
                 .font(.cc(.caption))
                 .accessibilityHidden(true)
             Text(LocaleService.t("Etapa cancelada", "Stage cancelled"))
-                .ccFont(.s13, weight: .bold)
+                .ccFont(.s12, weight: .bold)
         }
         .foregroundStyle(AppTheme.red)
         .padding(.horizontal, 12)
@@ -951,7 +958,7 @@ struct ResultsTableView: View {
                     "La clasificación no varía: la etapa se canceló. General tras la etapa \(from).",
                     "Standings unchanged: the stage was cancelled. Classification after stage \(from)."
                 ))
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .foregroundStyle(AppTheme.textMuted)
                 Spacer(minLength: 0)
             }
@@ -1003,7 +1010,7 @@ struct ResultsTableView: View {
         let valueHeader = isPts
             ? LocaleService.t("Pts", "Pts")
             : LocaleService.t("Tiempo", "Time")
-        let display = displayRows(visible)
+        let display = UciResultsLogic.displayRows(visible, sameTimeLabel: LocaleService.t("m.t.", "s.t."))
         // El slot UCI nace solo cuando haya al menos un dato y permanece estable
         // al filtrar por equipo porque pertenece a la clasificación completa.
         let showUciPoints = vms.contains { $0.uciPoints != nil }
@@ -1021,25 +1028,6 @@ struct ResultsTableView: View {
         )
     }
 
-    /// m.t. dinámico: el 1º visible de cada grupo de gap muestra su gap real;
-    /// los siguientes con el mismo gap → m.t. (igual que applyTeamFilter web).
-    private func displayRows(
-        _ visible: [UciResultsLogic.ResultRowVM]
-    ) -> [(vm: UciResultsLogic.ResultRowVM, kind: UciResultsLogic.ValueKind, value: String)] {
-        let sameTimeLabel = LocaleService.t("m.t.", "s.t.")
-        var prevGap: String?
-        return visible.map { vm in
-            if vm.valueKind == .gap && !vm.rowGap.isEmpty {
-                defer { prevGap = vm.rowGap }
-                if let prev = prevGap, vm.rowGap == prev {
-                    return (vm, .sameTime, sameTimeLabel)
-                }
-                return (vm, .gap, vm.rowGap)
-            }
-            let value = vm.valueKind == .sameTime ? sameTimeLabel : vm.valueText
-            return (vm, vm.valueKind, value)
-        }
-    }
 }
 
 // ── Tabla de clasificación (`.res-table`) ──────────────────────────
@@ -1148,6 +1136,8 @@ struct ResultsClassificationTable: View {
     var scrollProxy: ScrollViewProxy? = nil
     /// Enlaza filas y nombres a fichas de Equipos (desactivado en ciclocross).
     var linkEntities: Bool = true
+    /// Enlaza filas y nombres de corredores a fichas CX (`CxRiderStore`).
+    var cxRiderLinks: Bool = false
 
     /// Destino resaltado tras un desplazamiento y su opacidad (fundido).
     @State private var highlightedId: String?
@@ -1198,6 +1188,7 @@ struct ResultsClassificationTable: View {
                     displayKind: entry.kind,
                     displayValue: entry.value,
                     linkEntities: linkEntities,
+                    cxRiderLinks: cxRiderLinks,
                     relegatedFrom: relegation?.fromRank,
                     onRelegationTap: relegation.map { placement in
                         { jump(to: Self.noticeScrollId(placement)) }
@@ -1307,7 +1298,7 @@ private struct ResultsRelegationNotice: View {
         Button(action: action) {
             HStack(spacing: ResultsTableMetrics.columnSpacing) {
                 Image(ccSymbol: "arrow.down")
-                    .font(.system(size: 13, weight: .semibold))
+                    .ccFont(.s12, weight: .semibold)
                     .foregroundStyle(AppTheme.red)
                     .resultsColumn(ResultsTableMetrics.rankWidth, alignment: .center)
                 HStack(spacing: 0) {
@@ -1367,36 +1358,7 @@ private struct ResultsTableHeaderRow: View {
     }
 }
 
-/// En clasificaciones WT/WWT se muestra el maillot del equipo en lugar de las
-/// tres franjas (con fallback a franjas si el equipo no tiene maillot).
-private struct UseResultTeamJerseysKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-extension EnvironmentValues {
-    var useResultTeamJerseys: Bool {
-        get { self[UseResultTeamJerseysKey.self] }
-        set { self[UseResultTeamJerseysKey.self] = newValue }
-    }
-}
-
-/// Marca de equipo en clasificaciones: maillot en carreras WT/WWT si existe;
-/// en caso contrario, las tres franjas cuando proceden.
-private struct ResultTeamMark: View {
-    let team: Team
-    let mixed: Bool
-    var height: CGFloat = 18
-    @Environment(\.useResultTeamJerseys) private var useJerseys
-
-    var body: some View {
-        if useJerseys, let thumb = team.jerseyThumbUrl {
-            TeamJerseyImage(urlString: thumb, height: height)
-                .fixedSize()
-        } else if team.hasResultBadge(mixed: mixed) {
-            TeamColorBands(team: team)
-        }
-    }
-}
+// `ResultTeamMark` es compartido en `Views/Components/CCCard.swift` (global, sin restricción WT).
 
 private struct ResultsRowView: View {
     let vm: UciResultsLogic.ResultRowVM
@@ -1406,6 +1368,7 @@ private struct ResultsRowView: View {
     let displayKind: UciResultsLogic.ValueKind
     let displayValue: String
     var linkEntities: Bool = true
+    var cxRiderLinks: Bool = false
     /// Puesto con el que cruzó la meta un corredor relegado; nil = sin relegación.
     var relegatedFrom: Int? = nil
     /// Vuelve a la fila de aviso de la relegación.
@@ -1432,7 +1395,7 @@ private struct ResultsRowView: View {
     private var teamLabel: some View {
         let content = HStack(spacing: 5) {
             if let team = vm.team {
-                ResultTeamMark(team: team, mixed: mixedTeams, height: 16)
+                ResultTeamMark(team: team, mixed: mixedTeams, size: .compact)
             }
             Text(vm.teamName)
                 .ccFont(.s12)
@@ -1449,7 +1412,9 @@ private struct ResultsRowView: View {
     /// Nombre de la fila con su ficha: el corredor o, en la pestaña Equipos, el equipo.
     @ViewBuilder
     private func identityLink(_ name: some View) -> some View {
-        if !linkEntities {
+        if cxRiderLinks {
+            name.cxRiderLink(vm.globalRiderId)
+        } else if !linkEntities {
             name
         } else if showTeam {
             name.riderLink(vm.globalRiderId, name: vm.riderName)
@@ -1462,7 +1427,9 @@ private struct ResultsRowView: View {
     /// (`riderRowLink`). Las filas de equipo abren el equipo desde el nombre.
     @ViewBuilder
     var body: some View {
-        if showTeam && linkEntities {
+        if cxRiderLinks {
+            row.cxRiderRowLink(vm.globalRiderId)
+        } else if showTeam && linkEntities {
             row.riderRowLink(vm.globalRiderId, name: vm.riderName)
         } else {
             row
@@ -1498,7 +1465,7 @@ private struct ResultsRowView: View {
             .allowsHitTesting(vm.tie != nil)
             .popover(isPresented: $showTie) {
                 Text(UciResultsLogic.tieLabel(vm.tie, isEn: LocaleService.isEnglish))
-                    .ccFont(.s13)
+                    .ccFont(.s12)
                     .padding(10)
                     .presentationCompactAdaptation(.popover)
             }
@@ -1525,7 +1492,7 @@ private struct ResultsRowView: View {
                     CountryFlag(countryCode: vm.countryCode, width: 17.33)
                 }
                 if !showTeam, let team = vm.team {
-                    ResultTeamMark(team: team, mixed: mixedTeams, height: 18)
+                    ResultTeamMark(team: team, mixed: mixedTeams, size: .regular)
                 }
                 if showTeam {
                     identityLink(RiderNameText(name: vm.riderName.isEmpty ? "-" : vm.riderName)
@@ -1573,7 +1540,7 @@ private struct ResultsRowView: View {
                     CountryFlag(countryCode: vm.countryCode, width: 17.33)
                 }
                 if !showTeam, let team = vm.team {
-                    ResultTeamMark(team: team, mixed: mixedTeams, height: 18)
+                    ResultTeamMark(team: team, mixed: mixedTeams, size: .regular)
                 }
                 identityLink(Text(vm.riderName.isEmpty ? "-" : vm.riderName)
                     .ccFont(.s14, weight: .semibold)
@@ -1607,7 +1574,7 @@ private struct ResultsRowView: View {
         let marker = Button { onRelegationTap?() } label: {
             HStack(spacing: 2) {
                 Image(ccSymbol: "arrow.down")
-                    .font(.system(size: 11, weight: .bold))
+                    .ccFont(.s12, weight: .bold)
                 Text(UciResultsLogic.ordinalRank(fromRank, isEnglish: LocaleService.isEnglish))
                     .ccFont(.s12, weight: .bold)
                     .monospacedDigit()
@@ -1649,7 +1616,7 @@ private struct ResultsUciPointsCell: View {
 
     var body: some View {
         Text(Self.text(points))
-            .ccFont(.s13, weight: .semibold)
+            .ccFont(.s12, weight: .semibold)
             .monospacedDigit()
             .foregroundStyle(AppTheme.textMuted)
             .lineLimit(1)
@@ -1664,7 +1631,7 @@ private struct ResultsValueCell: View {
     var body: some View {
         let (color, weight): (Color, Font.Weight) = {
             switch kind {
-            case .winnerTime: return (Color.accentColor, .bold)
+            case .winnerTime: return (Color.primary, .bold)
             case .points: return (Color.primary, .semibold)
             default: return (AppTheme.textMuted, .regular)
             }
@@ -1733,7 +1700,7 @@ private struct ResultsTttTable: View {
 
                         HStack(spacing: 5) {
                             if let t = team.team {
-                                ResultTeamMark(team: t, mixed: mixedTeams, height: 18)
+                                ResultTeamMark(team: t, mixed: mixedTeams, size: .regular)
                             }
                             // Hasta dos líneas: con letra grande el nombre del equipo no cabe en una.
                             Text(team.teamName.isEmpty ? "-" : team.teamName)
@@ -1810,7 +1777,7 @@ private struct ResultsTttTable: View {
                     .resultsColumn(44, alignment: .trailing)
             }
             Text(indiv)
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .monospacedDigit()
                 .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)

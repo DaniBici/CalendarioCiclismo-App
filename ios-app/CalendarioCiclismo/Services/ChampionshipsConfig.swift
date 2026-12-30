@@ -100,6 +100,17 @@ enum ChampionshipsConfig {
         "KE", "CI", "SX", "CW", "GY", "TZ", "BH", "SY", "CD", "IQ", "SA",
     ]
 
+    /// Orden de países para Campeonatos Nacionales de ciclocross: España
+    /// primero y el resto según el Men Elite Nation Cyclo-cross UCI Ranking
+    /// vigente (22-dic-2026). Espejo de `CAMP.CX_COUNTRY_ORDER`.
+    static let cxCountryOrder: [String] = [
+        "ES",
+        "BE", "NL", "FR", "IT", "GB", "CZ", "CH", "US", "PL", "CA",
+        "DK", "HU", "SK", "DE", "JP", "SE", "LU", "PT", "ET", "NZ",
+        "IE", "LT", "NO", "RO", "AU", "AT", "EE", "SI", "LV", "AL",
+        "FI", "GR", "CL", "IS", "HR", "CR", "UA",
+    ]
+
     /// 8 eventos en orden fijo de columna. Por pares (línea, CRI) de cada
     /// categoría: masc, fem, sub23 masc, sub23 fem.
     enum Slot: String, CaseIterable, Hashable {
@@ -203,6 +214,15 @@ enum ChampionshipsConfig {
     /// Índice de país; los ausentes van al final (mismo criterio que la rejilla).
     static func countryIndex(_ countryCode: String?) -> Int {
         countryIndexMap[(countryCode ?? "").uppercased()] ?? countryOrder.count
+    }
+
+    private static let cxCountryIndexMap: [String: Int] =
+        Dictionary(uniqueKeysWithValues: cxCountryOrder.enumerated().map { ($1, $0) })
+
+    /// Índice de país en ciclocross (España + ránking UCI CX); los ausentes van al final.
+    static func cxCountryIndex(_ countryCode: String?) -> Int {
+        let base = (countryCode ?? "").split(separator: "-").first.map(String.init)?.uppercased() ?? ""
+        return cxCountryIndexMap[base] ?? cxCountryOrder.count
     }
 
     /// Prioridad de slot dentro de un país: línea primero (todas), luego CRI;

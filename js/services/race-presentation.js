@@ -39,6 +39,8 @@ export function visibleStageClassifications(rows = [], inventory = []) {
   const position = new Map(inventory.map((row,index) => [row.classKind,index]));
   return [...rows].sort((a,b) => (position.get(a.classKind) ?? Infinity) - (position.get(b.classKind) ?? Infinity));
 }
+// Heredado: las destacadas de carretera ya no alteran el orden en Hoy/Resultados/Vídeos
+// ni deciden las clasificaciones complementarias (regla de sistema en showsComplementaryInResults).
 export async function loadFeaturedRaces(client, dates) {
   if (!dates.length) return new Map();
   const { data, error } = await client.rpc('featured_races_for_dates', { date_keys:[...new Set(dates)] });
@@ -114,9 +116,16 @@ export function formatDurationSeconds(value) {
   return `${hours}:${String(minutes).padStart(2, '0')}:${secondsText}`;
 }
 
+export const refreshStatusIconHtml = '<svg class="res-status-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18a8 8 0 0 1-13-2"/></svg>';
+
 export function classificationIsUpdating(row, now = Date.now()) {
   return row?.publicationStatus === 'provisional' && row.updating === true
     && Number.isFinite(Date.parse(row.updatingUntil)) && now < Date.parse(row.updatingUntil);
+}
+
+/** Manga de ciclocross en modo live de meta (clasificación parcial en curso). */
+export function cxCategoryIsUpdating(category) {
+  return category?.resultsStatus === 'provisional' && category?.resultsEvidence?.partial === true;
 }
 
 export function isTttStageClassification({

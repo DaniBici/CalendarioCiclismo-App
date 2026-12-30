@@ -8,7 +8,7 @@ import { conIsla, paginasBajo } from './familias-base.mjs';
 import { crearCintillo } from './cintillo.mjs';
 import { composePage as componerJornada, headerOptions } from '../site/prerender-jornadas.mjs';
 import { buildIndex as indiceCompeticion, competitionInputs, RACE_META } from '../site/prerender-competicion.mjs';
-import { buildIndex as indiceCx, composePage as componerCx, composeTournamentPage, pageRaceId, pageTournamentId, raceInputs, tournamentPage } from '../site/prerender-cx.mjs';
+import { buildIndex as indiceCx, composePage as componerCx, composeTournamentPage, cxPageRobots, pageRaceId, pageTournamentId, raceInputs, tournamentPage } from '../site/prerender-cx.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const load = file => import(pathToFileURL(join(ROOT, file)).href);
@@ -25,6 +25,7 @@ export async function crearFamiliaRegeneradas({ lang, headerHtml, huella }) {
   const { cxTournamentRounds } = await load('js/services/cx-data.js');
   const { cxSeasonBounds } = await load('js/cx/season.js');
   const { cxTournamentGeneralCategories } = await load('js/cx/presentation.js');
+  const { cxVideoObjects, videosJsonLdPayload } = await load('js/shared/video-schema.js');
   const cxHtml = await load('js/cx-race-html.js');
   const agendaHtml = await load('js/cx-agenda-html.js');
   const { htmlFingerprint } = await load('js/html-fingerprint.js');
@@ -80,7 +81,7 @@ export async function crearFamiliaRegeneradas({ lang, headerHtml, huella }) {
       const tarjeta = rd => ({ ...opciones, title: stageLabel(rd.stageNumber, rd._stageSuffix) });
       const source = fuente(activos, ruta);
       const pagina = componerJornada(source, {
-        container: 'competicionContent', headerInner: headerHtml(headerOptions(source, lang)),
+        container: 'competicionContent', headerInner: headerHtml({ ...headerOptions(source, lang), backHref: lang === 'en' ? '/en/road/' : '/carretera/' }),
         html: competitionPageHtml(entrada.race, entrada.days, tarjeta, { dynamic: true }),
         fingerprint: htmlFingerprint(competitionPageHtml(entrada.race, entrada.days, tarjeta, { dynamic: false })),
       });
@@ -101,12 +102,14 @@ export async function crearFamiliaRegeneradas({ lang, headerHtml, huella }) {
       const entrada = raceInputs(cx.indice, raceId);
       if (!entrada) continue;
       const model = cxHtml.cxRaceModel(entrada.race, entrada.rows, { at });
+      const videosLd = videosJsonLdPayload(cxVideoObjects({ race: model.race, videos: model.videos, lang }));
       for (const ruta of rutas) {
         if (!existe(activos, ruta)) continue;
         const source = fuente(activos, ruta);
-        const seleccion = cxHtml.cxRaceSelection(model, { pathname: `/${ruta}/` });
+        const pathname = `/${ruta}/`;
+        const seleccion = cxHtml.cxRaceSelection(model, { pathname });
         const cabecera = headerOptions(source, lang);
-        const pagina = componerCx(source, { raceId, headerInner: headerHtml({ ...cabecera, active: cabecera.active || activa }), ...cxHtml.cxRacePrerenderedHtml(model, seleccion, htmlFingerprint) });
+        const pagina = componerCx(source, { raceId, headerInner: headerHtml({ ...cabecera, active: cabecera.active || activa }), robots: cxPageRobots(pathname, model), videosLd, ...cxHtml.cxRacePrerenderedHtml(model, seleccion, htmlFingerprint) });
         if (pagina) salida.push(documento(ruta, pagina, activos, 'cx'));
       }
     }
@@ -133,7 +136,7 @@ export async function crearFamiliaRegeneradas({ lang, headerHtml, huella }) {
     const html = estado ? campPageHtml(estado) : campEmptyHtml(lang === 'en');
     const franja = await cintillo({ ...input.cintillo, cx_races: [] }, 'road');
     const conCabecera = source
-      .replace(/<header class="site-header" id="siteHeader"([^>]*)>[\s\S]*?<\/header>/, (_, atributos) => `<header class="site-header" id="siteHeader"${atributos}>${headerHtml({ ...headerOptions(source, lang), lang })}</header>`)
+      .replace(/<header class="site-header" id="siteHeader"([^>]*)>[\s\S]*?<\/header>/, (_, atributos) => `<header class="site-header" id="siteHeader"${atributos}>${headerHtml({ ...headerOptions(source, lang), lang, backHref: lang === 'en' ? '/en/calendar/' : '/calendario/' })}</header>`)
       .replace(/<div id="giroCountdown"[^>]*><\/div>/, () => `<div id="giroCountdown" class="giro-countdown"${franja ? '' : ' hidden'}>${franja}</div>`)
       .replace(/(<main id="campeonatosContent"[^>]*>)[\s\S]*?(<\/main>)/, (_, abre, cierra) => `${abre}${html}${cierra}`);
     const { css, isla } = activos.regeneradas.campeonatos;

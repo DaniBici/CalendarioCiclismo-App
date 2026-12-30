@@ -107,40 +107,41 @@ struct RaceDayHeading: View {
     /// Sin logo, hueco de la marca (no en los Campeonatos Nacionales).
     var logoPlaceholder = false
     private var showsLogo: Bool { (logoUrl?.isEmpty == false) || logoPlaceholder }
-    /// Alto de la columna del logo con la bandera debajo (32 + 4 + 15): el bloque de
-    /// texto de la derecha se centra en vertical respecto a ella mientras quepa; con
-    /// más líneas, crece hacia abajo desde la parte alta.
-    private var leadingColumnHeight: CGFloat {
-        let flag: CGFloat = showFlag ? 15 : 0
-        return (showsLogo ? 32 : 0) + (showsLogo && showFlag ? 4 : 0) + flag
-    }
+    private var flagIsLogo: Bool { !showsLogo && showFlag }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Carrera
+            // Carrera (6.2): logo 36×36 (CN sin logo: bandera 28×21) + bandera en línea.
             if let name {
-                // Logo y bandera arriba aunque el nombre ocupe varias líneas,
-                // como en las tarjetas de Hoy de Ciclocross.
-                HStack(alignment: .top, spacing: 8) {
-                    // Logo con la bandera debajo, como las tarjetas de Hoy: con letra
-                    // grande la bandera no resta ancho al nombre. Override puramente
-                    // cosmético: si la jornada tiene un país propio (etapas en el
-                    // extranjero), se usa para la bandera y vence a hideFlag.
-                    VStack(spacing: 4) {
-                        RaceLogo(logoUrl, size: 32, placeholder: logoPlaceholder)
-                        if showFlag { CountryFlag(countryCode: countryCode) }
+                HStack(alignment: .center, spacing: 12) {
+                    if showsLogo || showFlag {
+                        Group {
+                            if flagIsLogo {
+                                CountryFlag(countryCode: countryCode, width: 28, outlined: true)
+                                    .accessibilityHidden(true)
+                            } else {
+                                RaceLogo(logoUrl, size: 36, placeholder: logoPlaceholder)
+                            }
+                        }
+                        .frame(width: 36, height: 36)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(name)
-                            .ccFont(.s16, weight: .semibold)
-                            .lineLimit(nameLineLimit)
-                            .truncationMode(.tail)
+                        HStack(alignment: .center, spacing: 6) {
+                            Text(name)
+                                .ccFont(.s16, weight: .semibold)
+                                .lineLimit(nameLineLimit)
+                                .truncationMode(.tail)
+                            if showFlag && !flagIsLogo, !(countryCode ?? "").isEmpty {
+                                CountryFlag(countryCode: countryCode, width: 16, outlined: true)
+                                    .fixedSize()
+                                    .accessibilityHidden(true)
+                            }
+                        }
                         if let categoryName, !categoryName.isEmpty {
                             Text(categoryName)
-                                .ccFont(.s13)
+                                .ccFont(.s12)
                                 .foregroundStyle(AppTheme.textMuted)
                         }
                     }
-                    .frame(minHeight: leadingColumnHeight, alignment: .leading)
                     Spacer()
                 }
                 .accessibilityElement(children: .combine)
@@ -181,7 +182,7 @@ struct RaceDayLocation: View {
             if !location.isEmpty { Image(ccSymbol: "mappin.and.ellipse").foregroundStyle(AppTheme.textMuted).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
                 if !location.isEmpty { Text(location).ccFont(.s16) }
-                if let detail { Text(detail).ccFont(.s13).foregroundStyle(AppTheme.textMuted) }
+                if let detail { Text(detail).ccFont(.s12).foregroundStyle(AppTheme.textMuted) }
             }
         }.accessibilityElement(children: .combine)
     }
@@ -191,6 +192,29 @@ struct StageInfoHeader: View {
     let raceDay: RaceDay
     let race: Race?
 
+    @ViewBuilder
+    private var routeAndFigures: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let route = raceDay.routeDescription {
+                RaceDayLocation(location: route, detail: raceDay.isSingleCity ? LocaleService.t("Salida y meta", "Start and finish") : nil)
+                .accessibilityLabel(LocaleService.t("Recorrido: \(route)\(raceDay.isSingleCity ? ", salida y meta en la misma ciudad" : "")", "Route: \(route)\(raceDay.isSingleCity ? ", start and finish in the same city" : "")"))
+            }
+
+            let figures = [raceDay.distanceFormatted, raceDay.elevationGainFormatted].compactMap { $0 }
+            if raceDay.primaryType?.isEmpty == false || !figures.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    StageTypeText(primaryType: raceDay.primaryType, secondaryType: raceDay.secondaryType, countryCode: race?.countryCode)
+                    if !figures.isEmpty {
+                        ((raceDay.primaryType?.isEmpty == false ? MetaSeparator.text : Text(verbatim: "")) + MetaSeparator.text(figures.joined(separator: " · ")))
+                            .ccFont(.s12)
+                            .monospacedDigit()
+                            .foregroundStyle(AppTheme.textMuted)
+                    }
+                }
+            }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             RaceDayHeading(name: race?.localizedName, logoUrl: race?.logoUrl, countryCode: raceDay.countryCode ?? race?.countryCode,
@@ -198,27 +222,7 @@ struct StageInfoHeader: View {
                            categoryName: RaceLogic.uciCategoryName(race?.uciCategory),
                            stageLabel: raceDay.stageLabel, dateLabel: DateFormatting.formatDateLongContent(raceDay.dateKey),
                            logoPlaceholder: race != nil && race?.uciCategory != "CN")
-
-            // Recorrido
-            if let route = raceDay.routeDescription {
-                RaceDayLocation(location: route, detail: raceDay.isSingleCity ? LocaleService.t("Salida y meta", "Start and finish") : nil)
-                .accessibilityLabel(LocaleService.t("Recorrido: \(route)\(raceDay.isSingleCity ? ", salida y meta en la misma ciudad" : "")", "Route: \(route)\(raceDay.isSingleCity ? ", start and finish in the same city" : "")"))
-            }
-
-            // Tipo, distancia y desnivel
-            let figures = [raceDay.distanceFormatted, raceDay.elevationGainFormatted].compactMap { $0 }
-            if raceDay.primaryType?.isEmpty == false || !figures.isEmpty {
-                // Sin separación propia: `MetaSeparator.text` ya lleva un espacio a cada lado.
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    StageTypeText(primaryType: raceDay.primaryType, secondaryType: raceDay.secondaryType, countryCode: race?.countryCode)
-                    if !figures.isEmpty {
-                        ((raceDay.primaryType?.isEmpty == false ? MetaSeparator.text : Text(verbatim: "")) + MetaSeparator.text(figures.joined(separator: " · ")))
-                            .ccFont(.s13)
-                            .monospacedDigit()
-                            .foregroundStyle(AppTheme.textMuted)
-                    }
-                }
-            }
+            routeAndFigures
 
             // Aviso de jornada cancelada — espejo del `jornada-cancelled-banner`
             // de la web y del banner de Android: la ficha sigue siendo accesible
@@ -229,7 +233,7 @@ struct StageInfoHeader: View {
                       ? LocaleService.t("Carrera cancelada", "Race cancelled")
                       : LocaleService.t("Etapa cancelada", "Stage cancelled"),
                       ccSymbol: "xmark.circle")
-                    .ccFont(.s13, weight: .bold)
+                    .ccFont(.s12, weight: .bold)
                     .foregroundStyle(AppTheme.red)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
@@ -289,7 +293,9 @@ extension View {
     func stagePanelAction() -> some View {
         self
             .buttonStyle(.borderless)
-            .ccFont(.s13, weight: .semibold)
+            .foregroundStyle(AppTheme.textPrimary)
+            .tint(.primary)
+            .ccFont(.s14, weight: .semibold)
     }
 }
 
@@ -439,8 +445,11 @@ struct StageHeaderCard: View {
         let hasResultsChip = (showCurrentResults || showPrevResults) && viewModel.race != nil
         let hasNotificationsChip = !rd.isRestDay && !rd.isCancelledDay
         if linksStage || !allAssets.isEmpty || viewModel.hasStartlist || viewModel.race?.websiteUrl != nil || icalSubscribeURL != nil || hasNotificationsChip || hasGPXProfile || hasRouteMap || hasResultsChip {
-            // Sin filete sobre la tira, como en el resto de cabeceras.
-            ResultsFittingRail(height: 60) {
+            // Barra de utilidades integrada con separador fino (sin caja flotante anidada).
+            Divider()
+                .padding(.horizontal, -16)
+                .padding(.top, 4)
+            ResultsFittingRail(height: 56) {
                 // Orden común: acceso a la jornada · Clasificaciones · Web
                 // oficial · Libro de Ruta · Dorsales · Orden de salida ·
                 // Rutómetro · Perfil oficial · Perfil interactivo · Mapa ·
@@ -587,10 +596,8 @@ struct StageHeaderCard: View {
                     .accessibilityHint(LocaleService.t("Añade esta jornada a tu aplicación de calendario", "Adds this day to your calendar app"))
                 }
             }
-            // Unos pocos píxeles extra por encima del FlowLayout para que los
-            // chips respiren respecto al divider y no queden pegados al
-            // bloque de datos de la etapa.
-            .padding(.top, 4)
+            .padding(.horizontal, -12)
+            .padding(.bottom, -10)
             .accessibilityIdentifier(AccessibilityID.assetSection)
         }
     }
@@ -991,7 +998,7 @@ struct StageDetailView: View {
                                 .monospacedDigit()
                             otherDayText(day)
                             Text(startTitle)
-                                .ccFont(.s13)
+                                .ccFont(.s14)
                                 .multilineTextAlignment(.center)
                                 .foregroundStyle(AppTheme.textMuted)
                         }
@@ -1015,7 +1022,7 @@ struct StageDetailView: View {
                                 .monospacedDigit()
                             otherDayText(day)
                             Text(finishTitle)
-                                .ccFont(.s13)
+                                .ccFont(.s14)
                                 .multilineTextAlignment(.center)
                                 .foregroundStyle(AppTheme.textMuted)
                         }
@@ -1081,15 +1088,15 @@ struct StageDetailView: View {
                             .monospacedDigit()
                     }
                     Text("\(weather.windFromLetters) \(weather.windKmh) km/h")
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .monospacedDigit()
                         .foregroundStyle(AppTheme.textMuted)
                     if hasRouteMapForWeather(rd), !weather.approx {
                         NavigationLink(destination: RouteMapView(raceDay: rd, race: viewModel.race)) {
                             HStack(spacing: 6) {
-                                Image(ccSymbol: "map").font(.system(size: 13))
+                                Image(ccSymbol: "map").font(.system(size: 12))
                                 Text(localeService.t("Mapa del tiempo", "Weather map"))
-                                    .ccFont(.s13)
+                                    .ccFont(.s12)
                                     .multilineTextAlignment(.center)
                             }
                         }
@@ -1124,7 +1131,7 @@ struct StageDetailView: View {
     private func otherDayText(_ day: String?) -> some View {
         if let day {
             Text("(\(day))")
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .foregroundStyle(AppTheme.textMuted)
         }
     }
@@ -1275,7 +1282,7 @@ struct StageDetailView: View {
 
     private func metricRow(_ label: String, _ value: String) -> some View {
         GridRow {
-            Text(label).ccFont(.s13).foregroundStyle(AppTheme.textMuted)
+            Text(label).ccFont(.s12).foregroundStyle(AppTheme.textMuted)
             Text(value).ccFont(.s14, weight: .semibold).monospacedDigit()
         }
         .accessibilityElement(children: .combine)
@@ -1371,7 +1378,7 @@ struct StageDetailView: View {
                     if index > 0 || !paragraphs.isEmpty { Divider() }
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(row.0)
-                            .ccFont(.s13)
+                            .ccFont(.s12)
                             .foregroundStyle(AppTheme.textMuted)
                             .frame(width: 160, alignment: .leading)
                             .accessibilityAddTraits(.isHeader)
@@ -1703,20 +1710,19 @@ private struct StageProfileSection: View {
     @ViewBuilder
     private var profileModePicker: some View {
         if hasInteractive, officialProfile != nil {
-            Picker(
-                LocaleService.t("Tipo de perfil", "Profile format"),
+            CCSegmentedControl(
+                title: LocaleService.t("Tipo de perfil", "Profile format"),
+                options: [
+                    CCSegmentOption(value: StageProfileMode.interactive, label: LocaleService.t("Interactivo", "Interactive")),
+                    CCSegmentOption(value: StageProfileMode.official, label: LocaleService.t("Oficial", "Official")),
+                ],
                 selection: Binding(
                     get: { mode },
                     set: { onSelectMode($0) }
-                )
-            ) {
-                Text(LocaleService.t("Interactivo", "Interactive"))
-                    .tag(StageProfileMode.interactive)
-                Text(LocaleService.t("Oficial", "Official"))
-                    .tag(StageProfileMode.official)
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
+                ),
+                fillWidth: false,
+                fontScale: .s12
+            )
         }
     }
 }
@@ -2059,7 +2065,7 @@ struct ActionStripTile: View {
 
     /// Ancho fijo de la celda en el carril con desplazamiento y mínimo de la que
     /// reparte el ancho.
-    static let minimumWidth: CGFloat = 100
+    static let minimumWidth: CGFloat = 84
 
     @Environment(\.actionStripStretches) private var stretches
     /// Con letra grande la celda crece con ella (las tiras que la alojan, también).
@@ -2086,25 +2092,25 @@ struct ActionStripTile: View {
                         .font(.cc(.caption))
                 }
             }
-            // Icono de 14 y en el color del texto, como en Android y en la web.
-            .foregroundStyle(highlighted ? Color.accentColor : (tint ?? AppTheme.textPrimary))
+            // Icono de 14 y en el color del texto; destacado en AppTheme.accentText.
+            .foregroundStyle(highlighted ? AppTheme.accentText : (tint ?? AppTheme.textPrimary))
             Text(label)
-                .ccFont(.s13, weight: highlighted ? .bold : .semibold)
-                .foregroundStyle(highlighted ? Color.accentColor : (tint ?? AppTheme.textPrimary))
+                .ccFont(.s12, weight: highlighted ? .bold : .semibold)
+                .foregroundStyle(highlighted ? AppTheme.accentText : (tint ?? AppTheme.textPrimary))
                 .lineLimit(1)
                 // El rótulo nunca se corta con puntos suspensivos: la celda
                 // crece con él.
                 .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         // Ancho ideal = el del rótulo (al menos `minimumWidth`): en una tira
         // que reparte el ancho (`ResultsFittingRail`), `ViewThatFits` solo
         // reparte si caben todos los rótulos enteros; si no, carril con
         // desplazamiento.
         .frame(minWidth: Self.minimumWidth,
                maxWidth: maximumWidth,
-               minHeight: 60 * textScale, maxHeight: 60 * textScale)
-        .background(AppTheme.railBackground)
+               minHeight: 56 * textScale, maxHeight: 56 * textScale)
+        .background(Color.clear)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
     }
@@ -2407,6 +2413,6 @@ struct KeyPointRowView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, isFoot ? 4 : 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected ? AppTheme.neutralFill : Color.clear)
+        .background(selected ? AppTheme.brandSoft : Color.clear)
     }
 }

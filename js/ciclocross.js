@@ -3,7 +3,7 @@ import {dateNavigationButton} from './components/date-navigation.js';
 import {disciplineSwitchHtml} from './components/discipline-switch.js';
 import {initDaySwipe} from './components/day-swipe.js';
 import {supabase} from './shared/supabase.js';
-import {agendaDateTextHtml,paintAgendaDate} from './shared/agenda-date.js';
+import {agendaDateTextHtml,agendaTodayButtonHtml,paintAgendaDate} from './shared/agenda-date.js';
 import {filterBroadcastsByRegion} from './shared/broadcast-region.js';
 import {setMeta,setMetaProperty} from './shared/page-meta.js';
 import {announce} from './shared/a11y.js';
@@ -17,12 +17,14 @@ import {initI18n,t,getLang,getLocale} from './i18n.js';
 import {cxMonth,cxNextDate,cxTournamentMetadata,cxSeasonRounds,cxSeasonRows,cxHiddenClasses,cxIsHidden,cxListedInAgenda,cxAllRows} from './services/cx-data.js';
 import {cxEsc as esc,cxSeason,cxSeasonMonths,cxCategories,cxRaceName,cxRaceUrl,cxTournamentUrl,cxTournamentPageUrl,cxTournamentPage,cxCategoryCardState,cxDayRaces,cxSortDayRaces,cxClassificationSelection,cxTournamentGeneralCategories,cxStandingMode,cxTournamentCompetesBySelection} from './cx/presentation.js';
 import {cxStandingsTableHtml,cxRoundsContextHtml,cxWireStandingsScroll} from './cx/standings-table.js';
+import {cargarAlcance} from './equipos-alcance.js';
+import {setLinkAlcance} from './shared/urls.js';
 import {limitScrollToStickyStart} from './results/dom.js';
-import {cxTournamentDescription} from './cx/tournament-seo.js';
+import {cxTournamentDescription,cxTournamentTitle} from './cx/tournament-seo.js';
 import {cxClampDay,cxRaceDays,cxAdjacentRaceDay,cxStepDay,cxDateStrip} from './cx/today.js';
 import {cxOpenTvEmbed} from './cx/tv-modal.js';
 import {applyPrerenderedHtml} from './html-fingerprint.js';
-import {CX_EMPTY_ICON_HTML,cxCardScheduleHtml,cxCategoryBoxHref,cxCardBadgesHtml,cxAgendaCardEntries,cxAgendaCardHtml,cxTournamentStandingCategories,cxTournamentSkeletonHtml,cxTournamentDays,cxTournamentListHtml,cxTournamentFactsHtml,cxTournamentRacesHtml} from './cx-agenda-html.js';
+import {CX_EMPTY_ICON_HTML,cxCardFocusState,cxCardCategoryCellModel,cxCardBadgesHtml,cxAgendaCardEntries,cxAgendaCardHtml,cxTournamentStandingCategories,cxTournamentSkeletonHtml,cxTournamentDays,cxTournamentListHtml,cxTournamentFactsHtml,cxTournamentRacesHtml} from './cx-agenda-html.js';
 
 // El diccionario EN se carga a la vez que los metadatos del torneo.
 const i18nReady=initI18n();
@@ -40,8 +42,8 @@ await i18nReady;
 const locale=getLocale();
 const tournamentName=tournament?cxRaceName(tournament,lang):'';
 if(tournament) {
-  const url=`${location.origin}${cxTournamentUrl(tournament,lang)}`,title=`${tournamentName} ${tournament.seasonKey} - Calendario Ciclismo`;
-  document.title=title;setMetaProperty('og:title',title);setMetaProperty('og:url',url);
+  const url=`${location.origin}${cxTournamentUrl(tournament,lang)}`,title=cxTournamentTitle(tournament,lang);
+  document.title=title;setMetaProperty('og:title',title);setMeta('twitter:title',title);setMetaProperty('og:url',url);
   document.querySelector('link[rel=canonical]')?.setAttribute('href',url);
   for(const language of ['es','en','x-default']) {
     let link=document.querySelector(`link[rel=alternate][hreflang="${language}"]`);
@@ -75,7 +77,7 @@ let agendaSort=tournamentMode?'category':loadSort(CX_SORT_KEY);
 const sortSelectHtml=()=>`<div class="agenda-filter-divider"></div><div class="agenda-sort-slot" id="cxAgendaSortSlot">${sortMenuHtml('cxAgendaSort',agendaSort)}</div>`;
 // Mientras Ciclocross es la home, el conmutador CX / Ruta abre la franja y
 // lleva a Hoy de carretera; sigue la fecha y, a la derecha, filtros y «Ordenar».
-const filterBarHtml=()=>`<section class="agenda-filters" id="cxAgendaFilters" aria-label="${esc(t('cx.title'))}"><div class="agenda-filters__inner">${disciplineSwitchHtml('cyclocross',today())}${agendaDateTextHtml(null)}<div class="agenda-filter-slot" id="cxAgendaFilterSlot">${filterMenuHtml(CX_FILTER_GROUPS,agendaFilters,{...CX_FILTER_MENU,...filterLabels(),buttonClass:'agenda-filter-btn'})}</div>${sortSelectHtml()}</div></section>`;
+const filterBarHtml=()=>`<section class="agenda-filters" id="cxAgendaFilters" aria-label="${esc(t('cx.title'))}"><div class="agenda-filters__inner">${disciplineSwitchHtml('cyclocross',today())}${agendaDateTextHtml(null)}${agendaTodayButtonHtml(t('today.todayBtn'),false,{id:'cxAgendaTodayBtn'})}<div class="agenda-filter-slot" id="cxAgendaFilterSlot">${filterMenuHtml(CX_FILTER_GROUPS,agendaFilters,{...CX_FILTER_MENU,...filterLabels(),buttonClass:'agenda-filter-btn'})}</div>${sortSelectHtml()}</div></section>`;
 // Secciones del torneo, como las de la ficha de carrera: Carreras y, cuando
 // hay generales publicadas, General.
 const standingCategories=tournamentMode?cxTournamentStandingCategories(tournament):[];
@@ -124,15 +126,17 @@ function scrollTo(node) {
 }
 function refreshTiming() {
   if(document.hidden)return;
-  const currentDay=today();
-  for(const day of list.querySelectorAll('[data-date]'))day.classList.toggle('cal-day--today',day.dataset.date===currentDay);
+  const at=new Date(),todayKey=today();
+  for(const day of list.querySelectorAll('[data-date]'))day.classList.toggle('cal-day--today',day.dataset.date===todayKey);
+  const focusByCard=new Map();
   for(const node of list.querySelectorAll('[data-cx-timing]')) {
-    const pair=renderedCategories.get(node.dataset.cxTiming);if(!pair)continue;
-    const stateCell=node.querySelector('.cx-category-state');if(!stateCell)continue;
-    stateCell.innerHTML=cxCardScheduleHtml(pair[0],pair[1],true);
-    // La caja pasa de los dorsales a la categoría cuando deja de verse la hora.
-    const box=node.querySelector('a.cx-category-box'),href=cxCategoryBoxHref(pair[0],pair[1]);
-    if(box&&box.getAttribute('href')!==href)box.setAttribute('href',href);
+    const entry=renderedCategories.get(node.dataset.cxTiming);if(!entry)continue;
+    const [race,c,date,open=true]=entry;
+    const focusKey=`${race.id}:${date}`;
+    if(!focusByCard.has(focusKey))focusByCard.set(focusKey,cxCardFocusState(race,date,cxCategories(race,date),{at,todayKey}));
+    const cell=cxCardCategoryCellModel(race,c,{open,focus:focusByCard.get(focusKey),at});
+    if(node.className!==cell.className)node.className=cell.className;
+    if(node.innerHTML!==cell.html)node.innerHTML=cell.html;
   }
   // TV y dorsales cambian con la hora: directo, conclusión y resultados.
   for(const node of list.querySelectorAll('[data-cx-badges]')) {
@@ -144,7 +148,7 @@ function refreshTiming() {
 // Tarjeta de la agenda con sus entradas para refreshTiming() (js/cx-agenda-html.js).
 function card(race,date) {
   for(const [key,value] of cxAgendaCardEntries(race,date))renderedCategories.set(key,value);
-  return cxAgendaCardHtml(race,date,{rounds:seasonRounds});
+  return cxAgendaCardHtml(race,date,{rounds:seasonRounds,todayKey:today()});
 }
 // ── Vista Hoy (agenda general) ────────────────────────────────────
 // Navegación de Hoy en Carretera (js/app.js): siete días con el activo
@@ -169,6 +173,8 @@ function writeDayUrl() {
 function buildDateBar() {
   const bar=root.querySelector('#cxDateBar'),days=visibleRaceDays(),todayKey=agendaToday();
   paintAgendaDate(root.querySelector('.agenda-date'),currentDay);
+  const mobileToday=root.querySelector('.agenda-today-btn');
+  if(mobileToday){mobileToday.classList.toggle('agenda-today-btn--visible',currentDay!==todayKey);mobileToday.onclick=()=>void goDay(todayKey);}
   const left=document.createElement('div'),pillsWrap=document.createElement('div'),pills=document.createElement('div'),right=document.createElement('div');
   left.className='date-bar__left';pillsWrap.className='date-bar__pills-wrap';pills.className='date-bar__pills';right.className='date-bar__right';
   const previous=dateNavigationButton({kind:'arrow',direction:'prev',label:t('today.prevDayLabel'),onClick:()=>step(false)});
@@ -329,9 +335,10 @@ let standingsData=null;
 async function loadStandings() {
   if(!standingsData)standingsData=(async()=>{
     const filters={tournamentId,seasonKey:season};
-    const [states,standings,teamRows,[rows,rounds]]=await Promise.all([cxAllRows(supabase,'cx_standings_state','*',filters,'category'),cxAllRows(supabase,'cx_tournament_standings','*',filters),
+    const [states,standings,teamRows,[rows,rounds],alcance]=await Promise.all([cxAllRows(supabase,'cx_standings_state','*',filters,'category'),cxAllRows(supabase,'cx_tournament_standings','*',filters),
       cxAllRows(supabase,'cx_teams','id,name,nameAliases,uciCode,colorHex,headerBg,headerText,badgeTorsoCenter,badgeTorsoSides,badgeInnerCircle,badgeShorts'),
-      loadSeasonData()]);
+      loadSeasonData(),cargarAlcance()]);
+    setLinkAlcance(alcance);
     return {states,standings,rounds,teamList:teamRows.map(team=>({...team,nameAliases:(team.nameAliases||[]).join('\n')})),
       races:new Map(rows.filter(race=>race.tournamentId===tournamentId).map(race=>[race.id,race])),
       seasonRaces:new Map(rows.map(race=>[race.id,race]))};

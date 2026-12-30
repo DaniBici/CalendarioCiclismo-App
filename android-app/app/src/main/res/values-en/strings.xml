@@ -235,7 +235,7 @@
     <string name="startlist_error_title">Loading error</string>
     <string name="startlist_error_unknown">Unknown error</string>
     <string name="startlist_empty">No riders registered</string>
-    <string name="startlist_download_pdf">Download PDF</string>
+    <string name="startlist_download_pdf">PDF list</string>
     <string name="startlist_pdf_error">Couldn\'t generate the PDF. Check your connection and try again.</string>
     <string name="startlist_label_teams">Teams</string>
     <string name="startlist_label_riders_male">Riders</string>

@@ -75,7 +75,7 @@ export const STRINGS = {
     // La descripción del perfil de X (@CalCiclismo).
     footerDescription: 'Toda la info de las carreras ciclistas profesionales: horarios, recorridos, resultados, dorsales y cómo ver por TV y online. Disponible en iOS, Android y web.',
     supportHref: 'https://ko-fi.com/calendariociclismo', supportText: 'Apoyar',
-    appsText: 'Apps', appsLabel: 'Abrir opciones de apps',
+    appsHref: '/apps/', appsText: 'Apps', appsLabel: 'Abrir opciones de apps',
     searchLabel: 'Buscar',
     themeLabel: 'Cambiar entre tema claro y oscuro',
     viewsAria: 'Vistas',
@@ -102,7 +102,7 @@ export const STRINGS = {
     footerSections: 'Sections', footerMore: 'More',
     footerDescription: 'All the info on professional cycling races: schedules, routes, results, startlists and how to watch on TV and online. Available on iOS, Android and the web.',
     supportHref: 'https://ko-fi.com/calendariociclismo', supportText: 'Support',
-    appsText: 'Apps', appsLabel: 'Open app options',
+    appsHref: '/en/apps/', appsText: 'Apps', appsLabel: 'Open app options',
     searchLabel: 'Search',
     themeLabel: 'Switch between light and dark theme',
     viewsAria: 'Views',
@@ -128,9 +128,8 @@ export const STRINGS = {
 export const PRIMARY_NAV_ITEMS = ['today', 'upcoming', 'results', 'teams', 'videos', 'calendar'];
 // Destinos que css/app.css oculta hasta 760 px (.primary-nav__main--desktop).
 export const NAV_DESKTOP_ONLY = new Set(['calendar']);
-// Secciones con flecha de volver solo en móvil: Calendario y Fichajes no están en la barra inferior y en
-// Equipos la barra superior lleva el título en vez de la marca, que es el camino a la portada.
-const BACK_MOVIL = new Set(['calendar', 'transfers', 'teams']);
+// Secciones con flecha de volver solo en móvil: Calendario y Fichajes no están en la barra inferior.
+const BACK_MOVIL = new Set(['calendar', 'transfers']);
 // Secciones del pie: los destinos de la barra más Fichajes.
 export const FOOTER_SECTION_ITEMS = ['today', 'upcoming', 'results', 'videos', 'transfers', 'teams', 'calendar'];
 
@@ -153,11 +152,13 @@ const THEME_ICONS = '<svg class="theme-toggle__light" viewBox="0 0 24 24" width=
 // En las secciones de BACK_MOVIL la flecha de volver aparece solo hasta 760 px (`back-btn--movil`); desde
 // 761 px ocupa el hueco invisible de siempre. js/header.js y, en lo publicado, volverMovil
 // (tools/publicacion/cliente/volver.js) la llevan a la página de la que se vino; si no, a la portada.
-export function headerHtml({ lang = 'es', hasBack = false, active = null, topbar = '' } = {}) {
+export function headerHtml({ lang = 'es', hasBack = false, active = null, topbar = '', backHref = null } = {}) {
   const s = STRINGS[lang] || STRINGS.es;
   if (!hasBack && BACK_MOVIL.has(active)) hasBack = 'movil';
+  const defaultBack = hasBack === 'movil' ? (lang === 'en' ? '/en/road/' : '/carretera/') : s.home;
+  const href = backHref || defaultBack;
   const backBtn = hasBack
-    ? `<a class="back-btn${hasBack === 'movil' ? ' back-btn--movil' : ''}" id="backBtn" href="${s.home}" aria-label="${hasBack === 'movil' ? s.backShortLabel : s.backLabel}">${BACK_ICON}</a>`
+    ? `<a class="back-btn${hasBack === 'movil' ? ' back-btn--movil' : ''}" id="backBtn" href="${href}" aria-label="${hasBack === 'movil' ? s.backShortLabel : s.backLabel}">${BACK_ICON}</a>`
     : BACK_PLACEHOLDER;
   const primaryNav = `<nav class="primary-nav" aria-label="${s.viewsAria}"><div class="primary-nav__inner">` +
     PRIMARY_NAV_ITEMS.map(key => {
@@ -186,9 +187,19 @@ export function headerHtml({ lang = 'es', hasBack = false, active = null, topbar
     '</div>';
 }
 
+// Año de la temporada activa del calendario en el pie (oct-dic apunta ya al año siguiente).
+export function footerCalendarYear(now = new Date()) {
+  return now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear();
+}
+
+// Año civil en Europe/Madrid (coincide con el cambio de día del publicador).
+function copyrightYear(now = new Date()) {
+  return Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric' }).format(now));
+}
+
 // Línea de autoría del pie (sin Privacidad ni Términos, que viven en «Más»).
 function creditosPie(lang) {
-  const anio = new Date().getFullYear();
+  const anio = copyrightYear();
   return lang === 'en'
     ? `<p class="site-footer__legal">&copy; ${anio} Calendario Ciclismo - Created and edited by <a href="https://danisanchez.info" target="_blank" rel="noopener">Dani&nbsp;S&aacute;nchez</a>${designCreditHtml(STRINGS.en)}</p>`
     : `<p class="site-footer__legal">&copy; ${anio} Calendario Ciclismo - Ideado y editado por <a href="https://danisanchez.info" target="_blank" rel="noopener">Dani&nbsp;S&aacute;nchez</a>${designCreditHtml(STRINGS.es)}</p>`;
@@ -204,11 +215,15 @@ export function footerHtml(lang = 'es') {
     + enlace('', s.openHref, 'open', s.openText)
     + enlace('', s.icalHref, 'ical', s.icalText)
     + enlace('', s.supportHref, 'support', s.supportText, ' target="_blank" rel="noopener"')
-    + `<button class="footer-link footer-link--icon footer-link--apps" type="button">${PRIMARY_ICONS.apps}<span>${s.appsText}</span></button>`
+    + enlace(' footer-link--apps', s.appsHref, 'apps', s.appsText)
     + enlace('', s.privacyHref, 'privacy', s.privacyText)
     + enlace('', s.termsHref, 'terms', s.termsText)
     + '</p>';
-  const secciones = FOOTER_SECTION_ITEMS.map(clave => `<li>${enlace('', s[clave].href, clave, s[clave].text)}</li>`).join('');
+  const calAnio = footerCalendarYear();
+  const secciones = FOOTER_SECTION_ITEMS.map(clave => {
+    const etiqueta = clave === 'calendar' ? `${s[clave].text} ${calAnio}` : s[clave].text;
+    return `<li>${enlace('', s[clave].href, clave, etiqueta)}</li>`;
+  }).join('');
   return `<footer class="site-footer"><div class="site-footer__top">${footerBrandHtml(s)}`
     + `<nav class="site-footer__col" aria-label="${s.footerSections}"><p class="site-footer__heading" aria-hidden="true">${s.footerSections}</p><ul class="site-footer__list">${secciones}</ul></nav>`
     + `<div class="site-footer__col"><p class="site-footer__heading">${s.footerMore}</p>${acciones}</div></div>${creditosPie(lang)}</footer>`;

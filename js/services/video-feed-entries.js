@@ -67,7 +67,7 @@ export function cxVideoKind(video) {
 // emisiones convertidas en «Carrera completa» siempre al final; delante, por
 // categoría (ME, WE, MU, WU, MJ, WJ) y, dentro de cada una, por tipo y después
 // el orden recibido. Las emisiones, por categoría.
-const byCxOrder = videos => videos.map((video, index) => ({ video, index }))
+export const byCxOrder = videos => videos.map((video, index) => ({ video, index }))
   .sort((a, b) => (Number(!!a.video.fullRace) - Number(!!b.video.fullRace))
     || (cxCategoryRank(a.video.category) - cxCategoryRank(b.video.category))
     || (CX_KIND_RANK[cxVideoKind(a.video)] - CX_KIND_RANK[cxVideoKind(b.video)])

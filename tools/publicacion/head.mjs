@@ -2,6 +2,7 @@
 // tools/site/gen_og_pages.py. `publicacion.mjs head` lo coteja con esa salida.
 // Depende de las ayudas de js/shared.js, ya espejo de las de Python, que el
 // trabajador recibe tras instalar el entorno de navegador.
+import { stageDescriptionTail, stageVideoObjects, videosJsonLdPayload } from '../../js/shared/video-schema.js';
 const BASE = 'https://calendariociclismo.app';
 const BASE_EN = `${BASE}/en`;
 const IMAGEN = 'https://assets.calendariociclismo.app/og/calendario-ciclismo-2026-12.jpg';
@@ -16,7 +17,7 @@ const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', '
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const TEMA = '<script>!function(){var t;try{t=localStorage.getItem("cc-theme")}catch(e){}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme=l?"light":"dark"}()</script>';
+const TEMA = '<meta name="color-scheme" content="light dark">\n<script>!function(){var t;try{t=localStorage.getItem("cc-theme")}catch(e){}var l="light"===t||"dark"!==t&&window.matchMedia("(prefers-color-scheme: light)").matches,d=document.documentElement;d.classList.toggle("light",l);d.classList.toggle("dark",!l);d.style.backgroundColor=l?"#eef1f5":"#0b0c0f";d.style.colorScheme="light"===t?"light only":"dark"===t?"dark":"light dark"}()</script>';
 
 const esc = value => (value == null ? '' : String(value)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;'));
@@ -35,6 +36,16 @@ function fechaLargaEs(clave) {
 function fechaLargaEn(clave) {
   const { y, m, d, dow } = partesFecha(clave);
   return Number.isFinite(dow) ? `${WEEKDAYS[dow]} ${d} ${MONTHS[m - 1]} ${y}` : clave;
+}
+function fechaDiaMesEs(clave) {
+  if (!clave) return '';
+  const { m, d } = partesFecha(clave);
+  return m >= 1 && m <= 12 && Number.isFinite(d) ? `${d} de ${MESES[m - 1]}` : '';
+}
+function fechaDiaMesEn(clave) {
+  if (!clave) return '';
+  const { m, d } = partesFecha(clave);
+  return m >= 1 && m <= 12 && Number.isFinite(d) ? `${d} ${MONTHS[m - 1]}` : '';
 }
 
 // Grupo canónico: slugs de una misma jornada; el más corto es el maestro.
@@ -88,7 +99,7 @@ function lugarEvento(misma, inicio, fin) {
 }
 
 /** Campos del <head> ES. `ayudas`: articuloNombre, conArticulo, deArticulo, originalNameDistinto, raceSearchName. */
-function camposEs(rd, race, dias, ayudas) {
+function camposEs(rd, race, dias, ayudas, media = {}) {
   const nombre = texto(race.name);
   const original = ayudas.originalNameDistinto(nombre, race.originalName);
   const conOriginal = original ? `${nombre} (${original})` : nombre;
@@ -106,39 +117,39 @@ function camposEs(rd, race, dias, ayudas) {
   const tipo = (rd.primaryType || rd.secondaryType || '').trim();
   const kmTexto = km ? `${String(km).replace('.', ',')} km` : '';
   const ruta = misma ? inicio : `${inicio} › ${fin}`;
-  const SUFIJO = ' - Calendario Ciclismo App';
+  const SUFIJO = ' - Calendario Ciclismo';
+  const detalle = [ruta, kmTexto].filter(Boolean).join(', ');
   let titulo;
   let visible;
   if (unDia) {
-    const cola = [ruta, kmTexto].filter(Boolean).join(', ');
-    titulo = `${nombre}${year ? ` ${year}` : ''}${cola ? `: ${cola}` : ''}${SUFIJO}`;
+    titulo = `${nombre}${year ? ` ${year}` : ''}: recorrido, horarios y TV${SUFIJO}`;
     visible = `${nombre}${year ? ` ${year}` : ''}`;
   } else if (descanso) {
-    titulo = `${nombre} ${year}, ${etiqueta || 'Descanso'}: Jornada de descanso${SUFIJO}`;
+    titulo = `${nombre} ${year}, ${etiqueta || 'Descanso'}: jornada de descanso${SUFIJO}`;
     visible = `${nombre} ${year} - ${etiqueta || 'Descanso'}`;
   } else {
     const busqueda = ayudas.raceSearchName(race, nombre);
     const cabeza = (etiqueta ? `${etiqueta} ${ayudas.deArticulo(busqueda)} ${busqueda} ${year}` : `${busqueda} ${year}`).trim();
-    titulo = `${ruta ? `${cabeza}: ${ruta}` : cabeza}${kmTexto ? `, ${kmTexto}` : ''}${SUFIJO}`;
+    titulo = `${cabeza}: ${detalle || 'recorrido, horarios y TV'}${SUFIJO}`;
     visible = etiqueta ? `${nombre} ${year} - ${etiqueta}` : `${nombre} ${year}`;
     if (ruta && etiqueta) visible = `${visible} - ${ruta}`;
   }
-  const rutaTexto = misma && inicio ? `con salida y meta en ${inicio}` : fin ? `con salida en ${inicio} y meta en ${fin}` : '';
-  const entre = larga ? (original ? `, ${larga},` : ` (${larga})`) : '';
-  const capital = larga ? larga[0].toUpperCase() + larga.slice(1) : '';
+  const fechaCorta = fechaDiaMesEs(fecha);
+  const fechaPar = fechaCorta ? ` (${fechaCorta})` : '';
   const art = ayudas.articuloNombre(nombre);
   const conArt = ayudas.conArticulo(nombre, conOriginal, art);
   const deArt = ayudas.deArticulo(nombre, art);
-  const cuerpo = km ? `cubre ${String(km).replace('.', ',')} km${rutaTexto ? ` ${rutaTexto}` : ''}` : rutaTexto ? `se disputa ${rutaTexto}` : 'se disputa';
-  const COLA = 'Consulta recorrido, horarios y cómo ver por TV y online streaming.';
+  const COLA = stageDescriptionTail({ rd, race, broadcasts: media.broadcasts || [], lang: 'es' });
   let descripcion;
   if (descanso) {
-    descripcion = `Jornada de descanso ${deArt} ${conOriginal} ${year}${capital ? ` - ${capital}` : ''}.`;
+    descripcion = `Jornada de descanso ${deArt} ${conOriginal} ${year}${larga ? ` (${larga})` : ''}.`;
   } else if (unDia) {
-    descripcion = `${conArt[0].toUpperCase()}${conArt.slice(1)}${entre} ${cuerpo}. ${COLA}`;
+    const headDesc = `${conArt[0].toUpperCase()}${conArt.slice(1)}${year ? ` ${year}` : ''}${fechaPar}`;
+    descripcion = detalle ? `${headDesc}: ${detalle}. ${COLA}` : `${headDesc}. ${COLA}`;
   } else {
-    const ordinal = numero == null ? '' : Number(numero) === 0 ? 'prólogo' : `etapa ${Number(numero)}`;
-    descripcion = `${ordinal === 'prólogo' ? 'El' : 'La'} ${ordinal} ${deArt} ${conOriginal}${entre} ${cuerpo}. ${COLA}`;
+    const slDesc = etiqueta || 'Jornada';
+    const headDesc = `${slDesc} ${deArt} ${conOriginal}${year ? ` ${year}` : ''}${fechaPar}`;
+    descripcion = detalle ? `${headDesc}: ${detalle}. ${COLA}` : `${headDesc}. ${COLA}`;
   }
   const tituloOg = unDia ? `${nombre} ${year}` : titulo.replace(SUFIJO, '');
   const maestra = jornadaMaestra(rd, dias);
@@ -174,11 +185,15 @@ function camposEs(rd, race, dias, ayudas) {
       ld.push(principal);
     }
   }
+  const videosLd = videosJsonLdPayload(stageVideoObjects({
+    rd, race, videos: media.videos || [], broadcasts: media.visibleBroadcasts || media.broadcasts || [], hasResults: Boolean(media.hasActualResults), lang: 'es',
+  }));
+  if (videosLd) ld.push(videosLd);
   ld.push(migas(crumbs));
   return { titulo, descripcion, canonica, alterna, ld, publicada: fecha || null, modificada: actualizada || fecha || null };
 }
 
-function camposEn(rd, race, dias) {
+function camposEn(rd, race, dias, media = {}) {
   const nombre = race.nameEn || race.name || '';
   const year = race.year || '';
   const unDia = race.raceFormat === 'one_day';
@@ -202,44 +217,51 @@ function camposEn(rd, race, dias) {
   const km = rd.distanceKm;
   const kmTexto = km ? `${km} km` : '';
   const ruta = misma ? inicio : `${inicio} › ${fin}`;
+  const SUFIJO_EN = ' - Calendario Ciclismo';
   const base = year ? `${nombre} ${year}`.trim() : nombre;
+  const detalle = [ruta, kmTexto].filter(Boolean).join(', ');
   let titulo;
   if (descanso) {
-    titulo = `${base}, ${etiqueta || 'Rest day'}: Rest day`;
+    titulo = `${base}, ${etiqueta || 'Rest day'}: Rest day${SUFIJO_EN}`;
   } else if (unDia) {
-    const cola = [ruta, kmTexto].filter(Boolean).join(', ');
-    titulo = `${base}${cola ? `: ${cola}` : ''}`;
+    titulo = `${base}: route, schedule and TV${SUFIJO_EN}`;
   } else {
-    titulo = etiqueta ? `${nombre} - ${etiqueta}`.replace(/[- ]+$/, '').trim() : nombre;
-    if (inicio && fin && inicio !== fin) titulo += `: ${inicio} › ${fin}`;
-    else if (fin || inicio) titulo += `: ${fin || inicio}`;
+    const headEn = etiqueta ? `${base} ${etiqueta}`.trim() : base;
+    titulo = `${headEn}: ${detalle || 'route, schedule and TV'}${SUFIJO_EN}`;
   }
+  const fechaCorta = fechaDiaMesEn(fecha);
+  const fechaPar = fechaCorta ? ` (${fechaCorta})` : '';
+  const COLA_EN = stageDescriptionTail({ rd, race, broadcasts: media.broadcasts || [], lang: 'en' });
   let descripcion;
   if (descanso) {
-    descripcion = `Rest day of ${nombre} ${year}.`.trim();
+    const largaEn = fecha ? fechaLargaEn(fecha) : '';
+    descripcion = `Rest day of ${base}${largaEn ? ` (${largaEn})` : ''}.`;
   } else if (unDia) {
-    const parteRuta = inicio && fin && inicio !== fin ? `, from ${inicio} to ${fin}` : fin ? `, finishing in ${fin}` : '';
-    descripcion = valorPropio || `${nombre} ${year}${parteRuta}${kmTexto ? `, ${kmTexto}` : ''}. Schedule, broadcast info and route details.`.trim();
+    const headDesc = `${base}${fechaPar}`;
+    descripcion = valorPropio || (detalle ? `${headDesc}: ${detalle}. ${COLA_EN}` : `${headDesc}. ${COLA_EN}`);
   } else {
-    const parteRuta = inicio && fin && inicio !== fin ? ` from ${inicio} to ${fin}` : '';
-    descripcion = valorPropio || `${etiqueta || 'Stage'} of ${nombre}${parteRuta}${kmTexto ? ` (${kmTexto})` : ''}. Schedule, broadcast info and route details.`;
+    const headDesc = `${etiqueta || 'Stage'} of ${base}${fechaPar}`;
+    descripcion = valorPropio || (detalle ? `${headDesc}: ${detalle}. ${COLA_EN}` : `${headDesc}. ${COLA_EN}`);
   }
-  if (!descanso && !valorPropio && fecha) descripcion += ` ${fechaLargaEn(fecha)}.`;
   const crumbs = [['Home', `${BASE_EN}/`]];
   if (year) crumbs.push([`${year} season`, `${BASE_EN}/season/`]);
   const slugCarrera = race.slugEn || race.slug || '';
   if (slugCarrera && !unDia) crumbs.push([year ? `${nombre} ${year}`.trim() : nombre, `${BASE_EN}/race/${url(slugCarrera)}/`]);
-  crumbs.push([unDia ? titulo.split(':')[0].trim() : etiqueta || titulo, null]);
+  crumbs.push([unDia ? base : etiqueta || titulo, null]);
   const ld = [];
   if (!descanso) {
     const start = rd.neutralStartTimeUtc || fecha || null;
     const principal = evento({
-      name: unDia && year ? `${nombre} ${year}`.trim() : titulo, start, end: rd.estimatedFinishTimeUtc || start, url: canonica, description: descripcion,
+      name: unDia ? base : titulo.replace(SUFIJO_EN, ''), start, end: rd.estimatedFinishTimeUtc || start, url: canonica, description: descripcion,
       lugar: lugarEvento(misma, inicio, fin), pais: String(rd.countryCode || race.countryCode || '').toUpperCase() || null, cancelada,
       organizador: nombre, web: race.websiteUrl || null, deporte: 'Road cycling',
     });
     if (principal) ld.push(principal);
   }
+  const videosLd = videosJsonLdPayload(stageVideoObjects({
+    rd, race, videos: media.videos || [], broadcasts: media.visibleBroadcasts || media.broadcasts || [], hasResults: Boolean(media.hasActualResults), lang: 'en',
+  }));
+  if (videosLd) ld.push(videosLd);
   ld.push(migas(crumbs));
   const actualizada = (rd.updatedAt || '').slice(0, 10) || null;
   return { titulo, descripcion, canonica, alterna, ld, publicada: fecha || null, modificada: actualizada || fecha || null };
@@ -263,7 +285,7 @@ function camposInscritosEs(race, recuentos, ayudas, conPagina = true) {
     ? `Lista de ${recuentos.teams} equipos y ${recuentos.riders} ${corredores} en ${conArt} ${year}${nota}. Dorsales y participantes.`
     : `Lista de equipos y ${corredores} en ${conArt} ${year}${nota}. Dorsales y participantes.`;
   const cola = provisional ? 'lista provisional de inscritos' : `dorsales y ${corredores}`;
-  const titulo = `${ayudas.raceSearchName(race, nombre)} ${year}: ${cola} - Calendario Ciclismo App`;
+  const titulo = `${ayudas.raceSearchName(race, nombre)} ${year}: ${cola} - Calendario Ciclismo`;
   const canonica = `${BASE}/inscritos/${url(race.slug)}/`;
   const alterna = race.slugEn && (race.nameEn || race.name) ? `${BASE_EN}/startlist/${url(race.slugEn)}/` : null;
   const ld = [migas([
@@ -272,22 +294,35 @@ function camposInscritosEs(race, recuentos, ayudas, conPagina = true) {
     ...(conPagina ? [[year ? `${nombre} ${year}` : nombre, `${BASE}/competicion/${url(race.slug)}/`]] : []),
     [etiqueta, null],
   ])];
-  return { titulo, descripcion, canonica, alterna, ld, publicada: null, modificada: null };
+  const indexacion = recuentos.teams > 0 ? robots(race) : 'noindex, follow';
+  return { titulo, descripcion, canonica, alterna, ld, publicada: null, modificada: null, robots: indexacion };
 }
 
-function camposInscritosEn(race, conPagina = true) {
+function camposInscritosEn(race, recuentos = { teams: 0, riders: 0 }, conPagina = true) {
   const nombre = race.nameEn || race.name || '';
   const year = race.year || '';
+  const hero = year ? `${nombre} ${year}`.trim() : nombre;
+  const provisional = !!race.startlistProvisional;
+  const etiqueta = provisional ? 'Provisional startlist' : 'Startlist';
+  const nota = provisional ? ' (provisional, subject to change)' : '';
+  const cola = provisional ? 'provisional startlist' : 'startlist and race numbers';
+  const titulo = `${hero}: ${cola} - Calendario Ciclismo`;
+  const descripcion = recuentos.teams > 0 && recuentos.riders > 0
+    ? `Startlist of ${recuentos.teams} teams and ${recuentos.riders} riders for ${hero}${nota}. Race numbers and participants.`
+    : recuentos.teams > 0
+      ? `Startlist of ${recuentos.teams} teams for ${hero}${nota}. Race numbers and participants.`
+      : `Startlist of teams and riders for ${hero}${nota}. Race numbers and participants.`;
   const crumbs = [
     ['Home', `${BASE_EN}/`],
     [year ? `${year} season` : 'Season', `${BASE_EN}/season/`],
-    ...(conPagina ? [[`${nombre} ${year}`.trim(), `${BASE_EN}/race/${url(race.slugEn)}/`]] : []),
-    ['Startlist', null],
+    ...(conPagina ? [[hero, `${BASE_EN}/race/${url(race.slugEn)}/`]] : []),
+    [etiqueta, null],
   ];
+  const indexacion = recuentos.teams > 0 ? robots(race) : 'noindex, follow';
   return {
-    titulo: `${nombre} ${year} - Startlist`.trim(), descripcion: `Full startlist for ${nombre} ${year}.`.trim(),
+    titulo, descripcion,
     canonica: `${BASE_EN}/startlist/${url(race.slugEn)}/`, alterna: race.slug ? `${BASE}/inscritos/${url(race.slug)}/` : null,
-    ld: [migas(crumbs)], publicada: null, modificada: null,
+    ld: [migas(crumbs)], publicada: null, modificada: null, robots: indexacion,
   };
 }
 
@@ -304,9 +339,14 @@ function cabezaHtml(lang, campos, race, ids, activos, extra) {
 <link rel="alternate" type="application/atom+xml" title="Calendario Ciclismo" href="${BASE}/atom.xml">`
     : `<link rel="alternate" hreflang="es" href="${esc(canonica)}">${alterna ? `\n<link rel="alternate" hreflang="en" href="${esc(alterna)}">` : ''}
 <link rel="alternate" hreflang="x-default" href="${esc(canonica)}">
-<link rel="alternate" type="application/atom+xml" title="Calendario Ciclismo App - Próximas jornadas" href="${BASE}/atom.xml">
+<link rel="alternate" type="application/atom+xml" title="Calendario Ciclismo - Próximas jornadas" href="${BASE}/atom.xml">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="${BASE}/llms.txt">`;
-  const scripts = ld.map(obj => `\n<script type="application/ld+json" id="${obj['@type'] === 'BreadcrumbList' ? 'jsonld-breadcrumbs' : 'jsonld-main'}">${JSON.stringify(obj).replace(/<\//g, '<\\/')}</script>`).join('');
+  const ldId = obj => {
+    if (obj['@type'] === 'BreadcrumbList') return 'jsonld-breadcrumbs';
+    if (obj['@type'] === 'VideoObject' || (Array.isArray(obj['@graph']) && obj['@graph'].every(n => n?.['@type'] === 'VideoObject'))) return 'jsonld-videos';
+    return 'jsonld-main';
+  };
+  const scripts = ld.map(obj => `\n<script type="application/ld+json" id="${ldId(obj)}">${JSON.stringify(obj).replace(/<\//g, '<\\/')}</script>`).join('');
   const metaIds = Object.entries(ids).map(([nombre, valor]) => `\n<meta name="cc:${nombre}" content="${esc(valor)}">`).join('');
   return `<!DOCTYPE html>
 <html lang="${lang}">
@@ -332,7 +372,7 @@ ${alternativas}${activos.conSupabase ? '\n<link rel="preconnect" href="https://b
 <meta property="og:image:width" content="${imagen.ancho}">
 <meta property="og:image:height" content="${imagen.alto}">
 <meta property="og:image:alt" content="${esc(imagen.alt)}">
-<meta property="og:site_name" content="${en ? 'Calendario Ciclismo' : 'Calendario Ciclismo App'}">
+<meta property="og:site_name" content="Calendario Ciclismo">
 <meta name="twitter:card" content="${tarjeta}">
 <meta name="twitter:title" content="${esc(titulo)}">
 <meta name="twitter:description" content="${esc(descripcion)}">
@@ -363,12 +403,12 @@ export function cabezaPagina(lang, campos, activos, extra = '') {
 export const migasPagina = migas;
 export { BASE, BASE_EN };
 
-export function cabezaJornada(lang, rd, race, dias, activos, ayudas, extra = '') {
-  const campos = lang === 'en' ? camposEn(rd, race, dias) : camposEs(rd, race, dias, ayudas);
+export function cabezaJornada(lang, rd, race, dias, activos, ayudas, extra = '', media = {}) {
+  const campos = lang === 'en' ? camposEn(rd, race, dias, media) : camposEs(rd, race, dias, ayudas, media);
   return cabezaHtml(lang, campos, race, { 'race-day-id': rd.id, 'race-id': rd.raceId }, activos, extra);
 }
 
 export function cabezaInscritos(lang, race, recuentos, activos, ayudas, extra = '', { conPagina = true } = {}) {
-  const campos = lang === 'en' ? camposInscritosEn(race, conPagina) : camposInscritosEs(race, recuentos, ayudas, conPagina);
+  const campos = lang === 'en' ? camposInscritosEn(race, recuentos, conPagina) : camposInscritosEs(race, recuentos, ayudas, conPagina);
   return cabezaHtml(lang, campos, race, { 'race-id': race.id }, activos, extra);
 }

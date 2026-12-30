@@ -40,7 +40,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -71,9 +70,8 @@ import app.calendariociclismo.android.ui.components.AnimatedRouteProfile
 import app.calendariociclismo.android.ui.components.CCCard
 import app.calendariociclismo.android.ui.components.CCHeaderMark
 import app.calendariociclismo.android.ui.components.ccBrandTitle
+import app.calendariociclismo.android.ui.components.CCSegment
 import app.calendariociclismo.android.ui.components.CCSegmentedRow
-import app.calendariociclismo.android.ui.components.CCSegmentedShape
-import app.calendariociclismo.android.ui.components.ccSegmentedColors
 import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
@@ -321,9 +319,8 @@ fun WelcomeOnboardingScreen(
                                     {
                                         val options = listOf(LocalePreference.SPANISH, LocalePreference.ENGLISH)
                                         CCSegmentedRow {
-                                            options.forEachIndexed { index, option ->
-                                                SegmentedButton(
-                                                    colors = ccSegmentedColors(),
+                                            options.forEach { option ->
+                                                CCSegment(
                                                     selected = option == locale,
                                                     onClick = {
                                                         if (option != locale) {
@@ -331,10 +328,8 @@ fun WelcomeOnboardingScreen(
                                                             scope.launch { applyLocale(option) }
                                                         }
                                                     },
-                                                    shape = CCSegmentedShape,
-                                                    icon = {},
                                                 ) {
-                                                    Text(option.label, style = CCText.S13)
+                                                    Text(option.label, style = CCText.S14, maxLines = 1)
                                                 }
                                             }
                                         }
@@ -512,7 +507,10 @@ private fun StepCard(
                     modifier = Modifier.size(24.dp),
                     tint = iconTint,
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Text(title, style = CCText.S14, fontWeight = FontWeight.SemiBold)
                     if (body != null) {
                         Text(
