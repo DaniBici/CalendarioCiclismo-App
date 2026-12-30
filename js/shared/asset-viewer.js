@@ -16,15 +16,16 @@ export function assetModal() {
       <div class="asset-modal" id="assetModal">
         <div class="asset-modal__bar">
           <span class="asset-modal__title" id="assetModalTitle"></span>
-          <div style="display:flex;align-items:center;gap:0.5rem">
-            <a class="asset-modal__external" id="assetModalExternal" target="_blank" rel="noopener">↗ ${getLang() === 'en' ? 'New tab' : 'Nueva pestaña'}</a>
-            <button class="asset-modal__close" onclick="closeAssetModal()" aria-label="${getLang() === 'en' ? 'Close' : 'Cerrar'}"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.15em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+          <div class="asset-modal__actions">
+            <a class="asset-modal__external" id="assetModalExternal" target="_blank" rel="noopener">${getLang() === 'en' ? 'New tab' : 'Nueva pestaña'} ↗&#xFE0E;</a>
+            <button type="button" class="rd-modal__close asset-modal__close" aria-label="${getLang() === 'en' ? 'Close' : 'Cerrar'}"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
           </div>
         </div>
         <div class="asset-modal__body" id="assetModalBody"></div>
       </div>
     `;
   overlay.addEventListener('click', e => { if (e.target === overlay) closeAssetModal(); });
+  overlay.querySelector('.asset-modal__close')?.addEventListener('click', closeAssetModal);
   // Vacía el visor al cerrar (detiene PDF e iframes), salvo si se ha vuelto
   // a abrir entretanto.
   overlay.addEventListener('close', () => {

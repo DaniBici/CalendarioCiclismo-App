@@ -13,7 +13,8 @@
 //  web de reserva, de roadWithResults y de js/proximas.js.
 // ─────────────────────────────────────────────────────────────────
 import {raceCategoryRank} from './race-order.js';
-import {addDays,dayDiff,endOfWeek,finishedMaterial,PROXIMAS} from './proximas.js';
+import {championshipCountryIndex} from '../campeonatos-config.js';
+import {addDays,capChampionships,capRowsChampionships,dayDiff,endOfWeek,finishedMaterial,PROXIMAS} from './proximas.js';
 
 const PROXIMAS_ROAD={weekMinCards:4,recentMin:3};
 
@@ -100,14 +101,16 @@ export function stagesOnDate(race,date) {
     .flatMap(n=>byNumber.get(n)===1?[{n,suffix:''}]:Array.from({length:byNumber.get(n)},(_,i)=>({n,suffix:SUFFIXES[i]||''})));
 }
 
-const byDate=(a,b)=>roadSpan(a).start.localeCompare(roadSpan(b).start)||roadTier(a)-roadTier(b)||String(a.name).localeCompare(String(b.name));
-const compare=(a,b)=>roadTier(a)-roadTier(b)||raceCategoryRank(a)-raceCategoryRank(b)||(a.gender==='female')-(b.gender==='female')||String(a.name).localeCompare(String(b.name));
+const isRoadChampionship=race=>GROUPED.has(race?.uciCategory);
+const roadCnOrder=(a,b)=>a.uciCategory==='CN'&&b.uciCategory==='CN'?championshipCountryIndex(a.countryCode)-championshipCountryIndex(b.countryCode):0;
+const compare=(a,b)=>roadTier(a)-roadTier(b)||raceCategoryRank(a)-raceCategoryRank(b)||roadCnOrder(a,b)||(a.gender==='female')-(b.gender==='female')||String(a.name).localeCompare(String(b.name));
+const byDate=(a,b)=>roadSpan(a).start.localeCompare(roadSpan(b).start)||compare(a,b);
 
 /**
  * Estructura de la página para carretera.
  * @param rows carreras con sus jornadas (ver arriba)
  * @param todayKey día local de hoy
- * @returns {{week:[{date,cards,national}],weekIsNext,later:{feature,rows},recent}} (`weekIsNext`: sin pruebas de hoy al
+ * @returns {{week:[{date,cards,national}],weekIsNext,later:{feature,featureGrouped,rows},recent}} (`weekIsNext`: sin pruebas de hoy al
  *   domingo, `week` lleva la próxima cita)
  */
 export function proximasRoad(rows,todayKey) {
@@ -115,6 +118,7 @@ export function proximasRoad(rows,todayKey) {
   const weekEnd=endOfWeek(todayKey),laterEnd=addDays(todayKey,PROXIMAS.laterDays),recentStart=addDays(todayKey,-PROXIMAS.recentDays);
 
   // Esta semana: lo de nivel 0 a 2 son tarjetas; el resto, una línea, salvo si hay pocas tarjetas.
+  // Los campeonatos se limitan a 5 por día (los más importantes); los sobrantes pasan a la línea compacta.
   const inWeek=races.filter(({start,end})=>end>=todayKey&&start<=weekEnd).map(item=>item.race);
   const strong=inWeek.filter(race=>roadTier(race)<=2).length;
   const cardTier=strong<PROXIMAS_ROAD.weekMinCards?3:2;
@@ -126,7 +130,9 @@ export function proximasRoad(rows,todayKey) {
   }
   let week=[...byDay.keys()].sort().map(date=>{
     const list=byDay.get(date).sort(compare);
-    return {date,cards:list.filter(race=>roadTier(race)<=cardTier),national:list.filter(race=>roadTier(race)>cardTier)};
+    const {kept}=capChampionships(list.filter(race=>roadTier(race)<=cardTier),isRoadChampionship);
+    const cardSet=new Set(kept);
+    return {date,cards:list.filter(race=>cardSet.has(race)),national:list.filter(race=>!cardSet.has(race))};
   });
 
   // Más adelante: todas las categorías por fecha (los .1 y .2 también); la destacada es la primera prueba del nivel más
@@ -140,12 +146,18 @@ export function proximasRoad(rows,todayKey) {
   let feature=pickFeature(eligible),weekIsNext=false;
   // Sin pruebas de hoy al domingo, la destacada de «Más adelante» sube a «Próxima cita» y no se repite abajo.
   if(!week.length&&feature.length) {
-    week=[{date:roadSpan(feature[0]).start,cards:feature,national:[]}];
+    const {kept,overflow}=capChampionships(feature,isRoadChampionship);
+    week=[{date:roadSpan(feature[0]).start,cards:kept,national:overflow}];
     weekIsNext=true;
     eligible=eligible.filter(race=>!feature.includes(race));
     feature=pickFeature(eligible);
   }
-  const later={feature,rows:eligible.filter(race=>!feature.includes(race)).slice(0,PROXIMAS.maxRows)};
+  const {kept:featureCards,overflow:featureGrouped}=capChampionships(feature,isRoadChampionship);
+  const later={
+    feature:featureCards,
+    featureGrouped,
+    rows:capRowsChampionships(eligible.filter(race=>!feature.includes(race)),isRoadChampionship,race=>roadSpan(race).start).slice(0,PROXIMAS.maxRows),
+  };
 
   // Recientes: terminadas en los últimos días; los niveles bajos solo si hay pocas.
   const finished=races.filter(({end})=>end<todayKey&&end>=recentStart).map(item=>item.race);
@@ -162,11 +174,19 @@ export function proximasRoad(rows,todayKey) {
   return {week,weekIsNext,later,recent};
 }
 
-/** Prueba completa: todas sus jornadas de competición (sin descanso ni cancelación) tienen clasificación. */
-function roadComplete(race) {
+/** Prueba completa: todas sus jornadas de competición (sin descanso ni cancelación) tienen clasificación.
+ *  En una vuelta por etapas, si aún quedan días sin publicar hasta `endDate` (`today < end` y ninguna jornada
+ *  publicada alcanza `endDate`), todavía no ha terminado. */
+function roadComplete(race,today) {
   const days=liveDays(race);
-  return days.length>0&&days.every(day=>day.hasResults);
+  if(!days.length||!days.every(day=>day.hasResults))return false;
+  if(!isStageRace(race))return true;
+  const {end}=roadSpan(race);
+  return today>=end||(race.days||[]).some(day=>String(day.dateKey||'')>=end);
 }
+
+const todayLiveStages=(race,today)=>liveDays(race).filter(day=>day.dateKey===today);
+const todayStagesFinished=(race,today)=>{const list=todayLiveStages(race,today);return list.length>0&&list.every(day=>day.hasResults);};
 
 /** Meta estimada (ms) de la última jornada de competición publicada de la prueba; null si no se conoce. */
 function roadFinishMs(race) {
@@ -178,10 +198,21 @@ function roadFinishMs(race) {
 const dateKeyOf=at=>`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
 const dayByDate=(a,b)=>String(a.dateKey||'').localeCompare(String(b.dateKey||''))||String(a.id).localeCompare(String(b.id));
 
-/** Jornada con orden de salida de hoy o la siguiente que lo tenga; null si no queda ninguna. */
+/** Jornada con orden de salida de hoy o la siguiente pendiente que lo tenga; null si no queda ninguna. */
 export function startOrderDay(race,at=new Date()) {
   const today=dateKeyOf(at);
-  return liveDays(race).filter(day=>day.hasStartOrder&&String(day.dateKey||'')>=today).sort(dayByDate)[0]||null;
+  return liveDays(race).filter(day=>day.hasStartOrder&&!day.hasResults&&String(day.dateKey||'')>=today).sort(dayByDate)[0]||null;
+}
+
+/** Jornada de vídeo a la que enlaza «Vídeos»: en un día intermedio ya terminado con vídeo propio, esa etapa;
+ *  en una prueba de un día, su jornada; con la vuelta completa, null (abre la competición). */
+export function roadVideoDay(race,at=new Date()) {
+  const today=dateKeyOf(at);
+  if(isStageRace(race)&&!roadComplete(race,today)&&todayStagesFinished(race,today)) {
+    return todayLiveStages(race,today).filter(day=>day.hasVideos).sort(dayByDate).at(-1)||null;
+  }
+  const live=liveDays(race);
+  return !isStageRace(race)&&!race.isGroup&&live.length===1?live[0]:null;
 }
 
 /**
@@ -200,22 +231,37 @@ export function roadStandings(race,at=new Date()) {
  * Materiales de una prueba, en el orden de la página: inscritos (lista provisional)
  * o dorsales (oficial), orden de salida, recorrido, perfil y TV; con la prueba completa y vídeos, Vídeos
  * en el lugar de TV (finishedMaterial). `kind` de la lista: 'entries' o 'bibs'.
- * En una prueba por etapas, la lista solo se ofrece hasta su segundo día; el orden de salida, el de hoy o el
- * siguiente (startOrderDay).
- * Con la prueba en marcha (hoy entre la salida y la llegada), el perfil es
- * singular: lleva al de la jornada del día, no a la competición.
+ * En cualquier prueba (un día o último día de vuelta por etapas) ya resuelta con todos sus resultados publicados,
+ * se ocultan todos los materiales salvo Vídeos (y Resultados en la tarjeta).
+ * En un día intermedio ya terminado de una vuelta por etapas, se ocultan los materiales del día acabado (TV,
+ * orden de salida ya disputado y Dorsales al cerrar el 2.º día) y siguen solo los de las etapas pendientes
+ * (o Vídeos si la etapa terminada hoy tiene vídeo).
+ * Con la prueba en marcha (hoy entre la salida y la llegada), el perfil es singular: lleva al de la jornada
+ * del día (o la siguiente pendiente si hoy ya terminó), no a la competición.
  */
 export function roadMaterials(race,at=new Date()) {
-  const days=liveDays(race),found=[],{start,end}=roadSpan(race);
   const today=dateKeyOf(at);
-  const underway=start<=today&&today<=end;
-  if(race.startlistImportedAt&&(!isStageRace(race)||today<=addDays(start,1)))found.push({key:'list',kind:race.startlistProvisional?'entries':'bibs'});
+  const complete=roadComplete(race,today);
+  if(!race.isGroup&&complete)return race.hasVideos?[{key:'videos'}]:[];
+  const days=liveDays(race),found=[],{start,end}=roadSpan(race);
+  const stageRace=isStageRace(race);
+  const todayFinished=stageRace&&todayStagesFinished(race,today);
+  const activeDays=stageRace?days.filter(day=>!day.hasResults&&String(day.dateKey||'')>=today):days;
+  if(race.startlistImportedAt&&(!stageRace||(todayFinished?today<addDays(start,1):today<=addDays(start,1)))) {
+    found.push({key:'list',kind:race.startlistProvisional?'entries':'bibs'});
+  }
   if(startOrderDay(race,at))found.push({key:'startOrder'});
-  if(days.some(day=>day.hasRoute))found.push({key:'route'});
-  if(days.some(day=>day.hasProfile))found.push({key:'profile',plural:race.isGroup||!underway&&days.filter(day=>day.hasProfile).length>1});
-  const estado=finishedMaterial({complete:roadComplete(race),hasVideos:!!race.hasVideos,windowEnd:roadFinishMs(race)},at);
-  if(estado==='videos')found.push({key:'videos'});
-  else if(estado==='tv'&&days.some(day=>['confirmed_time','confirmed_notime'].includes(day.tvStatus)))found.push({key:'tv'});
+  if(stageRace&&activeDays.some(day=>day.hasRoute))found.push({key:'route'});
+  // En vueltas por etapas, Perfil solo existe en días de carrera; siempre en singular.
+  const hasProfile=stageRace?activeDays.some(day=>day.dateKey===today&&day.hasProfile):activeDays.some(day=>day.hasProfile);
+  if(hasProfile)found.push({key:'profile'});
+  if(todayFinished) {
+    if(todayLiveStages(race,today).some(day=>day.hasVideos))found.push({key:'videos'});
+  } else {
+    const estado=finishedMaterial({complete,hasVideos:!!race.hasVideos,windowEnd:roadFinishMs(race)},at);
+    if(estado==='videos')found.push({key:'videos'});
+    else if(estado==='tv'&&activeDays.some(day=>['confirmed_time','confirmed_notime'].includes(day.tvStatus)))found.push({key:'tv'});
+  }
   return found;
 }
 

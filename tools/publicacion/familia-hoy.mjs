@@ -18,6 +18,7 @@ export const DUEÑO_HOY = 'hoy';
 
 export async function crearFamiliaHoy({ lang, t, headerHtml, pie, huella, grupos, visiblePara }) {
   const { agendaDateLinkHtml } = await load('js/shared.js');
+  const { agendaTodayButtonHtml } = await load('js/shared/agenda-date.js');
   const { agendaCardHtml, dateBarHtml, emptyDayHtml } = await load('js/today-agenda-html.js');
   const { agendaPlaceholders, findNextDayWithRaces, prepareAgendaDays } = await load('js/services/today-nav.js');
   const { sortAgenda } = await load('js/services/today-agenda-order.js');
@@ -83,7 +84,7 @@ export async function crearFamiliaHoy({ lang, t, headerHtml, pie, huella, grupos
       const entre = partes.entre
         .replace(/<div id="giroCountdown"[^>]*><\/div>/, () => `<div id="giroCountdown" class="giro-countdown"${franja ? '' : ' hidden'}>${franja}</div>`)
         .replace(/(<div class="date-bar" id="dateBar">)[\s\S]*?(<\/div>)/, (_, abre, cierra) => `${abre}${dateBarHtml(contenido.dia, hoy)}${cierra}`)
-        .replace(/<(span|a) class="agenda-date" id="agendaDate"[^>]*><\/\1>/, () => agendaDateLinkHtml(contenido.dia, { id: 'agendaDate' }))
+        .replace(/<(span|a) class="agenda-date" id="agendaDate"[^>]*><\/\1>/, () => agendaDateLinkHtml(contenido.dia, { id: 'agendaDate' }) + agendaTodayButtonHtml(t('today.todayBtn'), contenido.dia !== hoy, { id: 'agendaTodayBtn' }))
         .replace('<div class="agenda-filters__inner">', () => `<div class="agenda-filters__inner">${conmutador}`);
       const sirve = /^\d{4}-/.test(slug) ? slug : '';
       const atributos = ` class="race-list" id="raceList" tabindex="-1" data-dia="${attr(contenido.dia)}" data-sirve="${attr(sirve)}" data-hoy="${attr(hoy)}" data-dias="${attr(t('days.abbr').join())}"`;
@@ -95,14 +96,32 @@ export async function crearFamiliaHoy({ lang, t, headerHtml, pie, huella, grupos
 
     // El mismo documento sale en /hoy/carretera/, /hoy/ y, en enero, en `/`: cada copia con su canonical y sus hreflang.
     const ORIGEN = 'https://calendariociclismo.app';
-    const comoRuta = (doc, es, enRuta) => {
+    const rutaHoySeo = lang === 'en' ? 'en/today/index.html' : 'hoy/index.html';
+    const fuenteHoySeo = readFileSync(existsSync(join(activos.base, rutaHoySeo)) ? join(activos.base, rutaHoySeo) : join(ROOT, rutaHoySeo), 'utf8');
+    const seoHoy = {
+      title: /<title[^>]*>([^<]*)<\/title>/.exec(fuenteHoySeo)?.[1],
+      desc: /<meta name="description"[^>]*content="([^"]*)"/.exec(fuenteHoySeo)?.[1],
+    };
+    const comoRuta = (doc, es, enRuta, seo = null) => {
       const propia = ORIGEN + (lang === 'en' ? enRuta : es);
-      const pagina = doc.pagina
+      let pagina = doc.pagina
         .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${propia}$2`)
         .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${propia}$2`)
         .replace(/(<link rel="alternate" hreflang="es" href=")[^"]*(")/, `$1${ORIGEN + es}$2`)
         .replace(/(<link rel="alternate" hreflang="en" href=")[^"]*(")/, `$1${ORIGEN + enRuta}$2`)
         .replace(/(<link rel="alternate" hreflang="x-default" href=")[^"]*(")/, `$1${ORIGEN + es}$2`);
+      if (seo?.title) {
+        pagina = pagina
+          .replace(/<title[^>]*>[^<]*<\/title>/, () => `<title>${seo.title}</title>`)
+          .replace(/(<meta property="og:title"[^>]*content=")[^"]*(")/, (_, a, b) => `${a}${seo.title}${b}`)
+          .replace(/(<meta name="twitter:title"[^>]*content=")[^"]*(")/, (_, a, b) => `${a}${seo.title}${b}`);
+      }
+      if (seo?.desc) {
+        pagina = pagina
+          .replace(/(<meta name="description"[^>]*content=")[^"]*(")/, (_, a, b) => `${a}${seo.desc}${b}`)
+          .replace(/(<meta property="og:description"[^>]*content=")[^"]*(")/, (_, a, b) => `${a}${seo.desc}${b}`)
+          .replace(/(<meta name="twitter:description"[^>]*content=")[^"]*(")/, (_, a, b) => `${a}${seo.desc}${b}`);
+      }
       return { ...doc, pagina };
     };
     const salida = [];
@@ -120,7 +139,7 @@ export async function crearFamiliaHoy({ lang, t, headerHtml, pie, huella, grupos
         // Hoy de carretera siempre en /hoy/carretera/; en /hoy/ con la temporada de carretera; y en `/` solo con el
         // primer lunes de 2027 (`homeIsToday`) o con el interruptor CC_PORTADA=hoy.
         salida.push(documento('carretera', dirRuta, contenido));
-        if (!cyclocrossLanding(hoy)) salida.push(comoRuta(documento('raiz', dirHoy, contenido), '/hoy/', '/en/today/'));
+        if (!cyclocrossLanding(hoy)) salida.push(comoRuta(documento('raiz', dirHoy, contenido), '/hoy/', '/en/today/', seoHoy));
         if (process.env.CC_PORTADA === 'hoy' || homeIsToday(hoy)) salida.push(comoRuta(documento('portada', dirRaiz, contenido), '/', '/en/'));
       }
     }

@@ -25,7 +25,7 @@ Documentación técnica de Google Analytics.
 
 ## iOS — Firebase Analytics
 
-- **Config:** `GoogleService-Info.plist` (en CI viene de secret `GOOGLE_SERVICE_INFO_PLIST_B64`). Plantilla con `IS_ANALYTICS_ENABLED=false`.
+- **Config:** `ios-app/CalendarioCiclismo/GoogleService-Info.plist` (local en el Mac, en `.gitignore`). Plantilla con `IS_ANALYTICS_ENABLED=false`.
 - **Archivo:** `Services/AnalyticsService.swift`.
 - **Toggle:** Settings → Privacidad → "Estadísticas de uso". Persistido en `UserDefaults` clave `analytics_enabled`. **Default ON (opt-out):** si la clave no existe, `stored ?? true` activa analytics automáticamente.
 - **API:** `Analytics.setAnalyticsCollectionEnabled(bool)` para activar/desactivar. Helpers `logScreenView(screenName:parameters:)` y `logEvent(name:params:)`.
@@ -121,27 +121,26 @@ Evento `video_open` (5.2.0, web y apps): `platform` (`youtube`, `rtve_play`, `et
 
 ## Panel admin
 
-La vista Métricas de `panel/app.html` (`js/panel/analytics.js`) consume la edge function `ga-analytics`. Para las apps muestra un único ranking, «Contenidos más vistos» (informe `app_content`, `buildAppContent`), con estos contenidos y su agrupación:
+La vista Métricas de `panel/app.html` (`js/panel/analytics.js`) consume la edge function `ga-analytics`. Muestra dos rankings con la misma estructura y nombres equiparables: «Contenidos más vistos (apps móviles)» (informe `app_content`, `buildAppContent`) y «Contenidos más vistos (web)» (informe `web_content`, `buildWebContent` en `supabase/functions/ga-analytics/web-content.ts`).
 
-| Contenido | Tipo | Pantallas que agrupa |
-|---|---|---|
-| Una prueba de un día | Carrera | `race_detail`, `stage_detail`, `results`, `startlist`, `start_order`, `elevation_profile`, `route_map`, agrupadas por `race_name` |
-| Una etapa de una vuelta por etapas | Etapa | `stage_detail`, `results`, `start_order`, `elevation_profile`, `route_map`, agrupadas por `race_day_id`; se rotula «Carrera · Etapa n» |
-| La vuelta por etapas fuera de sus etapas | Ficha e inscritos | `race_detail`, `startlist` y las `results` sin `race_day_id`, agrupadas por `race_name` |
-| Una carrera de ciclocross | Carrera de ciclocross | `cx_race` (todas las categorías), agrupada por `race_id` |
-| Un torneo de ciclocross | Torneo de ciclocross | `cx_tournament`, agrupado por `race_id` |
-| Hoy de carretera | Pestaña | `today` (desde 5.2.0, Hoy alberga también la agenda CX, que es `cyclocross`) |
-| Hoy de ciclocross | Pestaña | `cyclocross` |
-| Próximas de carretera | Pestaña | `upcoming` (desde 5.5) |
-| Próximas de ciclocross | Pestaña | `upcoming_cx` (desde 5.5) |
-| Resultados | Pestaña | `results_feed`, `results_feed_cx` y `uci_team_ranking`: las secciones Últimos resultados, Ciclocross y Ránking UCI son la misma pestaña |
-| Vídeos de carretera | Pestaña | `videos` (desde 5.2.0) |
-| Vídeos de ciclocross | Pestaña | `videos_cx` (desde 5.2.0) |
-| Fichajes | Pestaña | `transfers` y `transfers_team` |
-| Equipos | Pestaña | `teams` (desde 6.0) |
-| Un equipo | Equipo | `team_profile`, agrupada por `team_id` (desde 6.0) |
-| Un corredor | Corredor | `rider_profile`, agrupada por `rider_id` (desde 6.0) |
-| Calendario | Pestaña | `month` y `season`: Mes y Temporada son la misma pestaña |
-| Fichas y torneos sin nombre | Ciclocross | Plantillas `cx_race/…` y `cx_tournament/…` de las apps anteriores a la 5.1.1 |
+| Contenido | Tipo | Apps (`app_content`) | Web (`web_content`) |
+|---|---|---|---|
+| Una prueba de un día | Carrera | `race_detail`, `stage_detail`, `results`, `startlist`, `start_order`, `elevation_profile`, `route_map`, `climb_detail`, agrupadas por `race_name` | `/competicion/`, `/jornada/`, `/inscritos/`, `/resultados/`, `/perfil/`, `/mapa/`, `/orden-salida/`, `/modal/` y sus `/en/…`, resueltas a `races.id` |
+| Una etapa de una vuelta por etapas | Etapa | `stage_detail`, `results`, `start_order`, `elevation_profile`, `route_map`, `climb_detail`, agrupadas por `race_day_id`; se rotula «Carrera · Etapa n» | `/jornada/`, `/perfil/`, `/mapa/`, `/orden-salida/`, `/resultados/<slug>/etapa-n/` y sus `/en/…`, agrupadas por carrera y etapa |
+| La vuelta por etapas fuera de sus etapas | Ficha e inscritos | `race_detail`, `startlist` y las `results` sin `race_day_id`, agrupadas por `race_name` | `/competicion/`, `/inscritos/`, `/resultados/<slug>/`, `/modal/` y sus `/en/…` |
+| Una carrera de ciclocross | Carrera de ciclocross | `cx_race` (todas las categorías), agrupada por `race_id` | `/ciclocross/<slug>/`, `/inscritos/`, `/resultados/` y sus `/en/cyclocross/…`, resueltas a `cx_races.id` |
+| Un torneo de ciclocross | Torneo de ciclocross | `cx_tournament`, agrupado por `race_id` | `/ciclocross/torneos/<slug>/` y `/en/cyclocross/series/<slug>/` |
+| Hoy de carretera | Pestaña / Sección | `today` | `/hoy/carretera/`, `/en/today/road/`, y `/` o `/hoy/` cuando todo el rango es temporada de carretera |
+| Hoy de ciclocross | Pestaña / Sección | `cyclocross` | `/hoy/ciclocross/`, `/en/today/cyclocross/`, y `/hoy/` (o `/` y `/ciclocross/` antes del 2026-12-09) en temporada de ciclocross |
+| Próximas de carretera | Pestaña / Sección | `upcoming` (desde 5.5) | `/proximas/carretera/`, `/carretera/`, `/en/upcoming/road/`, `/en/road/` y `/proximas/` en temporada de carretera |
+| Próximas de ciclocross | Pestaña / Sección | `upcoming_cx` (desde 5.5) | `/proximas/ciclocross/`, `/ciclocross/`, `/en/upcoming/cyclocross/`, `/en/cyclocross/` y `/` o `/proximas/` en el tramo de portada de Próximas CX (`2026-12-09`–`2027-01-03`) |
+| Resultados | Pestaña / Sección | `results_feed`, `results_feed_cx`, `uci_team_ranking` y `season_wins`: todas las vistas de la pestaña Resultados | `/resultados/`, `/resultados/ciclocross/` y sus `/en/results/…` (Ránking UCI y Victorias aparecen como secciones propias agrupando género, trienio e idioma) |
+| Vídeos | Pestaña / Sección | `videos` («Vídeos de carretera») y `videos_cx` («Vídeos de ciclocross») | `/videos/` y `/en/videos/` («Vídeos»; las subrutas por disciplina se rotulan igual que en apps) |
+| Fichajes | Pestaña / Sección | `transfers` y `transfers_team` | `/fichajes/` y `/en/transfers/` |
+| Equipos | Pestaña / Sección | `teams` (desde 6.0) | `/equipos/` y `/en/teams/` |
+| Un equipo | Equipo | `team_profile`, agrupada por `team_id` (desde 6.0); los 6 femeninos con homónimo masculino llevan «(femenino)» | `/equipos/<slug>/`, `/en/teams/<slug>/`, `/equipo/<antiguo>/` y `/en/team/<antiguo>/` (con o sin `-2027` y `-me`), resueltos al mismo `teamId` |
+| Un corredor | Corredor | `rider_profile`, agrupada por `rider_id` (desde 6.0) | `/corredores/<id>/`, `/en/riders/<id>/`, `/corredor/<id>/` y `/en/rider/<id>/` |
+| Calendario | Pestaña / Sección | `month` y `season`: Mes y Temporada son la misma pestaña | `/calendario/`, `/en/calendar/`, `/calendario-mes.html` y `/temporada.html` |
+| Fichas y torneos sin nombre | Ciclocross | Plantillas `cx_race/…` y `cx_tournament/…` de las apps anteriores a la 5.1.1 | — |
 
-Cada grupo se consulta aparte en GA4 para que los usuarios se deduplicen dentro del contenido; sumar los usuarios de pantallas distintas los contaría dos veces. Una carrera es una vuelta por etapas si alguna de sus jornadas tiene `stage_name`. La lista de inscritos es de toda la carrera y no se reparte entre etapas: va en «Ficha e inscritos». El nombre de etapa llega localizado («Etapa 3», «Stage 3»); se conserva el de más vistas. Las fichas y las pruebas de un día se identifican por `race_name`: dos ediciones con el mismo nombre dentro del rango se suman. Las vistas de la pestaña Resultados suman la apertura (`results_feed`) y cada cambio de sección. Queda fuera del ranking Ajustes; Hoy de carretera, Calendario y las dos disciplinas de Vídeos entran desde el 2026-11-11. Una pantalla de carrera nueva solo entra en el ranking si lleva `race_name` y se añade a `ROAD_RACE_SCREENS` en `ga-analytics`. `panel/health.html` cubre el estado editorial y no consume GA.
+Cada grupo se consulta aparte en GA4 para que los usuarios se deduplicen dentro del contenido; sumar los usuarios de pantallas o rutas distintas los contaría dos veces. En `web_content`, tras una primera consulta por `pagePath`, cualquier grupo del top 15 que reúna más de una ruta cruda se reconsulta con `inListFilter` para obtener sus usuarios deduplicados. En rangos que cruzan un cambio de portada o de temporada, `/`, `/proximas/`, `/hoy/` y `/ciclocross/` se rotulan como «Portada», «Próximas», «Hoy» y «Ciclocross» para no mezclar periodos distintos. Una carrera es una vuelta por etapas si alguna de sus jornadas tiene `stage_name` (apps) o `raceFormat !== 'one_day'` (web). La lista de inscritos es de toda la carrera y no se reparte entre etapas: va en «Ficha e inscritos». El nombre de etapa en inglés («Stage 3», «Prologue») se normaliza a castellano («Etapa 3», «Prólogo»). Las fichas y las pruebas de un día en apps se identifican por `race_name`: dos ediciones con el mismo nombre dentro del rango se suman. En web, si dos ediciones distintas coinciden en tipo y nombre dentro del top, añaden su año o temporada entre paréntesis. Quedan fuera del ranking Ajustes (apps) y las páginas utilitarias o de sistema (web: `/apps/`, `/suscripcion/`, `/privacidad.html`, `/panel/`, etc.). Una pantalla de carrera nueva solo entra en el ranking de apps si lleva `race_name` y se añade a `ROAD_RACE_SCREENS` en `ga-analytics`. `panel/health.html` cubre el estado editorial y no consume GA.

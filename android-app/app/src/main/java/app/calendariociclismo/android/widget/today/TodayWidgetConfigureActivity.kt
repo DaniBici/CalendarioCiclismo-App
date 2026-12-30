@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,22 +20,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.getAppWidgetState
@@ -43,7 +50,10 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.lifecycleScope
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.data.prefs.AppPreferences
+import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CalendarioCiclismoTheme
+import app.calendariociclismo.android.ui.theme.accentText
+import app.calendariociclismo.android.ui.theme.brandSoft
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.Locale
@@ -123,7 +133,7 @@ private fun ConfigureScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Uni
                 .fillMaxSize()
                 .safeDrawingPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(stringResource(R.string.widget_config_title), style = MaterialTheme.typography.headlineSmall)
@@ -140,8 +150,12 @@ private fun ConfigureScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Uni
             Choice(stringResource(R.string.widget_discipline_road), null, discipline == WidgetDiscipline.ROAD) { discipline = WidgetDiscipline.ROAD }
             Choice(stringResource(R.string.widget_discipline_cx), null, discipline == WidgetDiscipline.CYCLOCROSS) { discipline = WidgetDiscipline.CYCLOCROSS }
             Spacer(Modifier.height(24.dp))
-            Button(onClick = { onSave(WidgetConfig(scope, discipline)) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.widget_config_save))
+            Button(
+                onClick = { onSave(WidgetConfig(scope, discipline)) },
+                shape = RoundedCornerShape(CCRadius.Surface),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.widget_config_save), style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -149,21 +163,44 @@ private fun ConfigureScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Uni
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.accentText,
+        modifier = Modifier.semantics { heading() },
+    )
 }
 
 @Composable
 private fun Choice(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(CCRadius.Surface)
+    val bg = if (selected) MaterialTheme.colorScheme.brandSoft else Color.Transparent
+    val titleColor = if (selected) MaterialTheme.colorScheme.accentText else MaterialTheme.colorScheme.onSurface
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(shape)
+            .background(bg, shape)
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = MaterialTheme.colorScheme.accentText,
+                unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+        )
         Column(modifier = Modifier.padding(start = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                color = titleColor,
+            )
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

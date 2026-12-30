@@ -44,7 +44,7 @@ export async function loadProximasRoadRows(client,todayKey) {
   // `hasVideos`: alguna jornada publicada tiene vídeos (race_day_videos, cualquier tipo).
   const recent=data.map(race=>{
     const published=(race.race_days||[]).filter(day=>day.editorialStatus==='published');
-    return {...race,days:published.map(day=>({...day,hasProfile:!!day.hasAssets&&!day.profileNotViewable,hasRoute:!!day.routeGpxUrl,hasStartOrder:!!day.startOrderImportedAt})),
+    return {...race,days:published.map(day=>({...day,hasProfile:!!day.hasAssets&&!day.profileNotViewable,hasRoute:!!day.routeGpxUrl,hasStartOrder:!!day.startOrderImportedAt,hasVideos:(day.race_day_videos||[]).length>0})),
       hasVideos:published.some(day=>(day.race_day_videos||[]).length>0)};
   });
   const earlier=(olderError?[]:older).map(race=>({...race,days:race.raceFormat==='one_day'?(race.race_days||[]).filter(day=>day.editorialStatus==='published'):[]}));

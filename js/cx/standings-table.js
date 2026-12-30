@@ -6,6 +6,7 @@ import {teamStripes} from '../team-appearance.js';
 import {t} from '../i18n.js';
 import {nationalSelectionName} from '../services/national-team-name.js';
 import {cxEsc as esc,cxRiderHeader,cxRankSort,cxStandingValueCells,cxStandingsBreakdown,cxRaceName,cxRaceUrl} from './presentation.js';
+import {cxRiderLinkUrl} from '../shared/urls.js';
 
 // Bandera sin estilo en línea (tamaño y recorte en `.so-flag > img`,
 // css/app.css) y diferida: las categorías ocultas no la piden.
@@ -35,7 +36,9 @@ export function cxStandingsTableHtml({rows,state,mode,lang='es',locale='es-ES',t
   const body=sorted.map(row=>{
     const label=teamLabel(row),team=bySelection?null:findMatchingTeam(label,teamList),stripes=team?teamStripes(team):'',value=values.get(row);
     const cells=breakdown?breakdown.cells(row).map(cell=>`<td class="so-td cx-td--round">${cell.dropped?`<s class="cx-round-dropped" title="${dropped}">${esc(cell.text)}</s>`:esc(cell.text)}</td>`).join(''):'';
-    return `<tr class="so-row"><td class="so-td res-td--rank">${esc(row.rank)}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(row.isoCode2)}</span><span class="res-rider-main"><span class="res-rider-name" translate="no">${esc(row.riderDisplay)}</span>${label?`<span class="res-rider-team" translate="no">${stripes}${esc(label)}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${label?`<span class="res-team-cell" translate="no">${stripes}${esc(label)}</span>`:''}</td>`:''}<td class="so-td res-td--result"><span class="${value.cls}">${esc(value.text)}</span></td>${cells}</tr>`;
+    const riderHref=cxRiderLinkUrl(row.globalRiderId);
+    const riderNameHtml=riderHref?`<a class="so-link res-rider-name" translate="no" href="${esc(riderHref)}">${esc(row.riderDisplay)}</a>`:`<span class="res-rider-name" translate="no">${esc(row.riderDisplay)}</span>`;
+    return `<tr class="so-row"><td class="so-td res-td--rank">${esc(row.rank)}</td><td class="so-td res-td--rider" translate="no"><span class="so-flag">${soFlag(row.isoCode2)}</span><span class="res-rider-main">${riderNameHtml}${label?`<span class="res-rider-team" translate="no">${stripes}${esc(label)}</span>`:''}</span></td>${hasTeam?`<td class="so-td res-td--team" translate="no">${label?`<span class="res-team-cell" translate="no">${stripes}${esc(label)}</span>`:''}</td>`:''}<td class="so-td res-td--result"><span class="${value.cls}">${esc(value.text)}</span></td>${cells}</tr>`;
   }).join('');
   const table=`<table class="so-table res-table cx-standings-table${breakdown?' cx-standings-table--rounds':''}"><thead>${head}</thead><tbody>${body}</tbody></table>`;
   if(!breakdown)return `<div class="res-table-wrap">${table}</div>`;
@@ -102,7 +105,7 @@ export function cxRoundsContextHtml({races,rounds,lang='es'}) {
   if(!items.length)return '';
   const rows=items.map(race=>{
     const [,month,day]=race.dateKey.split('-').map(Number),name=esc(cxRaceName(race,lang));
-    return `<div><dt><span class="cx-round-n">#${rounds.get(race.id).n}</span> <a href="${esc(cxRaceUrl(race,lang))}">${name}</a></dt><dd>${esc(`${day} ${seoShortMonth(month-1,lang)}`)}</dd></div>`;
+    return `<div><dt><span class="cx-round-n">#${rounds.get(race.id).n}</span><a href="${esc(cxRaceUrl(race,lang))}">${name}</a></dt><dd>${esc(`${day} ${seoShortMonth(month-1,lang)}`)}</dd></div>`;
   }).join('');
   return `<section class="res-stage-data cx-rounds"><h2>${esc(t('cx.roundList'))}</h2><dl>${rows}</dl></section>`;
 }

@@ -4,16 +4,11 @@ import WidgetKit
 struct WidgetEntryView: View {
     let entry: WidgetEntry
     @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var background: Color {
-        colorScheme == .dark ? .black : Color.accentColor.mix(with: .black, by: 0.15)
-    }
 
     var body: some View {
         content
             .containerBackground(for: .widget) {
-                if isAccessory { Color.clear } else { background }
+                if isAccessory { Color.clear } else { Color.wBackground }
             }
             .widgetURL(defaultURL)
     }
@@ -88,25 +83,25 @@ private struct SmallView: View {
                     if entry.isStale { WidgetStaleDot() }
                 }
                 Text(item.name)
-                    .font(.subheadline.weight(.bold))
+                    .widgetFont(.s14, weight: .bold)
                     .foregroundStyle(Color.wPrimary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
                 wSeparated(item.detailLine(at: entry.date, text: text))
-                    .font(.caption2)
+                    .widgetFont(.s12)
                     .foregroundStyle(Color.wSecondary)
                     .lineLimit(2)
                 Spacer(minLength: 0)
                 if let actions = item.finishedActions(at: entry.date) {
                     WidgetFinishedActions(results: actions.results, revive: actions.revive, text: text,
-                                          interactive: false, size: 18)
+                                          interactive: false, size: 16)
                 } else if let badge = item.badge(at: entry.date, text: text) {
-                    WidgetBadgeView(badge: badge, font: .subheadline.weight(.semibold).monospacedDigit())
+                    WidgetBadgeView(badge: badge, size: .s14, weight: .semibold)
                 }
                 let state = item.raceState(at: entry.date)
                 if state == .scheduled || state == .live, let channel = item.tv?.channel {
                     Text(channel)
-                        .font(.caption2)
+                        .widgetFont(.s12)
                         .foregroundStyle(Color.wSecondary)
                         .lineLimit(1)
                 }
@@ -116,22 +111,22 @@ private struct SmallView: View {
                     Spacer()
                     if others > 0 {
                         Text("+\(others)")
-                            .font(.caption2.weight(.semibold))
+                            .widgetFont(.s12, weight: .semibold)
                             .foregroundStyle(Color.wTertiary)
                     }
                 }
             } else if let day = entry.day {
                 Text(WidgetContent.emptyTitle(entry))
-                    .font(.subheadline.weight(.bold))
+                    .widgetFont(.s14, weight: .bold)
                     .foregroundStyle(Color.wPrimary)
                     .lineLimit(3)
                 Spacer(minLength: 0)
                 if let next = day.next {
                     wSeparated(text.t("Próxima", "Next") + " · " + text.day(next.date, relativeTo: entry.date))
-                        .font(.caption2.weight(.semibold))
+                        .widgetFont(.s12, weight: .semibold)
                         .foregroundStyle(Color.wTertiary)
                     Text(next.name)
-                        .font(.caption.weight(.semibold))
+                        .widgetFont(.s12, weight: .semibold)
                         .foregroundStyle(Color.wPrimary)
                         .lineLimit(2)
                 }
@@ -145,6 +140,28 @@ private struct SmallView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(14)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(smallAccessibilityLabel)
+    }
+
+    private var smallAccessibilityLabel: String {
+        let text = entry.text
+        if let day = entry.day, let item = WidgetContent.featured(day.items, at: entry.date) {
+            let others = day.items.count - 1
+            let base = item.accessibilityText(at: entry.date, text: text)
+            if others > 0 {
+                return "\(base), \(text.t("y \(others) más", "and \(others) more"))"
+            }
+            return base
+        }
+        if let day = entry.day {
+            var parts = [WidgetContent.emptyTitle(entry)]
+            if let next = day.next {
+                parts.append("\(text.t("Próxima", "Next")) \(text.day(next.date, relativeTo: entry.date)), \(next.name)")
+            }
+            return parts.joined(separator: ". ")
+        }
+        return WidgetContent.unavailableTitle(text)
     }
 }
 
@@ -175,22 +192,22 @@ private struct SingleRaceView: View {
             HStack(spacing: 6) {
                 WidgetFlag(code: item.countryCode, width: 20)
                 Text(item.name)
-                    .font(.headline)
+                    .widgetFont(.s16, weight: .semibold)
                     .foregroundStyle(Color.wPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let category = item.category {
                     Text(category)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(Color.wPrimary)
-                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .widgetFont(.s12, weight: .medium)
+                        .foregroundStyle(Color.wSecondary)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Color.wBadge, in: RoundedRectangle(cornerRadius: 4))
                 }
                 if entry.isStale { WidgetStaleDot() }
             }
             if item.isCX {
                 Text(item.tournament ?? "Ciclocross")
-                    .font(.caption)
+                    .widgetFont(.s12)
                     .foregroundStyle(Color.wSecondary)
                     .lineLimit(1)
                 ForEach(item.displaySessions, id: \.category) { session in
@@ -198,17 +215,20 @@ private struct SingleRaceView: View {
                 }
             } else {
                 HStack(spacing: 4) {
-                    if let icon = widgetStageIcon(item.primaryType) { Image(systemName: icon) }
+                    if let icon = widgetStageIcon(item.primaryType) {
+                        Image(systemName: icon).accessibilityHidden(true)
+                    }
                     wSeparated([item.stageLabel, item.typeLabel].compactMap { $0 }.joined(separator: " · "))
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     if let distance = text.distance(item.distanceKm) { Text(distance) }
                 }
-                .font(.caption)
+                .widgetFont(.s12)
                 .foregroundStyle(Color.wSecondary)
+                .accessibilityElement(children: .combine)
                 if let route = item.route {
                     Label(route, systemImage: "mappin.and.ellipse")
-                        .font(.caption2)
+                        .widgetFont(.s12)
                         .foregroundStyle(Color.wTertiary)
                         .lineLimit(1)
                 }
@@ -216,30 +236,30 @@ private struct SingleRaceView: View {
             Spacer(minLength: 2)
             HStack(spacing: 14) {
                 if let actions = item.finishedActions(at: now) {
-                    WidgetFinishedActions(results: actions.results, revive: actions.revive, text: text, size: 18)
+                    WidgetFinishedActions(results: actions.results, revive: actions.revive, text: text, size: 16)
                 } else if let badge = item.badge(at: now, text: text) {
                     if let url = badge.url {
                         Link(destination: url) {
-                            WidgetBadgeView(badge: badge, font: .subheadline.weight(.semibold).monospacedDigit())
+                            WidgetBadgeView(badge: badge, size: .s14, weight: .semibold)
                         }
                     } else {
-                        WidgetBadgeView(badge: badge, font: .subheadline.weight(.semibold).monospacedDigit())
+                        WidgetBadgeView(badge: badge, size: .s14, weight: .semibold)
                     }
                 }
                 if !item.isCX, state == .scheduled || state == .live, let channel = item.tv?.channel {
                     Text(channel)
-                        .font(.caption)
+                        .widgetFont(.s12)
                         .foregroundStyle(Color.wSecondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if !item.isCX, state != .results, let finish = text.time(item.finishUtc) {
                     Label(finish, systemImage: "flag.checkered")
-                        .font(.caption.monospacedDigit())
+                        .widgetFont(.s12, monospacedDigits: true)
                         .foregroundStyle(Color.wSecondary)
                 }
             }
-            WidgetLogo()
+            WidgetLogo(height: 16)
         }
         .padding(14)
     }
@@ -261,11 +281,12 @@ private struct CXSessionLine: View {
             } else if session.isLive(at: now) {
                 Text(text.t("En curso", "Live")).foregroundStyle(Color.wLive)
             } else if let start = text.time(session.startUtc) {
-                Text(start).monospacedDigit().foregroundStyle(Color.wPrimary)
+                Text(start).foregroundStyle(Color.wPrimary)
             }
         }
-        .font(.caption)
+        .widgetFont(.s12, monospacedDigits: true)
         .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -285,7 +306,7 @@ private struct ListView: View {
             if showsHeader {
                 HStack {
                     wSeparated(text.t("Hoy", "Today") + " · " + dayTitle(text))
-                        .font(.caption.weight(.semibold))
+                        .widgetFont(.s12, weight: .semibold)
                         .foregroundStyle(Color.wTertiary)
                     Spacer()
                     if entry.isStale { WidgetStaleDot() }
@@ -339,7 +360,7 @@ private struct ListView: View {
     @ViewBuilder private func rowStack(_ rows: [WidgetItem], text: WidgetText) -> some View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
             WidgetRow(item: item, now: entry.date, text: text)
-                .padding(.vertical, showsHeader ? 5 : 3)
+                .padding(.vertical, showsHeader ? 4 : 2)
             if index < rows.count - 1 {
                 Color.wDivider.frame(height: 0.5)
             }
@@ -357,18 +378,19 @@ private struct ListView: View {
     @ViewBuilder private func footer(overflow: Int, text: WidgetText) -> some View {
         if !showsHeader || overflow > 0 {
             HStack {
-                if !showsHeader { WidgetLogo(height: 18) }
+                if !showsHeader { WidgetLogo(height: 16) }
                 if !showsHeader && entry.isStale { WidgetStaleDot() }
                 Spacer()
                 if overflow > 0 {
                     Link(destination: URL(string: "calendariociclismo://tab/today")!) {
                         HStack(spacing: 2) {
                             Text(text.t("+\(overflow) más", "+\(overflow) more"))
-                            Image(systemName: "chevron.right")
+                            Image(systemName: "chevron.right").accessibilityHidden(true)
                         }
-                        .font(.caption2)
+                        .widgetFont(.s12)
                         .foregroundStyle(Color.wSecondary)
                     }
+                    .accessibilityLabel(text.t("Ver \(overflow) carreras más", "See \(overflow) more races"))
                 }
             }
             .padding(.top, 4)
@@ -386,32 +408,33 @@ private struct RectangularView: View {
         VStack(alignment: .leading, spacing: 1) {
             if let day = entry.day, let item = WidgetContent.featured(day.items, at: entry.date) {
                 Text(item.name)
-                    .font(.headline)
+                    .widgetFont(.s14, weight: .bold)
                     .widgetAccentable()
                     .lineLimit(1)
                 wSeparated(item.detailLine(at: entry.date, text: text))
-                    .font(.caption)
+                    .widgetFont(.s12)
                     .lineLimit(1)
                 if item.finishedActions(at: entry.date) != nil {
                     Label(text.t("Terminada", "Finished"), systemImage: "trophy")
-                        .font(.caption)
+                        .widgetFont(.s12)
                         .lineLimit(1)
                 } else if let badge = item.badge(at: entry.date, text: text) {
                     Label(badge.text, systemImage: badge.symbol ?? "tv")
-                        .font(.caption.monospacedDigit())
+                        .widgetFont(.s12, monospacedDigits: true)
                         .lineLimit(1)
                 }
             } else if let next = entry.day?.next {
                 wSeparated(text.t("Próxima", "Next") + " · " + text.day(next.date, relativeTo: entry.date))
-                    .font(.caption)
-                Text(next.name).font(.headline).widgetAccentable().lineLimit(2)
+                    .widgetFont(.s12)
+                Text(next.name).widgetFont(.s14, weight: .bold).widgetAccentable().lineLimit(2)
             } else {
                 Text(entry.day == nil ? WidgetContent.unavailableTitle(text) : WidgetContent.emptyTitle(entry))
-                    .font(.caption)
+                    .widgetFont(.s12)
                     .lineLimit(3)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

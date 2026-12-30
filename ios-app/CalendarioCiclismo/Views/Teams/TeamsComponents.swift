@@ -117,7 +117,7 @@ struct FlippableTeamJersey: View {
         .overlay(alignment: .bottomTrailing) {
             if canFlip {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppTheme.textMuted)
                     .padding(4)
                     .accessibilityHidden(true)
@@ -249,6 +249,21 @@ struct TeamsSectionTitle: View {
     }
 }
 
+/// Línea atenuada sin tarjeta para secciones sin datos (espejo de `.tr-empty` en web y `TeamsEmptyLine` en Android).
+struct TeamsEmptyLine: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .ccFont(.s14)
+            .foregroundStyle(AppTheme.textMuted)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// «Ver todas», «Más»…: el botón de «Cargar más» de Últimos resultados.
 struct TeamsMoreButton: View {
     let title: String
@@ -264,10 +279,18 @@ struct TeamsMoreButton: View {
             Haptics.play(.primaryAction)
             action()
         } label: {
-            Text(title).ccFont(.s14, weight: .semibold)
+            Text(title)
+                .ccFont(.s14, weight: .semibold)
+                .foregroundStyle(AppTheme.textPrimary)
+                .padding(.horizontal, 16)
+                .frame(height: 36)
+                .background(AppTheme.cardBackground, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.control)
+                        .strokeBorder(AppTheme.border, lineWidth: 1)
+                )
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.roundedRectangle(radius: AppTheme.Radius.control))
+        .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
         .padding(.top, 12)
     }
@@ -298,7 +321,7 @@ struct TeamsYearSummary: View {
                 .fixedSize()
             }
         }
-        .ccFont(.s13, weight: strong ? .bold : .regular)
+        .ccFont(.s12, weight: strong ? .bold : .regular)
         .foregroundStyle(AppTheme.textMuted)
     }
 }
@@ -343,7 +366,7 @@ struct TeamsLinesCard<Item: Identifiable, Row: View>: View {
                 if newYear, let y = year?(item) {
                     if index > 0 { Divider() }
                     Text(String(y))
-                        .ccFont(.s13, weight: .bold)
+                        .ccFont(.s12, weight: .bold)
                         .foregroundStyle(AppTheme.textMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, TeamsLineMetrics.inset)
@@ -419,7 +442,7 @@ struct TeamsRaceLine: View {
 
     private var date: some View {
         Text(TeamsLogic.dateRange(start: race.inicio, end: race.fin))
-            .ccFont(.s13)
+            .ccFont(.s12)
             .monospacedDigit()
             .foregroundStyle(AppTheme.textMuted)
     }
@@ -436,6 +459,213 @@ struct TeamsRaceLine: View {
                 .controlSize(.small)
         } else {
             CategoryBadge(category: race.cat)
+        }
+    }
+}
+
+/// Carrera prevista en la ficha de equipo: la carrera abre directo y el botón
+/// de cabecitas despliega los corredores del equipo sin contador numérico.
+struct TeamUpcomingRaceRow: View {
+    let race: TeamsRace
+    let team: TeamsTeam
+    var cleanFeminine = false
+    var isLoading = false
+    let hasAnyLineup: Bool
+    let isExpanded: Bool
+    let isDesktop: Bool
+    let onOpenRace: () -> Void
+    let onToggleLineup: () -> Void
+    let onOpenStartlist: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+
+    private var hasRiders: Bool { !race.riders.isEmpty }
+    private var hasDorsals: Bool { race.riders.contains { ($0.dorsal ?? 0) > 0 } }
+    private var hasPhotos: Bool { race.riders.contains { !($0.photoThumbUrl ?? "").isEmpty } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            mainRow
+            if isExpanded, hasRiders {
+                Divider().opacity(0.6)
+                lineupPanel
+            }
+        }
+        .background(isExpanded && hasRiders ? Color.primary.opacity(0.025) : Color.clear)
+    }
+
+    @ViewBuilder private var mainRow: some View {
+        let raceButton = Button(action: onOpenRace) {
+            Group {
+                if typeSize.stacksTeamsRows {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            date
+                            Spacer(minLength: 0)
+                        }
+                        HStack(spacing: 8) {
+                            TeamsRaceMark(race: race)
+                            name.fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                } else {
+                    HStack(spacing: 8) {
+                        date
+                            .frame(width: TeamsLineMetrics.column(TeamsLineMetrics.dateRangeWidth, scale: textScale), alignment: .leading)
+                        TeamsRaceMark(race: race)
+                        name.lineLimit(1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: TeamsLineMetrics.rowHeight, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+
+        HStack(spacing: 6) {
+            raceButton
+            if race.isLineupConfirmed {
+                confirmedTick
+            }
+            if isLoading {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                CategoryBadge(category: race.cat)
+            }
+            if hasAnyLineup {
+                if hasRiders {
+                    lineupButton
+                } else {
+                    Color.clear.frame(width: 28, height: 28)
+                }
+            }
+        }
+        .padding(.leading, TeamsLineMetrics.inset)
+        .padding(.trailing, hasAnyLineup ? 8 : TeamsLineMetrics.inset)
+    }
+
+    private var date: some View {
+        Text(TeamsLogic.dateRange(start: race.inicio, end: race.fin))
+            .ccFont(.s12)
+            .monospacedDigit()
+            .foregroundStyle(AppTheme.textMuted)
+    }
+
+    private var name: some View {
+        Text(race.displayName(cleanFeminine: cleanFeminine))
+            .ccFont(.s14, weight: .medium)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var confirmedTick: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
+                .fill(Color.accentColor)
+            Image(ccSymbol: "checkmark")
+                .font(.cc(9.5, weight: .bold))
+                .foregroundStyle(AppTheme.onAccent)
+        }
+        .frame(width: 16, height: 16)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(LocaleService.t("Alineación confirmada", "Confirmed lineup"))
+    }
+
+    private var lineupButton: some View {
+        let raceLabel = race.displayName(cleanFeminine: cleanFeminine)
+        let label = isExpanded
+            ? LocaleService.t("Ocultar corredores de \(raceLabel)", "Hide riders for \(raceLabel)")
+            : LocaleService.t("Ver corredores de \(raceLabel)", "Show riders for \(raceLabel)")
+        return Button(action: onToggleLineup) {
+            Image(ccSymbol: "person.2")
+                .font(.cc(13.5, weight: .medium))
+                .foregroundStyle(isExpanded ? AppTheme.accentText : AppTheme.textMuted)
+                .frame(width: 28, height: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
+                        .fill(isExpanded ? AppTheme.accent.opacity(0.16) : Color.clear)
+                )
+                .minimumHitArea(CGSize(width: 40, height: 40))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private var lineupPanel: some View {
+        let leadingPad: CGFloat = isDesktop && !typeSize.stacksTeamsRows
+            ? TeamsLineMetrics.inset + TeamsLineMetrics.column(TeamsLineMetrics.dateRangeWidth, scale: textScale) + 8
+            : TeamsLineMetrics.inset
+        let colSpacing: CGFloat = isDesktop ? 14 : 10
+        return VStack(alignment: .leading, spacing: 8) {
+            if !typeSize.stacksTeamsRows {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: colSpacing), GridItem(.flexible(), spacing: colSpacing)], alignment: .leading, spacing: 6) {
+                    ForEach(race.riders) { rider in
+                        lineupRiderRow(rider)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(race.riders) { rider in
+                        lineupRiderRow(rider)
+                    }
+                }
+            }
+            Divider().opacity(0.5)
+            HStack(spacing: 8) {
+                Text(race.isLineupConfirmed
+                     ? LocaleService.t("Alineación confirmada", "Confirmed lineup")
+                     : LocaleService.t("Previsión provisional", "Provisional lineup"))
+                    .ccFont(.s12)
+                    .foregroundStyle(AppTheme.textMuted)
+                Spacer(minLength: 0)
+                Button(action: onOpenStartlist) {
+                    HStack(spacing: 4) {
+                        Text(LocaleService.t("Ver inscritos", "Startlist"))
+                        Image(ccSymbol: "arrow.right")
+                            .font(.cc(11, weight: .semibold))
+                    }
+                    .ccFont(.s12, weight: .semibold)
+                    .foregroundStyle(AppTheme.accentText)
+                    .minimumHitArea(CGSize(width: 44, height: 32))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.leading, leadingPad)
+        .padding(.trailing, TeamsLineMetrics.inset)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+    }
+
+    private func lineupRiderRow(_ rider: TeamsUpcomingRider) -> some View {
+        RiderLink(riderId: rider.riderId, name: rider.nombre) {
+            HStack(spacing: isDesktop ? 7 : 5) {
+                if hasDorsals {
+                    Text(rider.dorsal.map(String.init) ?? "")
+                        .ccFont(.s12, weight: .semibold)
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.textMuted)
+                        .frame(width: isDesktop ? 24 : 20, alignment: .trailing)
+                }
+                if hasPhotos {
+                    RiderFace(
+                        photo: rider.photoThumbUrl,
+                        initials: TeamsLogic.initials(firstName: rider.firstName, lastName: rider.lastName),
+                        colors: team.palette,
+                        size: 22
+                    )
+                }
+                if let code = rider.pais {
+                    CountryFlag(countryCode: code, width: 15, outlined: true)
+                }
+                Text(rider.nombre)
+                    .ccFont(.s12, weight: .medium)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 26)
         }
     }
 }
@@ -488,7 +718,7 @@ struct TeamsWinLine: View {
 
     private var date: some View {
         Text(TeamsLogic.dayMonth(win.fecha))
-            .ccFont(.s13)
+            .ccFont(.s12)
             .monospacedDigit()
             .foregroundStyle(AppTheme.textMuted)
     }
@@ -502,7 +732,7 @@ struct TeamsWinLine: View {
         if let text = TeamsLogic.winDetail(win) {
             HStack(spacing: 4) {
                 Text(text)
-                    .ccFont(.s13)
+                    .ccFont(.s12)
                     .foregroundStyle(AppTheme.textMuted)
                 if win.kind == "stage", let type = TeamsLogic.chronoType(win.crono) {
                     StageTypeText(primaryType: type.primary, secondaryType: type.secondary)
@@ -514,7 +744,7 @@ struct TeamsWinLine: View {
     @ViewBuilder private var rider: some View {
         if let lastName = win.lastName {
             Text(lastName)
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
                 .accessibilityLabel(win.corredor)
@@ -579,7 +809,7 @@ struct TeamsMoreToggle: View {
             expanded.toggle()
         } label: {
             Text(expanded ? LocaleService.t("Menos", "Less") : LocaleService.t("Más", "More"))
-                .ccFont(.s13, weight: .semibold)
+                .ccFont(.s12, weight: .semibold)
                 .foregroundStyle(AppTheme.accentText)
                 .padding(.vertical, 4)
                 .padding(.leading, 8)
@@ -620,7 +850,7 @@ struct TeamsCareerList: View {
                         RiderMarkView(kind: .trainee, isFemale: isFemale)
                     }
                 }
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .frame(minHeight: 28)
             }
         }
@@ -692,6 +922,69 @@ extension TeamsUpcomingDestination {
 }
 
 /// Puesto final con «.º» («.ª» en femenino); el acento para la victoria.
+/// Tarjeta de 3 cifras tabulares de temporada (Ruta: Días | Puntos UCI | Victorias;
+/// CX: Carreras | Podios | Victorias) en neutro tabular (cero lima).
+struct RiderSeasonKpiCard: View {
+    let metrics: [(value: String, label: String)]
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 0) {
+                    ForEach(Array(metrics.enumerated()), id: \.offset) { index, item in
+                        if index > 0 { Divider() }
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(item.label)
+                                .ccFont(.s14)
+                                .foregroundStyle(AppTheme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Text(item.value)
+                                .ccFont(.s20, weight: .bold)
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                                .fixedSize()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            } else {
+                HStack(spacing: 0) {
+                    ForEach(Array(metrics.enumerated()), id: \.offset) { index, item in
+                        if index > 0 {
+                            Rectangle()
+                                .fill(AppTheme.border)
+                                .frame(width: 1, height: 32)
+                                .accessibilityHidden(true)
+                        }
+                        VStack(spacing: 2) {
+                            Text(item.value)
+                                .ccFont(.s20, weight: .bold)
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Text(item.label)
+                                .ccFont(.s12)
+                                .foregroundStyle(AppTheme.textMuted)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 6)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+        .ccCardSurface()
+    }
+}
+
 struct TeamsPositionText: View {
     let position: Int?
     var irm: String? = nil
@@ -703,8 +996,7 @@ struct TeamsPositionText: View {
         Text(text)
             .ccFont(hasIrm ? .s12 : .s14, weight: hasIrm ? .semibold : .bold)
             .monospacedDigit()
-            .foregroundStyle(hasIrm ? AnyShapeStyle(AppTheme.textMuted)
-                             : position == 1 ? AnyShapeStyle(AppTheme.accentText) : AnyShapeStyle(.primary))
+            .foregroundStyle(hasIrm ? AnyShapeStyle(AppTheme.textMuted) : AnyShapeStyle(.primary))
             .lineLimit(1)
             .accessibilityLabel(text)
     }
@@ -754,7 +1046,7 @@ struct TeamsTeamResultLine: View {
 
     private var date: some View {
         Text(TeamsLogic.dateRange(start: result.race.inicio, end: result.race.fin))
-            .ccFont(.s13)
+            .ccFont(.s12)
             .monospacedDigit()
             .foregroundStyle(AppTheme.textMuted)
     }
@@ -768,7 +1060,7 @@ struct TeamsTeamResultLine: View {
     private var rider: some View {
         RiderLink(riderId: result.corredorId) {
             Text(result.corredorApellido)
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
                 .frame(minHeight: TeamsLineMetrics.rowHeight)
@@ -789,6 +1081,7 @@ struct TeamsUnavailableView: View {
         } actions: {
             Button(LocaleService.t("Reintentar", "Retry")) { Task { await retry() } }
                 .buttonStyle(.bordered)
+                .tint(.primary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

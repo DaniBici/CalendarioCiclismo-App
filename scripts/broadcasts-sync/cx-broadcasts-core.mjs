@@ -11,6 +11,7 @@ export const CX_TIME_ZONE = 'Europe/Brussels';
 export const HBO_CX_SOURCE = 'hbo_max_cx';
 export const SPORZA_CX_SOURCE = 'sporza_cx';
 export const CX_SOURCES = [HBO_CX_SOURCE, SPORZA_CX_SOURCE];
+export const CX_WORKER_CHANNELS = new Set(["Eurosport (HBO Max)", "TNT Sports (HBO Max)", "Sporza"]);
 export const TNT_URL = 'https://www.hbomax.com/gb/en/sports/cycling';
 export const MAX_CHANGE_MS = 3 * 60 * 60_000;
 
@@ -135,7 +136,8 @@ function sporzaCategory(competition) {
 
 function sporzaTournamentLabel(competition) {
   return stripHtml(competition)
-    .replace(/\b(vrouwen|dames|mannen|heren|beloften|junioren)\b/gi, ' ')
+    .replace(/\b(vrouwen|dames|mannen|heren|beloften|junioren|veldrijden)\b/gi, ' ')
+    .replace(/\(\s*\)/g, ' ')
     .replace(/\s+/g, ' ').trim();
 }
 
@@ -275,7 +277,9 @@ function raceCoversDate(race, dateKey, category) {
 
 export function matchCxRace(event, races) {
   const venue = venueTokens(event.venueLabel);
-  const tournament = tournamentTokens(event.tournamentLabel);
+  const tournament = tournamentTokens(
+    String(event.tournamentLabel || '').replace(/\bwereldbeker\b/gi, 'world cup'),
+  );
   const scored = races
     .filter((race) => !race.isCancelled && raceCoversDate(race, event.dateKey, event.category))
     .map((race) => ({
@@ -284,11 +288,17 @@ export function matchCxRace(event, races) {
         && overlap(venue, venueTokens(`${race.venue || ''} ${race.venueEn || ''} ${race.name || ''} ${race.nameEn || ''}`)) > 0,
       tournamentHit: tournamentsRelated(tournament, tournamentTokens(race.tournamentName))
         || tournamentsRelated(tournament, tournamentTokens(race.tournamentNameEn)),
+      categoryHit: Boolean(event.category)
+        && (race.categories || []).some((item) => item.category === event.category && !item.isCancelled),
     }));
   let hits = scored.filter((item) => item.venueHit);
   if (hits.length > 1) {
     const both = hits.filter((item) => item.tournamentHit);
     if (both.length === 1) hits = both;
+  }
+  if (hits.length > 1 && event.category) {
+    const withCategory = hits.filter((item) => item.categoryHit);
+    if (withCategory.length === 1) hits = withCategory;
   }
   if (hits.length === 1) {
     return {
@@ -440,14 +450,28 @@ export function planCxRace({ raceId, rows, entries, newId = randomUUID }) {
     }
   }
 
+  const sortOrderChanges = [];
+  let needsReorderRpc = false;
   if (inserts.length > 0) {
     order.forEach((row, index) => {
       if (row.sortOrder === index) return;
+      const previousSortOrder = row.sortOrder;
       row.sortOrder = index;
       if (original.has(row.id)) {
-        const merged = updated.get(row.id) || { id: row.id, set: {} };
-        merged.set.sortOrder = index;
-        updated.set(row.id, merged);
+        if (CX_WORKER_CHANNELS.has(row.channel)) {
+          const merged = updated.get(row.id) || { id: row.id, set: {} };
+          merged.set.sortOrder = index;
+          updated.set(row.id, merged);
+        } else {
+          // La RLS de cc_broadcasts_worker no permite UPDATE directo sobre
+          // canales ajenos: se delega la renumeración al RPC acotado.
+          needsReorderRpc = true;
+          sortOrderChanges.push({
+            id: row.id,
+            before: { sortOrder: previousSortOrder },
+            set: { sortOrder: index },
+          });
+        }
       }
     });
   } else {
@@ -460,6 +484,8 @@ export function planCxRace({ raceId, rows, entries, newId = randomUUID }) {
       ...update,
       before: Object.fromEntries(Object.keys(update.set).map((key) => [key, original.get(update.id)[key]])),
     })),
+    sortOrderIds: needsReorderRpc ? order.map((row) => row.id) : null,
+    sortOrderChanges,
     report,
   };
 }

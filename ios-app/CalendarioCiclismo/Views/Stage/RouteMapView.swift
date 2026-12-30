@@ -17,6 +17,7 @@ private struct RouteMarker: Identifiable {
     let id: String
     let coordinate: CLLocationCoordinate2D
     let kind: Kind
+    let theme: ProfileTheme
     /// Texto del popup (nombre + km + categoría/altitud), ya localizado.
     let calloutTitle: String
     let calloutSubtitle: String?
@@ -25,16 +26,28 @@ private struct RouteMarker: Identifiable {
         switch kind {
         case .start:  return .routeStartGreen
         case .finish: return .routeFinishRed
-        case .summit: return .mapSummitRed
+        case .summit: return theme.colors.cima
         case .waypoint(let wp):
             switch wp.type {
-            case "bonus_sprint":        return .mapBonusSprint
-            case "intermediate_sprint": return .mapIntSprint
-            case "intermediate_split":  return .mapIntSplit
-            case "cobblestone":         return .mapCobblestone
-            case "sterrato":            return .mapSterratoTan
+            case "bonus_sprint":        return theme.colors.bonus
+            case "intermediate_sprint": return theme.colors.sprint
+            case "intermediate_split":  return Color(red: 0.10, green: 0.36, blue: 0.66)
+            case "cobblestone":         return Color(white: 0.55)
+            case "sterrato":            return Color(red: 0.77, green: 0.59, blue: 0.35)
             default:                    return .gray
             }
+        }
+    }
+
+    var glyphColor: Color {
+        switch kind {
+        case .waypoint(let wp):
+            switch wp.type {
+            case "bonus_sprint":        return theme.colors.bonusText
+            case "intermediate_sprint": return theme.colors.sprintText
+            default:                    return .white
+            }
+        default: return .white
         }
     }
 
@@ -86,11 +99,11 @@ private struct RoutePinView: View {
             case .text(let s):
                 Text(s)
                     .ccFont(.s12, weight: .bold)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(marker.glyphColor)
             case .symbol(let name):
                 Image(ccSymbol: name)
                     .font(.cc(10, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(marker.glyphColor)
             }
         }
         .accessibilityLabel(marker.calloutTitle)
@@ -119,7 +132,7 @@ private struct MapCompactHeader: View {
                     let category = RaceLogic.uciCategoryName(race?.uciCategory)
                     if !category.isEmpty {
                         Text(category)
-                            .ccFont(.s13)
+                            .ccFont(.s12)
                             .foregroundStyle(AppTheme.textMuted)
                             .lineLimit(1)
                             .fixedSize()
@@ -129,7 +142,7 @@ private struct MapCompactHeader: View {
                     .compactMap { $0 }.filter { !$0.isEmpty }
                 if !parts.isEmpty {
                     MetaSeparator.text(parts.joined(separator: " · "))
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .monospacedDigit()
                         .foregroundStyle(AppTheme.textMuted)
                         .lineLimit(1)
@@ -186,7 +199,7 @@ private struct WeatherArrowView: View {
     var body: some View {
         let dark = colorScheme == .dark
         Image(systemName: "arrow.up")
-            .font(.system(size: 17, weight: .heavy))
+            .font(.system(size: 16, weight: .heavy))
             .foregroundStyle(dark ? Color.white : Color(hex: "202124"))
             .shadow(color: dark ? .black : .white, radius: 0.5)
             .shadow(color: dark ? .black : .white, radius: 1.5)
@@ -213,10 +226,10 @@ private struct WeatherMarkerView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 2) {
                     Text("\(Int(marker.tempC.rounded()))°")
-                        .ccFont(.s13, weight: .bold)
+                        .ccFont(.s12, weight: .bold)
                         .monospacedDigit()
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(AppTheme.textMuted)
                         .rotationEffect(.degrees(marker.windFromDeg + 180 - heading))
                 }
@@ -540,7 +553,7 @@ struct RouteMapView: View {
                     safariURL = URL(string: "https://www.met.no/en")
                 } label: {
                     Text(weatherCreditText(layer))
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 12)
@@ -635,8 +648,9 @@ struct RouteMapView: View {
         let feet = KeyPoints.feet(raceDay)
         let rows = showAllKeyPoints ? points.all : points.initial
         ScrollView {
-            // En iPhone la hoja ya es la superficie: sin tarjeta dentro.
-            StagePanel(surface: usesSidePanel) {
+            // Tanto la hoja de iPhone como el inspector lateral de iPad ya son
+            // la superficie del sistema: sin tarjeta dentro (evita caja en caja).
+            StagePanel(surface: false) {
                 HStack(spacing: 12) {
                     StagePanelTitle(LocaleService.t("Puntos clave", "Key points"))
                     Spacer(minLength: 8)
@@ -666,8 +680,8 @@ struct RouteMapView: View {
                     }
                 }
             }
-            .padding(.horizontal, usesSidePanel ? 16 : 4)
-            .padding(.top, 20)
+            .padding(.horizontal, 4)
+            .padding(.top, usesSidePanel ? 8 : 20)
             .padding(.bottom, 24)
         }
     }
@@ -766,6 +780,7 @@ struct RouteMapView: View {
         var result: [RouteMarker] = []
         let totalKm = raceDay.distanceKm ?? 0
         let kmUnit = LocaleService.shouldShowEnglishContent ? "km" : " km"
+        let theme = ProfileTheme.of(race: stage.race ?? race, raceDay: stage.raceDay ?? raceDay)
 
         // Salida y meta.
         if let first = pts.first {
@@ -773,6 +788,7 @@ struct RouteMapView: View {
                 id: "start",
                 coordinate: CLLocationCoordinate2D(latitude: first.lat, longitude: first.lon),
                 kind: .start,
+                theme: theme,
                 calloutTitle: LocaleService.t("Salida", "Start"),
                 calloutSubtitle: "km 0"
             ))
@@ -782,6 +798,7 @@ struct RouteMapView: View {
                 id: "finish",
                 coordinate: CLLocationCoordinate2D(latitude: last.lat, longitude: last.lon),
                 kind: .finish,
+                theme: theme,
                 calloutTitle: LocaleService.t("Meta", "Finish"),
                 calloutSubtitle: totalKm > 0 ? "km \(formatKmIntMap(totalKm))" : nil
             ))
@@ -798,6 +815,7 @@ struct RouteMapView: View {
                 id: "summit-\(km)-\(s.name ?? "")",
                 coordinate: CLLocationCoordinate2D(latitude: ll.lat, longitude: ll.lon),
                 kind: .summit(s),
+                theme: theme,
                 calloutTitle: s.name ?? LocaleService.t("Puerto", "Climb"),
                 calloutSubtitle: "\(formatKmIntMap(km))\(kmUnit)\(cat)\(altTxt)"
             ))
@@ -811,6 +829,7 @@ struct RouteMapView: View {
                 id: "wp-\(km)-\(w.type)",
                 coordinate: CLLocationCoordinate2D(latitude: ll.lat, longitude: ll.lon),
                 kind: .waypoint(w),
+                theme: theme,
                 calloutTitle: w.name ?? waypointLabel(w.type),
                 calloutSubtitle: "\(waypointLabel(w.type)), \(formatKmIntMap(km))\(kmUnit)"
             ))
@@ -824,6 +843,7 @@ struct RouteMapView: View {
                 id: "sec-\(km)-\(w.type)",
                 coordinate: CLLocationCoordinate2D(latitude: ll.lat, longitude: ll.lon),
                 kind: .waypoint(w),
+                theme: theme,
                 calloutTitle: w.name ?? waypointLabel(w.type),
                 calloutSubtitle: "\(waypointLabel(w.type)), \(formatKmIntMap(km))\(kmUnit)"
             ))

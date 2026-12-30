@@ -605,7 +605,7 @@ internal fun ProfileReadout(
         ProfileSegment.stats(points, it.a.coerceIn(0.0, distance), it.b.coerceIn(0.0, distance), interpolate)
     }
     val pointKm = selection.pointKm
-    val textStyle = CCText.S13.copy(fontFeatureSettings = "tnum")
+    val textStyle = CCText.S12.copy(fontFeatureSettings = "tnum")
     Row(
         modifier = modifier.heightIn(min = ReadoutHeight).semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(10.dp, if (alignEnd) Alignment.End else Alignment.Start),
@@ -700,7 +700,7 @@ private fun SummitsSection(
                                     else "${ProfileSegment.formatKm(remaining)} km"
                         Text(
                             text = label,
-                            style = CCText.S13.copy(fontFeatureSettings = "tnum"),
+                            style = CCText.S12.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -788,7 +788,7 @@ private fun WaypointsSection(
                     wp.km?.let { km ->
                         Text(
                             text = "${ProfileSegment.formatKm(maxOf(0.0, totalDistance - km))} km",
-                            style = CCText.S13.copy(fontFeatureSettings = "tnum"),
+                            style = CCText.S12.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

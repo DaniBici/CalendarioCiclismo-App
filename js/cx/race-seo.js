@@ -56,29 +56,159 @@ const CX_SEO_COUNTRIES_EN = {
   ZA:'South Africa',
 };
 
-// Paridad con cx_race_seo de tools/site/gen_og_pages.py.
-export function cxRaceSeo(race,page,dateLabel,lang='es') {
-  const dates=[race.dateKey];
-  if(race.endDateKey&&race.endDateKey!==race.dateKey)dates.push(race.endDateKey);
-  if(lang==='en'){
-    const name=race.nameEn||race.name,tournament=race.cx_tournaments;
-    const dateText=dates.map(date=>dateLabel(date,'en').replace(', ', ' ')).join(' – ');
-    const category=race.class==='NAC'?'national':race.class?`UCI ${race.class}`:'';
-    const code=(race.countryCode||'').toUpperCase(),country=CX_SEO_COUNTRIES_EN[code]||code;
-    const venue=race.venueEn||race.venue,location=venue?` in ${venue}${country?` (${country})`:''}`:country?` in ${country}`:'';
-    const membership=tournament?` It is part of the ${tournament.nameEn||tournament.name}${race.seasonKey&&!tournament.name.includes(race.seasonKey)?` ${race.seasonKey}`:''}.`:'';
-    const description=`${name} (${dateText}) is a ${category?`${category} `:''}cyclocross race${location}.${membership} See the programme, startlist and results, how to watch the race on TV and online streaming, and race videos.`;
-    const prefix=page==='startlist'?'Startlist - ':page==='results'?'Results - ':'';
-    return {title:`${prefix}${name} - Calendario Ciclismo App`,description};
+const MONTHS_ES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const HAS_CX = /(?:ciclocross|ciclocrós|cyclo-?cross|\bcx\b)/i;
+
+const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const cityOf = venue => String(venue || '').replace(/\s*\([^)]*\)\s*$/, '').split(',')[0].trim();
+
+function shortTournamentName(tournament, lang = 'es') {
+  const raw = ((lang === 'en' ? tournament?.nameEn : null) || tournament?.name || '').trim();
+  if (!raw) return '';
+  const low = fold(raw);
+  if (lang === 'en') {
+    if (low === 'uci cyclocross world cup') return 'Cyclocross World Cup';
+    if (low === 'telenet superprestige') return 'Superprestige';
+    if (low === 'x2o badkamers trofee') return 'X2O Trofee';
+    if (low === 'coupe de france de cyclo-cross') return 'Coupe de France Cyclocross';
+    return raw;
   }
-  const dateText=dates.map(date=>dateLabel(date,'es').replace(', ', ' ')).join(' – ');
-  const category=race.class==='NAC'?'de categoría nacional':race.class?`de categoría UCI ${race.class}`:'';
-  const tournament=race.cx_tournaments;
-  const code=(race.countryCode||'').toUpperCase(),country=CX_SEO_COUNTRIES[code]||code;
-  const location=race.venue?` en ${race.venue}${country?` (${country})`:''}`:country?` en ${country}`:'';
-  const membership=tournament?` Pertenece a ${tournament.name}${race.seasonKey&&!tournament.name.includes(race.seasonKey)?` ${race.seasonKey}`:''}.`:'';
-  const description=`${race.name} (${dateText}) es una prueba de ciclocross${category?` ${category}`:''}${location}.${membership} Consulta el programa, los dorsales y resultados, cómo ver la carrera por TV y online streaming y vídeos de las carreras.`;
-  const prefix=page==='startlist'?'Dorsales - ':page==='results'?'Resultados - ':'';
-  const title=`${prefix}${race.name} - Calendario Ciclismo App`;
-  return {title,description};
+  if (low === 'copa del mundo uci') return 'Copa del Mundo';
+  if (low === 'telenet superprestige') return 'Superprestige';
+  if (low === 'x2o badkamers trofee') return 'X2O';
+  return raw;
+}
+
+function formatShortDates(start, end, lang = 'es') {
+  const months = lang === 'en' ? MONTHS_EN : MONTHS_ES;
+  const parse = key => {
+    const [y, m, d] = String(key || '').split('-').map(Number);
+    return y && m && d ? { y, m, d } : null;
+  };
+  const a = parse(start), b = end && end !== start ? parse(end) : null;
+  if (!a) return String(start || '');
+  if (!b) return lang === 'en' ? `${a.d} ${months[a.m - 1]} ${a.y}` : `${a.d} de ${months[a.m - 1]} de ${a.y}`;
+  if (a.y === b.y && a.m === b.m) {
+    return lang === 'en' ? `${a.d}–${b.d} ${months[a.m - 1]} ${a.y}` : `${a.d}–${b.d} de ${months[a.m - 1]} de ${a.y}`;
+  }
+  if (a.y === b.y) {
+    return lang === 'en'
+      ? `${a.d} ${months[a.m - 1]} – ${b.d} ${months[b.m - 1]} ${a.y}`
+      : `${a.d} de ${months[a.m - 1]} – ${b.d} de ${months[b.m - 1]} de ${a.y}`;
+  }
+  return lang === 'en'
+    ? `${a.d} ${months[a.m - 1]} ${a.y} – ${b.d} ${months[b.m - 1]} ${b.y}`
+    : `${a.d} de ${months[a.m - 1]} de ${a.y} – ${b.d} de ${months[b.m - 1]} de ${b.y}`;
+}
+
+// Paridad con cx_race_seo_name de tools/site/gen_og_pages.py.
+export function cxRaceSeoName(race, lang = 'es') {
+  const name = ((lang === 'en' ? race.nameEn : null) || race.name || '').trim();
+  const venue = ((lang === 'en' ? race.venueEn : null) || race.venue || '').trim();
+  const city = cityOf(venue);
+  const year = String(race.dateKey || '').slice(0, 4);
+  const yearSuffix = year && !name.includes(year) ? ` ${year}` : '';
+  const tournament = race.cx_tournaments || null;
+  const raceClass = race.class || '';
+  const nameFold = fold(name), cityFold = fold(city);
+
+  if (raceClass === 'CDM') {
+    const prefix = lang === 'en' ? 'Cyclocross World Cup' : 'Copa del Mundo ciclocross';
+    if (city && (nameFold === cityFold || nameFold.includes(cityFold))) {
+      return `${prefix} ${city}${yearSuffix}`;
+    }
+    if (city) return `${prefix} ${city}${yearSuffix} (${name})`;
+    return `${prefix} ${name}${yearSuffix}`;
+  }
+
+  if (raceClass === 'CM' || raceClass === 'CC' || raceClass === 'CN') {
+    let base = name;
+    if (!HAS_CX.test(base)) {
+      if (lang === 'en') {
+        base = /\bNational Championships\b/i.test(base)
+          ? base.replace(/\bNational Championships\b/i, 'Cyclocross National Championships')
+          : `${base} Cyclocross`;
+      } else {
+        base = `${base} de ciclocross`;
+      }
+    }
+    const place = city && !nameFold.includes(cityFold) ? ` (${city})` : '';
+    return `${base}${yearSuffix}${place}`;
+  }
+
+  if (tournament) {
+    const tShort = shortTournamentName(tournament, lang);
+    const cxTag = HAS_CX.test(name) || HAS_CX.test(tShort) ? '' : (lang === 'en' ? ' cyclocross' : ' ciclocross');
+    if (city && nameFold === cityFold) {
+      return `${tShort}${cxTag} ${name}${yearSuffix}`;
+    }
+    return `${name}${yearSuffix} (${tShort}${cxTag})`;
+  }
+
+  const cxTag = HAS_CX.test(name) ? '' : (lang === 'en' ? ' cyclocross' : ' ciclocross');
+  return `${name}${cxTag}${yearSuffix}`;
+}
+
+function appendCountry(subject, country) {
+  if (!country || fold(subject).includes(fold(country))) return subject;
+  if (subject.endsWith(')')) return `${subject.slice(0, -1)}, ${country})`;
+  return `${subject} (${country})`;
+}
+
+// Paridad con cx_race_seo de tools/site/gen_og_pages.py.
+export function cxRaceSeo(race, page, _dateLabel, lang = 'es') {
+  const seoName = cxRaceSeoName(race, lang);
+  const dateShort = formatShortDates(race.dateKey, race.endDateKey, lang);
+  const venue = ((lang === 'en' ? race.venueEn : null) || race.venue || '').trim();
+  const city = cityOf(venue);
+  const code = (race.countryCode || '').toUpperCase();
+  const country = (lang === 'en' ? CX_SEO_COUNTRIES_EN[code] : CX_SEO_COUNTRIES[code]) || code;
+
+  let descSubject = seoName;
+  if (city && !fold(seoName).includes(fold(city))) {
+    const prep = lang === 'en' ? 'in' : 'en';
+    const ctry = country && !fold(seoName).includes(fold(country)) ? ` (${country})` : '';
+    descSubject = `${seoName} ${prep} ${city}${ctry}`;
+  } else {
+    descSubject = appendCountry(seoName, country);
+  }
+
+  if (lang === 'en') {
+    if (page === 'startlist') {
+      return {
+        title: `Startlist: ${seoName} - Calendario Ciclismo`,
+        description: `Startlist and race numbers for ${descSubject}, ${dateShort}: riders by category, teams and start order.`,
+      };
+    }
+    if (page === 'results') {
+      return {
+        title: `Results and standings: ${seoName} - Calendario Ciclismo`,
+        description: `Full results and standings for ${descSubject}, ${dateShort}: winners, times and classifications by category.`,
+      };
+    }
+    const tail = seoName.length <= 44 ? 'schedule, TV and results' : 'schedule and TV';
+    return {
+      title: `${seoName}: ${tail} - Calendario Ciclismo`,
+      description: `${descSubject}, ${dateShort}: category schedules, how to watch on TV and streaming, startlist and results.`,
+    };
+  }
+
+  if (page === 'startlist') {
+    return {
+      title: `Dorsales e inscritos ${seoName} - Calendario Ciclismo`,
+      description: `Dorsales y lista de inscritos de ${descSubject}, ${dateShort}: corredores por categoría, equipos y orden de salida.`,
+    };
+  }
+  if (page === 'results') {
+    return {
+      title: `Resultados y clasificaciones ${seoName} - Calendario Ciclismo`,
+      description: `Resultados y clasificaciones de ${descSubject}, ${dateShort}: ganadores, tiempos y clasificación por categoría.`,
+    };
+  }
+  const tail = seoName.length <= 44 ? 'horarios, TV y resultados' : 'horarios y TV';
+  return {
+    title: `${seoName}: ${tail} - Calendario Ciclismo`,
+    description: `${descSubject}, ${dateShort}: horarios por categoría, dónde ver en TV y streaming, dorsales y resultados.`,
+  };
 }

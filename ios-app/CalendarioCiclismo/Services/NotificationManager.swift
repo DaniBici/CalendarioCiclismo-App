@@ -70,6 +70,7 @@ final class NotificationManager: NSObject {
         case teams
         case teamSlug(String)
         case rider(String)
+        case cxRider(String)
 
         /// Parsea un string de deep link recibido de la notificación.
         static func parse(_ value: String) -> DeepLink? {
@@ -132,6 +133,10 @@ final class NotificationManager: NSObject {
             if value.hasPrefix("rider/") {
                 let id = String(value.dropFirst(6))
                 return validWebSlug(id) ? .rider(id) : nil
+            }
+            if value.hasPrefix("cxRider/") {
+                let id = String(value.dropFirst(8))
+                return validCxId(id) ? .cxRider(id) : nil
             }
             if value == "upcoming" { return .upcoming(nil) }
             if value == "upcoming/cx" || value == "upcoming/cyclocross" { return .upcoming(.cyclocross) }
@@ -284,6 +289,10 @@ final class NotificationManager: NSObject {
             guard path.first == (english ? "cyclocross" : "ciclocross") else { return nil }
             let rest = Array(path.dropFirst())
             if rest.isEmpty { return .tab(3) }
+            // Ficha de corredor CX: /ciclocross/corredor/<id>/ y /en/cyclocross/rider/<id>/.
+            if rest.count == 2, rest[0] == (english ? "rider" : "corredor"), validCxId(rest[1]) {
+                return .cxRider(rest[1])
+            }
             // Página de serie: torneos/ en ES, series/ en EN.
             if rest.count == 2, rest[0] == (english ? "series" : "torneos"), validWebSlug(rest[1]) {
                 return .cxTournamentSlug(rest[1])

@@ -160,7 +160,14 @@ export async function applyCxRacePlan(db, { raceId, entries, sources }) {
       if (result.rowCount !== 1) throw new Error(`Conflicto optimista en la fila ${update.id}`);
       applied.push(update);
     }
-    if (plan.inserts.length || applied.length) {
+    if (plan.sortOrderIds) {
+      await db.query(
+        'SELECT private.cx_broadcasts_set_sort_order($1, $2::text[])',
+        [raceId, plan.sortOrderIds],
+      );
+    }
+    const sortOrderChanges = plan.sortOrderChanges || [];
+    if (plan.inserts.length || applied.length || sortOrderChanges.length) {
       // Las fuentes CX son directos: confirman la TV con hora, como
       // confirmTvStatus en carretera.
       await db.query(
@@ -173,10 +180,14 @@ export async function applyCxRacePlan(db, { raceId, entries, sources }) {
          VALUES ('sync_broadcasts', $1, $2::jsonb, $3::jsonb, $4::jsonb)`,
         [
           raceId,
-          JSON.stringify(applied.map((update) => ({ id: update.id, ...update.before }))),
+          JSON.stringify([
+            ...applied.map((update) => ({ id: update.id, ...update.before })),
+            ...sortOrderChanges.map((change) => ({ id: change.id, ...change.before })),
+          ]),
           JSON.stringify([
             ...plan.inserts,
             ...applied.map((update) => ({ id: update.id, ...update.set })),
+            ...sortOrderChanges.map((change) => ({ id: change.id, ...change.set })),
           ]),
           JSON.stringify({
             sources,

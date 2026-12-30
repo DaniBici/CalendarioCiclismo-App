@@ -177,16 +177,12 @@ export function mountStageKeyPoints(panel, { day, race, timeZoneLabel = null, on
     const km = Number(row.dataset.pointKm);
     const summit = sheetSummit(day, km);
     if (summit) {
-      const previous = pressedKm;
+      if (pressedKm === summit.km && currentKm === summit.km) { mark(null); onSelect?.(); return; }
       pressedKm = summit.km;
       mark(summit.km);
       openClimbSheet({ day, race, summit, onCursor,
         onOpen: () => onSelect?.(summit.startKm, summit.km),
-        onClose: () => {
-          pressedKm = previous;
-          mark(previous);
-          if (previous == null) onSelect?.(); else onSelect?.(footBySummitKm.get(previous) ?? previous, previous);
-        } });
+        onClose: () => onCursor?.(summit.km) });
       return;
     }
     if (pressedKm === km && currentKm === km) { mark(null); onSelect?.(); return; }

@@ -30,7 +30,7 @@ select
                        'badgeTorsoSides', t."badgeTorsoSides", 'badgeShorts', t."badgeShorts",
                        'badgeInnerCircle', t."badgeInnerCircle", 'teamKind', t."teamKind",
                        'selectionScope', t."selectionScope", 'countryCode', t."countryCode",
-                       'selectionCode', t."selectionCode", 'jerseyUrl', t."jerseyUrl")
+                       'selectionCode', t."selectionCode", 'jerseyUrl', t."jerseyUrl", 'parentTeamId', t."parentTeamId")
                      || case when r.year is null then '{}'::jsonb else jsonb_build_object('team_seasons', coalesce((
                          select jsonb_agg(jsonb_build_object('teamId', s."teamId", 'name', s.name,
                                   'category', s.category, 'headerBg', s."headerBg", 'headerText', s."headerText",
@@ -41,4 +41,8 @@ select
                 from visible_teams t where t.id = st."teamId"))
           order by st.id), '[]'::json)
      from startlist_teams st join races r on r.id = st."raceId"
-    where st."raceId" in (select "raceId" from orden_days)) as orden_teams;
+    where st."raceId" in (select "raceId" from orden_days)) as orden_teams,
+  (select coalesce(json_agg(json_build_object('id', srr.id, 'raceId', srr."raceId", 'globalRiderId', srr."globalRiderId")
+          order by srr.id), '[]'::json)
+     from startlist_riders_resolved srr
+    where srr."globalRiderId" is not null and srr."raceId" in (select "raceId" from orden_days)) as orden_rider_ids;

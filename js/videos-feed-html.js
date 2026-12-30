@@ -16,7 +16,8 @@
 import { esc } from './shared/html.js';
 import { jornadaUrl } from './shared/urls.js';
 import { t } from './i18n.js';
-import { cxRacePageUrl } from './cx/presentation.js';
+import { cxRacePageUrl, cxClassLabel } from './cx/presentation.js';
+import { categoryBadge } from './shared/uci-category.js';
 import { cardReviveBroadcast } from './services/stage-videos.js';
 import { cxRowHead, dayHeaderText, roadRowHead, roadRowSubHtml } from './resultados-feed-html.js';
 import { cxVideoKind } from './services/video-feed-entries.js';
@@ -30,26 +31,17 @@ const CHEVRON_DOWN = '<svg class="video-card__chevron" xmlns="http://www.w3.org/
 
 function cardHtml({ color, leftCol, name, sub, rows, href, goLabel, cx = false, full = null, attrs = '' }) {
   const cardAttrs = `${attrs}${color ? ` style="--card-color:${esc(color)}"` : ''}`;
-  // Sin vídeos: la emisión de Revive, sin desplegar.
-  if (!rows) {
+  const single = !full ? null : (() => {
     const label = full.channel ? `${t('videos.broadcast')}, ${full.channel}` : t('videos.broadcast');
-    return `
-      <div class="video-card video-card--static${cx ? ' video-card--cx' : ''}"${cardAttrs}>
-        <div class="feed-row feed-row--videos">
-          ${leftCol}
-          <span class="feed-row__main"><span class="feed-row__race">${name}</span>
-            ${sub ? `<span class="feed-row__sub">${sub}</span>` : ''}</span>
-          <a class="video-link video-card__full" href="${esc(full.url)}" target="_blank" rel="noopener" title="${esc(label)}" aria-label="${esc(label)}">${esc(t('videos.broadcast'))} ↗&#xFE0E;</a>
-        </div>
-      </div>`;
-  }
+    return `<a class="video-link video-card__full" href="${esc(full.url)}" target="_blank" rel="noopener" title="${esc(label)}" aria-label="${esc(label)}">${esc(t('videos.broadcast'))} ↗&#xFE0E;</a>`;
+  })();
   return `
-      <details class="video-card${cx ? ' video-card--cx' : ''}" name="videos-feed"${cardAttrs}>
+      <details class="video-card${single ? ' video-card--single' : ''}${cx ? ' video-card--cx' : ''}" name="videos-feed"${cardAttrs}>
         <summary class="feed-row feed-row--videos">
           ${leftCol}
           <span class="feed-row__main"><span class="feed-row__race">${name}</span>
             ${sub ? `<span class="feed-row__sub">${sub}</span>` : ''}</span>
-          ${CHEVRON_DOWN}
+          ${single || CHEVRON_DOWN}
         </summary>
         <div class="video-card__body"><div class="video-card__panel">
           <div class="video-card__head" aria-hidden="true">${leftCol}<span class="feed-row__main"><span class="feed-row__race">${name}</span>${sub ? `<span class="feed-row__sub">${sub}</span>` : ''}</span></div>
@@ -70,12 +62,13 @@ function roadCardHtml(entry, isEn, locale, first) {
   const { leftCol, name, color } = roadRowHead(race, rd);
   const revive = entry.revive || [];
   const all = [...entry.videos, ...revive.map(broadcast => reviveEntry(broadcast))];
-  // Sin vídeos y una sola emisión: botón «Emisión ↗»; si no, acordeón.
+  // Sin vídeos y una sola emisión: en móvil muestra «Emisión ↗» sin desplegar;
+  // desde 761 px abre su panel a la derecha como el resto de carreras.
   const expandable = entry.videos.length > 0 || revive.length > 1;
   return cardHtml({
     color, leftCol, name,
     sub: roadRowSubHtml(rd, race, { sn: rd.stageNumber, suffix: rd.stageSuffix || '', isEn, locale }),
-    rows: expandable ? videoRowsHtml(all, race, { openFirst: first.take() }) : '',
+    rows: videoRowsHtml(all, race, { openFirst: expandable && first.take() }),
     full: expandable ? null : cardReviveBroadcast(revive),
     href: `${jornadaUrl(rd)}#videos`,
     goLabel: t(race.raceFormat === 'one_day' ? 'videos.goRace' : 'videos.goStage'),
@@ -86,19 +79,21 @@ function roadCardHtml(entry, isEn, locale, first) {
 
 function cxCardHtml(entry, isEn, rounds, first) {
   const lang = isEn ? 'en' : 'es';
-  const { logo, flag, name, sub } = cxRowHead(entry.race, isEn, rounds);
+  const { logo, flag, flagSolo, name, sub } = cxRowHead(entry.race, isEn, rounds, true);
+  const classBadge = categoryBadge(cxClassLabel(entry.race.class, lang));
   // Vídeos de la ficha CX con la forma y el orden por tipo de carretera;
   // Revive, al final, con el rótulo de la carrera completa de su categoría.
   const videos = entry.videos.map(video => ({ kind: cxVideoKind(video), title: video.title, titleEn: video.titleEn, channel: video.channel || null, url: video.url, embeddable: null, converted: false }));
   const revive = (entry.revive || []).map(row => reviveEntry(row,
     row.category ? t('cx.fullRace', { category: t(`cx.category.${row.category}`) }) : t('cx.fullBroadcast')));
+  const expandable = Boolean(videos.length || revive.length > 1);
   return cardHtml({
     cx: true,
-    leftCol: `<span class="feed-row__logo">${logo}${flag}</span>`,
-    name: `<span class="feed-row__race-name">${esc(name)}</span>`,
+    leftCol: `<span class="feed-row__logo">${flagSolo ? flag : logo}</span>`,
+    name: `<span class="feed-row__race-name">${esc(name)}</span>${flagSolo ? '' : flag}${classBadge}`,
     sub,
-    rows: videos.length || revive.length > 1 ? videoRowsHtml([...videos, ...revive], entry.race, { openFirst: first.take() }) : '',
-    full: videos.length || revive.length > 1 ? null : entry.revive[0],
+    rows: videoRowsHtml([...videos, ...revive], entry.race, { openFirst: expandable && first.take() }),
+    full: expandable ? null : entry.revive[0],
     href: cxRacePageUrl(entry.race, lang, 'videos'),
     goLabel: t('videos.goCx'),
   });
@@ -119,13 +114,16 @@ export function videoDaysHtml(days, { isEn, locale, rounds = null, reserve = fal
 }
 
 /**
- * Conmutador Ciclocross / Carretera («CX | Ruta» hasta 600 px), como el de
- * Resultados (decisión de Dani, 2026-11-11): botones con aria-pressed; Carretera
- * lleva la chincheta de la disciplina predeterminada (cc_default_discipline).
+ * Conmutador Ciclocross / Carretera («CX | Ruta» hasta 600 px), con la misma
+ * regla estacional que Hoy, Próximas y Resultados (`cxHome`): Ciclocross
+ * primero durante su periodo y Carretera primero desde el primer lunes del
+ * año. Botones con aria-pressed; Carretera lleva la chincheta de la disciplina
+ * predeterminada (cc_default_discipline).
  */
-export function videosSwitchHtml({ view, pinned, isEn }) {
+export function videosSwitchHtml({ view, pinned, isEn, cxHome = true }) {
   const labels = { cx: [isEn ? 'Cyclocross' : 'Ciclocross', 'CX'], road: [isEn ? 'Road' : 'Carretera', isEn ? 'Road' : 'Ruta'] };
-  return `<div class="discipline-switch feed-view-switch" role="group" aria-label="${isEn ? 'Discipline' : 'Disciplina'}">${['cx', 'road'].map(key => {
+  const order = cxHome ? ['cx', 'road'] : ['road', 'cx'];
+  return `<div class="discipline-switch feed-view-switch" role="group" aria-label="${isEn ? 'Discipline' : 'Disciplina'}">${order.map(key => {
     const active = view === key;
     const cls = `discipline-switch__option${active ? ' discipline-switch__option--active' : ''}`;
     const button = className => `<button type="button" class="${className}" aria-pressed="${active}" data-videos-view="${key}"><span class="btn-label-full">${labels[key][0]}</span><span class="btn-label-short">${labels[key][1]}</span></button>`;

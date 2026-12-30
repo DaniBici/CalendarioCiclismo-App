@@ -49,7 +49,7 @@ export async function crearFamiliaEtapa({ lang, t, headerHtml, pie, huella }) {
     const head = partes.head.replace('</head>', `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"></head>`);
     // Barra superior del móvil sin esperar al JS: perfil y mapa con la carrera y la etapa y el acceso a la competición.
     const topbar = mobileTopbarHtml(tipo === 'orden' ? { title: lang === 'en' ? 'Start order' : 'Orden de salida' } : stageTopbarParts(rd, race));
-    const cabecera = `<header class="site-header" id="siteHeader"${partes.atributosCabecera}>${headerHtml({ ...headerOptions(source, lang), topbar })}</header>`;
+    const cabecera = `<header class="site-header" id="siteHeader"${partes.atributosCabecera}>${headerHtml({ ...headerOptions(source, lang), topbar, backHref: jornadaUrl(rd) })}</header>`;
     const prePintado = tipo === 'orden' ? activos.etapa.prePintadoOrden : activos.prePintado;
     const pagina = `${head}<body>\n${RESERVA_ANDROID}\n${partes.antes}${cabecera}\n${partes.entre}\n<main${atributos}>\n${html}\n</main>\n`
       + `<script>${prePintado}</script>\n${pie()}\n<script defer src="${activos.clasicos}"></script>\n<script type="module" src="${activos.etapa.isla}"></script>\n</body>\n</html>\n`;

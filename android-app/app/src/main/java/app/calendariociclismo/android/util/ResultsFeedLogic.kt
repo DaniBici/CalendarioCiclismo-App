@@ -93,6 +93,11 @@ object ResultsFeedLogic {
         /** Orden dentro de la MISMA carrera: la general final (0) SIEMPRE por
          *  delante de la etapa (1). Solo lo consulta el comparador. */
         val subOrder: Int = 1,
+        /**
+         * Solo las carreras seleccionadas por [showsComplementary] amplían la
+         * tarjeta en Resultados con sus clasificaciones complementarias (sin
+         * alterar el orden en Hoy, Resultados ni Vídeos).
+         */
         val isFeatured: Boolean = false,
         val complementary: List<ComplementaryClassification> = emptyList(),
     )
@@ -278,17 +283,14 @@ object ResultsFeedLogic {
     }
 
     /**
-     * Como en Hoy, las carreras destacadas del día (`featured_races_for_dates`,
-     * claves `fecha#raceId`) abren ese día con todas sus entradas juntas; el
-     * resto conserva el orden canónico. Espejo de `featuredRank` en
-     * resultados-feed.js. `sortedWith` es estable.
+     * Carreras de carretera que despliegan clasificaciones complementarias
+     * (General, Puntos, Montaña, Jóvenes, Equipos) en el feed de Resultados:
+     * vueltas WorldTour masculinas (`2.UWT`) y Grandes Vueltas (`isGrandTour`,
+     * incluidas las tres femeninas). Regla automática por sistema, sin tabla
+     * editorial ni efecto sobre el orden en Hoy, Resultados o Vídeos.
      */
-    fun featuredFirst(entries: List<FeedEntry>, selected: Set<String>): List<FeedEntry> {
-        if (selected.isEmpty()) return entries
-        return entries.sortedWith(
-            compareByDescending<FeedEntry> { it.date }.thenBy { if ("${it.date}#${it.race.id}" in selected) 0 else 1 }
-        )
-    }
+    fun showsComplementary(race: Race): Boolean =
+        !race.isOneDay && (race.uciCategory == "2.UWT" || race.isGrandTour)
 
     /**
      * Orden canónico de carreras dentro del día — espejo de `cmpEntries` en

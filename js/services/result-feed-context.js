@@ -1,4 +1,4 @@
-import { classificationInventory, loadFeaturedRaces } from './race-presentation.js';
+import { classificationInventory } from './race-presentation.js';
 import { fetchByIds } from './paged-query.js';
 import { isNonWinnerIrm } from '../results/uci-irm.js';
 import { localizedTeamName, nationalSelectionName } from './national-team-name.js';
@@ -73,14 +73,25 @@ export async function resolveCxWinnerTeams(client, entries, isEn=false) {
   } catch (_) { return new Map(); }
 }
 
+/**
+ * Carreras de carretera que despliegan clasificaciones complementarias
+ * (General, Puntos, Montaña, Jóvenes, Equipos) en el feed de Resultados:
+ * todas las vueltas WorldTour masculinas (`2.UWT`) y las Grandes Vueltas
+ * (`isGrandTour`, incluidas las tres femeninas). Regla automática por sistema,
+ * sin tabla editorial ni efecto sobre el orden en Hoy, Resultados o Vídeos.
+ */
+export function showsComplementaryInResults(race) {
+  if (!race || race.raceFormat === 'one_day') return false;
+  return race.uciCategory === '2.UWT' || race.isGrandTour === true;
+}
+
 export async function enrichResultFeed(client, entries, isEn=false) {
   const raceIds=[...new Set(entries.map(e=>e.race.id))];
   if (!raceIds.length) return entries;
-  const [program,classes,config,featured] = await Promise.all([
+  const [program,classes,config] = await Promise.all([
     fetchByIds(client,'race_days','id,raceId,dateKey,stageNumber,neutralStartTimeUtc,isRestDay,isCancelledDay','raceId',raceIds,q=>q.eq('editorialStatus','published')),
     fetchByIds(client,'race_uci_stages','id,raceId,raceDayId,stageNumber,classKind,isFinalClassification,stageDate,winnerName,publicationStatus','raceId',raceIds,q=>q.eq('keepForWeb',true).gt('rowCount',0)),
     fetchByIds(client,'race_classifications','*','raceId',raceIds,q=>q,['raceId','classKind']),
-    loadFeaturedRaces(client,entries.map(e=>e.date)),
   ]);
   const dayOrder=(a,b)=>(a.dateKey || '').localeCompare(b.dateKey || '') || (a.neutralStartTimeUtc || '').localeCompare(b.neutralStartTimeUtc || '') || (a.stageNumber ?? 0)-(b.stageNumber ?? 0) || a.id.localeCompare(b.id);
   const lastDayByRace=new Map();
@@ -88,7 +99,8 @@ export async function enrichResultFeed(client, entries, isEn=false) {
   for(const entry of entries) {
     const sameRace=classes.filter(c=>c.raceId===entry.race.id);
     const inventory=classificationInventory(config.filter(c=>c.raceId===entry.race.id),sameRace);
-    entry._featured=!!featured.get(entry.date)?.has(entry.race.id) && (entry.isGcFinal || !entries.some(other=>other.date===entry.date&&other.race.id===entry.race.id&&other.isGcFinal));
+    // Solo despliega clasificaciones complementarias (sin alterar el orden del feed).
+    entry._featured=showsComplementaryInResults(entry.race) && (entry.isGcFinal || !entries.some(other=>other.date===entry.date&&other.race.id===entry.race.id&&other.isGcFinal));
     entry.leaderClasses=[];
     if(entry.race.raceFormat==='one_day' || (!entry.isGcFinal && entry.rd?.id===lastDayByRace.get(entry.race.id))) continue;
     if(!entry.isGcFinal && !entry.rd) continue;
@@ -102,7 +114,7 @@ export async function enrichResultFeed(client, entries, isEn=false) {
   }
   const refs=[...new Set(entries.flatMap(e=>[e._stageRef,...e.leaderClasses.map(c=>c.stage.id)]).filter(Boolean))];
   if(!refs.length) return entries;
-  const winners=await fetchByIds(client,'race_uci_results','stageRef,raceId,bib,globalRiderId,teamId,riderDisplay,irm,rankTie','stageRef',refs,q=>q.eq('rank',1));
+  const winners=await fetchByIds(client,'race_uci_results','stageRef,raceId,bib,globalRiderId,teamId,sourceTeamName,riderDisplay,irm,rankTie','stageRef',refs,q=>q.eq('rank',1));
   const valid=winners.filter(r=>!isNonWinnerIrm((r.irm||'').toUpperCase()));
   const nonWinnerRefs=new Set(winners.filter(r=>isNonWinnerIrm((r.irm||'').toUpperCase())).map(r=>r.stageRef));
   // Nombres canónicos primero: el cruce por dorsal de la startlist también
@@ -126,7 +138,7 @@ export async function enrichResultFeed(client, entries, isEn=false) {
   // (normalmente ninguno). Las clasificaciones por equipos ya son un equipo.
   const rowsByRef=new Map();
   valid.forEach(r=>{ if(!rowsByRef.has(r.stageRef)) rowsByRef.set(r.stageRef,[]); rowsByRef.get(r.stageRef).push(r); });
-  const teamOf=new Map(), teamRequested=new Set();
+  const teamOf=new Map(), teamAmbiguous=new Set(), teamRequested=new Set();
   const teamPairs=()=>{
     const pairs=[];
     for(const entry of entries) {
@@ -144,7 +156,11 @@ export async function enrichResultFeed(client, entries, isEn=false) {
   };
   const loadTeams=async()=>{
     const pairs=teamPairs();
-    if(pairs.length) (await resolveRiderTeams(client,pairs,isEn)).forEach((name,key)=>teamOf.set(key,name));
+    if(pairs.length) {
+      const resolved=await resolveRiderTeams(client,pairs,isEn);
+      resolved.forEach((name,key)=>teamOf.set(key,name));
+      resolved.ambiguous?.forEach(key=>teamAmbiguous.add(key));
+    }
   };
   const firstTeams=loadTeams();
   await loadNames(new Set(valid.map(r=>r.globalRiderId).filter(Boolean)));
@@ -171,12 +187,16 @@ export async function enrichResultFeed(client, entries, isEn=false) {
     const base=known
       ? {...known,name:nameAt(row.globalRiderId,row.raceId,known.name)}
       : (row._startlist ? {name:[row._startlist.firstName,row._startlist.lastName].filter(Boolean).join(' '),country:row._startlist.countryCode} : {name:row.riderDisplay,country:null});
-    return {...base,_gid:row.globalRiderId,riderId:row.globalRiderId||null};
+    const resultTeam=(row.teamId&&teamNames.get(row.teamId))||(row.sourceTeamName||'').trim()||null;
+    return {...base,_gid:row.globalRiderId,_resultTeam:resultTeam,riderId:row.globalRiderId||null};
   }).filter(r=>r.name);
-  // Equipo del corredor en la carrera (solo corredores; ver teamPairs).
+  // Equipo del corredor en la carrera (solo corredores; ver teamPairs). Si no
+  // hay startlist (p. ej. provisionales sin dorsales), cae al equipo guardado
+  // en race_uci_results (teamId canónico o sourceTeamName).
   const withTeam=(winner,raceId)=> {
-    const { _gid, ...rest } = winner;
-    const team=_gid&&teamOf.get(`${raceId}:${_gid}`);
+    const { _gid, _resultTeam, ...rest } = winner;
+    const key=_gid?`${raceId}:${_gid}`:null;
+    const team=(key&&teamOf.get(key))||(!(key&&teamAmbiguous.has(key))?_resultTeam:null);
     return team?{...rest,team}:rest;
   };
   for(const entry of entries) {

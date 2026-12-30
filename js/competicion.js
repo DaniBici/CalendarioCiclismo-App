@@ -20,7 +20,7 @@ import { setMeta, setMetaProperty, setRaceRobots, setHreflangPair } from './shar
 import { mountMobileTopbar } from './shared/mobile-topbar.js';
 import { initPhTooltip } from './ph-tooltip.js';
 import { t, getLang, initI18n } from './i18n.js';
-import { writeCalendarParams } from './calendario-query.js';
+import { bindRoadBack } from './shared/road-back.js';
 import { enableGcFinalRow } from './race-gc-final.js';
 import { annotateDoubleSectors } from './services/races.js';
 import { openRaceDataModal, openResultsModal, openBroadcastTvModal, openYoutubeTvModal, loadInhouseStageSet } from './race-data-modal.js';
@@ -160,44 +160,11 @@ async function init() {
     return;
   }
 
-  // Enlace "volver"
-  const navState = JSON.parse(sessionStorage.getItem('cc_nav') || '{}');
-  const backBtn  = document.querySelector('.back-btn');
-  if (backBtn) {
-    const fromVal = params.get('from') || navState.from;
-    if (fromVal === 'temporada') {
-      const year = params.get('year') || navState.year || '';
-      const cat  = params.get('cat')  || navState.cat  || '';
-      const qs   = new URLSearchParams();
-      if (year) qs.set('year', year);
-      if (cat) qs.set('cat', cat);
-      writeCalendarParams(qs, getLang(), { view: 'temporada' });
-      const _isEnBack = getLang() === 'en';
-      backBtn.href = _isEnBack
-        ? `${enBase()}/calendar/?${qs}`
-        : CONFIG.basePath + '/calendario/?' + qs;
-    } else if (fromVal === 'mes') {
-      // Leer mes desde URL (?month=YYYY-MM) o desde sessionStorage
-      const monthParam = params.get('month');
-      let month, year;
-      if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
-        const [y, m] = monthParam.split('-').map(Number);
-        year  = y;
-        month = m - 1; // 0-indexed para consistencia con sessionStorage
-      } else {
-        month = navState.month ?? new Date().getMonth();
-        year  = navState.year  ?? new Date().getFullYear();
-      }
-      const qs = writeCalendarParams(new URLSearchParams(), getLang(), { view: 'mes', month: String(year) + '-' + String(month + 1).padStart(2, '0') });
-      const _isEnBackM = getLang() === 'en';
-      backBtn.href = _isEnBackM
-        ? `${enBase()}/calendar/?${qs}`
-        : CONFIG.basePath + '/calendario/?' + qs;
-    } else if (fromVal === 'dia') {
-      const date = params.get('date') || navState.date || '';
-      backBtn.href = CONFIG.basePath + '/' + (date ? '?date=' + date : '');
-    }
-  }
+  // Enlace "volver", evitando siempre Próximas o Hoy de ciclocross.
+  bindRoadBack(document.querySelector('.back-btn'), {
+    lang: getLang(),
+    urlParams: params,
+  });
 
   const _initIsEn = getLang() === 'en';
 
@@ -334,9 +301,11 @@ function updateSeoCompeticion(race, days) {
   // Etapas y km totales para la descripción. Espejo de gen_og_pages.py.
   const stageDays = sorted.filter(d => !d.isRestDay);
   const totalKm   = Math.round(stageDays.reduce((acc, d) => acc + (Number(d.distanceKm) || 0), 0));
-  const title       = isOneDay || isEn
-    ? `${name} ${year} - ${t('seo.siteName')}`
-    : `${raceSearchName(race, name)} ${year}: etapas y recorrido - ${t('seo.siteName')}`;
+  const title       = isEn
+    ? `${name} ${year}: ${isOneDay ? 'route, schedule and TV' : 'stages, route and TV'} - ${t('seo.siteName')}`
+    : isOneDay
+      ? `${name} ${year}: recorrido, horarios y TV - ${t('seo.siteName')}`
+      : `${raceSearchName(race, name)} ${year}: etapas, recorrido y TV - ${t('seo.siteName')}`;
   const artNameEs   = conArticulo(name, nameWithOrig, art);
   const artNameCap  = artNameEs.charAt(0).toUpperCase() + artNameEs.slice(1);
   // EN: paridad con race_description_en de tools/site/gen_og_pages.py.
@@ -344,15 +313,19 @@ function updateSeoCompeticion(race, days) {
   const enEnd   = last ? seoLongDate(last.dateKey, 'en') : '';
   const description = isEn
     ? (isOneDay && enEnd
-        ? `${name} ${year} takes place on ${enEnd}. See the route and how to watch on TV and online streaming.`
-        : first && last
-          ? `${name} ${year} runs from ${enStart} to ${enEnd}. See the route, stages and how to watch on TV and online streaming.`
-          : `Route, stages and how to watch ${name} ${year} on TV and online streaming.`)
+        ? `${name} ${year} takes place on ${enEnd}. Route, profile, schedule and how to watch on TV and streaming.`
+        : first && last && first.dateKey !== last.dateKey
+          ? (stageDays.length > 1 && totalKm > 0
+              ? `${name} ${year} runs from ${enStart} to ${enEnd}: ${stageDays.length} stages and ${totalKm} km. Route, profiles, schedule and TV.`
+              : `${name} ${year} runs from ${enStart} to ${enEnd}. Stages, route, schedule and how to watch on TV and streaming.`)
+          : enEnd
+            ? `${name} ${year} takes place on ${enEnd}. Route, profile, schedule and how to watch on TV and streaming.`
+            : `${name} ${year}: stages, route, schedule and how to watch on TV and streaming.`)
     : isOneDay
-    ? `${artNameCap} se disputa el ${fechaFin}. Consulta el recorrido y cómo ver por TV y online streaming.`
+    ? `${artNameCap} se disputa el ${fechaFin}. Recorrido, perfil, horarios y cómo ver por TV y streaming.`
     : stageDays.length > 1 && totalKm > 0
-      ? `${artNameCap} se disputa del ${fechaInicio} al ${fechaFin}. Consulta las ${stageDays.length} etapas y ${totalKm} km de recorrido, sus perfiles y cómo ver por TV y online streaming.`
-      : `${artNameCap} se disputa del ${fechaInicio} al ${fechaFin}. Consulta el recorrido, etapas y cómo ver por TV y online streaming.`;
+      ? `${artNameCap} se disputa del ${fechaInicio} al ${fechaFin}: ${stageDays.length} etapas y ${totalKm} km. Recorrido, perfiles, horarios y TV.`
+      : `${artNameCap} se disputa del ${fechaInicio} al ${fechaFin}. Etapas, recorrido, horarios y cómo ver por TV y streaming.`;
   const keywords    = `${BASE_KW}, ${name}, ${name} ${year}${origName ? ', ' + origName : ''}${ciudadSalida ? ', ' + ciudadSalida : ''}${ciudadLlegada ? ', ' + ciudadLlegada : ''}`;
 
   document.title = title;
@@ -474,43 +447,10 @@ function errorHTML(msg) {
 
 // ── Carga un challenge group por slug ────────────────────────────
 async function loadChallenge(slug, content, params, i18nReady = Promise.resolve()) {
-  const navState = JSON.parse(sessionStorage.getItem('cc_nav') || '{}');
-  const backBtn  = document.querySelector('.back-btn');
-  if (backBtn) {
-    const fromVal = params.get('from') || navState.from;
-    if (fromVal === 'temporada') {
-      const year = params.get('year') || navState.year || '';
-      const cat  = params.get('cat')  || navState.cat  || '';
-      const qs   = new URLSearchParams();
-      if (year) qs.set('year', year);
-      if (cat) qs.set('cat', cat);
-      writeCalendarParams(qs, getLang(), { view: 'temporada' });
-      const _isEnBackCg = getLang() === 'en';
-      backBtn.href = _isEnBackCg
-        ? `${enBase()}/calendar/?${qs}`
-        : CONFIG.basePath + '/calendario/?' + qs;
-    } else if (fromVal === 'mes') {
-      // Leer mes desde URL (?month=YYYY-MM) o desde sessionStorage
-      const monthParam = params.get('month');
-      let month, year;
-      if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
-        const [y, m] = monthParam.split('-').map(Number);
-        year  = y;
-        month = m - 1; // 0-indexed para consistencia con sessionStorage
-      } else {
-        month = navState.month ?? new Date().getMonth();
-        year  = navState.year  ?? new Date().getFullYear();
-      }
-      const qs = writeCalendarParams(new URLSearchParams(), getLang(), { view: 'mes', month: String(year) + '-' + String(month + 1).padStart(2, '0') });
-      const _isEnBackCgM = getLang() === 'en';
-      backBtn.href = _isEnBackCgM
-        ? `${enBase()}/calendar/?${qs}`
-        : CONFIG.basePath + '/calendario/?' + qs;
-    } else if (fromVal === 'dia') {
-      const date = params.get('date') || navState.date || '';
-      backBtn.href = CONFIG.basePath + '/' + (date ? '?date=' + date : '');
-    }
-  }
+  bindRoadBack(document.querySelector('.back-btn'), {
+    lang: getLang(),
+    urlParams: params,
+  });
 
   try {
     // Buscar el challenge group por slug
@@ -578,7 +518,7 @@ async function loadChallenge(slug, content, params, i18nReady = Promise.resolve(
         ${cg.hideFlag ? '' : `<span style="font-size:1.5rem">${flag}</span>`}
       </div>`;
     html += `<div>
-        <div class="jornada-hero__name">${cg.name}${isFemale ? femaleMark({ style: 'font-size:0.8em;opacity:0.7;font-weight:400' }) : ''}</div>
+        <div class="jornada-hero__name">${cg.name}${isFemale ? femaleMark() : ''}</div>
         <div class="jornada-hero__stage">${[cg.uciCategory, cg.year].filter(Boolean).join(SEP)}${SEP}${t(allDays.length !== 1 ? 'stage.racesCount_other' : 'stage.racesCount_one').replace('{n}', allDays.length)}</div>
       </div></div></div>`;
 

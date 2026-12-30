@@ -15,11 +15,16 @@ const IDIOMAS = {
   es: { dir: 'resultados', canonBase: '/resultados/', timeZone: 'Europe/Madrid', etiqueta: null, slug: race => race.slug },
   en: { dir: 'en/results', canonBase: '/en/results/', timeZone: 'Etc/GMT', etiqueta: 'GMT', slug: race => race.slugEn || race.slug },
 };
+const ROBOTS_INDEX = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+const ROBOTS_NOINDEX = 'noindex, follow';
 const archivada = year => Number.isInteger(Number(year)) && Number(year) === 2025;
 /** `head` con `texto` en las tres metas de descripción (description, og y twitter). */
 const conDescripcion = (head, texto) => head.replace(
   /(<meta (?:name="description"|property="og:description"|name="twitter:description") content=")[^"]*(")/g,
   (_, abre, cierra) => `${abre}${attr(texto).replace(/>/g, '&gt;')}${cierra}`);
+const conRobots = (head, valor) => head.replace(
+  /<meta name="robots" content="[^"]*">/,
+  `<meta name="robots" content="${attr(valor)}">`);
 
 export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
   const H = await load('js/resultados-html.js');
@@ -100,7 +105,7 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
       const clave = `carrera-${lang}/${slugDe(race)}${segmento ? `-${segmento}` : ''}`;
       if (soloClave && clave !== soloClave) continue;
       const opciones = headerOptions(source, lang);
-      const cabecera = `<header class="site-header" id="siteHeader"${partes.atributosCabecera}>${headerHtml(opciones)}</header>`;
+      const cabecera = `<header class="site-header" id="siteHeader"${partes.atributosCabecera}>${headerHtml({ ...opciones, backHref: isEn ? '/en/results/' : '/resultados/' })}</header>`;
       let contenido;
       let extra = null;
       let sondeo = isNearToday(race.startDate, race.endDate, { now: ahora });
@@ -156,7 +161,9 @@ export async function crearFamiliaCarrera({ lang, headerHtml, pie, huella }) {
       const atributos = `id="resultsContent" data-publicada="${version}" data-lang="${lang}" data-sondeo="${sondeo ? 1 : 0}"`
         + ` data-clases="${extra ? `/${archivoClases}` : ''}" data-perfil="${dia?.slug ? `/d/${lang}/${attr(lang === 'en' ? dia.slugEn || dia.slug : dia.slug)}.json` : ''}"`
         + (dia?.dateKey ? ` data-date-key="${attr(dia.dateKey)}"` : '');
-      const head = (descripcion ? conDescripcion(partes.head, descripcion) : partes.head).replace('</head>', `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"></head>`);
+      const robots = stages.missing || archivada(race.year) ? ROBOTS_NOINDEX : ROBOTS_INDEX;
+      const head = conRobots(descripcion ? conDescripcion(partes.head, descripcion) : partes.head, robots)
+        .replace('</head>', `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"></head>`);
       const pagina = `${head}<body>\n${RESERVA_ANDROID}\n${partes.antes}${cabecera}\n${partes.entre}\n<main ${atributos}>${contenido}</main>\n`
         + `<script>${activos.carrera.prePintado}</script>\n${pie()}\n<script defer src="${activos.clasicos}"></script>\n<script type="module" src="${activos.carrera.isla}"></script>\n</body>\n</html>\n`;
       salida.push({ slug: segmento || '_', clave, version, pagina, raceId: race.id, dayId: segmento || '_', fragmento: null, datos: null, ruta: rutaPagina, archivos: extra ? { [archivoClases]: extra } : {} });

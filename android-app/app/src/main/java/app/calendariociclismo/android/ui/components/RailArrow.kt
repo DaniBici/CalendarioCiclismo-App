@@ -46,7 +46,7 @@ fun RailArrow(
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .width(48.dp)
+            .width(28.dp)
             .fillMaxHeight()
             .background(colors.railBackground)
             .clickable(
@@ -63,7 +63,7 @@ fun RailArrow(
             else CCIcons.ChevronLeft,
             contentDescription = null,
             tint = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.48f),
-            modifier = Modifier.size(22.dp.scaledByFont()),
+            modifier = Modifier.size(18.dp.scaledByFont()),
         )
     }
 }

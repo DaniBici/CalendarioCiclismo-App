@@ -24,7 +24,10 @@ export function conIsla(source, { tema, fuente, css, isla, clasicos }) {
   // La cabecera vacía del sitio base la rellenaba js/header.js, que la isla no carga: se escribe aquí.
   const cabecera = source.slice(abreCabecera, cierraCabecera).replace(/^(<header\b[^>]*>)\s*<\/header>$/, (_, abre) => {
     const lang = /<html[^>]*\blang="en"/.test(source) ? 'en' : 'es';
-    return `${abre}${headerHtml({ lang, hasBack: /\bdata-back\b/.test(abre), active: null })}</header>`;
+    const hasBack = /\bdata-back\b/.test(abre);
+    const backAttr = /\bdata-back="([^"]+)"/.exec(abre)?.[1] || null;
+    const backHref = hasBack ? (backAttr || (lang === 'en' ? '/en/road/' : '/carretera/')) : null;
+    return `${abre}${headerHtml({ lang, hasBack, active: null, backHref })}</header>`;
   });
   return `${partes.head}${source.slice(inicio, cuerpo)}\n${RESERVA_ANDROID}\n${partes.antes}${cabecera}\n${partes.entre}\n${source.slice(abreMain, cierraMain)}\n`
     + `${quitarScripts(source.slice(cierraMain, fin)).trim()}\n<script defer src="${clasicos}"></script>\n<script type="module" src="${isla}"></script>\n</body>\n</html>\n`;

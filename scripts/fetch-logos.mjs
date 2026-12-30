@@ -25,7 +25,7 @@
  * NOTA sobre optimización: no redimensiona ni comprime (el antiguo
  * `bundle-logos.yml`, retirado el 2026-11-06, lo hacía con pngquant/oxipng y
  * binarios de sistema). Los logos pesan algo más, lo que no afecta al
- * funcionamiento; Xcode Cloud los descarga por su cuenta en `ci_pre_xcodebuild.sh`.
+ * funcionamiento.
  */
 
 import { createHash } from 'node:crypto';

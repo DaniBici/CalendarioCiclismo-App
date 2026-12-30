@@ -3,14 +3,13 @@ package app.calendariociclismo.android.ui.transfers
 import app.calendariociclismo.android.ui.components.CCSectionTopBar
 import androidx.compose.foundation.layout.statusBarsPadding
 import app.calendariociclismo.android.ui.components.DetailTopBar
+import app.calendariociclismo.android.ui.components.CCSegment
 import app.calendariociclismo.android.ui.components.CCSegmentedRow
 import app.calendariociclismo.android.ui.teams.LocalTeamsLinks
 import app.calendariociclismo.android.ui.teams.TeamJerseyImage
 import app.calendariociclismo.android.ui.teams.appendRiderLink
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.components.MetaText
-import app.calendariociclismo.android.ui.components.CCSegmentedShape
-import app.calendariociclismo.android.ui.components.ccSegmentedColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,8 +54,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -100,7 +97,8 @@ import app.calendariociclismo.android.ui.components.RouteLoadingView
 import app.calendariociclismo.android.ui.components.rememberLoadingVisible
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.rememberApp
-import app.calendariociclismo.android.ui.startlist.TeamColorBands
+import app.calendariociclismo.android.ui.components.ResultTeamMark
+import app.calendariociclismo.android.ui.components.ResultTeamMarkSize
 import app.calendariociclismo.android.ui.startlist.teamHeaderColors
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
@@ -316,6 +314,12 @@ private fun MarketContent(
     val adaptiveInfo = rememberAdaptiveLayoutInfo()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = AdaptiveLayoutPolicy.feedColumns(maxWidth.value - 32f, adaptiveInfo) == 2
+        val fontScale = LocalDensity.current.fontScale
+        val minTileWidth = when {
+            fontScale >= 1.15f -> 320.dp
+            wide -> 200.dp
+            else -> 160.dp
+        }
         val feeds = rememberFeeds(data, filters)
         val teams = remember(data, activeDivision) {
             TransfersLogic.divisionTeams(data.seasons, activeDivision)
@@ -325,10 +329,10 @@ private fun MarketContent(
             TransfersFeed.Renewals to stringResource(R.string.transfers_feed_renewals),
         )
 
-        // Una única rejilla perezosa: los paneles y los selectores ocupan toda
-        // la fila y los equipos se reparten en columnas adaptativas.
+        // Una única rejilla perezosa (6.1.x): 2 columnas en móvil y las que
+        // correspondan en tablet/escritorio.
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 160.dp),
+            columns = GridCells.Adaptive(minSize = minTileWidth),
             modifier = Modifier.fillMaxSize(),
             // 2 dp arriba: con los 10 dp de separación tras el elemento de
             // filtros (vacío sin filtros), el primer panel queda a 12 dp.
@@ -557,18 +561,17 @@ internal fun <T> MarketSegments(
 ) {
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     CCSegmentedRow(modifier = modifier) {
-        options.forEachIndexed { index, option ->
-            SegmentedButton(
-                colors = ccSegmentedColors(),
+        options.forEach { option ->
+            CCSegment(
                 selected = option == selected,
                 onClick = { if (option != selected) onSelect(option) },
-                shape = CCSegmentedShape,
-                icon = {},
-                contentPadding = if (largeFont) PaddingValues(horizontal = 4.dp, vertical = 4.dp) else SegmentedButtonDefaults.ContentPadding,
+                modifier = Modifier.weight(1f),
+                contentPadding = if (largeFont) PaddingValues(horizontal = 4.dp, vertical = 4.dp) else PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 label = {
                     Text(
                         label(option),
-                        style = CCText.S13,
+                        style = CCText.S14,
+                        fontWeight = if (option == selected) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -661,7 +664,7 @@ private fun FeedRows(
     TransfersLogic.groupByDay(feed).forEach { (day, moves) ->
         Text(
             text = DateFormatting.formatDateWeekdayNoYear(day),
-            style = CCText.S13,
+            style = CCText.S12,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
@@ -758,7 +761,7 @@ fun TransferFeedRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                badgeTeam?.let { TeamColorBands(it) }
+                badgeTeam?.let { ResultTeamMark(team = it, height = ResultTeamMarkSize.Regular) }
                 Text(
                     text = destLabel,
                     style = CCText.S14,

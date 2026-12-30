@@ -9,6 +9,7 @@ struct TeamsHomeView: View {
     @State private var division = TeamsLogic.divisions[0]
     @State private var finished = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
     private var store: TeamsStore { TeamsStore.shared }
 
@@ -58,78 +59,77 @@ struct TeamsHomeView: View {
     private var content: some View {
         GeometryReader { proxy in
             let wide = horizontalSizeClass == .regular
+                && verticalSizeClass != .compact
                 && (proxy.size.width == 0 || proxy.size.width >= AdaptiveLayoutPolicy.twoColumnThreshold)
-            let showAllDivisions = AdaptiveLayoutPolicy.usesLandscapeDesktopLayout(
-                size: proxy.size,
-                isRegular: horizontalSizeClass == .regular
-            )
+            // Toda visualización no móvil (iPad vertical/horizontal, Mac y ventanas amplias):
+            // las cuatro divisiones a la vez, sin conmutador, como en la web.
+            let showAllDivisions = wide
             let minTileWidth: CGFloat = wide ? 200 : 150
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if showAllDivisions {
-                        // Escritorio / tableta en horizontal (como la web): todas las
-                        // divisiones a la vez, sin conmutador y a ancho completo.
-                        VStack(alignment: .leading, spacing: 28) {
-                            ForEach(TeamsLogic.divisions, id: \.self) { div in
-                                let divTeams = teams(in: div)
-                                if !divTeams.isEmpty {
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        divisionHeader(div, count: divTeams.count)
-                                        teamGrid(divTeams, minWidth: minTileWidth)
+            VStack(spacing: 0) {
+                if !showAllDivisions {
+                    CCSegmentedControl(
+                        title: LocaleService.t("División", "Division"),
+                        options: TeamsLogic.divisions.map { div in
+                            CCSegmentOption(value: div, label: div, accessibilityLabel: TeamsLogic.divisionPluralName(div))
+                        },
+                        selection: $division,
+                        fillWidth: true,
+                        hapticOnChange: false
+                    )
+                    .padding(.horizontal, AppTheme.Layout.pageSide)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+                }
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if showAllDivisions {
+                            VStack(alignment: .leading, spacing: 28) {
+                                ForEach(TeamsLogic.divisions, id: \.self) { div in
+                                    let divTeams = teams(in: div)
+                                    if !divTeams.isEmpty {
+                                        VStack(alignment: .leading, spacing: 10) {
+                                            divisionHeader(div)
+                                            teamGrid(divTeams, minWidth: minTileWidth)
+                                        }
                                     }
                                 }
                             }
+                        } else {
+                            let divTeams = teams(in: division)
+                            divisionHeader(division)
+                                .padding(.bottom, 10)
+                            teamGrid(divTeams, minWidth: minTileWidth)
                         }
-                    } else {
-                        Picker(LocaleService.t("División", "Division"), selection: $division) {
-                            ForEach(TeamsLogic.divisions, id: \.self) { div in
-                                Text(div)
-                                    .accessibilityLabel(TeamsLogic.divisionPluralName(div))
-                                    .tag(div)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .padding(.bottom, 12)
-
-                        let divTeams = teams(in: division)
-                        divisionHeader(division, count: divTeams.count)
-                            .padding(.bottom, 10)
-                        teamGrid(divTeams, minWidth: minTileWidth)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, AppTheme.Layout.pageSide)
+                    .padding(.top, showAllDivisions ? 12 : 0)
+                    .padding(.bottom, 24)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, AppTheme.Layout.pageSide)
-                .padding(.top, 12)
-                .padding(.bottom, 24)
+                .scrollBounceBehavior(.always)
+                .refreshable {
+                    await Task { await store.load(force: true) }.value
+                }
             }
-            .scrollBounceBehavior(.always)
-            .refreshable {
-                await Task { await store.load(force: true) }.value
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    /// Nombre de la división y su número de equipos: «UCI WorldTeams | 17».
-    private func divisionHeader(_ div: String, count: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(TeamsLogic.divisionPluralName(div))
-                .ccFont(.s16, weight: .semibold)
-                .foregroundStyle(.primary)
-            MetaSeparatorView()
-            Text("\(count)")
-                .ccFont(.s16, weight: .medium)
-                .foregroundStyle(AppTheme.textMuted)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+    /// Nombre limpio de la división (sin contador de equipos).
+    private func divisionHeader(_ div: String) -> some View {
+        Text(TeamsLogic.divisionPluralName(div))
+            .ccFont(.s16, weight: .semibold)
+            .foregroundStyle(.primary)
+            .accessibilityAddTraits(.isHeader)
     }
 
+    /// Rejilla adaptativa (6.1.x): 2 columnas en móvil y las que correspondan en tablet.
     private func teamGrid(_ list: [TeamsTeam], minWidth: CGFloat) -> some View {
-        // Con letra ampliada, un equipo por fila (dos en tableta): el nombre no se parte.
-        let column = typeSize >= .xLarge
-            ? GridItem(.adaptive(minimum: 300), spacing: 10)
-            : GridItem(.adaptive(minimum: minWidth, maximum: 300), spacing: 10)
-        return LazyVGrid(columns: [column], spacing: 10) {
+        let gridColumns = typeSize.isAccessibilitySize
+            ? [GridItem(.flexible(), spacing: 10)]
+            : [GridItem(.adaptive(minimum: minWidth, maximum: 300), spacing: 10)]
+        return LazyVGrid(columns: gridColumns, spacing: 10) {
             ForEach(list) { team in
                 tile(team)
             }
@@ -164,7 +164,7 @@ struct TeamsHomeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Image(ccSymbol: "chevron.right")
                         .font(.cc(.caption))
-                        .foregroundStyle((colors?.text ?? AppTheme.textMuted).opacity(0.75))
+                        .foregroundStyle(colors.map { AnyShapeStyle($0.text.opacity(0.75)) } ?? AnyShapeStyle(.tertiary))
                         .accessibilityHidden(true)
                 }
                 .foregroundStyle(colors?.text ?? .primary)
@@ -176,6 +176,8 @@ struct TeamsHomeView: View {
             .ccCardSurface(fill: colors?.background ?? AppTheme.cardBackground)
             .contentShape(Rectangle())
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel([team.nombre, doubt].compactMap { $0 }.joined(separator: ", "))
     }
 }

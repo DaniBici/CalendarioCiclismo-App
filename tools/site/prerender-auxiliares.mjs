@@ -56,12 +56,12 @@ const MIN_RATIO = 0.99;
 const API_IN_CHUNK = 100;
 
 // Por tipo: directorio de las páginas por idioma, contenedor y tamaño máximo
-// sin comprimir (2026-10-22: perfil, máximo de 26 KB; mapa, 22 KB; orden de
-// salida, 98 KB con 184 corredores).
+// sin comprimir (6.2 con maillots mini en orden de salida: perfil ≤ 38 KB;
+// mapa ≤ 38 KB; orden de salida ≤ 164 KB con 184 corredores).
 const TYPES = {
   perfil: { dirs: { es: 'perfil', en: 'en/profile' }, container: 'perfilEtapaContent', maxBytes: 64 * 1024 },
   mapa: { dirs: { es: 'mapa', en: 'en/route-map' }, container: 'mapaEtapaContent', maxBytes: 64 * 1024 },
-  orden: { dirs: { es: 'orden-salida', en: 'en/start-order' }, container: 'startOrderContent', maxBytes: 128 * 1024 },
+  orden: { dirs: { es: 'orden-salida', en: 'en/start-order' }, container: 'startOrderContent', maxBytes: 200 * 1024 },
 };
 const LANGS = {
   es: { timeZone: 'Europe/Madrid', timeZoneLabel: null },
@@ -161,13 +161,14 @@ function ordenScope(days, races) {
 async function loadApiOrden({ days, races }, key) {
   const { dayIds, byYear } = ordenScope(days, races);
   const years = [...byYear.keys()].sort((a, b) => (a == null) - (b == null) || (a ?? 0) - (b ?? 0));
+  const allOrdenRaceIds = years.flatMap(year => byYear.get(year));
   const jerseyIds = ordenJerseyRaceIds(days);
   const jerseyChunks = Array.from({ length: Math.ceil(jerseyIds.length / JERSEYS_CHUNK) }, (_, at) => jerseyIds.slice(at * JERSEYS_CHUNK, (at + 1) * JERSEYS_CHUNK));
   const parts = [
     ...chunked(dayIds).map(chunk => ({ name: 'entries', path: ORDEN_ENTRIES(inFilter('raceDayId', chunk)) })),
     ...years.flatMap(year => chunked(byYear.get(year)).map(chunk => ({ name: 'teams', path: ORDEN_TEAMS(inFilter('raceId', chunk), year) }))),
     ...jerseyChunks.map(chunk => ({ name: 'jerseys', path: ORDEN_JERSEYS(chunk) })),
-    ...chunked(jerseyIds).map(chunk => ({ name: 'riderIds', path: ORDEN_RIDER_IDS(inFilter('raceId', chunk)) })),
+    ...chunked(allOrdenRaceIds).map(chunk => ({ name: 'riderIds', path: ORDEN_RIDER_IDS(inFilter('raceId', chunk)) })),
     ...(jerseyIds.length ? [{ name: 'designs', path: ORDEN_DESIGNS }] : []),
   ];
   const data = { entries: [], teams: [], jerseys: [], riderIds: [], designs: [] };
@@ -237,9 +238,21 @@ export function buildIndex(data) {
     guideByRace,
     entriesByDay: groupBy(rows('orden_entries'), 'raceDayId'),
     teamsByRace: groupBy(rows('orden_teams'), 'raceId'),
+    globalRiderIdsByRace: riderIdsByRace(rows('orden_rider_ids')),
     jerseysByDay: jerseysByDay(rows('orden_jerseys'), rows('orden_rider_ids')),
     jerseyDesigns: new Map(rows('orden_jersey_designs').filter(row => row?.key).map(row => [row.key, row])),
   };
+}
+
+/** Map(raceId → Map(id de la fila de inscritos → globalRiderId)) para enlazar corredores en orden de salida. */
+function riderIdsByRace(riderIds) {
+  const out = new Map();
+  for (const row of riderIds) {
+    if (!row?.raceId || !row?.id || !row?.globalRiderId) continue;
+    if (!out.has(row.raceId)) out.set(row.raceId, new Map());
+    out.get(row.raceId).set(row.id, row.globalRiderId);
+  }
+  return out;
 }
 
 /** Map(raceDayId → Map(id de la fila de inscritos → maillot)), como startOrderJerseyMap() de js/jerseys.js. */
@@ -286,7 +299,8 @@ export function pageInputs(type, index, dayId) {
       : [];
     const byRiderId = row.primaryType !== 'ttt' ? index.jerseysByDay?.get(dayId) : null;
     const jerseys = byRiderId?.size ? { byRiderId, designs: index.jerseyDesigns } : null;
-    return { rd: row, race: raceRow, entries, startlistRows: index.teamsByRace.get(row.raceId) || [], assets, guide, siblings, uci, jerseys };
+    const globalRiderIds = row.primaryType !== 'ttt' ? index.globalRiderIdsByRace?.get(row.raceId) || null : null;
+    return { rd: row, race: raceRow, entries, startlistRows: index.teamsByRace.get(row.raceId) || [], assets, guide, siblings, uci, jerseys, globalRiderIds };
   }
   const perfil = type === 'perfil';
   const rd = pick(row, perfil ? PERFIL_DAY_COLUMNS : MAPA_DAY_COLUMNS);
@@ -310,7 +324,7 @@ export function pageInputs(type, index, dayId) {
 function validatePage(page, { type, rd, rows, navHrefs, notice = false }) {
   const errors = pageErrors(page, { navHrefs, maxBytes: TYPES[type].maxBytes });
   if (notice) return errors;
-  if (type !== 'orden') errors.push(...scheduleErrors(page, rd));
+  if (type === 'perfil') errors.push(...scheduleErrors(page, rd));
   if (type === 'mapa' && !page.includes('<div class="cc-map-wrap" id="ccRouteMapWrap"></div>')) errors.push('sin contenedor del mapa');
   if (type === 'orden') {
     const painted = page.match(/<tr class="so-row"/g)?.length || 0;
@@ -353,9 +367,14 @@ async function runLanguage(lang, site, types, data) {
   installBrowserEnv(lang, TYPES[types[0]].dirs[lang]);
   const load = file => import(pathToFileURL(join(ROOT, file)).href);
   const { initI18n } = await load('js/i18n.js');
-  const { withRaceTechnicalGuide } = await load('js/shared.js');
+  const { withRaceTechnicalGuide, setLinkAlcance } = await load('js/shared.js');
+  const { crearAlcance } = await load('js/equipos-alcance.js');
   const { perfilHtml, mapaHtml, stagePageNoticeHtml } = await load('js/perfil-mapa-html.js');
   const { ordenSalidaEmptyHtml, ordenSalidaHtml } = await load('js/orden-salida-html.js');
+  const alcancePath = process.env.EQUIPOS_ALCANCE_FILE || join(site, 'equipos/alcance.json');
+  if (existsSync(alcancePath)) {
+    try { setLinkAlcance(crearAlcance(JSON.parse(readFileSync(alcancePath, 'utf8')))); } catch {}
+  }
   await initI18n();
   const imported = performance.now();
   const index = buildIndex(data);

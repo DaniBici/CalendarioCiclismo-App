@@ -142,7 +142,7 @@ enum VideosFeedLogic {
                 primaryType: day.isCancelledDay == true ? nil : day.primaryType, distanceLabel: roadDistance(day))
             return (day, entry)
         }
-        .sorted { compareRoad($0.0, $1.0, featured: featured) }
+        .sorted { compareRoad($0.0, $1.0) }
         .map(\.1)
     }
 
@@ -176,15 +176,9 @@ enum VideosFeedLogic {
         return "\(formatter.string(from: NSNumber(value: km)) ?? "\(km)") km"
     }
 
-    /// Clave de una carrera destacada de carretera en un día (`featured_races_for_dates`).
-    static func featuredKey(dateKey: String, raceId: String?) -> String { "\(dateKey)|\(raceId ?? "")" }
-
-    /// Orden canónico de Hoy entre carreras: destacadas (corona del panel) primero, gran
-    /// vuelta, categoría, género, hora de salida y nombre (espejo de `compareRoad`).
-    private static func compareRoad(_ a: VideoFeedDay, _ b: VideoFeedDay, featured: Set<String>) -> Bool {
-        let fa = featured.contains(featuredKey(dateKey: a.dateKey, raceId: a.race?.id))
-        let fb = featured.contains(featuredKey(dateKey: b.dateKey, raceId: b.race?.id))
-        if fa != fb { return fa }
+    /// Orden canónico de carretera: gran vuelta, categoría, género, hora de
+    /// salida y nombre (espejo de `compareRoad` en la web, sin destacadas).
+    private static func compareRoad(_ a: VideoFeedDay, _ b: VideoFeedDay) -> Bool {
         let ga = a.race?.isGrandTour == true ? 0 : 1, gb = b.race?.isGrandTour == true ? 0 : 1
         if ga != gb { return ga < gb }
         let ca = RaceLogic.categoryRank(category: a.race?.uciCategory, name: a.race?.name, country: a.race?.countryCode)

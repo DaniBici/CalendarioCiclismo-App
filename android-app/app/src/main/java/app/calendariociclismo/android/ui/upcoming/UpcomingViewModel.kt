@@ -179,11 +179,14 @@ class UpcomingState(
                 roadLoaded = true
                 roadError = null
                 lastRoadRefreshMs = System.currentTimeMillis()
-                // Vídeos solo de las pruebas completas: el resto de pruebas no los necesita.
+                // Vídeos de pruebas completas y de etapas de hoy ya terminadas (día intermedio de una vuelta).
                 val completeRaceIds = UpcomingLogic.roadCompleteRaceIds(fetchedDays, resultDayIds)
                 roadVideoDayIds = repository.upcomingRoadVideoDayIds(
                     fetchedDays
-                        .filter { day -> day.raceId?.let { it in completeRaceIds } == true }
+                        .filter { day ->
+                            day.raceId?.let { it in completeRaceIds } == true ||
+                                (day.dateKey == todayKey && resultDayIds != null && day.id in resultDayIds)
+                        }
                         .map { it.id },
                 )
             }

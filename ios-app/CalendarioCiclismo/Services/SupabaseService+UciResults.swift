@@ -767,6 +767,7 @@ extension SupabaseService {
         let bib: String?
         let globalRiderId: String?
         let teamId: String?
+        let sourceTeamName: String?
         let riderDisplay: String?
         let irm: String?
         let rankTie: String?
@@ -776,7 +777,7 @@ extension SupabaseService {
     private func raceUciRank1(stageRefs: [String]) async throws -> [FeedRank1Row] {
         try await inChunks(stageRefs) { chunk in
             try await self.client.from("race_uci_results")
-                .select("stageRef,raceId,bib,globalRiderId,teamId,riderDisplay,irm,rankTie")
+                .select("stageRef,raceId,bib,globalRiderId,teamId,sourceTeamName,riderDisplay,irm,rankTie")
                 .in("stageRef", values: chunk)
                 .eq("rank", value: 1)
                 .execute()
@@ -909,9 +910,9 @@ extension SupabaseService {
         let teamId: String?
     }
 
-    private func feedRiderTeams(_ pairs: [(raceId: String, riderId: String)]) async -> [String: FeedRiderTeam] {
+    private func feedRiderTeams(_ pairs: [(raceId: String, riderId: String)]) async -> (teams: [String: FeedRiderTeam], ambiguous: Set<String>) {
         let wanted = Set(pairs.map { "\($0.raceId):\($0.riderId)" })
-        guard !wanted.isEmpty else { return [:] }
+        guard !wanted.isEmpty else { return ([:], []) }
         do {
             let refs = try await startlistRiderTeamRefs(
                 raceIds: Array(Set(pairs.map(\.raceId))),
@@ -924,6 +925,8 @@ extension SupabaseService {
                 guard wanted.contains(key) else { continue }
                 pksByKey[key, default: []].insert(pk)
             }
+            var ambiguous = Set<String>()
+            for (key, pks) in pksByKey where pks.count > 1 { ambiguous.insert(key) }
             let uniquePks = Set(pksByKey.values.compactMap { $0.count == 1 ? $0.first : nil })
             let slTeams = try await startlistTeamsByPks(Array(uniquePks))
             let slTeamByPk = Dictionary(slTeams.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -944,9 +947,9 @@ extension SupabaseService {
                     teamId: slt.teamId
                 )
             }
-            return out
+            return (out, ambiguous)
         } catch {
-            return [:]
+            return ([:], [])
         }
     }
 
@@ -965,15 +968,13 @@ extension SupabaseService {
     /// Carga el feed de resultados de un rango: entradas YA ordenadas con el
     /// ganador refinado a nombre canónico (corredor por rank 1 → ficha;
     /// CRE → equipo vía startlist). Espejo de `fetchEntries` (web).
-    /// Primera tanda: clasificaciones, jornadas y destacados del rango; la
-    /// segunda (carreras, generales, inventario y programa) solo espera a las
-    /// clasificaciones.
+    /// Primera tanda: clasificaciones y jornadas del rango; la segunda
+    /// (carreras, generales, inventario y programa) solo espera a las
+    /// clasificaciones. Las complementarias se deciden por regla de sistema
+    /// (`ResultsFeedLogic.showsComplementary`), sin consultar destacadas.
     func loadResultsFeed(from fromKey: String, to toKey: String) async throws -> [FeedEntry] {
         async let stagesReq = raceUciStagesFeed(from: fromKey, to: toKey)
         async let daysReq = raceDaysFeedWindow(from: fromKey, to: toKey)
-        // Los destacados se piden para todas las fechas del rango: las
-        // entradas solo pueden caer dentro de él.
-        async let featuredReq = featuredRaces(for: Self.dateKeys(from: fromKey, to: toKey))
 
         let stages = try await stagesReq
         let raceIds = Array(Set(stages.map(\.raceId)))
@@ -991,18 +992,15 @@ extension SupabaseService {
             fromKey: fromKey,
             toKey: toKey
         )
-        let featured = (try? await featuredReq) ?? []
         let allStages = (try? await allStagesReq) ?? []
         let configs = (try? await configsReq) ?? []
         let program = (try? await programReq) ?? days
         applyFeedPresentation(
             &entries,
-            featured: featured,
             allStages: allStages,
             configs: configs,
             raceDays: program
         )
-        entries = ResultsFeedLogic.featuredFirst(entries, selected: Set(featured.map { "\($0.dateKey)#\($0.raceId)" }))
         try await resolveFeedWinners(&entries)
         // La tarea de SwiftUI se cancela al cambiar de pestaña o abrir una
         // clasificación. No publicar entonces el modelo intermedio que todavía
@@ -1013,12 +1011,10 @@ extension SupabaseService {
 
     private func applyFeedPresentation(
         _ entries: inout [FeedEntry],
-        featured: [FeaturedRaceSelection],
         allStages: [RaceUciStage],
         configs: [RaceClassificationConfig],
         raceDays: [RaceDay]
     ) {
-        let selected = Set(featured.map { "\($0.dateKey)#\($0.raceId)" })
         let finals = Set(entries.filter(\.isGcFinal).map { "\($0.date)#\($0.race.id)" })
         let configByRace = Dictionary(grouping: configs, by: \.raceId)
         let lastCompetitiveDayByRace = Dictionary(
@@ -1038,7 +1034,7 @@ extension SupabaseService {
         for index in entries.indices {
             let entry = entries[index]
             let key = "\(entry.date)#\(entry.race.id)"
-            let isFeatured = selected.contains(key) && (!finals.contains(key) || entry.isGcFinal)
+            let isFeatured = ResultsFeedLogic.showsComplementary(for: entry.race) && (!finals.contains(key) || entry.isGcFinal)
             entries[index].isFeatured = isFeatured
             guard isFeatured, entry.kind == .inhouse else { continue }
 
@@ -1182,12 +1178,19 @@ extension SupabaseService {
             func resolvedRiderId(_ row: FeedRank1Row) -> String? {
                 row.globalRiderId ?? Int(row.bib ?? "").flatMap { startlistByBib["\(row.raceId)#\($0)"]?.globalRiderId }
             }
+            func resultFallbackTeam(_ row: FeedRank1Row) -> FeedRiderTeam? {
+                if let tid = row.teamId, let name = canonicalTeamNames[tid], !name.isEmpty {
+                    return FeedRiderTeam(name: name, teamId: tid)
+                }
+                let raw = (row.sourceTeamName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return raw.isEmpty ? nil : FeedRiderTeam(name: raw, teamId: row.teamId)
+            }
             // Corredor → nombre, por clasificación (sin repetir nombre).
-            func riderLeaders(_ ref: String) -> [(name: String, riderId: String?)] {
+            func riderLeaders(_ ref: String) -> [(name: String, riderId: String?, resultTeam: FeedRiderTeam?)] {
                 var seen = Set<String>()
                 return (rowsByRef[ref] ?? []).compactMap { row in
                     guard let name = resolvedRiderName(row), seen.insert(name).inserted else { return nil }
-                    return (name, resolvedRiderId(row))
+                    return (name, resolvedRiderId(row), resultFallbackTeam(row))
                 }
                 .sorted { $0.name < $1.name }
             }
@@ -1256,24 +1259,34 @@ extension SupabaseService {
             }
 
             // Equipo de cada corredor en su carrera, por lotes. Es decoración:
-            // si falla, el feed se queda sin equipos.
-            let teamByRider = await feedRiderTeams(teamPairs)
-            if !teamByRider.isEmpty {
-                for i in entries.indices where entries[i].kind == .inhouse {
-                    let raceId = entries[i].race.id
-                    if let ref = entries[i].stageRefId, entries[i].rd?.primaryType != "ttt" {
-                        let leaders = riderLeaders(ref)
-                        if leaders.count == 1, leaders[0].name == entries[i].winner,
-                           let gid = leaders[0].riderId {
-                            entries[i].winnerTeam = teamByRider["\(raceId):\(gid)"]?.name
-                        }
+            // si falla, el feed cae al equipo guardado en race_uci_results
+            // (p. ej. provisionales sin startlist), salvo clave ambigua.
+            let riderTeams = await feedRiderTeams(teamPairs)
+            let teamByRider = riderTeams.teams
+            let ambiguousTeams = riderTeams.ambiguous
+            func resolvedTeam(raceId: String, riderId: String?, fallback: FeedRiderTeam?) -> FeedRiderTeam? {
+                if let gid = riderId {
+                    let key = "\(raceId):\(gid)"
+                    if let team = teamByRider[key] { return team }
+                    if ambiguousTeams.contains(key) { return nil }
+                }
+                return fallback
+            }
+            for i in entries.indices where entries[i].kind == .inhouse {
+                let raceId = entries[i].race.id
+                if let ref = entries[i].stageRefId, entries[i].rd?.primaryType != "ttt" {
+                    let leaders = riderLeaders(ref)
+                    if leaders.count == 1, leaders[0].name == entries[i].winner {
+                        entries[i].winnerTeam = resolvedTeam(
+                            raceId: raceId, riderId: leaders[0].riderId, fallback: leaders[0].resultTeam
+                        )?.name
                     }
-                    for c in entries[i].complementary.indices where entries[i].complementary[c].classKind != "teams" {
-                        let leaders = riderLeaders(entries[i].complementary[c].stageRef)
-                        entries[i].complementary[c].leaders = leaders.map { leader in
-                            let team = leader.riderId.flatMap { teamByRider["\(raceId):\($0)"] }
-                            return FeedWinnerName(name: leader.name, team: team?.name, riderId: leader.riderId, teamId: team?.teamId)
-                        }
+                }
+                for c in entries[i].complementary.indices where entries[i].complementary[c].classKind != "teams" {
+                    let leaders = riderLeaders(entries[i].complementary[c].stageRef)
+                    entries[i].complementary[c].leaders = leaders.map { leader in
+                        let team = resolvedTeam(raceId: raceId, riderId: leader.riderId, fallback: leader.resultTeam)
+                        return FeedWinnerName(name: leader.name, team: team?.name, riderId: leader.riderId, teamId: team?.teamId)
                     }
                 }
             }

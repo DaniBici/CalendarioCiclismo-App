@@ -98,7 +98,7 @@ enum ProfileColorContrast {
 /// (summits + waypoints de tipo sprint, bonificación, punto intermedio,
 /// pavé y sterrato) sobre la curva.
 ///
-/// Escala Y idéntica a `buildElevationSparkline` de la web:
+/// Escala Y idéntica a `sparklineYBounds` (`buildElevationSparkline`) de la web:
 /// `padding = max(100, 300 - range·0.1)`, `yMin = max(0, minAlt - padding)`,
 /// `yMax = maxAlt + padding`. Esta referencia común evita que las apps
 /// exageren el relieve en comparación con la web.
@@ -118,6 +118,8 @@ struct MiniElevationProfile: View {
     var waypoints: [ProfileWaypoint] = []
     /// Color principal del trazado.
     var tint: Color = .accentColor
+    /// Tema de color de cima, sprint y bonificación según la carrera.
+    var theme: ProfileTheme = .tour
     /// Altura del Canvas. La anchura se adapta al contenedor.
     var height: CGFloat = 26
     /// Tipo primario de la etapa. Se conserva por compatibilidad de llamadas;
@@ -202,6 +204,7 @@ struct MiniElevationProfile: View {
     private func profileCanvas(progress: Double?) -> some View {
         let profileTint = ProfileColorContrast.adjusted(tint, for: colorScheme)
         let pendingFill = Self.pendingFill(for: colorScheme)
+        let themeColors = theme.colors
         return Canvas { ctx, size in
             guard profile.points.count >= 2 else { return }
 
@@ -224,7 +227,7 @@ struct MiniElevationProfile: View {
                 ?? (profile.points.map { Double($0.alt) }.min() ?? 0)
             let maxAlt = profile.maxElevation.map(Double.init)
                 ?? (profile.points.map { Double($0.alt) }.max() ?? 1000)
-            // Misma escala que el miniperfil web, para todos los tipos de etapa.
+            // Misma escala que el miniperfil web (`sparklineYBounds`), para todos los tipos de etapa.
             let range = maxAlt - minAlt
             let padding = max(100, 300 - range * 0.1)
             let yMin = max(0, minAlt - padding)
@@ -332,7 +335,8 @@ struct MiniElevationProfile: View {
                 let center = clampIndicator(project(km: km, alt: alt))
                 Self.drawSummitIndicator(in: ctx, center: center,
                                         radius: Self.indicatorRadius,
-                                        category: summit.category)
+                                        category: summit.category,
+                                        colors: themeColors)
             }
             for wp in waypoints {
                 guard Self.isSupportedWaypoint(wp.type) else { continue }
@@ -342,7 +346,8 @@ struct MiniElevationProfile: View {
                 let center = clampIndicator(project(km: km, alt: alt))
                 Self.drawWaypointIndicator(in: ctx, center: center,
                                           radius: Self.indicatorRadius,
-                                          type: wp.type)
+                                          type: wp.type,
+                                          colors: themeColors)
             }
         }
     }
@@ -368,12 +373,12 @@ struct MiniElevationProfile: View {
         }
     }
 
-    /// Color del círculo según el tipo. Espejo de `indicatorColor()` de
-    /// `js/elevation-profile.js`.
-    nonisolated static func waypointColor(_ type: String) -> Color {
+    /// Color del círculo según el tipo y el tema de la carrera. Espejo de
+    /// `indicatorColor()` de `js/stage/elevation-profile.js`.
+    nonisolated static func waypointColor(_ type: String, colors: ProfileTheme.Colors) -> Color {
         switch type {
-        case "bonus_sprint":         return Color(red: 0.976, green: 0.671, blue: 0.0)   // #f9ab00
-        case "intermediate_sprint":  return Color(red: 0.059, green: 0.616, blue: 0.345) // #0f9d58
+        case "bonus_sprint":         return colors.bonus
+        case "intermediate_sprint":  return colors.sprint
         case "intermediate_split":   return Color(red: 0.0,   green: 0.514, blue: 0.561) // #00838f
         case "cobblestone":          return Color(red: 0.690, green: 0.690, blue: 0.690) // #b0b0b0
         case "sterrato":             return Color(red: 0.784, green: 0.659, blue: 0.439) // #c8a870
@@ -381,15 +386,14 @@ struct MiniElevationProfile: View {
         }
     }
 
-    nonisolated static let summitColor = Color(red: 0.773, green: 0.188, blue: 0.188) // #c53030
-
     /// Dibuja el círculo coloreado de un summit con la categoría en el
     /// centro. Categorías 'M' o nulas pintan el ideograma de montaña.
     nonisolated static func drawSummitIndicator(in ctx: GraphicsContext, center: CGPoint,
-                                                radius: CGFloat, category: String?) {
+                                                radius: CGFloat, category: String?,
+                                                colors: ProfileTheme.Colors) {
         let circle = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
                                             width: radius * 2, height: radius * 2))
-        ctx.fill(circle, with: .color(summitColor))
+        ctx.fill(circle, with: .color(colors.cima))
         ctx.stroke(circle, with: .color(.white), lineWidth: 0.8)
 
         let glyph: String
@@ -408,8 +412,9 @@ struct MiniElevationProfile: View {
     /// Dibuja un waypoint según su tipo. Sprint/bonificación → letra;
     /// punto intermedio → símbolo de reloj; pavé/sterrato → glifo.
     nonisolated static func drawWaypointIndicator(in ctx: GraphicsContext, center: CGPoint,
-                                                  radius: CGFloat, type: String) {
-        let color = waypointColor(type)
+                                                  radius: CGFloat, type: String,
+                                                  colors: ProfileTheme.Colors) {
+        let color = waypointColor(type, colors: colors)
         let circle = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
                                             width: radius * 2, height: radius * 2))
         ctx.fill(circle, with: .color(color))
@@ -419,12 +424,12 @@ struct MiniElevationProfile: View {
         case "intermediate_sprint":
             let text = Text("S")
                 .font(.system(size: radius * 1.25, weight: .heavy, design: .rounded))
-                .foregroundColor(.white)
+                .foregroundColor(colors.sprintText)
             ctx.draw(text, at: center, anchor: .center)
         case "bonus_sprint":
             let text = Text("B")
                 .font(.system(size: radius * 1.25, weight: .heavy, design: .rounded))
-                .foregroundColor(.black)
+                .foregroundColor(colors.bonusText)
             ctx.draw(text, at: center, anchor: .center)
         case "intermediate_split":
             let text = Text("⏱")

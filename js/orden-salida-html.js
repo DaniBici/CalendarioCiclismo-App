@@ -13,14 +13,14 @@ import { startOrderUrl, teamLinkUrl, riderLinkUrl } from './shared/urls.js';
 import { findMatchingTeam } from './shared/team-match.js';
 import { stageResultsLink, raceSideStageList } from './shared/stage-lists.js';
 import { buildActionButtons } from './shared/action-buttons.js';
-import { buildRaceHero, raceViewHeadHtml, raceLayoutHtml } from './shared/race-header.js';
+import { buildRaceHero, raceHeadcardRouteHtml, raceViewHeadHtml, raceLayoutHtml } from './shared/race-header.js';
 import { PERFIL_SIBLING_COLUMNS, buildInhouseResultsMatcher } from './services/races.js';
 import { getLang } from './i18n.js';
 import { fixedDecimal } from './fixed-number.js';
 import { flagIconUrl } from './flag-url.js';
 import { stageContextHtml, stageContextTitle } from './stage/context.js';
 import { stageProfileHtml } from './stage/profile.js';
-import { teamStripes, splitStartlistTeams } from './team-appearance.js';
+import { resultTeamMark, mixesNationalSelections, splitStartlistTeams } from './team-appearance.js';
 import { localizedTeamName } from './services/national-team-name.js';
 import { startOrderConversion, startOrderShowsSeconds, formatStartTime } from './orden-salida-zona.js';
 import { pdfButtonHtml } from './pdf-button.js';
@@ -58,11 +58,13 @@ export const ORDEN_SIBLING_COLUMNS = `${PERFIL_SIBLING_COLUMNS},startOrderImport
 export function startOrderTeamResolver(startlistRows, year) {
   const raceTeams = splitStartlistTeams(startlistRows, year).teams;
   const teamsByName = new Map();
-  return teamName => {
+  const resolve = teamName => {
     if (!teamName) return null;
     if (!teamsByName.has(teamName)) teamsByName.set(teamName, findMatchingTeam(teamName, raceTeams));
     return teamsByName.get(teamName);
   };
+  resolve.mixed = mixesNationalSelections(raceTeams);
+  return resolve;
 }
 
 /** Rótulos de la jornada: etapa, tipo (CRI, CRE o Contrarreloj) y distancia. También para el PDF. */
@@ -105,7 +107,7 @@ function searchEmptyText({ isEn, isTtt, isFemale }) {
 // `jerseys` (opcional): { byRiderId, designs } con los maillots que se llevan en
 // la jornada (filas 'day:<raceDayId>' de race_jerseys), por id de la fila de
 // inscritos (`riderId` de start_order_entries_resolved).
-export function ordenSalidaHtml({ rd, race, entries, startlistRows = [], assets = [], siblings = [], uci = [], jerseys = null, userTz = visitorTimeZone() }) {
+export function ordenSalidaHtml({ rd, race, entries, startlistRows = [], assets = [], siblings = [], uci = [], jerseys = null, globalRiderIds = null, userTz = visitorTimeZone() }) {
   const _isEn = getLang() === 'en';
   const teamFor = startOrderTeamResolver(startlistRows, race?.year);
 
@@ -159,7 +161,6 @@ export function ordenSalidaHtml({ rd, race, entries, startlistRows = [], assets 
   const conversion = startOrderConversion({ rdDate, raceTz, userTz, firstTime: entries[0]?.startTime, place: locName, isEn: _isEn, withSeconds });
   if (conversion) html += conversion.noteHtml();
 
-  // Enlaces a fichas retirados: equipos y corredores se muestran como texto.
   // Filas sin sangrado y bandera sin estilo en línea (tamaño en
   // `.so-flag > img`, css/app.css), diferida: una CRI lleva hasta ~190 filas y
   // sus banderas competirían con el CSS y el JS al cargar la página.
@@ -170,17 +171,22 @@ export function ordenSalidaHtml({ rd, race, entries, startlistRows = [], assets 
     const jerseyEntry = e.riderId ? jerseys?.byRiderId?.get(e.riderId) : null;
     const jersey = jerseyEntry ? riderJerseyHtml(jerseyEntry, { designs: jerseys.designs, lang: _isEn ? 'en' : 'es', gender: race?.gender, idPrefix: 'so-' }) : '';
     // Con maillot, como en Resultados: el nombre se recorta antes del maillot.
-    const riderHref = riderLinkUrl(e.riderId);
+    const globalRiderId = e.globalRiderId || (e.riderId && globalRiderIds
+      ? (globalRiderIds instanceof Map ? globalRiderIds.get(e.riderId) : globalRiderIds[e.riderId])
+      : null) || e.riderId;
+    const riderHref = riderLinkUrl(globalRiderId);
     const riderInner = !e.riderName ? '' : (riderHref ? `<a class="so-link" href="${esc(riderHref)}">${esc(e.riderName)}</a>` : esc(e.riderName));
     const name = !e.riderName ? `<span style="opacity:0.45">-</span>`
       : jersey ? `<span class="res-rider-line"><span class="res-rider-name">${riderInner}</span>${jersey}</span>`
         : riderInner;
     // El casado usa el nombre de la vista; solo el texto visible se traduce.
     const teamObj = teamFor(e.teamName);
+    const mixedTeams = Boolean(teamFor.mixed);
     const teamLabel = e.teamName ? localizedTeamName(e.teamName, teamObj, _isEn) : '';
     const teamHref = teamLinkUrl(teamObj);
     const teamText = teamHref ? `<a class="so-link" href="${esc(teamHref)}">${esc(teamLabel)}</a>` : esc(teamLabel);
-    const team = teamLabel ? `${teamStripes(teamObj)}${teamText}` : '';
+    const team = teamLabel ? `${teamObj ? resultTeamMark(teamObj, mixedTeams, 'md') : ''}${teamText}` : '';
+    const teamSub = teamLabel ? `<span class="so-rider-team" translate="no">${teamObj ? resultTeamMark(teamObj, mixedTeams, 'sm') : ''}${teamText}</span>` : '';
     const isTt = ttDorsals.has(e.dorsal);
     const isGc = gcDorsals.has(e.dorsal);
 
@@ -192,7 +198,7 @@ export function ordenSalidaHtml({ rd, race, entries, startlistRows = [], assets 
         + `<td class="so-td so-td--team" translate="no">${e.teamName ? team : `<span style="opacity:0.45">-</span>`}</td></tr>`;
     } else {
       rows += `<tr class="so-row"${isTt ? ' data-is-tt="1"' : ''}${isGc ? ' data-is-gc="1"' : ''}><td class="so-td so-td--time">${timeCell}</td>`
-        + `<td class="so-td so-td--dorsal"><span class="startlist-rider__dorsal">${e.dorsal}</span></td><td class="so-td so-td--rider" translate="no">${flagHtml}${name}</td>`
+        + `<td class="so-td so-td--dorsal"><span class="startlist-rider__dorsal">${e.dorsal}</span></td><td class="so-td so-td--rider" translate="no">${flagHtml}<span class="so-rider-main">${name}${teamSub}</span></td>`
         + `<td class="so-td so-td--team" translate="no"${teamLabel ? ` title="${esc(teamLabel)}"` : ''}>${team}</td></tr>`;
     }
   });
@@ -223,7 +229,7 @@ export function ordenSalidaHtml({ rd, race, entries, startlistRows = [], assets 
   `;
   html = raceLayoutHtml({
     headerHtml,
-    cardHtml: actionsHtml,
+    cardHtml: raceHeadcardRouteHtml(rd, race) + actionsHtml,
     // La lista lateral enlaza al orden de salida solo en las etapas con el orden
     // importado (startOrderImportedAt); las demás aparecen desactivadas, sin enlace.
     sideHtml: raceSideStageList(race, siblings.map(day => (day.startOrderImportedAt ? day : { ...day, _disabled: true })), {

@@ -31,7 +31,7 @@ export function headerBack(cfg, fallbackLang = 'es') {
     node.addEventListener('click', cfg.onClick);
   } else {
     node = document.createElement('a');
-    node.href = cfg.href || s.home;
+    node.href = cfg.href || (cfg.movil ? (lang === 'en' ? '/en/road/' : '/carretera/') : s.home);
   }
   node.className = cfg.movil ? 'back-btn back-btn--movil' : 'back-btn';
   node.id = 'backBtn';

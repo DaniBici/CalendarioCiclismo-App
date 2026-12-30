@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -96,15 +97,22 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -122,9 +130,11 @@ import app.calendariociclismo.android.ui.components.CCHeaderBrand
 import app.calendariociclismo.android.ui.components.HomeDiscipline
 import app.calendariociclismo.android.ui.components.HomeDisciplineSwitch
 import app.calendariociclismo.android.ui.components.CategoryBadge
+import app.calendariociclismo.android.ui.components.FemaleBadge
 import app.calendariociclismo.android.ui.components.RaceCompetitionButton
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.MiniElevationProfile
+import app.calendariociclismo.android.ui.stage.ProfileThemes
 import app.calendariociclismo.android.ui.components.PlaceholderItem
 import app.calendariociclismo.android.ui.components.PlaceholderModalOverlay
 import app.calendariociclismo.android.ui.components.WaitingResultsIndicator
@@ -134,6 +144,7 @@ import app.calendariociclismo.android.ui.components.stageTypeAnnotated
 import app.calendariociclismo.android.ui.components.TVBadge
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.adaptive.AdaptiveWidthClass
+import app.calendariociclismo.android.ui.adaptive.StrictAdaptiveGridRow
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.navigation.directStartlistRoute
@@ -141,11 +152,13 @@ import app.calendariociclismo.android.ui.rememberApp
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.theme.colorFromHex
+import app.calendariociclismo.android.ui.theme.neutralFill
 import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.NetworkMonitor
 import app.calendariociclismo.android.util.RaceLogic
+import app.calendariociclismo.android.util.RegionDetector
 import app.calendariociclismo.android.util.openBroadcastUrl
 import app.calendariociclismo.android.util.rememberHaptics
 import kotlinx.coroutines.launch
@@ -337,12 +350,25 @@ fun TodayScreen(
             val dateKeys = remember(anchor) {
                 DateFormatting.dateRangeAround(anchor, offset = DATE_BAR_SPAN).filter { it >= DateFormatting.EARLIEST_ROAD_DATE }
             }
+            val isToday = state.dateKey == vm.currentDayKey()
+            val isCompactWidth = adaptiveInfo.widthClass == AdaptiveWidthClass.Compact
+            val goToToday: () -> Unit = {
+                haptic(Haptics.Event.Navigation)
+                val target = vm.currentDayKey()
+                val forward = target >= state.dateKey
+                scope.launch {
+                    animateDayNavigation(contentOffsetX, contentWidthPx, forward, { isAnimatingNav = it }) {
+                        vm.navigateTo(target)
+                    }
+                }
+            }
             DateBarWithControls(
                 selectedDateKey = state.dateKey,
-                isToday = state.dateKey == vm.currentDayKey(),
+                isToday = isToday,
                 dateKeys = dateKeys,
                 canGoPrevious = state.dateKey > DateFormatting.EARLIEST_ROAD_DATE,
                 canGoNext = true,
+                showInlineToday = !isCompactWidth,
                 onSelect = { newDate ->
                     haptic(Haptics.Event.Navigation)
                     val forward = newDate > state.dateKey
@@ -360,16 +386,7 @@ fun TodayScreen(
                         }
                     }
                 },
-                onToday = {
-                    haptic(Haptics.Event.Navigation)
-                    val target = vm.currentDayKey()
-                    val forward = target >= state.dateKey
-                    scope.launch {
-                        animateDayNavigation(contentOffsetX, contentWidthPx, forward, { isAnimatingNav = it }) {
-                            vm.navigateTo(target)
-                        }
-                    }
-                },
+                onToday = goToToday,
                 onNext = {
                     haptic(Haptics.Event.Navigation)
                     scope.launch {
@@ -379,20 +396,25 @@ fun TodayScreen(
                     }
                 },
             )
-            // Fila de la fecha, como en iOS: día y mes a la izquierda (la tira ya
-            // muestra el día de la semana) y «Categoría» y «Ordenar» a la derecha.
-            // Los desplegables conservan su ancho; si no cabe, se acorta la fecha.
-            // La fecha abre Calendario en su mes (6.0: ya no es pestaña).
+            // Fila única de la fecha con acceso compacto a «Hoy» junto a la fecha
+            // cuando estamos fuera de hoy en móvil, sin saltar a dos filas.
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     CalendarDateButton(
                         text = DateFormatting.formatDayMonth(state.dateKey),
                         onClick = { navController.navigate(Routes.calendar(state.dateKey.take(7))) { launchSingleTop = true } },
                         modifier = Modifier.padding(start = 4.dp),
                     )
+                    if (isCompactWidth && !isToday) {
+                        TodayCompactButton(onClick = goToToday)
+                    }
                 }
                 RoadFiltersMenu(
                     filter = state.filter,
@@ -413,7 +435,7 @@ fun TodayScreen(
             }
             // Filete bajo la fila de la fecha, como en iOS: separa la cabecera fija
             // de la lista que se desplaza.
-            HorizontalDivider(modifier = Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -546,24 +568,20 @@ fun TodayScreen(
                                 )
                             }
                             LazyColumn(
-                                contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, top = CCLayout.PageTop, bottom = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(start = CCLayout.PageSide, end = CCLayout.PageSide, top = CCLayout.PageTop, bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 items(rows, key = { row -> row.items.joinToString("|") { it.id } }) { row ->
                                     if (columns == 1 || row.spansAllColumns) {
                                         renderDay(row.items.first(), Modifier)
                                     } else {
-                                        // Misma altura para las tarjetas de la fila: la fila
-                                        // toma el alto de la más alta (rejilla de la web).
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.Top,
-                                        ) {
-                                            row.items.forEach { day ->
-                                                Box(Modifier.weight(1f).fillMaxHeight()) { renderDay(day, Modifier.fillMaxHeight()) }
-                                            }
-                                            repeat(columns - row.items.size) { Spacer(Modifier.weight(1f)) }
+                                        // Fila estricta de 2 cols (tope 50 % + misma altura por fila).
+                                        StrictAdaptiveGridRow(
+                                            items = row.items,
+                                            columns = columns,
+                                            horizontalSpacing = 12.dp,
+                                        ) { day, itemModifier ->
+                                            renderDay(day, itemModifier)
                                         }
                                     }
                                 }
@@ -621,7 +639,7 @@ internal fun <T> SortMenu(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = label,
-                    style = CCText.S13,
+                    style = CCText.S12,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
@@ -650,16 +668,16 @@ internal fun <T> SortMenu(
 /**
  * Tarjeta de carrera de Hoy (`buildCard` de js/app.js). Estructura común a
  * todos los anchos: columna de logotipo (con la bandera debajo); a su derecha,
- * el nombre (hasta dos líneas, nunca cortado) con la hora o los accesos de
- * jornada terminada arriba a la derecha, la línea de cifras debajo y las
- * etiquetas a todo el ancho a 6 dp de las cifras. El miniperfil ocupa la
- * banda inferior (36 dp en teléfono, 58 dp en pantallas anchas).
+ * el nombre (hasta dos líneas con categoría, botón de competición y ♀ fluyendo
+ * en línea tras el texto) con la hora o los accesos de jornada terminada arriba
+ * a la derecha, la línea de cifras debajo y las etiquetas a todo el ancho a
+ * 5 dp (6 dp en tableta) debajo. El miniperfil ocupa la banda inferior (40 dp
+ * en teléfono, 58 dp en pantallas anchas).
  *
- * Altura única: todas las tarjetas miden lo que una tarjeta completa (nombre,
- * cifras, una fila de etiquetas y banda del miniperfil), tengan o no perfil,
- * cifras, etiquetas o botón de competición, como `--road-card-h` de la web. El
- * contenido se alinea arriba y el perfil queda anclado al pie. Nombre, cifras y
- * etiquetas ocupan una línea cada uno: las etiquetas que no caben se omiten.
+ * Altura: las tarjetas con miniperfil comparten el alto mínimo de una tarjeta
+ * completa ([RaceCardHeightTemplate] y [RaceCardColumn]), anclando el perfil al
+ * pie; las tarjetas sin perfil quedan compactas en una columna y, en filas de
+ * dos columnas (`IntrinsicSize.Min`), igualan automáticamente a su pareja.
  *
  * Superficie neutra: el color de la carrera solo marca el avance de una
  * jornada en directo (perfil recorrido o, sin perfil, relleno del 8 % hasta el
@@ -730,224 +748,269 @@ private fun RaceCard(
     } else null
     val liveFillColor = raceColor.copy(alpha = 0.08f)
     val horizontalPadding = if (isPhone) 16.dp else 20.dp
-    val verticalPadding = if (isPhone) 14.dp else 16.dp
+    val topPadding = if (isPhone) 12.dp else 16.dp
+    val bottomPadding = if (showsMiniProfile) (if (isPhone) 6.dp else 8.dp) else (if (isPhone) 12.dp else 16.dp)
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .fillMaxHeight()
+        .drawBehind {
+            liveFill?.let { progress ->
+                drawRect(liveFillColor, size = Size(size.width * progress, size.height))
+            }
+        }
+        .clickable(role = Role.Button, onClick = onClick)
 
-    CCCard(modifier = modifier.fillMaxWidth()) {
-        RaceCardColumn(
-            template = { RaceCardHeightTemplate(isPhone) },
+    val cardBody: @Composable ColumnScope.() -> Unit = {
+        val regionBroadcastsTop = if (!rd.isRestDay && showsLinkBadges && !rd.isCancelledDay) {
+            RaceLogic.filterBroadcastsByRegion(day.broadcasts, RegionDetector.allowedBroadcastGroups())
+        } else emptyList()
+        val regionBlockedTop = day.broadcasts.isNotEmpty() && regionBroadcastsTop.isEmpty()
+        val tvStatusTop = rd.tvStatus.orEmpty()
+        val hasLiveTextTop = !liveTextUrl.isNullOrEmpty() && (
+            tvStatusTop == "none" || tvStatusTop == "unavailable_es" || tvStatusTop == "pending" ||
+                (tvStatusTop.isEmpty() && regionBroadcastsTop.isEmpty())
+            )
+        val hasBadgesRow = !rd.isRestDay && (
+            rd.isCancelledDay || (
+                showsLinkBadges && (
+                    (!rd.isCancelledDay && (regionBroadcastsTop.isNotEmpty() || hasLiveTextTop || (!regionBlockedTop && tvStatusTop == "confirmed"))) ||
+                        (showsBibSearch && onSearchBib != null) ||
+                        (showsStartlistBadge && onShowStartlist != null) ||
+                        (showsStartOrderBadge && onShowStartOrder != null)
+                    )
+                )
+            )
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .drawBehind {
-                    liveFill?.let { progress ->
-                        drawRect(liveFillColor, size = Size(size.width * progress, size.height))
-                    }
-                }
-                .clickable(role = Role.Button, onClick = onClick),
+                .padding(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    top = topPadding,
+                    bottom = if (hasBadgesRow) 8.dp else bottomPadding,
+                ),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
+            val hasLogo = !race?.logoUrl.isNullOrBlank() || (race != null && race.uciCategory != "CN")
+            val flagCc = if (race?.hideFlag != true || rd.countryCode != null) {
+                rd.countryCode ?: race?.countryCode
+            } else null
+            RaceIdentityColumn(
+                logoUrl = race?.logoUrl,
+                placeholder = race != null && race.uciCategory != "CN",
+                countryCode = if (!hasLogo) flagCc else null,
+            )
+            // Título arriba a la izquierda; accesos u horario arriba a la derecha;
+            // cifras debajo (a todo el ancho cuando el título ocupa 2 líneas y
+            // supera el horario); etiquetas a 5 dp (6 dp en tableta) debajo.
+            RaceCardHeader(
+                modifier = Modifier.weight(1f),
+                badgesTop = if (isPhone) 5.dp else 6.dp,
+                title = {
+                    RaceNameRow(
+                        name = displayName,
+                        category = race?.uciCategory,
+                        flagCountryCode = if (hasLogo) flagCc else null,
+                        onShowCompetition = onShowCompetition,
+                        showFemale = !isFemaleFilterActive && RaceLogic.shouldShowFemaleIndicator(race),
+                        isPhone = isPhone,
+                    )
+                },
+                subtitle = {
+                    if (rd.isRestDay) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = CCIcons.Moon,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = stringResource(R.string.today_subtitle_rest),
+                                style = CCText.S14,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        val type = if (showsStageType) {
+                            stageTypeAnnotated(rd.primaryType, rd.secondaryType, rd.countryCode ?: race?.countryCode)
+                        } else null
+                        val metrics = buildSubtitle(day, isFinalStage, MaterialTheme.colorScheme.onSurface, type)
+                        if (metrics.isNotEmpty()) {
+                            Text(
+                                text = metrics,
+                                inlineContent = metaSeparatorContent(),
+                                style = CCText.S14,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+                trailing = {
+                    if (!rd.isRestDay && !rd.isCancelledDay) {
+                        when {
+                            isFinishedMode -> FinishedActions(onShowResults, onRevive, onShowVideos, isPhone)
+                            isWaitingForResults -> Box(
+                                Modifier.semantics {
+                                    contentDescription = LocaleHolder.t("Esperando resultados", "Awaiting results")
+                                },
+                            ) { WaitingResultsIndicator() }
+                            else -> ScheduleColumn(rd, showsFinishTimeOnly, isTimeTrial, isPhone)
+                        }
+                    }
+                },
+                badges = {},
+            )
+        }
+        // Etiquetas de estado aprovechando todo el ancho desde la izquierda (bajo el logo).
+        if (hasBadgesRow) {
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
                         start = horizontalPadding,
                         end = horizontalPadding,
-                        top = verticalPadding,
-                        bottom = if (showsMiniProfile) 12.dp else verticalPadding,
+                        bottom = bottomPadding,
                     ),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                RaceIdentityColumn(
-                    logoUrl = race?.logoUrl,
-                    placeholder = race != null && race.uciCategory != "CN",
-                    countryCode = if (race?.hideFlag != true || rd.countryCode != null) {
-                        rd.countryCode ?: race?.countryCode
-                    } else null,
-                )
-                // Nombre y cifras a la izquierda; accesos de jornada terminada,
-                // espera de resultados u horario arriba a la derecha, alineados con
-                // la primera línea del nombre; etiquetas a 6 dp de las cifras.
-                RaceCardHeader(
-                    modifier = Modifier.weight(1f),
-                    main = {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            RaceNameRow(
-                                name = displayName,
-                                category = race?.uciCategory,
-                                onShowCompetition = onShowCompetition,
-                                showFemale = !isFemaleFilterActive && RaceLogic.shouldShowFemaleIndicator(race),
-                            )
-                            if (rd.isRestDay) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = CCIcons.Moon,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.today_subtitle_rest),
-                                        style = CCText.S13,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            } else {
-                                val type = if (showsStageType) {
-                                    stageTypeAnnotated(rd.primaryType, rd.secondaryType, rd.countryCode ?: race?.countryCode)
-                                } else null
-                                val metrics = buildSubtitle(day, isFinalStage, MaterialTheme.colorScheme.onSurface, type)
-                                if (metrics.isNotEmpty()) {
-                                    Text(
-                                        text = metrics,
-                                        inlineContent = metaSeparatorContent(),
-                                        style = CCText.S13,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                if (rd.isCancelledDay) {
+                    CancelledDayBadge()
+                }
+                if (showsLinkBadges) {
+                    if (!rd.isCancelledDay) {
+                        TVBadge(
+                            tvStatus = rd.tvStatus,
+                            broadcasts = day.broadcasts,
+                            neutralStartTimeUtc = rd.neutralStartTimeUtc,
+                            liveTextUrl = liveTextUrl,
+                        )
+                    }
+                    if (showsBibSearch && onSearchBib != null) {
+                        BibSearchBadges(
+                            startlistLabel = startlistBadgeLabel(race?.isFemale == true, isProvisional = false)
+                                .takeIf { showsStartlistBadge },
+                            onShowStartlist = onShowStartlist,
+                            onSearchBib = onSearchBib,
+                        )
+                    } else if (showsStartlistBadge && onShowStartlist != null) {
+                        StartlistBadge(
+                            onClick = onShowStartlist,
+                            isFemale = race?.isFemale == true,
+                            isProvisional = race?.startlistProvisional == true,
+                        )
+                    }
+                    if (showsStartOrderBadge && onShowStartOrder != null) {
+                        val startOrderHaptic = rememberHaptics()
+                        StartOrderBadge {
+                            startOrderHaptic(Haptics.Event.PrimaryAction)
+                            onShowStartOrder()
                         }
-                    },
-                    trailing = {
-                        if (!rd.isRestDay && !rd.isCancelledDay) {
-                            when {
-                                isFinishedMode -> FinishedActions(onShowResults, onRevive, onShowVideos, isPhone)
-                                isWaitingForResults -> Box(
-                                    Modifier.semantics {
-                                        contentDescription = LocaleHolder.t("Esperando resultados", "Awaiting results")
-                                    },
-                                ) { WaitingResultsIndicator() }
-                                else -> ScheduleColumn(rd, showsFinishTimeOnly, isTimeTrial, isPhone)
-                            }
-                        }
-                    },
-                    // Etiquetas de estado en el orden de la web: Cancelada → TV →
-                    // Dorsales → Orden de salida. La categoría va junto al nombre.
-                    badges = {
-                        if (!rd.isRestDay) {
-                            if (rd.isCancelledDay) {
-                                CancelledDayBadge()
-                            }
-                            if (showsLinkBadges) {
-                                // Una jornada cancelada no se emite: ni TV ni Live
-                                // texto (no hay nada que seguir). Paridad con la web.
-                                if (!rd.isCancelledDay) {
-                                    TVBadge(
-                                        tvStatus = rd.tvStatus,
-                                        broadcasts = day.broadcasts,
-                                        neutralStartTimeUtc = rd.neutralStartTimeUtc,
-                                        liveTextUrl = liveTextUrl,
-                                    )
-                                }
-                                if (showsBibSearch && onSearchBib != null) {
-                                    BibSearchBadges(
-                                        startlistLabel = startlistBadgeLabel(race?.isFemale == true, isProvisional = false)
-                                            .takeIf { showsStartlistBadge },
-                                        onShowStartlist = onShowStartlist,
-                                        onSearchBib = onSearchBib,
-                                        modifier = Modifier.layoutId(BibSearchLayoutId),
-                                    )
-                                } else if (showsStartlistBadge && onShowStartlist != null) {
-                                    StartlistBadge(
-                                        onClick = onShowStartlist,
-                                        isFemale = race?.isFemale == true,
-                                        isProvisional = race?.startlistProvisional == true,
-                                    )
-                                }
-                                if (showsStartOrderBadge && onShowStartOrder != null) {
-                                    val startOrderHaptic = rememberHaptics()
-                                    StartOrderBadge {
-                                        startOrderHaptic(Haptics.Event.PrimaryAction)
-                                        onShowStartOrder()
-                                    }
-                                }
-                            }
-                        }
-                    },
-                )
-            }
-
-            if (showsMiniProfile) {
-                // Con el alto único, o en una tarjeta estirada por su pareja de
-                // fila, el perfil queda anclado al pie, como en la web.
-                Spacer(Modifier.weight(1f))
-                rd.elevationProfile?.let { profile ->
-                    MiniElevationProfile(
-                        profile = profile,
-                        tint = raceColor,
-                        height = if (isPhone) 36.dp else 58.dp,
-                        summits = rd.profileSummits ?: emptyList(),
-                        waypoints = rd.profileWaypoints ?: emptyList(),
-                        primaryType = rd.primaryType,
-                        fixedProgress = RaceLogic.profileProgress(rd, hasInhouseResults = isFinishedMode, now = now),
-                        timeHatch = RaceLogic.profileUsesTimeHatch(rd, hasInhouseResults = isFinishedMode),
-                    )
+                    }
                 }
             }
+        }
+
+        if (showsMiniProfile) {
+            // En tarjetas con perfil o estiradas por su pareja de fila, el
+            // perfil queda anclado al pie, como en la web.
+            Spacer(Modifier.weight(1f))
+            rd.elevationProfile?.let { profile ->
+                MiniElevationProfile(
+                    profile = profile,
+                    tint = raceColor,
+                    height = if (isPhone) 40.dp else 58.dp,
+                    summits = rd.profileSummits ?: emptyList(),
+                    waypoints = rd.profileWaypoints ?: emptyList(),
+                    primaryType = rd.primaryType,
+                    fixedProgress = RaceLogic.profileProgress(rd, hasInhouseResults = isFinishedMode, now = now),
+                    timeHatch = RaceLogic.profileUsesTimeHatch(rd, hasInhouseResults = isFinishedMode),
+                    themeName = ProfileThemes.name(race?.slug, rd.slug),
+                )
+            }
+        }
+    }
+
+    CCCard(modifier = modifier.fillMaxWidth()) {
+        if (showsMiniProfile) {
+            RaceCardColumn(
+                template = { RaceCardHeightTemplate(isPhone) },
+                modifier = cardModifier,
+                content = cardBody,
+            )
+        } else {
+            Column(modifier = cardModifier, content = cardBody)
         }
     }
 }
 
 /**
- * Cabecera de la tarjeta de Hoy: [main] (nombre y cifras) a la izquierda,
- * [trailing] (horario o accesos) arriba a la derecha y [badges] en una sola
- * línea a 6 dp de las cifras: la etiqueta que no cabe, y las que la siguen, se
- * omiten para que todas las tarjetas midan lo mismo. Cuando el horario es más
- * alto que las cifras («(sáb.)» bajo la hora), la línea de etiquetas, que
- * empieza a su altura, dispone solo del ancho de las cifras. Mismo reparto que
+ * Cabecera de la tarjeta de Hoy: [title] arriba a la izquierda, [trailing]
+ * arriba a la derecha, [subtitle] debajo (a todo el ancho cuando el título ya
+ * supera al horario) y [badges] en una sola línea debajo. Mismo reparto que
  * `RaceCardHeaderLayout` en iOS.
  */
 @Composable
 private fun RaceCardHeader(
-    main: @Composable () -> Unit,
+    title: @Composable () -> Unit,
+    subtitle: @Composable () -> Unit,
     trailing: @Composable () -> Unit,
     badges: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    badgesTop: Dp = 5.dp,
 ) {
-    Layout(contents = listOf(main, trailing, badges), modifier = modifier, measurePolicy = RaceCardHeaderPolicy)
+    val policy = remember(badgesTop) { RaceCardHeaderPolicy(badgesTop) }
+    Layout(contents = listOf(title, subtitle, trailing, badges), modifier = modifier, measurePolicy = policy)
 }
 
 /** Medidas de [RaceCardHeader]. Las intrínsecas siguen el mismo reparto para
  *  que la fila de dos tarjetas (`IntrinsicSize.Min`) tome el alto real. */
-private object RaceCardHeaderPolicy : MultiContentMeasurePolicy {
-    private val ColumnGap = 12.dp
-    private val BadgesTop = 6.dp
-    private val BadgeGap = 6.dp
+private class RaceCardHeaderPolicy(private val badgesTop: Dp) : MultiContentMeasurePolicy {
+    private val columnGap = 12.dp
+    private val subtitleTop = 2.dp
+    private val badgeGap = 6.dp
 
     /** Posición de cada etiqueta; null = omitida (no cabe en la línea o no tiene tamaño). */
     private class Slots(val height: Int, val badges: List<IntOffset?>)
 
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
-        val (mainItems, trailingItems, badgeItems) = measurables
+        val (titleItems, subItems, trailingItems, badgeItems) = measurables
         val trailing = trailingItems.map { it.measure(Constraints(maxWidth = constraints.maxWidth)) }
         val trailingSize = IntSize(trailing.maxOfOrNull { it.width } ?: 0, trailing.maxOfOrNull { it.height } ?: 0)
         val width = if (constraints.hasBoundedWidth) {
             constraints.maxWidth
         } else {
-            (mainItems.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0) + reserved(trailingSize.width)
+            (titleItems.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0) + reserved(trailingSize.width)
         }
         val mainWidth = (width - reserved(trailingSize.width)).coerceAtLeast(0)
-        val main = mainItems.map { it.measure(Constraints.fixedWidth(mainWidth)) }
-        val mainHeight = main.maxOfOrNull { it.height } ?: 0
+        val title = titleItems.map { it.measure(Constraints.fixedWidth(mainWidth)) }
+        val titleHeight = title.maxOfOrNull { it.height } ?: 0
+        val subY = titleHeight + subtitleTop.roundToPx()
+        val subWidth = if (subY >= trailingSize.height) width else mainWidth
+        val subtitle = subItems.map { it.measure(Constraints(maxWidth = subWidth)) }
+        val subHeight = subtitle.maxOfOrNull { it.height } ?: 0
+        val contentBottom = if (subHeight > 0) subY + subHeight else titleHeight
         // «Busca dorsal» recibe el ancho que queda en la línea y elige con él
         // su versión con rótulo o solo con la lupa.
-        val lineWidth = if (mainHeight + BadgesTop.roundToPx() < trailingSize.height) mainWidth else width
+        val lineWidth = if (contentBottom + badgesTop.roundToPx() < trailingSize.height) mainWidth else width
         var used = 0
         val badges = badgeItems.map { item ->
             val maxWidth = if (item.layoutId == BibSearchLayoutId) (lineWidth - used).coerceAtLeast(0) else width
-            item.measure(Constraints(maxWidth = maxWidth)).also { if (it.width > 0) used += it.width + BadgeGap.roundToPx() }
+            item.measure(Constraints(maxWidth = maxWidth)).also { if (it.width > 0) used += it.width + badgeGap.roundToPx() }
         }
-        val slots = slots(width, trailingSize, mainHeight, badges.map { IntSize(it.width, it.height) })
+        val slots = slots(width, trailingSize, contentBottom, badges.map { IntSize(it.width, it.height) })
         return layout(width, slots.height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
-            main.forEach { it.placeRelative(0, 0) }
+            title.forEach { it.placeRelative(0, 0) }
             trailing.forEach { it.placeRelative(width - it.width, 0) }
+            subtitle.forEach { it.placeRelative(0, subY) }
             // Las etiquetas omitidas no se colocan: ni se pintan ni reciben toques.
             badges.forEachIndexed { index, placeable -> slots.badges[index]?.let { placeable.placeRelative(it) } }
         }
@@ -960,20 +1023,22 @@ private object RaceCardHeaderPolicy : MultiContentMeasurePolicy {
         intrinsicHeight(measurables, width, max = true)
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<List<IntrinsicMeasurable>>, height: Int): Int {
-        val (mainItems, trailingItems, badgeItems) = measurables
+        val (titleItems, subItems, trailingItems, badgeItems) = measurables
         val trailingWidth = trailingItems.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
-        val mainWidth = mainItems.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0
+        val titleWidth = titleItems.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0
+        val subWidth = subItems.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0
         val badgeWidth = badgeItems.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0
-        return maxOf(mainWidth + reserved(trailingWidth), badgeWidth)
+        return maxOf(titleWidth + reserved(trailingWidth), subWidth, badgeWidth)
     }
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<List<IntrinsicMeasurable>>, height: Int): Int {
-        val (mainItems, trailingItems, badgeItems) = measurables
+        val (titleItems, subItems, trailingItems, badgeItems) = measurables
         val trailingWidth = trailingItems.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
-        val mainWidth = mainItems.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+        val titleWidth = titleItems.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+        val subWidth = subItems.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
         val badgesWidth = badgeItems.sumOf { it.maxIntrinsicWidth(Constraints.Infinity) } +
-            BadgeGap.roundToPx() * (badgeItems.size - 1).coerceAtLeast(0)
-        return maxOf(mainWidth + reserved(trailingWidth), badgesWidth)
+            badgeGap.roundToPx() * (badgeItems.size - 1).coerceAtLeast(0)
+        return maxOf(titleWidth + reserved(trailingWidth), subWidth, badgesWidth)
     }
 
     private fun IntrinsicMeasureScope.intrinsicHeight(
@@ -981,31 +1046,36 @@ private object RaceCardHeaderPolicy : MultiContentMeasurePolicy {
         width: Int,
         max: Boolean,
     ): Int {
-        val (mainItems, trailingItems, badgeItems) = measurables
+        val (titleItems, subItems, trailingItems, badgeItems) = measurables
         fun IntrinsicMeasurable.height(w: Int) = if (max) maxIntrinsicHeight(w) else minIntrinsicHeight(w)
         val trailingWidth = trailingItems.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
         val trailingSize = IntSize(trailingWidth, trailingItems.maxOfOrNull { it.height(trailingWidth) } ?: 0)
         val mainWidth = (width - reserved(trailingWidth)).coerceAtLeast(0)
+        val titleHeight = titleItems.maxOfOrNull { it.height(mainWidth) } ?: 0
+        val subY = titleHeight + subtitleTop.roundToPx()
+        val subWidth = if (subY >= trailingSize.height) width else mainWidth
+        val subHeight = subItems.maxOfOrNull { it.height(subWidth) } ?: 0
+        val contentBottom = if (subHeight > 0) subY + subHeight else titleHeight
         val badges = badgeItems.map {
             val w = it.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width)
             IntSize(w, it.height(w))
         }
-        return slots(width, trailingSize, mainItems.maxOfOrNull { it.height(mainWidth) } ?: 0, badges).height
+        return slots(width, trailingSize, contentBottom, badges).height
     }
 
     private fun Density.reserved(trailingWidth: Int): Int =
-        if (trailingWidth > 0) trailingWidth + ColumnGap.roundToPx() else 0
+        if (trailingWidth > 0) trailingWidth + columnGap.roundToPx() else 0
 
     /** Etiquetas en una sola línea, alineadas arriba: la que no cabe, y las que la
-     *  siguen, se omiten para que todas las tarjetas midan lo mismo. Una línea que
-     *  empieza a la altura del horario dispone solo del ancho de las cifras. */
-    private fun Density.slots(width: Int, trailing: IntSize, mainHeight: Int, badges: List<IntSize>): Slots {
-        val gap = BadgeGap.roundToPx()
+     *  siguen, se omiten. Si no hay etiquetas, no suma margen inferior. */
+    private fun Density.slots(width: Int, trailing: IntSize, contentBottom: Int, badges: List<IntSize>): Slots {
+        val gap = badgeGap.roundToPx()
         val narrow = (width - reserved(trailing.width)).coerceAtLeast(0)
         val positions = ArrayList<IntOffset?>(badges.size)
         var x = 0
-        var y = mainHeight + BadgesTop.roundToPx()
+        var y = contentBottom + badgesTop.roundToPx()
         var lineHeight = 0
+        var hasVisibleBadge = false
         var overflowed = false
         fun available() = if (y < trailing.height) narrow else width
         badges.forEach { size ->
@@ -1022,9 +1092,11 @@ private object RaceCardHeaderPolicy : MultiContentMeasurePolicy {
             if (x == 0 && size.width > available() && y < trailing.height) y = trailing.height + gap
             positions += IntOffset(x, y)
             lineHeight = maxOf(lineHeight, size.height)
+            hasVisibleBadge = true
             x += size.width + gap
         }
-        return Slots(maxOf(trailing.height, mainHeight, y + lineHeight), positions)
+        val badgesBottom = if (hasVisibleBadge) y + lineHeight else contentBottom
+        return Slots(maxOf(trailing.height, contentBottom, badgesBottom), positions)
     }
 }
 
@@ -1034,32 +1106,31 @@ private object RaceCardHeaderPolicy : MultiContentMeasurePolicy {
 private val RaceNameRowMinHeight = 20.dp
 
 /**
- * Plantilla invisible de una tarjeta completa: relleno superior, nombre, cifras
- * (o el rótulo de un descanso), una fila de etiquetas (la de icono y texto, la
- * más alta), 12 dp sobre la banda y la banda del miniperfil. [RaceCardColumn] la
- * mide con las mismas tipografías que la tarjeta, así que el alto sigue la escala
- * de fuente. Al cambiar el relleno, las separaciones o las tipografías del
- * contenido, cambiarlos aquí.
+ * Plantilla invisible de una tarjeta completa con perfil: relleno superior,
+ * nombre (dos líneas en móvil, una en tableta, ambos a 16 sp medio), cifras,
+ * una fila de etiquetas, aire sobre la banda y banda del miniperfil.
  */
 @Composable
 private fun RaceCardHeightTemplate(isPhone: Boolean) {
     Column(Modifier.clearAndSetSemantics { }) {
-        Column(Modifier.padding(top = if (isPhone) 14.dp else 16.dp, bottom = 12.dp)) {
+        Column(Modifier.padding(top = if (isPhone) 12.dp else 16.dp, bottom = if (isPhone) 6.dp else 8.dp)) {
             Box(Modifier.heightIn(min = RaceNameRowMinHeight), contentAlignment = Alignment.CenterStart) {
-                Text("Ag", style = CCText.S16, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(
+                    if (isPhone) "Ag\nAg" else "Ag",
+                    style = CCText.S16.copy(lineHeight = 20.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = if (isPhone) 2 else 1,
+                )
             }
             Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.size(14.dp))
-                Text("Ag", style = CCText.S13, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-            Spacer(Modifier.height(6.dp))
+            Text("Ag", style = CCText.S14, maxLines = 1)
+            Spacer(Modifier.height(if (isPhone) 5.dp else 6.dp))
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.size(12.dp))
                 Text("Ag", style = CCText.S12, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
-        Spacer(Modifier.height(if (isPhone) 36.dp else 58.dp))
+        Spacer(Modifier.height(if (isPhone) 40.dp else 58.dp))
     }
 }
 
@@ -1104,54 +1175,206 @@ private object RaceCardMinHeightPolicy : MultiContentMeasurePolicy {
         measurables[1].maxOfOrNull { it.maxIntrinsicWidth(height) } ?: 0
 }
 
-/** Columna izquierda: logotipo en caja de lista con la bandera debajo; sin
- *  logotipo, solo la bandera (`cardLogoHtml` de la web). */
+/** Columna izquierda: logotipo 36 dp; en CN sin logotipo, bandera 28×21. */
 @Composable
 private fun RaceIdentityColumn(logoUrl: String?, countryCode: String?, placeholder: Boolean = false) {
     // Sin logo, el hueco de la marca salvo en los Campeonatos Nacionales.
     val hasLogo = !logoUrl.isNullOrBlank() || placeholder
     if (!hasLogo && countryCode == null) return
-    Column(
-        modifier = Modifier.width(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    Box(
+        modifier = Modifier.size(36.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        if (hasLogo) RaceLogo(logoUrl, size = 32.dp, placeholder = placeholder)
-        if (countryCode != null) CountryFlag(countryCode = countryCode, outlined = true)
+        if (hasLogo) {
+            RaceLogo(logoUrl, size = 36.dp, placeholder = placeholder)
+        } else if (countryCode != null) {
+            CountryFlag(countryCode = countryCode, height = 21.dp, outlined = true)
+        }
     }
 }
 
-/** Nombre de la carrera en una línea; se recorta con puntos suspensivos. */
+/**
+ * Nombre de la carrera en hasta dos líneas (16 sp medio en todos los anchos),
+ * con la bandera en línea, la categoría, el botón de competición y ♀ fluyendo
+ * tras la última palabra o cayendo a la línea siguiente si no caben.
+ */
 @Composable
-private fun RaceNameRow(name: String, category: String?, onShowCompetition: (() -> Unit)?, showFemale: Boolean) {
-    Row(
-        modifier = Modifier.heightIn(min = RaceNameRowMinHeight),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = name,
-            modifier = Modifier.weight(1f, fill = false),
-            style = CCText.S16,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // La categoría califica a la carrera: junto al nombre, antes del acceso
-        // a la competición (paridad con la web).
-        CategoryBadge(category = category, height = 20.dp)
-        if (onShowCompetition != null) {
-            RaceCompetitionButton(LocaleHolder.t("Ver competición", "View race"), onShowCompetition)
+private fun RaceNameRow(
+    name: String,
+    category: String?,
+    onShowCompetition: (() -> Unit)?,
+    showFemale: Boolean,
+    isPhone: Boolean,
+    flagCountryCode: String? = null,
+) {
+    val titleStyle = CCText.S16.copy(fontWeight = FontWeight.SemiBold, lineHeight = 20.sp)
+    val textMeasurer = rememberTextMeasurer()
+    val hasBadges = flagCountryCode != null || !category.isNullOrBlank() || onShowCompetition != null || showFemale
+    val policy = remember(name, titleStyle, hasBadges, textMeasurer) {
+        RaceNameInlinePolicy(name, titleStyle, maxLines = 2, hasBadges = hasBadges, textMeasurer = textMeasurer)
+    }
+    Layout(
+        contents = listOf(
+            {
+                Text(
+                    text = name,
+                    style = titleStyle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            {
+                if (hasBadges) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (flagCountryCode != null) {
+                            CountryFlag(countryCode = flagCountryCode, height = 12.dp, outlined = true)
+                        }
+                        // La categoría califica a la carrera: junto al nombre, antes del
+                        // acceso a la competición (paridad con la web).
+                        CategoryBadge(category = category, height = 20.dp)
+                        if (onShowCompetition != null) {
+                            RaceCompetitionButton(LocaleHolder.t("Ver competición", "View race"), onShowCompetition)
+                        }
+                        if (showFemale) {
+                            FemaleBadge()
+                        }
+                    }
+                }
+            },
+        ),
+        measurePolicy = policy,
+    )
+}
+
+/**
+ * Coloca los badges del título tras el final de la última línea si caben en el
+ * ancho disponible, o al inicio de la línea siguiente si no caben (mismo flujo
+ * que `RaceNameInlineLayout` en iOS y `.race-card__name-tail` en la web).
+ */
+private class RaceNameInlinePolicy(
+    private val title: String,
+    private val style: TextStyle,
+    private val maxLines: Int,
+    private val hasBadges: Boolean,
+    private val textMeasurer: TextMeasurer,
+) : MultiContentMeasurePolicy {
+    private val badgeGap = 5.dp
+    private val wrapGap = 2.dp
+
+    override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
+        val (textItems, badgeItems) = measurables
+        val badges = badgeItems.map { it.measure(Constraints()) }
+        val badgesW = badges.maxOfOrNull { it.width } ?: 0
+        val badgesH = badges.maxOfOrNull { it.height } ?: 0
+        val gapPx = badgeGap.roundToPx()
+        val wrapPx = wrapGap.roundToPx()
+        val minH = RaceNameRowMinHeight.roundToPx()
+
+        if (!constraints.hasBoundedWidth) {
+            val texts = textItems.map { it.measure(Constraints()) }
+            val textW = texts.maxOfOrNull { it.width } ?: 0
+            val textH = texts.maxOfOrNull { it.height } ?: 0
+            val totalH = maxOf(minH, textH, badgesH)
+            val bx = textW + if (hasBadges && badgesW > 0) gapPx else 0
+            return layout((bx + badgesW).coerceIn(constraints.minWidth, constraints.maxWidth), totalH) {
+                texts.forEach { it.placeRelative(0, (totalH - it.height) / 2) }
+                badges.forEach { it.placeRelative(bx, (totalH - it.height) / 2) }
+            }
         }
-        if (showFemale) {
-            val femaleCd = stringResource(R.string.season_female_indicator_cd)
-            Text(
-                text = "♀",
-                style = CCText.S13,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { contentDescription = femaleCd },
-            )
+
+        val width = constraints.maxWidth
+        val texts = textItems.map { it.measure(Constraints(maxWidth = width)) }
+        val textH = texts.maxOfOrNull { it.height } ?: 0
+        if (!hasBadges || badgesW == 0) {
+            val totalH = maxOf(minH, textH)
+            return layout(width, totalH) {
+                texts.forEach { it.placeRelative(0, if (textH < totalH) (totalH - textH) / 2 else 0) }
+            }
+        }
+
+        val measured = textMeasurer.measure(
+            text = AnnotatedString(title),
+            style = style,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            constraints = Constraints(maxWidth = width),
+        )
+        val lastLine = (measured.lineCount - 1).coerceAtLeast(0)
+        val lastRight = ceil(measured.getLineRight(lastLine)).toInt()
+        val fitsInline = !measured.hasVisualOverflow && (lastRight + gapPx + badgesW) <= width
+
+        return if (fitsInline) {
+            val totalH = maxOf(minH, textH)
+            val textY = if (measured.lineCount == 1) (totalH - textH) / 2 else 0
+            val lastTop = textY + measured.getLineTop(lastLine).roundToInt()
+            val lastH = (measured.getLineBottom(lastLine) - measured.getLineTop(lastLine)).roundToInt()
+            val badgeY = (lastTop + (lastH - badgesH) / 2).coerceAtLeast(0)
+            val finalH = maxOf(totalH, badgeY + badgesH)
+            layout(width, finalH) {
+                texts.forEach { it.placeRelative(0, textY) }
+                badges.forEach { it.placeRelative(lastRight + gapPx, badgeY) }
+            }
+        } else {
+            val badgeY = textH + wrapPx
+            val finalH = maxOf(minH, badgeY + badgesH)
+            layout(width, finalH) {
+                texts.forEach { it.placeRelative(0, 0) }
+                badges.forEach { it.placeRelative(0, badgeY) }
+            }
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<List<IntrinsicMeasurable>>, width: Int): Int =
+        computeIntrinsicHeight(measurables, width)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<List<IntrinsicMeasurable>>, width: Int): Int =
+        computeIntrinsicHeight(measurables, width)
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<List<IntrinsicMeasurable>>, height: Int): Int {
+        val (textItems, badgeItems) = measurables
+        return maxOf(
+            textItems.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0,
+            badgeItems.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0,
+        )
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<List<IntrinsicMeasurable>>, height: Int): Int {
+        val (textItems, badgeItems) = measurables
+        val tw = textItems.maxOfOrNull { it.maxIntrinsicWidth(height) } ?: 0
+        val bw = badgeItems.maxOfOrNull { it.maxIntrinsicWidth(height) } ?: 0
+        return tw + if (hasBadges && bw > 0) badgeGap.roundToPx() + bw else 0
+    }
+
+    private fun IntrinsicMeasureScope.computeIntrinsicHeight(
+        measurables: List<List<IntrinsicMeasurable>>,
+        width: Int,
+    ): Int {
+        val (_, badgeItems) = measurables
+        val minH = RaceNameRowMinHeight.roundToPx()
+        val safeW = width.coerceAtLeast(1)
+        val measured = textMeasurer.measure(
+            text = AnnotatedString(title),
+            style = style,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            constraints = Constraints(maxWidth = safeW),
+        )
+        val textH = measured.size.height
+        if (!hasBadges) return maxOf(minH, textH)
+        val badgesW = badgeItems.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+        val badgesH = badgeItems.maxOfOrNull { it.maxIntrinsicHeight(badgesW.coerceAtLeast(1)) } ?: 0
+        if (badgesW == 0) return maxOf(minH, textH)
+        val lastLine = (measured.lineCount - 1).coerceAtLeast(0)
+        val lastRight = ceil(measured.getLineRight(lastLine)).toInt()
+        val fitsInline = !measured.hasVisualOverflow && (lastRight + badgeGap.roundToPx() + badgesW) <= safeW
+        return if (fitsInline) {
+            maxOf(minH, textH, badgesH)
+        } else {
+            maxOf(minH, textH + wrapGap.roundToPx() + badgesH)
         }
     }
 }

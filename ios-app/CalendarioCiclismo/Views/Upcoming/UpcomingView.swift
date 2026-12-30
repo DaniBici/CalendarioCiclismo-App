@@ -11,7 +11,7 @@ struct UpcomingView: View {
     let onSelectDiscipline: (HomeDiscipline) -> Void
     let onSelectToday: (_ dateKey: String?) -> Void
     let onOpenCalendar: () -> Void
-    let onOpenResults: () -> Void
+    let onOpenResults: (HomeDiscipline) -> Void
     let onNavigateCx: (CxDestination) -> Void
     let onNavigateRoad: (DeepLinkDestination) -> Void
 
@@ -29,6 +29,8 @@ struct UpcomingView: View {
     @State private var safariURL: URL?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var isPhone: Bool { horizontalSizeClass != .regular }
 
     private var isWide: Bool {
         AdaptiveLayoutPolicy.feedColumns(width: contentWidth, isRegular: horizontalSizeClass == .regular) > 1
@@ -198,7 +200,7 @@ struct UpcomingView: View {
                     }
                 }
                 .padding(.horizontal, AppTheme.Layout.pageSide)
-                .padding(.top, 16)
+                .padding(.top, AppTheme.Layout.pageTop)
                 .padding(.bottom, 28)
             }
             .id(discipline)
@@ -233,35 +235,64 @@ struct UpcomingView: View {
                             : locale.t("Esta semana", "This week"),
                         isFirst: true
                     )
-                    ForEach(Array(sections.week.enumerated()), id: \.element.id) { idx, day in
-                        dayHeader(dateKey: day.date, isFirstDay: idx == 0)
-                        cardsGrid(day.cards) { race in
-                            cxCard(
-                                race,
-                                countdown: UpcomingLogic.underwayText(startDateKey: UpcomingLogic.cxSpan(race).start, todayKey: viewModel.todayKey),
-                                underway: UpcomingLogic.isUnderway(startDateKey: UpcomingLogic.cxSpan(race).start, todayKey: viewModel.todayKey)
-                            )
-                        }
-                        if !day.grouped.isEmpty {
-                            GroupedRacesLine(
-                                countLabel: day.grouped.count == 1
-                                    ? locale.t("1 prueba nacional más", "1 more national race")
-                                    : locale.t("\(day.grouped.count) pruebas nacionales más", "\(day.grouped.count) more national races"),
-                                items: day.grouped.map { race in
-                                    GroupedRaceItem(
-                                        id: race.id,
-                                        name: CyclocrossPresentation.name(race),
-                                        clickable: UpcomingLogic.cxHasInfo(race)
-                                    )
-                                },
-                                onTapCount: { onSelectToday(day.date) },
-                                onTapRace: { id in
-                                    if let race = day.grouped.first(where: { $0.id == id }) {
-                                        openCxRace(race, anchor: "programme")
+                    if isWide {
+                        continuousWeekGrid(
+                            sections.week,
+                            card: { day, race in
+                                cxCard(
+                                    race,
+                                    countdown: UpcomingLogic.underwayText(startDateKey: UpcomingLogic.cxSpan(race).start, todayKey: viewModel.todayKey),
+                                    underway: UpcomingLogic.isUnderway(startDateKey: UpcomingLogic.cxSpan(race).start, todayKey: viewModel.todayKey)
+                                )
+                            },
+                            groupedLine: { day in
+                                GroupedRacesLine(
+                                    countLabel: UpcomingLogic.cxGroupedLabel(day.grouped),
+                                    items: day.grouped.map { race in
+                                        GroupedRaceItem(
+                                            id: race.id,
+                                            name: CyclocrossPresentation.name(race),
+                                            clickable: UpcomingLogic.cxHasInfo(race)
+                                        )
+                                    },
+                                    onTapCount: { onSelectToday(day.date) },
+                                    onTapRace: { id in
+                                        if let race = day.grouped.first(where: { $0.id == id }) {
+                                            openCxRace(race, anchor: "programme")
+                                        }
                                     }
-                                }
-                            )
-                            .padding(.top, 8)
+                                )
+                            }
+                        )
+                    } else {
+                        ForEach(Array(sections.week.enumerated()), id: \.element.id) { idx, day in
+                            dayHeader(dateKey: day.date, isFirstDay: idx == 0)
+                            cardsGrid(day.cards) { race in
+                                cxCard(
+                                    race,
+                                    countdown: UpcomingLogic.underwayText(startDateKey: UpcomingLogic.cxSpan(race).start, todayKey: viewModel.todayKey),
+                                    underway: UpcomingLogic.isUnderway(startDateKey: UpcomingLogic.cxSpan(race).start, todayKey: viewModel.todayKey)
+                                )
+                            }
+                            if !day.grouped.isEmpty {
+                                GroupedRacesLine(
+                                    countLabel: UpcomingLogic.cxGroupedLabel(day.grouped),
+                                    items: day.grouped.map { race in
+                                        GroupedRaceItem(
+                                            id: race.id,
+                                            name: CyclocrossPresentation.name(race),
+                                            clickable: UpcomingLogic.cxHasInfo(race)
+                                        )
+                                    },
+                                    onTapCount: { onSelectToday(day.date) },
+                                    onTapRace: { id in
+                                        if let race = day.grouped.first(where: { $0.id == id }) {
+                                            openCxRace(race, anchor: "programme")
+                                        }
+                                    }
+                                )
+                                .padding(.top, 8)
+                            }
                         }
                     }
                 }
@@ -273,6 +304,25 @@ struct UpcomingView: View {
                             featureHeader(span)
                             cardsGrid(sections.later.feature) { race in
                                 cxCard(race, countdown: nil, showSpan: !span.range)
+                            }
+                            if !sections.later.featureGrouped.isEmpty {
+                                GroupedRacesLine(
+                                    countLabel: UpcomingLogic.cxGroupedLabel(sections.later.featureGrouped),
+                                    items: sections.later.featureGrouped.map { race in
+                                        GroupedRaceItem(
+                                            id: race.id,
+                                            name: CyclocrossPresentation.name(race),
+                                            clickable: UpcomingLogic.cxHasInfo(race)
+                                        )
+                                    },
+                                    onTapCount: { onSelectToday(span.start) },
+                                    onTapRace: { id in
+                                        if let race = sections.later.featureGrouped.first(where: { $0.id == id }) {
+                                            openCxRace(race, anchor: "programme")
+                                        }
+                                    }
+                                )
+                                .padding(.top, 8)
                             }
                         }
                         .padding(.bottom, sections.later.rows.isEmpty ? 0 : 12)
@@ -299,7 +349,7 @@ struct UpcomingView: View {
                         }
                     }
                     bandFooterButton(locale.t("Todos los resultados", "All results")) {
-                        onOpenResults()
+                        onOpenResults(.cyclocross)
                     }
                 }
             }
@@ -330,37 +380,68 @@ struct UpcomingView: View {
                             : locale.t("Esta semana", "This week"),
                         isFirst: true
                     )
-                    ForEach(Array(sections.week.enumerated()), id: \.element.id) { idx, day in
-                        dayHeader(dateKey: day.date, isFirstDay: idx == 0)
-                        cardsGrid(day.cards) { event in
-                            roadCard(
-                                event,
-                                countdown: nil,
-                                underway: UpcomingLogic.isUnderway(startDateKey: event.startDate, todayKey: viewModel.todayKey),
-                                dateKey: day.date
-                            )
-                        }
-                        if !day.grouped.isEmpty {
-                            GroupedRacesLine(
-                                countLabel: day.grouped.count == 1
-                                    ? locale.t("1 prueba más", "1 more race")
-                                    : locale.t("\(day.grouped.count) pruebas más", "\(day.grouped.count) more races"),
-                                items: day.grouped.map { event in
-                                    GroupedRaceItem(
-                                        id: event.id,
-                                        name: event.localizedName,
-                                        clickable: event.isGroup || UpcomingLogic.roadHasInfo(event)
-                                    )
-                                },
-                                onTapCount: { onSelectToday(day.date) },
-                                onTapRace: { id in
-                                    if let event = day.grouped.first(where: { $0.id == id }) {
-                                        // Un campeonato agrupado lleva al día en Hoy, donde están todas sus pruebas.
-                                        if event.isGroup { onSelectToday(day.date) } else { openRoadRace(event) }
+                    if isWide {
+                        continuousWeekGrid(
+                            sections.week,
+                            card: { day, event in
+                                roadCard(
+                                    event,
+                                    countdown: nil,
+                                    underway: UpcomingLogic.isUnderway(startDateKey: event.startDate, todayKey: viewModel.todayKey),
+                                    dateKey: day.date
+                                )
+                            },
+                            groupedLine: { day in
+                                GroupedRacesLine(
+                                    countLabel: UpcomingLogic.roadGroupedLabel(day.grouped),
+                                    items: day.grouped.map { event in
+                                        GroupedRaceItem(
+                                            id: event.id,
+                                            name: event.localizedName,
+                                            clickable: event.isGroup || UpcomingLogic.roadHasInfo(event)
+                                        )
+                                    },
+                                    onTapCount: { onSelectToday(day.date) },
+                                    onTapRace: { id in
+                                        if let event = day.grouped.first(where: { $0.id == id }) {
+                                            // Un campeonato agrupado lleva al día en Hoy, donde están todas sus pruebas.
+                                            if event.isGroup { onSelectToday(day.date) } else { openRoadRace(event) }
+                                        }
                                     }
-                                }
-                            )
-                            .padding(.top, 8)
+                                )
+                            }
+                        )
+                    } else {
+                        ForEach(Array(sections.week.enumerated()), id: \.element.id) { idx, day in
+                            dayHeader(dateKey: day.date, isFirstDay: idx == 0)
+                            cardsGrid(day.cards) { event in
+                                roadCard(
+                                    event,
+                                    countdown: nil,
+                                    underway: UpcomingLogic.isUnderway(startDateKey: event.startDate, todayKey: viewModel.todayKey),
+                                    dateKey: day.date
+                                )
+                            }
+                            if !day.grouped.isEmpty {
+                                GroupedRacesLine(
+                                    countLabel: UpcomingLogic.roadGroupedLabel(day.grouped),
+                                    items: day.grouped.map { event in
+                                        GroupedRaceItem(
+                                            id: event.id,
+                                            name: event.localizedName,
+                                            clickable: event.isGroup || UpcomingLogic.roadHasInfo(event)
+                                        )
+                                    },
+                                    onTapCount: { onSelectToday(day.date) },
+                                    onTapRace: { id in
+                                        if let event = day.grouped.first(where: { $0.id == id }) {
+                                            // Un campeonato agrupado lleva al día en Hoy, donde están todas sus pruebas.
+                                            if event.isGroup { onSelectToday(day.date) } else { openRoadRace(event) }
+                                        }
+                                    }
+                                )
+                                .padding(.top, 8)
+                            }
                         }
                     }
                 }
@@ -372,6 +453,25 @@ struct UpcomingView: View {
                             featureHeader(span)
                             cardsGrid(sections.later.feature) { event in
                                 roadCard(event, countdown: nil, showSpan: !span.range)
+                            }
+                            if !sections.later.featureGrouped.isEmpty {
+                                GroupedRacesLine(
+                                    countLabel: UpcomingLogic.roadGroupedLabel(sections.later.featureGrouped),
+                                    items: sections.later.featureGrouped.map { event in
+                                        GroupedRaceItem(
+                                            id: event.id,
+                                            name: event.localizedName,
+                                            clickable: event.isGroup || UpcomingLogic.roadHasInfo(event)
+                                        )
+                                    },
+                                    onTapCount: { onSelectToday(span.start) },
+                                    onTapRace: { id in
+                                        if let event = sections.later.featureGrouped.first(where: { $0.id == id }) {
+                                            if event.isGroup { onSelectToday(span.start) } else { openRoadRace(event) }
+                                        }
+                                    }
+                                )
+                                .padding(.top, 8)
                             }
                         }
                         .padding(.bottom, sections.later.rows.isEmpty ? 0 : 12)
@@ -398,7 +498,7 @@ struct UpcomingView: View {
                         }
                     }
                     bandFooterButton(locale.t("Todos los resultados", "All results")) {
-                        onOpenResults()
+                        onOpenResults(.road)
                     }
                 }
             }
@@ -418,7 +518,7 @@ struct UpcomingView: View {
                 Spacer().frame(height: 12)
             }
             Text(title)
-                .ccFont(.s20, weight: .semibold)
+                .ccFont(.s20, weight: .bold)
                 .foregroundStyle(AppTheme.textPrimary)
                 .padding(.bottom, 6)
                 .accessibilityAddTraits(.isHeader)
@@ -434,12 +534,14 @@ struct UpcomingView: View {
 
         return HStack(spacing: 6) {
             Text(primary)
-                .ccFont(.s13, weight: .semibold)
+                .ccFont(.s14, weight: .semibold)
                 .foregroundStyle(isToday ? AppTheme.accentText : AppTheme.textPrimary)
+                .lineLimit(1)
             MetaSeparatorView()
             Text(secondary)
-                .ccFont(.s13, weight: .semibold)
+                .ccFont(.s14, weight: .semibold)
                 .foregroundStyle(AppTheme.textMuted)
+                .lineLimit(1)
         }
         .padding(.top, isFirstDay ? 4 : 18)
         .padding(.bottom, 6)
@@ -451,11 +553,11 @@ struct UpcomingView: View {
     private func featureHeader(_ span: UpcomingLogic.FeatureSpan) -> some View {
         HStack(spacing: 6) {
             Text(UpcomingLogic.featureDate(start: span.start, end: span.end))
-                .ccFont(.s13, weight: .semibold)
+                .ccFont(.s14, weight: .semibold)
                 .foregroundStyle(AppTheme.textPrimary)
             MetaSeparatorView()
             Text(UpcomingLogic.whenText(dateKey: span.start, todayKey: viewModel.todayKey))
-                .ccFont(.s13, weight: .semibold)
+                .ccFont(.s14, weight: .semibold)
                 .foregroundStyle(AppTheme.textMuted)
         }
         .padding(.top, 4)
@@ -471,25 +573,94 @@ struct UpcomingView: View {
         _ items: [Item],
         @ViewBuilder card: @escaping (Item) -> Card
     ) -> some View {
-        if isWide && items.count > 1 {
-            let rows = AdaptiveLayoutPolicy.rows(items, columns: 2)
-            LazyVStack(spacing: 12) {
-                ForEach(rows) { row in
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(row.items) { item in
-                            card(item)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        StrictAdaptiveGrid(items: items, columns: isWide ? 2 : 1) { item in
+            card(item)
+        }
+    }
+
+    private struct WeekGridSlot<Item: Identifiable>: Identifiable {
+        let id: String
+        let day: UpcomingDaySection<Item>
+        let item: Item
+        let isFirstInDay: Bool
+    }
+
+    private struct WeekGridRow<Item: Identifiable>: Identifiable {
+        let id: String
+        let slots: [WeekGridSlot<Item>]
+        let groupedDay: UpcomingDaySection<Item>?
+    }
+
+    private func weekGridRows<Item: Identifiable>(_ days: [UpcomingDaySection<Item>]) -> [WeekGridRow<Item>] {
+        var rows: [WeekGridRow<Item>] = []
+        var pending: [WeekGridSlot<Item>] = []
+        func flush(grouped: UpcomingDaySection<Item>?) {
+            guard !pending.isEmpty else { return }
+            let id = pending.map(\.id).joined(separator: "|")
+            rows.append(WeekGridRow(id: id, slots: pending, groupedDay: grouped))
+            pending.removeAll(keepingCapacity: true)
+        }
+        for day in days {
+            if day.cards.isEmpty {
+                flush(grouped: nil)
+                if !day.grouped.isEmpty {
+                    rows.append(WeekGridRow(id: "grp-\(day.date)", slots: [], groupedDay: day))
+                }
+                continue
+            }
+            for (idx, item) in day.cards.enumerated() {
+                pending.append(WeekGridSlot(id: "\(day.date)-\(item.id)", day: day, item: item, isFirstInDay: idx == 0))
+                let isLastWithGrouped = idx == day.cards.count - 1 && !day.grouped.isEmpty
+                if pending.count == 2 || isLastWithGrouped {
+                    flush(grouped: isLastWithGrouped ? day : nil)
+                }
+            }
+        }
+        flush(grouped: nil)
+        return rows
+    }
+
+    /// Rejilla continua de 2 columnas para «Esta semana» en iPad/ancho regular:
+    /// los días fluyen en pares rellenando huecos libres con el día siguiente,
+    /// con cabeceras alineadas, la misma altura en cada pareja y tope del 50 %
+    /// si queda una tarjeta impar (espejo exacto de Web y Android).
+    @ViewBuilder
+    private func continuousWeekGrid<Item: Identifiable, Card: View, Grouped: View>(
+        _ days: [UpcomingDaySection<Item>],
+        @ViewBuilder card: @escaping (UpcomingDaySection<Item>, Item) -> Card,
+        @ViewBuilder groupedLine: @escaping (UpcomingDaySection<Item>) -> Grouped
+    ) -> some View {
+        let rows = weekGridRows(days)
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { rowIndex, row in
+                if !row.slots.isEmpty {
+                    HStack(alignment: .top, spacing: AdaptiveLayoutPolicy.spacing) {
+                        ForEach(Array(row.slots.enumerated()), id: \.element.id) { colIndex, slot in
+                            let showHeader = slot.isFirstInDay || colIndex == 0
+                            VStack(alignment: .leading, spacing: 0) {
+                                dayHeader(dateKey: slot.day.date, isFirstDay: rowIndex == 0)
+                                    .opacity(showHeader ? 1 : 0)
+                                    .accessibilityHidden(!showHeader)
+                                card(slot.day, slot.item)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         }
-                        if row.items.count < 2 {
-                            Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                        if row.slots.count < 2 {
+                            Color.clear
+                                .frame(maxWidth: .infinity, maxHeight: 0)
+                                .accessibilityHidden(true)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-        } else {
-            LazyVStack(spacing: 12) {
-                ForEach(items) { item in card(item) }
+                if let groupedDay = row.groupedDay {
+                    if row.slots.isEmpty {
+                        dayHeader(dateKey: groupedDay.date, isFirstDay: rowIndex == 0)
+                    }
+                    groupedLine(groupedDay)
+                        .padding(.top, 8)
+                }
             }
         }
     }
@@ -540,15 +711,15 @@ struct UpcomingView: View {
         )
         let clickable = UpcomingLogic.cxHasInfo(race)
 
-        return HStack(alignment: .center, spacing: 12) {
-            cardLogoBlock(
-                logoUrl: logoUrl,
-                countryCode: race.countryCode,
-                flagIsLogo: flagIsLogo,
-                showsFlag: !(race.countryCode ?? "").isEmpty
-            )
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                cardLogoBlock(
+                    logoUrl: logoUrl,
+                    countryCode: race.countryCode,
+                    flagIsLogo: flagIsLogo,
+                    showsFlag: !(race.countryCode ?? "").isEmpty
+                )
 
-            VStack(alignment: .leading, spacing: 4) {
                 tappableIf(clickable, action: { openCxRace(race, anchor: "programme") }) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
@@ -557,34 +728,38 @@ struct UpcomingView: View {
                                 .foregroundStyle(AppTheme.textPrimary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
+                            if !flagIsLogo, !(race.countryCode ?? "").isEmpty {
+                                CountryFlag(countryCode: race.countryCode, width: 16, outlined: true)
+                                    .fixedSize()
+                                    .accessibilityHidden(true)
+                            }
                             CategoryBadge(category: badge, height: 20)
                                 .fixedSize()
                             Spacer(minLength: 0)
                         }
                         if let sub = cxSubLine(race, countdown: countdown, underway: underway, showSpan: showSpan) {
                             sub
-                                .ccFont(.s13)
+                                .ccFont(.s14)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+            }
 
-                if !materials.isEmpty {
-                    FlowLayout(spacing: 6) {
-                        ForEach(materials) { material in
-                            materialButton(material, clickable: clickable) {
-                                openCxMaterial(race, kind: material.kind)
-                            }
+            if !materials.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(materials) { material in
+                        materialButton(material, clickable: clickable) {
+                            openCxMaterial(race, kind: material.kind)
                         }
                     }
-                    .padding(.top, 2)
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 12)
+        .padding(.horizontal, isPhone ? 16 : 20)
+        .padding(.vertical, isPhone ? 12 : 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ccCardSurface()
     }
@@ -596,15 +771,10 @@ struct UpcomingView: View {
                 ? (tournament.nameEn?.isEmpty == false ? tournament.nameEn! : tournament.name)
                 : tournament.name
             let tName = isWide ? fullName : (UpcomingLogic.shortTournamentName(tournament) ?? fullName)
-            var tText = Text(verbatim: tName)
-                .fontWeight(.semibold)
-                .foregroundStyle(AppTheme.textPrimary)
+            parts.append(Text(verbatim: tName).fontWeight(.semibold).foregroundStyle(AppTheme.textPrimary))
             if let round = viewModel.cxRounds[race.id] {
-                tText = tText + Text(verbatim: " (\(round.n)/\(round.total))")
-                    .fontWeight(.regular)
-                    .foregroundStyle(AppTheme.textMuted)
+                parts.append(Text(verbatim: "\(round.n)/\(round.total)").fontWeight(.semibold).foregroundStyle(AppTheme.textMuted))
             }
-            parts.append(tText)
         }
         if let venue = CyclocrossPresentation.venueLabel(race) {
             parts.append(Text(verbatim: venue).foregroundStyle(AppTheme.textMuted))
@@ -636,7 +806,13 @@ struct UpcomingView: View {
         let flagIsLogo = UpcomingLogic.roadFlagIsLogo(event)
         let showsFlag = UpcomingLogic.roadShowsFlag(event)
         let materials = event.isGroup ? [] : UpcomingLogic.withUnderwayResults(
-            UpcomingLogic.roadMaterials(event, coverage: roadCoverage(event), todayKey: viewModel.todayKey),
+            UpcomingLogic.roadMaterials(
+                event,
+                coverage: roadCoverage(event),
+                resultDayIds: viewModel.roadResultDayIds,
+                videoDayIds: viewModel.roadVideoDayIds,
+                todayKey: viewModel.todayKey
+            ),
             underway: underway,
             // Con ficha: sin jornadas, la tarjeta abre la lista y no hay Resultados.
             hasInfo: !event.days.isEmpty,
@@ -644,21 +820,20 @@ struct UpcomingView: View {
             standings: roadStandings(event)
         )
         let femaleMark = UpcomingLogic.roadNeedsFemaleMark(event, femaleOnlyFilter: filterStore.road.femaleOnly)
-        let badgeLabel: String? = event.uciCategory.map { femaleMark ? "\($0) ♀" : $0 }
         let isGroup = event.isGroup
         let expanded = expandedRoadGroups.contains(event.id)
         let clickable = isGroup || UpcomingLogic.roadHasInfo(event)
 
         return VStack(alignment: .leading, spacing: 0) {
-        HStack(alignment: .center, spacing: 12) {
-            cardLogoBlock(
-                logoUrl: event.logoUrl,
-                countryCode: event.countryCode,
-                flagIsLogo: flagIsLogo,
-                showsFlag: showsFlag
-            )
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                cardLogoBlock(
+                    logoUrl: event.logoUrl,
+                    countryCode: event.countryCode,
+                    flagIsLogo: flagIsLogo,
+                    showsFlag: showsFlag
+                )
 
-            VStack(alignment: .leading, spacing: 4) {
                 tappableIf(clickable, action: { if isGroup { toggleRoadGroup(event) } else { openRoadRace(event) } }) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
@@ -667,43 +842,48 @@ struct UpcomingView: View {
                                 .foregroundStyle(AppTheme.textPrimary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
-                            CategoryBadge(category: badgeLabel, height: 20)
+                            if !flagIsLogo && showsFlag && !(event.countryCode ?? "").isEmpty {
+                                CountryFlag(countryCode: event.countryCode, width: 16, outlined: true)
+                                    .fixedSize()
+                                    .accessibilityHidden(true)
+                            }
+                            CategoryBadge(category: event.uciCategory, height: 20)
                                 .fixedSize()
+                            if femaleMark { FemaleBadge(height: 20) }
                             if isGroup { roadGroupChevron(expanded) }
                             Spacer(minLength: 0)
                         }
                         if let sub = roadSubLine(event, countdown: countdown, dateKey: dateKey, showSpan: showSpan) {
                             sub
-                                .ccFont(.s13)
+                                .ccFont(.s14)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+            }
 
-                if !materials.isEmpty {
-                    FlowLayout(spacing: 6) {
-                        ForEach(materials) { material in
-                            materialButton(material, clickable: clickable) {
-                                openRoadMaterial(event, kind: material.kind)
-                            }
+            if !materials.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(materials) { material in
+                        materialButton(material, clickable: clickable) {
+                            openRoadMaterial(event, kind: material.kind)
                         }
                     }
-                    .padding(.top, 2)
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 12)
+        .padding(.horizontal, isPhone ? 16 : 20)
+        .padding(.vertical, isPhone ? 12 : 16)
         if isGroup && expanded { roadGroupMembers(event, recent: false) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ccCardSurface()
     }
 
-    /// Bajo la cabecera de un día (`dateKey`), la etapa de ese día («Etapa 3», «Etapa 3A/3B», «Prólogo», «Descanso»);
-    /// sin día (la destacada de «Más adelante») o sin jornada numerada ese día, el recuento de etapas.
+    /// Bajo la cabecera de hoy (`dateKey == viewModel.todayKey`), la etapa de ese día («Etapa 3», «Etapa 3A/3B», «Prólogo», «Descanso»);
+    /// en días futuros, sin día (la destacada de «Más adelante») o sin jornada numerada ese día, el recuento de etapas.
     private func roadSubLine(_ event: UpcomingRoadEvent, countdown: String?, dateKey: String? = nil, showSpan: Bool = true) -> Text? {
         var parts: [Text] = []
         let spanLabel = showSpan ? UpcomingLogic.spanText(start: event.startDate, end: event.endDate) : ""
@@ -712,8 +892,14 @@ struct UpcomingView: View {
         }
         let stageCount = event.liveDays.count
         if event.isStageRace && stageCount > 0 {
+            let dayStages: UpcomingLogic.RoadDayStages
+            if let dateKey, dateKey == viewModel.todayKey {
+                dayStages = UpcomingLogic.roadStagesOnDate(event, dateKey: dateKey)
+            } else {
+                dayStages = .count
+            }
             let label: String
-            switch dateKey.map({ UpcomingLogic.roadStagesOnDate(event, dateKey: $0) }) ?? .count {
+            switch dayStages {
             case .rest:
                 label = locale.t("Descanso", "Rest day")
             case .stages(let list):
@@ -750,7 +936,7 @@ struct UpcomingView: View {
             if isWide {
                 HStack(alignment: .center, spacing: 10) {
                     Text(UpcomingLogic.rowDate(start: span.start, end: span.end))
-                        .ccFont(.s13, weight: .semibold)
+                        .ccFont(.s14, weight: .semibold)
                         .foregroundStyle(AppTheme.textMuted)
                         .lineLimit(2)
                         .frame(width: 86, alignment: .leading)
@@ -768,12 +954,13 @@ struct UpcomingView: View {
                                 .fixedSize()
                             if let place = cxRowPlace(race, abbreviated: false) {
                                 place
-                                    .ccFont(.s13)
+                                    .ccFont(.s12)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                             }
                             if !flagIsLogo, !(race.countryCode ?? "").isEmpty {
                                 CountryFlag(countryCode: race.countryCode, width: 16, outlined: true)
+                                    .accessibilityHidden(true)
                             }
                             Spacer(minLength: 0)
                         }
@@ -789,7 +976,7 @@ struct UpcomingView: View {
                             .foregroundStyle(AppTheme.textMuted)
                             .monospacedDigit()
                             .lineLimit(1)
-                            .frame(width: 82, alignment: .trailing)
+                            .frame(width: 96, alignment: .trailing)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -798,7 +985,7 @@ struct UpcomingView: View {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(UpcomingLogic.rowDateShort(start: span.start, end: span.end))
-                            .ccFont(.s13, weight: .semibold)
+                            .ccFont(.s12, weight: .semibold)
                             .foregroundStyle(AppTheme.textMuted)
                             .lineLimit(2)
                         if !recent {
@@ -806,7 +993,7 @@ struct UpcomingView: View {
                                 .ccFont(.s12, weight: .regular)
                                 .foregroundStyle(AppTheme.textMuted)
                                 .monospacedDigit()
-                                .lineLimit(1)
+                                .lineLimit(2)
                         }
                     }
                     .frame(width: 71, alignment: .leading)
@@ -837,6 +1024,7 @@ struct UpcomingView: View {
                                     }
                                     if showEndFlag {
                                         CountryFlag(countryCode: race.countryCode, width: 15, outlined: true)
+                                            .accessibilityHidden(true)
                                     }
                                     Spacer(minLength: 0)
                                 }
@@ -867,13 +1055,10 @@ struct UpcomingView: View {
             let tName = abbreviated
                 ? (UpcomingLogic.shortTournamentName(tournament) ?? fullName)
                 : fullName
-            var tText = Text(verbatim: tName).foregroundStyle(AppTheme.textMuted)
+            parts.append(Text(verbatim: tName).foregroundStyle(AppTheme.textMuted))
             if let round = viewModel.cxRounds[race.id] {
-                tText = tText + Text(verbatim: " (\(round.n)/\(round.total))")
-                    .fontWeight(.regular)
-                    .foregroundStyle(AppTheme.textMuted)
+                parts.append(Text(verbatim: "\(round.n)/\(round.total)").fontWeight(.semibold).foregroundStyle(AppTheme.textMuted))
             }
-            parts.append(tText)
         }
         if let venue = CyclocrossPresentation.venueLabel(race) {
             parts.append(Text(verbatim: venue).foregroundStyle(AppTheme.textMuted))
@@ -890,18 +1075,28 @@ struct UpcomingView: View {
         let flagIsLogo = UpcomingLogic.roadFlagIsLogo(event)
         let showsFlag = UpcomingLogic.roadShowsFlag(event)
         let femaleMark = UpcomingLogic.roadNeedsFemaleMark(event, femaleOnlyFilter: filterStore.road.femaleOnly)
-        let badgeLabel: String? = event.uciCategory.map { femaleMark ? "\($0) ♀" : $0 }
         let clickable = isGroup || UpcomingLogic.roadHasInfo(event, recent: recent)
         let materials: [UpcomingMaterial] = isGroup ? [] : recent
             ? [UpcomingMaterial(kind: .results, label: locale.t("Resultados", "Results"))]
-            : UpcomingLogic.roadMaterials(event, coverage: roadCoverage(event), todayKey: viewModel.todayKey)
+            : UpcomingLogic.withUnderwayResults(
+                UpcomingLogic.roadMaterials(
+                    event,
+                    coverage: roadCoverage(event),
+                    resultDayIds: viewModel.roadResultDayIds,
+                    videoDayIds: viewModel.roadVideoDayIds,
+                    todayKey: viewModel.todayKey
+                ),
+                underway: false,
+                hasInfo: !event.days.isEmpty,
+                hasResults: viewModel.roadResultRaceIds.contains(event.race.id)
+            )
 
         return VStack(alignment: .leading, spacing: 0) {
         Group {
             if isWide {
                 HStack(alignment: .center, spacing: 10) {
                     Text(UpcomingLogic.rowDate(start: event.startDate, end: event.endDate))
-                        .ccFont(.s13, weight: .semibold)
+                        .ccFont(.s14, weight: .semibold)
                         .foregroundStyle(AppTheme.textMuted)
                         .lineLimit(2)
                         .frame(width: 86, alignment: .leading)
@@ -915,9 +1110,11 @@ struct UpcomingView: View {
                                 .foregroundStyle(AppTheme.textPrimary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
-                            if memberName == nil { CategoryBadge(category: badgeLabel, height: 18).fixedSize() }
+                            if memberName == nil { CategoryBadge(category: event.uciCategory, height: 18).fixedSize() }
+                            if memberName == nil && femaleMark { FemaleBadge(height: 18) }
                             if !flagIsLogo && showsFlag && memberName == nil {
                                 CountryFlag(countryCode: event.countryCode, width: 16, outlined: true)
+                                    .accessibilityHidden(true)
                             }
                             if isGroup { roadGroupChevron(expanded) }
                             Spacer(minLength: 0)
@@ -934,7 +1131,7 @@ struct UpcomingView: View {
                             .foregroundStyle(AppTheme.textMuted)
                             .monospacedDigit()
                             .lineLimit(1)
-                            .frame(width: 82, alignment: .trailing)
+                            .frame(width: 96, alignment: .trailing)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -943,7 +1140,7 @@ struct UpcomingView: View {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(UpcomingLogic.rowDateShort(start: event.startDate, end: event.endDate))
-                            .ccFont(.s13, weight: .semibold)
+                            .ccFont(.s12, weight: .semibold)
                             .foregroundStyle(AppTheme.textMuted)
                             .lineLimit(2)
                         if !recent {
@@ -951,7 +1148,7 @@ struct UpcomingView: View {
                                 .ccFont(.s12, weight: .regular)
                                 .foregroundStyle(AppTheme.textMuted)
                                 .monospacedDigit()
-                                .lineLimit(1)
+                                .lineLimit(2)
                         }
                     }
                     .frame(width: 71, alignment: .leading)
@@ -966,10 +1163,12 @@ struct UpcomingView: View {
                                 .foregroundStyle(AppTheme.textPrimary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
-                            if memberName == nil { CategoryBadge(category: badgeLabel, height: 18).fixedSize() }
+                            if memberName == nil { CategoryBadge(category: event.uciCategory, height: 18).fixedSize() }
+                            if memberName == nil && femaleMark { FemaleBadge(height: 18) }
                             if !flagIsLogo && showsFlag && memberName == nil {
                                 CountryFlag(countryCode: event.countryCode, width: 16, outlined: true)
                                     .fixedSize()
+                                    .accessibilityHidden(true)
                             }
                             if isGroup { roadGroupChevron(expanded) }
                             Spacer(minLength: 0)
@@ -1021,17 +1220,14 @@ struct UpcomingView: View {
 
     @ViewBuilder
     private func cardLogoBlock(logoUrl: String?, countryCode: String?, flagIsLogo: Bool, showsFlag: Bool) -> some View {
-        VStack(spacing: 4) {
+        Group {
             if flagIsLogo && showsFlag {
                 CountryFlag(countryCode: countryCode, width: 28, outlined: true)
             } else {
-                RaceLogo(logoUrl, size: 32, placeholder: true)
-                if showsFlag {
-                    CountryFlag(countryCode: countryCode, width: 18, outlined: true)
-                }
+                RaceLogo(logoUrl, size: 40, placeholder: true)
             }
         }
-        .frame(width: 36)
+        .frame(width: 40, height: 40)
     }
 
     @ViewBuilder
@@ -1066,14 +1262,14 @@ struct UpcomingView: View {
     private func materialButton(_ material: UpcomingMaterial, clickable: Bool = true, action: @escaping () -> Void) -> some View {
         let chip = HStack(spacing: 5) {
             materialIcon(material.kind, size: 12)
-                .foregroundStyle(materialColor(material.kind))
+                .foregroundStyle(AppTheme.textMuted)
             Text(material.label)
                 .ccFont(.s12, weight: .semibold)
                 .foregroundStyle(AppTheme.textPrimary)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 7)
-        .frame(height: 22)
+        .padding(.horizontal, 8)
+        .frame(minHeight: 26)
         .background(AppTheme.neutralFill, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control))
 
         Button {
@@ -1090,8 +1286,8 @@ struct UpcomingView: View {
         if !materials.isEmpty {
             HStack(spacing: isWide ? 8 : 2) {
                 ForEach(materials) { material in
-                    let icon = materialIcon(material.kind, size: 15)
-                        .foregroundStyle(materialColor(material.kind))
+                    let icon = materialIcon(material.kind, size: 16)
+                        .foregroundStyle(AppTheme.textMuted)
                         .frame(width: 24, height: 24)
                     Button {
                         Haptics.play(clickable ? .navigation : .selection)
@@ -1168,6 +1364,7 @@ struct UpcomingView: View {
             event,
             resultDayIds: viewModel.roadResultDayIds,
             videoDayIds: viewModel.roadVideoDayIds,
+            todayKey: viewModel.todayKey,
             now: Date()
         )
     }
@@ -1260,21 +1457,15 @@ struct UpcomingView: View {
                 : event.race
             onNavigateRoad(.startlist(listRace.id))
         case .startOrder:
-            if let day = UpcomingLogic.roadStartOrderDay(event, todayKey: viewModel.todayKey) {
+            if let day = UpcomingLogic.roadStartOrderDay(event, resultDayIds: viewModel.roadResultDayIds, todayKey: viewModel.todayKey) {
                 onNavigateRoad(.startOrder(day.id))
             } else {
                 onNavigateRoad(.race(targetRace.id))
             }
         case .route:
-            if let day = UpcomingLogic.roadMaterialDay(event, kind: .route, todayKey: viewModel.todayKey) {
-                onNavigateRoad(.stage(day.id))
-            } else if let single = event.singleDay {
-                onNavigateRoad(.stage(single.id))
-            } else {
-                onNavigateRoad(.race(targetRace.id))
-            }
+            onNavigateRoad(.race(targetRace.id))
         case .profile:
-            if let day = UpcomingLogic.roadMaterialDay(event, kind: .profile, todayKey: viewModel.todayKey) {
+            if let day = UpcomingLogic.roadMaterialDay(event, kind: .profile, resultDayIds: viewModel.roadResultDayIds, todayKey: viewModel.todayKey) {
                 onNavigateRoad(.profile(day.id))
             } else if let single = event.singleDay {
                 onNavigateRoad(.profile(single.id))
@@ -1282,16 +1473,23 @@ struct UpcomingView: View {
                 onNavigateRoad(.race(targetRace.id))
             }
         case .tv:
-            if let day = UpcomingLogic.roadMaterialDay(event, kind: .tv, todayKey: viewModel.todayKey) {
+            if let day = UpcomingLogic.roadMaterialDay(event, kind: .tv, resultDayIds: viewModel.roadResultDayIds, todayKey: viewModel.todayKey) {
                 onNavigateRoad(.stageSection(day.id, "tv"))
             } else if let single = event.singleDay {
                 onNavigateRoad(.stageSection(single.id, "tv"))
+            } else if let firstDay = event.liveDays.sorted(by: { ($0.dateKey, $0.stageNumber ?? 0) < ($1.dateKey, $1.stageNumber ?? 0) }).first {
+                onNavigateRoad(.stageSection(firstDay.id, "tv"))
             } else {
                 onNavigateRoad(.race(targetRace.id))
             }
         case .videos:
-            if let single = event.singleDay {
-                onNavigateRoad(.stageVideos(single.id))
+            if let day = UpcomingLogic.roadVideoDay(
+                event,
+                resultDayIds: viewModel.roadResultDayIds,
+                videoDayIds: viewModel.roadVideoDayIds,
+                todayKey: viewModel.todayKey
+            ) {
+                onNavigateRoad(.stageVideos(day.id))
             } else {
                 onNavigateRoad(.race(targetRace.id))
             }
@@ -1352,7 +1550,7 @@ private struct GroupedRacesLine: View {
                 onTapCount()
             } label: {
                 Text(countLabel)
-                    .ccFont(.s13, weight: .bold)
+                    .ccFont(.s12, weight: .bold)
                     .foregroundStyle(AppTheme.textPrimary)
                     .lineLimit(1)
             }
@@ -1368,7 +1566,7 @@ private struct GroupedRacesLine: View {
                     onTapRace(item.id)
                 } label: {
                     Text(needsComma ? "\(item.name)," : item.name)
-                        .ccFont(.s13, weight: .semibold)
+                        .ccFont(.s12, weight: .semibold)
                         .foregroundStyle(AppTheme.textMuted)
                         .lineLimit(1)
                 }
@@ -1381,7 +1579,7 @@ private struct GroupedRacesLine: View {
                     onTapCount()
                 } label: {
                     Text("…")
-                        .ccFont(.s13, weight: .semibold)
+                        .ccFont(.s12, weight: .semibold)
                         .foregroundStyle(AppTheme.textMuted)
                 }
                 .buttonStyle(.plain)
@@ -1396,8 +1594,8 @@ private struct GroupedRacesLine: View {
 
     private func fitTwoLines(width: CGFloat) -> (visibleCount: Int, truncated: Bool) {
         guard width > 0, !items.isEmpty else { return (items.count, false) }
-        let boldFont = CCTypeface.uiFont(13, .bold)
-        let semiFont = CCTypeface.uiFont(13, .semibold)
+        let boldFont = CCTypeface.uiFont(12, .bold)
+        let semiFont = CCTypeface.uiFont(12, .semibold)
         let spacing: CGFloat = 4
         let sepWidth: CGFloat = 1 + 4 + spacing * 2
         let ellipsisWidth = ("…" as NSString).size(withAttributes: [.font: semiFont]).width + spacing
@@ -1457,3 +1655,4 @@ private struct GroupedRacesLine: View {
         return (count, true)
     }
 }
+

@@ -39,6 +39,9 @@ rewrite ^/en/([a-z-]+)/gran-prix-panam-2026/?$ /en/$1/gran-prix-panama-2026/ per
 rewrite ^/en/([a-z-]+)/trofeo-calvi-2026/?$ /en/$1/trofeo-calvia-2026/ permanent;
 rewrite ^/en/([a-z-]+)/trofeo-marratx-puig-de-sant-salvador-felanitx-2026/?$ /en/$1/trofeo-marratxi-puig-de-sant-salvador-felanitx-2026/ permanent;
 rewrite ^/en/([a-z-]+)/trofeo-ses-salines-col-nia-sant-jordi-2026/?$ /en/$1/trofeo-ses-salines-colonia-sant-jordi-2026/ permanent;
+# Rutas con año hacia el calendario canónico de la temporada vigente.
+rewrite ^/(?:calendario-ciclismo-2027|calendario-2027|temporada-2027|calendario/2027)/?$ /calendario/ permanent;
+rewrite ^/en/(?:cycling-calendar-2027|calendar-2027|season-2027|calendar/2027)/?$ /en/calendar/ permanent;
 
 # Nombres con hash: nunca cambian.
 location ^~ /a/ {
@@ -196,6 +199,9 @@ location ^~ /equipos/ {
   include /etc/nginx/cc-publicador/nginx-cabeceras.inc;
   add_header Cache-Control "no-cache" always;
   add_header Access-Control-Allow-Origin "*" always;
+  set $equipo_sin_anio "";
+  if ($uri ~ "^/equipos/([^/.]+)/?$") { set $equipo_sin_anio $1; }
+  if ($equipo_con_anio) { return 301 /equipos/$equipo_con_anio/; }
   rewrite "^(/equipos/[^/.]+)$" $1/ permanent;
   error_page 404 /equipos/_404/index.html;
   try_files $uri $uri/index.html =404;
@@ -214,6 +220,9 @@ location ^~ /en/teams/ {
   include /etc/nginx/cc-publicador/nginx-cabeceras.inc;
   add_header Cache-Control "no-cache" always;
   add_header Access-Control-Allow-Origin "*" always;
+  set $equipo_sin_anio "";
+  if ($uri ~ "^/en/teams/([^/.]+)/?$") { set $equipo_sin_anio $1; }
+  if ($equipo_con_anio) { return 301 /en/teams/$equipo_con_anio/; }
   rewrite "^(/en/teams/[^/.]+)$" $1/ permanent;
   error_page 404 /en/teams/_404/index.html;
   try_files $uri $uri/index.html =404;

@@ -21,9 +21,19 @@ object Routes {
     const val VIDEOS = "videos"
     // Próximas (apps 5.6): segunda pestaña, con el conmutador «CX | Ruta».
     const val UPCOMING = "upcoming"
-    const val CX_TOURNAMENT = "cx_tournament/{tournamentId}?season={season}&name={name}&logo={logo}"
-    fun cxTournament(tournamentId: String, season: String, name: String, logo: String? = null): String =
-        "cx_tournament/${android.net.Uri.encode(tournamentId)}?season=${android.net.Uri.encode(season)}&name=${android.net.Uri.encode(name)}${logo?.let { "&logo=${android.net.Uri.encode(it)}" } ?: ""}"
+    const val CX_TOURNAMENT = "cx_tournament/{tournamentId}?season={season}&name={name}&logo={logo}&section={section}&category={category}"
+    fun cxTournament(
+        tournamentId: String,
+        season: String,
+        name: String,
+        logo: String? = null,
+        section: String? = null,
+        category: String? = null,
+    ): String =
+        "cx_tournament/${android.net.Uri.encode(tournamentId)}?season=${android.net.Uri.encode(season)}&name=${android.net.Uri.encode(name)}" +
+            (logo?.let { "&logo=${android.net.Uri.encode(it)}" } ?: "") +
+            (section?.let { "&section=${android.net.Uri.encode(it)}" } ?: "") +
+            (category?.let { "&category=${android.net.Uri.encode(it)}" } ?: "")
     // title: nombre de la prueba para rotular la pantalla de carga.
     const val CX_RACE = "cx_race/{raceId}?category={category}&title={title}"
     fun cxRace(raceId: String, category: String? = null, title: String? = null): String {
@@ -67,6 +77,7 @@ object Routes {
     const val TEAMS = "teams"
     const val TEAM = "team/{teamId}"
     const val RIDER = "rider/{riderId}"
+    const val CX_RIDER = "cx_rider/{riderId}"
 
     fun race(raceId: String) = "race/$raceId"
     fun stage(stageId: String, raceId: String? = null, title: String? = null, section: String? = null): String {
@@ -105,6 +116,7 @@ object Routes {
     fun transfersTeam(teamId: String) = "transfers_team/$teamId"
     fun team(teamId: String) = "team/${android.net.Uri.encode(teamId)}"
     fun rider(riderId: String) = "rider/${android.net.Uri.encode(riderId)}"
+    fun cxRider(riderId: String) = "cx_rider/${android.net.Uri.encode(riderId)}"
 
     /** Destinos principales de la suite adaptativa de navegación, en orden
      *  (6.0): Hoy (la ruta [CYCLOCROSS], con la agenda de Ciclocross y Hoy de

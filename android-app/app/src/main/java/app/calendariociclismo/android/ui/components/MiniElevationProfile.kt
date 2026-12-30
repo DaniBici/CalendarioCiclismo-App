@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -26,12 +27,13 @@ import android.graphics.Typeface
 import app.calendariociclismo.android.data.model.ElevationProfile
 import app.calendariociclismo.android.data.model.ProfileSummit
 import app.calendariociclismo.android.data.model.ProfileWaypoint
+import app.calendariociclismo.android.ui.stage.ProfileThemeColors
+import app.calendariociclismo.android.ui.stage.ProfileThemes
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-private val SUMMIT_COLOR  = Color(0xFFC53030)
 /**
  * Porción pendiente (`--profile-pending-color` de la web): #657185 al 30 % en
  * claro y #465568 al 50 % en oscuro. La recorrida usa el color de la carrera
@@ -42,8 +44,6 @@ private val PENDING_DARK = Color(0xFF465568).copy(alpha = 0.50f)
 private const val TRAVERSED_ALPHA = 0.60f
 /** Separación perpendicular entre rayas del avance de CRI/CRE (web: 1 px cada 4 px). */
 private val HATCH_SPACING = 4.dp
-private val COLOR_SPRINT  = Color(0xFF0F9D58)
-private val COLOR_BONUS   = Color(0xFFF9AB00)
 private val COLOR_SPLIT   = Color(0xFF00838F)
 private val COLOR_COBBLE  = Color(0xFFB0B0B0)
 private val COLOR_STERRA  = Color(0xFFC8A870)
@@ -99,9 +99,9 @@ internal fun adjustedMiniProfileColor(color: Color, darkTheme: Boolean): Color {
     return mixed(upperBound)
 }
 
-private fun waypointColor(type: String): Color = when (type) {
-    "intermediate_sprint" -> COLOR_SPRINT
-    "bonus_sprint"        -> COLOR_BONUS
+private fun waypointColor(type: String, themeColors: ProfileThemeColors): Color = when (type) {
+    "intermediate_sprint" -> themeColors.sprint
+    "bonus_sprint"        -> themeColors.bonus
     "intermediate_split"  -> COLOR_SPLIT
     "cobblestone"         -> COLOR_COBBLE
     "sterrato"            -> COLOR_STERRA
@@ -114,7 +114,7 @@ private fun waypointColor(type: String): Color = when (type) {
  * Renderiza la silueta de altimetría más indicadores circulares sobre la
  * curva: summits (rojo) + waypoints (sprint, bonif., split, pavé, sterrato).
  *
- * Escala Y idéntica a `js/elevation-profile.js` → `buildElevationSparkline`:
+ * Escala Y idéntica a `sparklineYBounds` (`buildElevationSparkline`) de la web:
  * `padding = max(100, 300 - range·0.1)`, `yMin = max(0, minAlt - padding)`,
  * `yMax = maxAlt + padding`. Esta referencia común evita exagerar el relieve
  * en las apps frente a la web.
@@ -160,10 +160,13 @@ fun MiniElevationProfile(
      * (`.race-card__ep-hatch` de la web: 1 dp cada 4 dp, a 45°).
      */
     timeHatch: Boolean = false,
+    /** Tema de color de cima, sprint y bonificación según la carrera (`ProfileThemes`). */
+    themeName: String = ProfileThemes.DEFAULT,
 ) {
     val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val adjustedTint = adjustedMiniProfileColor(tint, darkTheme = darkTheme)
     val pendingColor = if (darkTheme) PENDING_DARK else PENDING_LIGHT
+    val themeColors = ProfileThemes.colors(themeName)
     // Reloj que avanza cada 60 s mientras la etapa está en curso. `remember`
     // y `LaunchedEffect` se invocan siempre (las condiciones van dentro) para
     // no romper las reglas de composición.
@@ -227,7 +230,7 @@ fun MiniElevationProfile(
             ?: pts.minOf { it.alt.toDouble() })
         val maxAlt = (profile.maxElevation?.toDouble()
             ?: pts.maxOf { it.alt.toDouble() })
-        // Misma escala que el miniperfil web, para todos los tipos de etapa.
+        // Misma escala que el miniperfil web (`sparklineYBounds`), para todos los tipos de etapa.
         val range = maxAlt - minAlt
         val padding = max(100.0, 300.0 - range * 0.1)
         val yMin = max(0.0, minAlt - padding)
@@ -315,7 +318,7 @@ fun MiniElevationProfile(
             if (summitKm < xMin || summitKm > xMax) continue
             val alt = interpAlt(summitKm)
             val center = clampIndicator(project(summitKm, alt))
-            drawSummitIndicator(center, indicatorRadius, summit.category)
+            drawSummitIndicator(center, indicatorRadius, summit.category, themeColors)
         }
         for (wp in waypoints) {
             if (wp.type !in SUPPORTED_WAYPOINT_TYPES) continue
@@ -323,14 +326,18 @@ fun MiniElevationProfile(
             if (wpKm < xMin || wpKm > xMax) continue
             val alt = interpAlt(wpKm)
             val center = clampIndicator(project(wpKm, alt))
-            drawWaypointIndicator(center, indicatorRadius, wp.type)
+            drawWaypointIndicator(center, indicatorRadius, wp.type, themeColors)
         }
     }
 }
 
-private fun DrawScope.drawSummitIndicator(center: Offset, radius: Float, category: String?) {
-    // Fondo rojo
-    drawCircle(color = SUMMIT_COLOR, radius = radius, center = center)
+private fun DrawScope.drawSummitIndicator(
+    center: Offset,
+    radius: Float,
+    category: String?,
+    themeColors: ProfileThemeColors,
+) {
+    drawCircle(color = themeColors.cima, radius = radius, center = center)
     drawCircle(color = Color.White, radius = radius, center = center, style = Stroke(width = 0.8f))
 
     // Glifo: categoría o triángulo para montañas sin cat / 'M'
@@ -348,8 +355,13 @@ private fun DrawScope.drawSummitIndicator(center: Offset, radius: Float, categor
     drawContext.canvas.nativeCanvas.drawText(glyph, center.x, textY, paint)
 }
 
-private fun DrawScope.drawWaypointIndicator(center: Offset, radius: Float, type: String) {
-    val color = waypointColor(type)
+private fun DrawScope.drawWaypointIndicator(
+    center: Offset,
+    radius: Float,
+    type: String,
+    themeColors: ProfileThemeColors,
+) {
+    val color = waypointColor(type, themeColors)
     drawCircle(color = color, radius = radius, center = center)
     drawCircle(color = Color.White, radius = radius, center = center, style = Stroke(width = 0.8f))
 
@@ -363,8 +375,8 @@ private fun DrawScope.drawWaypointIndicator(center: Offset, radius: Float, type:
         return
     }
     val (glyph, textColor, sizeMultiplier) = when (type) {
-        "intermediate_sprint" -> Triple("S", android.graphics.Color.WHITE, 1.25f)
-        "bonus_sprint"        -> Triple("B", android.graphics.Color.BLACK, 1.25f)
+        "intermediate_sprint" -> Triple("S", themeColors.sprintText.toArgb(), 1.25f)
+        "bonus_sprint"        -> Triple("B", themeColors.bonusText.toArgb(), 1.25f)
         "intermediate_split"  -> Triple("⏱", android.graphics.Color.WHITE, 1.15f)
         "sterrato"            -> Triple("●", android.graphics.Color.WHITE, 0.9f)
         else                  -> return

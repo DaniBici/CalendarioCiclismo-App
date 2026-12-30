@@ -46,10 +46,13 @@ struct FinishedVideoAction: View {
     }
 
     private func glyph(_ label: String) -> some View {
+        // Compensa ~1,5 pt el peso más bajo de la pantalla bajo las antenas de
+        // `tv` frente a la copa de `trophy`, manteniendo intacta el área táctil.
         Label(label, ccSymbol: "tv")
             .labelStyle(.iconOnly)
             .font(font)
             .foregroundStyle(AppTheme.textMuted)
+            .offset(y: -1.5)
             .frame(width: size.width, height: size.height, alignment: alignment)
             .minimumHitArea(size)
     }

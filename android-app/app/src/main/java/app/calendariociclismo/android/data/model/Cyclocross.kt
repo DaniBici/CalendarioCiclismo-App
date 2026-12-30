@@ -97,6 +97,14 @@ data class CxRoundRow(
 /** Número de prueba de una carrera dentro de su torneo (1-indexado). */
 data class CxRound(val n: Int, val total: Int)
 
+/** Evidencia mínima de resultados de una categoría CX (JSONB `resultsEvidence`).
+ *  `partial == true` marca una clasificación live de meta todavía en curso. */
+@Serializable
+data class CxResultsEvidence(
+    val partial: Boolean? = null,
+    val inputSource: String? = null,
+)
+
 @Serializable
 data class CxCategory(
     val category: String,
@@ -105,6 +113,7 @@ data class CxCategory(
     val sortOrder: Int = 0,
     val isCancelled: Boolean = false,
     val resultsStatus: String = "pending",
+    val resultsEvidence: CxResultsEvidence? = null,
     val winnerName: String? = null,
     /** Empate en la primera plaza: `winnerName` lleva los nombres unidos por « / ». */
     val winnerTie: String? = null,
@@ -252,6 +261,7 @@ data class CxResult(
     val bonusSeconds: Int? = null,
     val irm: String? = null,
     val rankTie: String? = null,
+    val globalRiderId: String? = null,
     val sortOrder: Int = 0,
 )
 

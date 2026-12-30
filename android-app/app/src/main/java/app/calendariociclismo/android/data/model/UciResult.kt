@@ -65,6 +65,7 @@ data class UciRank1Row(
     val raceId: String = "",
     val bib: String? = null,
     val teamId: String? = null,
+    val sourceTeamName: String? = null,
     val riderDisplay: String? = null,
     val rankTie: String? = null,
 )

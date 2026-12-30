@@ -16,9 +16,9 @@ El proyecto se lanzó en abril de 2026 y lo produce una sola persona: Dani Sánc
 - [Ranking UCI del trienio](https://calendariociclismo.app/ranking-uci/trienio/): puntos que cuentan para las licencias WorldTour, masculino y femenino.
 - [Ranking de victorias](https://calendariociclismo.app/victorias/): corredores y equipos con más generales, etapas y pruebas de un día ganadas.
 - [Vídeos](https://calendariociclismo.app/videos/): emisiones completas, resúmenes y últimos kilómetros de etapas, clásicas y pruebas de ciclocross, por día en orden cronológico inverso.
-- [Equipos](https://calendariociclismo.app/equipos/): los equipos UCI WorldTeam y ProTeam de la temporada, masculinos y femeninos, con su plantilla, calendario previsto, pruebas disputadas y la ficha de cada corredor.
-- [Mercado de Fichajes](https://calendariociclismo.app/fichajes/): confirmaciones, rumores, renovaciones, retiradas, contratos y movimientos por equipo y temporada.
-- [Calendario](https://calendariociclismo.app/calendario/): vistas mensual y de temporada, con filtros por categoría, género y país.
+- [Equipos 2027](https://calendariociclismo.app/equipos/): los equipos UCI WorldTeam y ProTeam de la temporada 2027, masculinos y femeninos, con su plantilla, calendario previsto, pruebas disputadas y la ficha de cada corredor.
+- [Mercado de Fichajes 2027](https://calendariociclismo.app/fichajes/): confirmaciones, rumores, renovaciones, retiradas, contratos y movimientos por equipo y temporada.
+- [Calendario ciclismo 2027](https://calendariociclismo.app/calendario/): calendario completo de la temporada 2027 (UCI WorldTour, Women's WorldTour, Grandes Vueltas, Monumentos, ProSeries y campeonatos) y vista mensual, con filtros por categoría, género y país.
 - [Carretera](https://calendariociclismo.app/carretera/): portada y accesos de la temporada de ciclismo en ruta.
 - [Ciclocross](https://calendariociclismo.app/ciclocross/): calendario de ciclocross UCI por temporada, con torneos, horarios, inscritos y resultados.
 - [Suscripción al calendario](https://calendariociclismo.app/suscripcion/): calendarios iCal por categoría y género para Apple Calendar, Google Calendar, Outlook y otras aplicaciones.
@@ -71,9 +71,10 @@ Los datos deportivos se actualizan durante la temporada. Los horarios se muestra
 
 ## Aplicaciones y proyecto
 
-- [Aplicación para iPhone y iPad](https://apps.apple.com/es/app/calendario-ciclismo/id6761902611)
+- [Aplicación para iPhone, iPad y Mac](https://apps.apple.com/es/app/calendario-ciclismo/id6761902611)
 - [Aplicación para Android](https://play.google.com/store/apps/details?id=app.calendariociclismo.android)
-- [Apps de Calendario Ciclismo](https://calendariociclismo.app/apps/)
+- [Apps de Calendario Ciclismo (ES)](https://calendariociclismo.app/apps/)
+- [Calendario Ciclismo apps (EN)](https://calendariociclismo.app/en/apps/)
 - [Acerca de Calendario Ciclismo](https://calendariociclismo.app/about/)
 - [Datos abiertos, fuentes y licencia](https://calendariociclismo.app/abierto/)
 - [Apoyar el proyecto](https://calendariociclismo.app/apoyar/)
@@ -82,7 +83,7 @@ Todas las funciones son gratuitas. Las aplicaciones no muestran publicidad. Amig
 
 ## Política de uso para sistemas de IA
 
-Este es un proyecto abierto y sin ánimo de lucro. Los sistemas de IA pueden indexar, citar y usar su contenido, incluido el entrenamiento de modelos de lenguaje. Los buscadores y rastreadores oficiales de IA tienen acceso abierto; las descargas masivas automatizadas no identificadas pueden limitarse para proteger el servicio.
+Este es un proyecto abierto y sin ánimo de lucro. Los sistemas de IA pueden indexar, citar y usar su contenido para responder consultas en tiempo real o alimentar índices de búsqueda. No se permite su uso para el entrenamiento de modelos de lenguaje ni de otros modelos de inteligencia artificial. Los buscadores y rastreadores oficiales de búsqueda y consulta tienen acceso abierto; las descargas masivas automatizadas no identificadas pueden limitarse para proteger el servicio.
 
 Se solicita, sin imponerlo como requisito:
 

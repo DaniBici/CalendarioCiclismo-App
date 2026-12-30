@@ -3,20 +3,15 @@
 // la vista Mes se carga el JS completo con los datos de la temporada.
 // Pantalla de carga de marca si la página tarda: se monta sin marcador y se retira al terminar
 // load y asentar fuentes e imágenes (js/page-loading.js).
-import '../../../js/page-loading.js';
 import { initPhTooltip } from '../../../js/ph-tooltip.js';
-import { bindSearch } from '../../../js/header-search.js';
-import { volverMovil } from './volver.js';
+import { roadUpcomingUrl } from '../../../js/shared/road-back.js';
+import { cabeceraFija, volverMovil } from './comun.js';
 
-const raiz = document.documentElement;
-const cabecera = document.getElementById('siteHeader');
-new ResizeObserver(() => {
-  const fija = getComputedStyle(cabecera).position === 'sticky';
-  raiz.style.setProperty('--site-header-h', `${fija ? cabecera.getBoundingClientRect().height : 0}px`);
-}).observe(cabecera);
-document.getElementById('navAppsBtn')?.addEventListener('click', event => window.openAppsModal?.(event));
-bindSearch(cabecera);
-volverMovil(/^\/(?:en\/)?(?:calendario|calendar|jornada|stage)\//);
+cabeceraFija();
+volverMovil(/^\/(?:en\/)?(?:calendario|calendar|jornada|stage)\//, {
+  destino: roadUpcomingUrl(document.documentElement.lang === 'en' ? 'en' : 'es'),
+  evitarCx: true,
+});
 initPhTooltip();
 
 const lista = document.getElementById('temporadaContent');
@@ -68,6 +63,8 @@ document.getElementById('filterMonth').addEventListener('click', evento => {
   const mes = chip.dataset.month;
   chip.parentElement.querySelectorAll('.cal-month-chip').forEach(otro => otro.classList.toggle('cal-month-chip--active', otro === chip));
   const id = mes ? `mes-${anio}-${mes}` : null;
+  const hitos = document.getElementById('temporadaHitos');
+  if (hitos) hitos.hidden = Boolean(mes);
   lista.querySelectorAll('.temporada-month').forEach(bloque => { bloque.hidden = !!id && bloque.id !== id; });
   scrollTo({ top: 0, behavior: 'instant' });
 });

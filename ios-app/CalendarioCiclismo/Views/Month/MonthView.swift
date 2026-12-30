@@ -68,6 +68,7 @@ struct MonthView: View {
                         .ccFont(.s14, weight: .medium)
                     }
                     .buttonStyle(.bordered)
+                    .tint(.primary)
                     .accessibilityHint(localeService.t("Intenta cargar los datos de nuevo", "Try loading data again"))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -402,12 +403,12 @@ private struct MonthScheduleDaySection: View {
                     .frame(minWidth: 34, minHeight: 34)
                     .background {
                         if isToday {
-                            Circle().fill(Color.accentColor)
+                            Circle().fill(AppTheme.accentText)
                         }
                     }
 
                 Text(weekdayName)
-                    .ccFont(.s13, weight: .semibold)
+                    .ccFont(.s12, weight: .semibold)
                     .foregroundStyle(AppTheme.textMuted)
 
                 Spacer()
@@ -502,17 +503,17 @@ private struct MonthScheduleDaySection: View {
 private struct MonthChampionshipsRow: View {
     var body: some View {
         CCCard {
-            HStack(spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 CalendarChampionshipsMark()
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ChampionshipsConfig.title)
-                        .ccFont(.s14, weight: .medium)
-                        .fixedSize(horizontal: false, vertical: true)
-                    CategoryBadge(category: "CN")
-                }
+                Text(ChampionshipsConfig.title)
+                    .ccFont(.s14, weight: .medium)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 0)
+
+                CategoryBadge(category: "CN", height: 20)
+                    .fixedSize()
 
                 Image(ccSymbol: "chevron.right")
                     .font(.cc(.caption))
@@ -588,36 +589,33 @@ private struct MonthScheduleRaceRow: View {
 
     var body: some View {
         CCCard {
-            HStack(spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 RaceLogo(race?.logoUrl, size: 28, placeholder: race != nil && race?.uciCategory != "CN")
                     .opacity(dimsDecoration ? 0.65 : 1)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    HStack(alignment: .center, spacing: 6) {
                         if race?.hideFlag != true || raceDay.countryCode != nil {
-                            CountryFlag(countryCode: raceDay.countryCode ?? race?.countryCode)
+                            CountryFlag(countryCode: raceDay.countryCode ?? race?.countryCode, width: 16, outlined: true)
                                 .opacity(dimsDecoration ? 0.65 : 1)
-                                // Centro de la bandera a media altura de la
-                                // primera línea del nombre.
-                                .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 5 }
+                                .fixedSize()
                         }
                         nameLine
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    if !raceDay.isRestDay && !raceDay.isCancelledDay {
-                        HStack(spacing: 6) {
-                            CategoryBadge(category: race?.uciCategory)
-                                .fixedSize()
-
-                            if let line = dataLine {
-                                line
-                                    .ccFont(.s12)
-                                    .foregroundStyle(AppTheme.textMuted)
-                                    .lineLimit(1)
-                            }
-                        }
+                    if !raceDay.isRestDay && !raceDay.isCancelledDay, let line = dataLine {
+                        line
+                            .ccFont(.s12)
+                            .foregroundStyle(AppTheme.textMuted)
+                            .lineLimit(1)
                     }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if !raceDay.isRestDay && !raceDay.isCancelledDay {
+                    CategoryBadge(category: race?.uciCategory, height: 20)
+                        .fixedSize()
                 }
 
                 Image(ccSymbol: "chevron.right")
@@ -638,26 +636,29 @@ private struct MonthScheduleRaceRow: View {
         .accessibilityLabel(scheduleRaceAccessibilityLabel)
     }
 
-    /// Nombre en una línea, con puntos suspensivos si no cabe; el símbolo
+    /// Nombre en una línea, con puntos suspensivos si no cabe; el distintivo
     /// femenino y el aviso de descanso o cancelación quedan siempre visibles
     /// a continuación.
     private var nameLine: some View {
-        let female = Text(showFemaleIndicator ? " ♀" : "").foregroundStyle(AppTheme.green)
-        let note: Text
+        let note: Text?
         if raceDay.isRestDay {
             note = MetaSeparator.text + Text(LocaleService.t("Descanso", "Rest day")).foregroundStyle(AppTheme.textMuted)
         } else if raceDay.isCancelledDay {
             note = MetaSeparator.text + Text(LocaleService.t("Cancelada", "Cancelled")).foregroundStyle(AppTheme.red)
         } else {
-            note = Text("")
+            note = nil
         }
-        return HStack(alignment: .firstTextBaseline, spacing: 0) {
+        return HStack(alignment: .center, spacing: 6) {
             Text(displayRaceName)
                 .foregroundStyle(raceDay.isRestDay ? AppTheme.textMuted : AppTheme.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Text("\(female)\(note)")
-                .fixedSize()
+            if showFemaleIndicator {
+                FemaleBadge()
+            }
+            if let note {
+                note.fixedSize()
+            }
         }
         .ccFont(.s14, weight: .medium)
     }

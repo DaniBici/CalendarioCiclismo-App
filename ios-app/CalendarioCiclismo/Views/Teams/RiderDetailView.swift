@@ -4,6 +4,8 @@ import SwiftUI
 /// calendario previsto, victorias de la temporada y resultados por año.
 struct RiderDetailView: View {
     let riderId: String
+    /// Callback para conmutar a la ficha CX en corredores duales.
+    var onSwitchToCx: ((String) -> Void)? = nil
 
     @State private var profile: TeamsRider?
     @State private var upcomingRaces: [TeamsRace] = []
@@ -19,7 +21,13 @@ struct RiderDetailView: View {
     @State private var placeholderItem: PlaceholderModalItem?
     @State private var loadingUpcomingRaceId: String?
     private var store: TeamsStore { TeamsStore.shared }
+    private var cxStore: CxRiderStore { CxRiderStore.shared }
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var dualCxRiderId: String? {
+        cxStore.directory?.cxRiderId(forRoadRiderId: riderId)
+    }
 
     /// Máximo de carreras antes de «Ver todos», como la web.
     private static let resultsLimit = 12
@@ -54,6 +62,15 @@ struct RiderDetailView: View {
         .navigationTitle(displayName)
         .navigationBarTitleDisplayMode(.inline)
         .ccBackButton()
+        .toolbar {
+            if let cxId = dualCxRiderId, let onSwitchToCx {
+                CCToolbarItem(placement: .topBarTrailing) {
+                    RiderDisciplineSwitch(active: .road) { discipline in
+                        if discipline == .cx { onSwitchToCx(cxId) }
+                    }
+                }
+            }
+        }
         .navigationDestination(item: $resultsTarget) { target in
             ResultsView(raceId: target.raceId, initialStageNumber: target.stage, initialStageSuffix: target.suffix, initialClassKind: target.classKind)
         }
@@ -61,7 +78,10 @@ struct RiderDetailView: View {
             TeamsUpcomingDestinationView(destination: destination)
         }
         .placeholderModal(item: $placeholderItem)
-        .task(id: riderId) { await load() }
+        .task(id: riderId) {
+            cxStore.ensureLoaded()
+            await load()
+        }
         // Se registra con el nombre ya cargado, como Android.
         .task(id: rider != nil) {
             guard let rider else { return }
@@ -94,10 +114,12 @@ struct RiderDetailView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             upcoming(topPadding: 0)
-                            winsSection(topPadding: upcomingRaces.isEmpty ? 0 : 24)
+                            winsSection(topPadding: upcomingRaces.isEmpty ? 0 : 20)
                             if !allResults.isEmpty {
-                                results(allResults, topPadding: upcomingRaces.isEmpty && wins.isEmpty ? 0 : 24)
-                            } else if !loaded {
+                                results(allResults, topPadding: upcomingRaces.isEmpty && wins.isEmpty ? 0 : 20)
+                            } else if loaded {
+                                emptyResults(topPadding: upcomingRaces.isEmpty && wins.isEmpty ? 0 : 20)
+                            } else {
                                 ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
                             }
                         }
@@ -118,12 +140,13 @@ struct RiderDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         RiderCompactHeader(rider: rider, name: displayName, team: team, career: career, isFemale: cleanFeminine)
-                        // Calendario y resultados solo con datos: sin filas vacías.
-                        upcoming(topPadding: 24)
-                        winsSection(topPadding: 24)
+                        upcoming(topPadding: 20)
+                        winsSection(topPadding: 20)
                         if !allResults.isEmpty {
-                            results(allResults, topPadding: 24)
-                        } else if !loaded {
+                            results(allResults, topPadding: 20)
+                        } else if loaded {
+                            emptyResults(topPadding: 20)
+                        } else {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
                         }
                     }
@@ -213,51 +236,75 @@ struct RiderDetailView: View {
 
     // MARK: - Resultados
 
+    /// Tarjeta `Temporada YYYY` ligada al año activo (mismo peso/tamaño 16 SemiBold
+    /// que `Resultados YYYY`; cifras en neutro tabular, cero lima).
+    private func seasonSummaryCard(year: Int?, results: [TeamsRiderResult], topPadding: CGFloat) -> some View {
+        let heading = year.map { LocaleService.t("Temporada \(String($0))", "\(String($0)) season") }
+            ?? LocaleService.t("Temporada", "Season")
+        let days = TeamsLogic.raceDays(results)
+        let points = TeamsLogic.grouped(TeamsLogic.uciPoints(results))
+        let winsCount = Self.seasonWinsCount(results)
+        return VStack(alignment: .leading, spacing: 0) {
+            resultsTitle(heading, topPadding: topPadding)
+                .padding(.bottom, 8)
+            RiderSeasonKpiCard(metrics: [
+                (String(days), LocaleService.t("Días de carrera", "Race days")),
+                (points, LocaleService.t("Puntos UCI", "UCI points")),
+                (String(winsCount), LocaleService.t("Victorias", "Wins")),
+            ])
+        }
+    }
+
+    private static func seasonWinsCount(_ results: [TeamsRiderResult]) -> Int {
+        var total = 0
+        for r in results {
+            if r.puesto == 1 && (r.irm ?? "").isEmpty { total += 1 }
+            for sub in r.filas {
+                if sub.tipo == "etapa" && sub.puesto == 1 && (sub.irm ?? "").isEmpty { total += 1 }
+            }
+        }
+        return total
+    }
+
+    @ViewBuilder private func emptyResults(topPadding: CGFloat) -> some View {
+        resultsTitle(LocaleService.t("Resultados", "Results"), topPadding: topPadding)
+            .padding(.bottom, 8)
+            .id("resultados")
+        TeamsEmptyLine(LocaleService.t("Todavía sin resultados.", "No results yet."))
+    }
+
     @ViewBuilder private func results(_ all: [TeamsRiderResult], topPadding: CGFloat) -> some View {
         let title = LocaleService.t("Resultados", "Results")
         switch TeamsLogic.yearsLayout(all) {
         case .single(let year):
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    resultsTitle(year.map { "\(title) \(String($0))" } ?? title, topPadding: topPadding)
-                    TeamsYearSummary(results: all)
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    resultsTitle(year.map { "\(title) \(String($0))" } ?? title, topPadding: topPadding)
-                    TeamsYearSummary(results: all)
-                        .padding(.bottom, 8)
-                }
-            }
-            .padding(.bottom, 8)
-            .id("resultados")
+            seasonSummaryCard(year: year, results: all, topPadding: topPadding)
+            resultsTitle(year.map { "\(title) \(String($0))" } ?? title, topPadding: 20)
+                .padding(.bottom, 8)
+                .id("resultados")
             resultsTable(all, yearHeaders: false)
         case .stacked:
-            resultsTitle(title, topPadding: topPadding)
+            let latestYear = all.map(\.anio).max()
+            let latestRows = latestYear.map { y in all.filter { $0.anio == y } } ?? all
+            seasonSummaryCard(year: latestYear, results: latestRows, topPadding: topPadding)
+            resultsTitle(title, topPadding: 20)
                 .padding(.bottom, 8)
                 .id("resultados")
             resultsTable(all, yearHeaders: true)
         case .picker(let years):
             let year = selectedYear.flatMap { years.contains($0) ? $0 : nil } ?? years[0]
             let shown = all.filter { $0.anio == year }
-            resultsTitle(title, topPadding: topPadding)
+            yearPicker(years, selection: year)
+                .padding(.top, topPadding)
+                .padding(.bottom, 12)
+            seasonSummaryCard(year: year, results: shown, topPadding: 0)
+            resultsTitle("\(title) \(String(year))", topPadding: 20)
                 .padding(.bottom, 8)
                 .id("resultados")
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    yearPicker(years, selection: year)
-                    TeamsYearSummary(results: shown)
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    yearPicker(years, selection: year)
-                    TeamsYearSummary(results: shown)
-                }
-            }
-            .padding(.bottom, 10)
             resultsTable(shown, yearHeaders: false)
         }
     }
 
-    private func resultsTitle(_ text: String, topPadding: CGFloat = 24) -> some View {
+    private func resultsTitle(_ text: String, topPadding: CGFloat = 20) -> some View {
         Text(text)
             .ccFont(.s16, weight: .semibold)
             .padding(.top, topPadding)
@@ -266,18 +313,21 @@ struct RiderDetailView: View {
     }
 
     private func yearPicker(_ years: [Int], selection: Int) -> some View {
-        Picker(LocaleService.t("Temporada", "Season"), selection: Binding(
-            get: { selection },
-            set: { newValue in
-                Haptics.play(.selection)
-                selectedYear = newValue
-                showsAllResults = false
-            }
-        )) {
-            ForEach(years, id: \.self) { Text(String($0)).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .frame(width: CGFloat(years.count) * 66)
+        CCSegmentedControl(
+            title: LocaleService.t("Temporada", "Season"),
+            options: years.map { CCSegmentOption(value: $0, label: String($0)) },
+            selection: Binding(
+                get: { selection },
+                set: { newValue in
+                    Haptics.play(.selection)
+                    selectedYear = newValue
+                    showsAllResults = false
+                }
+            ),
+            fillWidth: true,
+            hapticOnChange: false
+        )
+        .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : CGFloat(years.count) * 66)
     }
 
     @ViewBuilder
@@ -368,17 +418,15 @@ struct RiderCompactHeader: View {
         let large = typeSize.stacksTeamsRows
         let layout = large
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         VStack(alignment: .leading, spacing: 0) {
             layout {
-                RiderFace(rider: rider, team: team, size: 84)
+                RiderFace(rider: rider, team: team, size: 88)
                     .overlay {
-                        if let colors {
-                            RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
-                                .strokeBorder(colors.text.opacity(0.22), lineWidth: 1)
-                        }
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
+                            .strokeBorder(colors?.text.opacity(0.22) ?? AppTheme.border, lineWidth: 1)
                     }
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: large ? 6 : 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         if let code = rider.pais {
                             CountryFlag(countryCode: code, width: 20, outlined: true)
@@ -417,7 +465,7 @@ struct RiderCompactHeader: View {
         .ccCardSurface()
     }
 
-    /// Dato de consulta: plegado.
+    /// Botón «Trayectoria ⌄» con contraste sobre el color del equipo (o neutro sin colores).
     private var careerButton: some View {
         Button {
             Haptics.play(.selection)
@@ -425,17 +473,20 @@ struct RiderCompactHeader: View {
         } label: {
             HStack(spacing: 3) {
                 Text(LocaleService.t("Trayectoria", "Team history"))
-                    .ccFont(.s13)
+                    .ccFont(.s12, weight: .semibold)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .rotationEffect(.degrees(showsCareer ? 180 : 0))
                     .accessibilityHidden(true)
             }
-            .foregroundStyle(primaryColor)
-            .minimumHitArea(CGSize(width: 120, height: 18))
+            .foregroundStyle(colors?.text ?? AppTheme.textMuted)
+            .frame(minHeight: 20)
+            .minimumHitArea(CGSize(width: 120, height: 20))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(.isButton)
         .accessibilityValue(showsCareer ? LocaleService.t("Desplegado", "Expanded") : LocaleService.t("Plegado", "Collapsed"))
+        .accessibilityHint(LocaleService.t("Muestra u oculta los equipos anteriores", "Shows or hides previous teams"))
     }
 
     @ViewBuilder
@@ -460,7 +511,7 @@ struct RiderCompactHeader: View {
                 RiderHeaderParts.place(lugar, rider: rider, multiline: true)
             }
         }
-        .ccFont(.s13)
+        .ccFont(.s12)
         .foregroundStyle(mutedColor)
     }
 
@@ -487,6 +538,7 @@ struct RiderCompactHeader: View {
                         .layoutPriority(1)
                 }
             }
+            .frame(minHeight: 20)
         }
         // Línea 3: altura | peso en negrita | lugar en una sola línea.
         // Todos los separadores son `MetaSeparatorView()` con el mismo margen.
@@ -506,7 +558,8 @@ struct RiderCompactHeader: View {
                     RiderHeaderParts.place(lugar, rider: rider)
                 }
             }
-            .ccFont(.s13)
+            .frame(minHeight: 20)
+            .ccFont(.s12)
             .foregroundStyle(mutedColor)
         }
     }
@@ -515,7 +568,7 @@ struct RiderCompactHeader: View {
     @ViewBuilder private var birth: some View {
         if let date = rider.nacimiento {
             Text(TeamsLogic.shortDate(date) + (rider.edad.map { " (\($0))" } ?? ""))
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .foregroundStyle(mutedColor)
                 .accessibilityLabel(Text(TeamsLogic.birthSpoken(date, age: rider.edad)))
         }
@@ -537,16 +590,24 @@ private struct RiderDesktopCard: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
                 RiderFace(rider: rider, team: team, size: 96)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
+                            .strokeBorder(AppTheme.border, lineWidth: 1)
+                    }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if let code = rider.pais {
                         CountryFlag(countryCode: code, width: 20, outlined: true)
                             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                             .fixedSize()
+                            .accessibilityHidden(true)
                     }
                     Text(name)
                         .ccFont(.s20, weight: .bold)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityLabel(
+                            rider.pais.flatMap(TeamsLogic.countryName).map { "\(name), \($0)" } ?? name
+                        )
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -563,7 +624,7 @@ private struct RiderDesktopCard: View {
                 factRow(LocaleService.t("Fecha", "Date")) {
                     let age = rider.edad.map { LocaleService.t(" (\($0) años)", " (age \($0))") } ?? ""
                     Text(TeamsLogic.shortDate(date) + age)
-                        .ccFont(.s13, weight: .medium)
+                        .ccFont(.s12, weight: .medium)
                         .foregroundStyle(.primary)
                         .accessibilityLabel(Text(TeamsLogic.birthSpoken(date, age: rider.edad)))
                 }
@@ -572,7 +633,7 @@ private struct RiderDesktopCard: View {
                 Divider()
                 factRow(LocaleService.t("Lugar", "Place")) {
                     RiderHeaderParts.place(lugar, rider: rider)
-                        .ccFont(.s13, weight: .medium)
+                        .ccFont(.s12, weight: .medium)
                         .foregroundStyle(.primary)
                 }
             }
@@ -580,7 +641,7 @@ private struct RiderDesktopCard: View {
                 Divider()
                 factRow(LocaleService.t("Altura", "Height")) {
                     Text(verbatim: height)
-                        .ccFont(.s13, weight: .bold)
+                        .ccFont(.s12, weight: .bold)
                         .foregroundStyle(.primary)
                 }
             }
@@ -588,7 +649,7 @@ private struct RiderDesktopCard: View {
                 Divider()
                 factRow(LocaleService.t("Peso", "Weight")) {
                     Text(verbatim: weight)
-                        .ccFont(.s13, weight: .bold)
+                        .ccFont(.s12, weight: .bold)
                         .foregroundStyle(.primary)
                 }
             }
@@ -596,7 +657,7 @@ private struct RiderDesktopCard: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
                     Text(LocaleService.t("Trayectoria", "Team history"))
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .foregroundStyle(AppTheme.textMuted)
                         .accessibilityAddTraits(.isHeader)
                     TeamsCareerList(teams: career, isFemale: isFemale)
@@ -611,7 +672,7 @@ private struct RiderDesktopCard: View {
     private func factRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Text(label)
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .foregroundStyle(AppTheme.textMuted)
                 .fixedSize()
             Spacer(minLength: 8)
@@ -634,21 +695,19 @@ private enum RiderHeaderParts {
     ) -> some View {
         TeamsLink(route: .team(team.id)) {
             HStack(spacing: 6) {
-                if let thumb = team.jerseyThumbUrl {
-                    TeamJerseyImage(urlString: thumb, height: compact ? 16 : 20)
-                        .fixedSize()
-                } else if let stripes = team.stripesTeam {
-                    TeamColorBands(team: stripes)
-                        .fixedSize()
-                }
+                ResultTeamMark(
+                    jerseyThumbUrl: team.jerseyThumbUrl,
+                    fallbackTeam: team.stripesTeam,
+                    size: .regular
+                )
                 Text(team.nombre)
-                    .ccFont(.s13, weight: .bold)
+                    .ccFont(.s12, weight: .bold)
                     .foregroundStyle(textColor)
                     .lineLimit(multiline ? nil : 1)
                     .multilineTextAlignment(.leading)
                     .truncationMode(.tail)
             }
-            .frame(minHeight: compact ? nil : 22)
+            .frame(minHeight: compact ? 20 : 22)
         }
     }
 

@@ -183,6 +183,7 @@ export async function videosRenderer(lang) {
   const { RESULTS_SEASON_START, initialResultsFromKey, resultsStartKey, shownStartKey } = await load('js/services/result-feed-pagination.js');
   const { cxListedInAgenda, cxTournamentRounds } = await load('js/services/cx-data.js');
   const { cxRacePageUrl } = await load('js/cx/presentation.js');
+  const { videoFeedObjects } = await load('js/shared/video-schema.js');
   await initI18n();
   const isEn = lang === 'en';
   const locale = isEn ? 'en-GB' : 'es-ES';
@@ -206,7 +207,8 @@ export async function videosRenderer(lang) {
       // la lista crecería al llegar los datos.
       cx: resultsStartKey(cx.map(entry => entry.date), initialResultsFromKey(latestVideoDate([], cx, today) || today)),
     };
-    const view = cyclocrossHome(today) ? 'cx' : 'road';
+    const cxHome = cyclocrossHome(today);
+    const view = cxHome ? 'cx' : 'road';
     const withSwitch = cyclocrossAvailable(today);
     const daysOf = key => (key === 'cx'
       ? videoFeedDays([], cx, { fromKey: from.cx, toKey: today })
@@ -225,7 +227,7 @@ export async function videosRenderer(lang) {
         panelAttrs = ` data-ventana="${roadWindow}" data-desde="${roadLoaded}"${roadLoaded <= RESULTS_SEASON_START ? ' data-completo' : ''}`;
       }
       if (from[key] > RESULTS_SEASON_START) body += H.videosMoreHtml(isEn);
-      const switchHtml = withSwitch ? H.videosSwitchHtml({ view: key, pinned, isEn }) : '';
+      const switchHtml = withSwitch ? H.videosSwitchHtml({ view: key, pinned, isEn, cxHome }) : '';
       return `${H.videosHeroHtml(switchHtml, H.videosFilterSlotHtml(key))}<div id="videosFeedPanel" data-view="${key}"${panelAttrs}>${body}</div>`;
     };
 
@@ -251,7 +253,7 @@ export async function videosRenderer(lang) {
     if (withSwitch) {
       const other = view === 'cx' ? 'road' : 'cx';
       html += `<template data-videos-view="${other}" data-prerendered="${attr(htmlFingerprint(viewHtml(other, { live: true })))}">${viewHtml(other)}</template>`;
-      html += `<template data-videos-pin data-prerendered="${attr(htmlFingerprint(viewHtml('road', { pinned: true, live: true })))}">${H.videosSwitchHtml({ view: 'road', pinned: true, isEn })}</template>`;
+      html += `<template data-videos-pin data-prerendered="${attr(htmlFingerprint(viewHtml('road', { pinned: true, live: true })))}">${H.videosSwitchHtml({ view: 'road', pinned: true, isEn, cxHome })}</template>`;
       cards += cardsOf(other);
     }
     // Carreras de las dos disciplinas, de la más reciente a la más antigua; una
@@ -271,6 +273,7 @@ export async function videosRenderer(lang) {
       .slice(0, MAX_ITEMS)
       .map((item, index) => ({ '@type': 'ListItem', position: index + 1, ...item }));
     const pageUrl = `${ORIGIN}/${dir}/`;
+    const videoObjects = videoFeedObjects({ days: daysOf(view), lang, maxItems: MAX_ITEMS });
     const ld = {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
@@ -278,8 +281,8 @@ export async function videosRenderer(lang) {
       url: pageUrl,
       inLanguage: lang,
       description: isEn
-        ? 'Cycling videos by day: full broadcasts, highlights and final kilometres of stages, one-day races and cyclocross.'
-        : 'Vídeos de ciclismo por día: emisiones completas, resúmenes y últimos kilómetros de etapas, clásicas y pruebas de ciclocross.',
+        ? 'Cycling highlights today, full race replays and final kilometres: daily videos of road stages, one-day classics and cyclocross races.'
+        : 'Resúmenes de ciclismo hoy, vídeos y repeticiones completas: últimos kilómetros y carreras enteras de etapas, clásicas y ciclocross por día.',
       isPartOf: { '@type': 'WebSite', name: siteName, url: `${ORIGIN}${home}` },
       breadcrumb: {
         '@type': 'BreadcrumbList',
@@ -289,6 +292,7 @@ export async function videosRenderer(lang) {
         ],
       },
       mainEntity: { '@type': 'ItemList', numberOfItems: items.length, itemListElement: items },
+      ...(videoObjects.length ? { video: videoObjects } : {}),
     };
     return { html, fingerprint: htmlFingerprint(viewHtml(view, { live: true })), headerInner: headerHtml(header), ld, cards, view, reserve: reserve.length };
   };

@@ -1,13 +1,17 @@
 // @ts-check
 import { LOGO_ONERROR, logoPlaceholderHtml } from '../components/logo-placeholder.js';
-import { t } from '../i18n.js';
+import { fixedDecimal } from '../fixed-number.js';
+import { t, getLang } from '../i18n.js';
 import { effectiveCountryCode, countryFlag } from './countries.js';
 import { formatDateKeyLong } from './dates.js';
 import { SEP, sepHtml, esc } from './html.js';
 import { raceName, needsFemaleMark, femaleMark } from './race-name.js';
-import { stageLabel } from './stage-labels.js';
+import { stageLabel, stageTypesHtml, rdLocation } from './stage-labels.js';
 import { uciCategoryName } from './uci-category.js';
 import { raceUrl } from './urls.js';
+
+const ROUTE_ARROW_SVG = '<svg class="route-arrow" viewBox="0 0 14 22" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><line x1="7" y1="0" x2="7" y2="17" stroke-width="1.5" stroke-linecap="round"/><polyline points="3,13 7,19 11,13" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const ROUTE_PIN_SVG = '<svg class="route-block__pin" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
 
 // ── Marco de la ficha de carrera (escritorio) ──────────────────────
 // El marco es HTML puro (sin DOM): lo generan los constructores de página
@@ -25,6 +29,52 @@ export function raceLayoutHtml({ headerHtml = '', cardHtml = '', sideHtml = '', 
   const card = headerHtml || cardHtml ? `<div class="race-headcard">${headerHtml}${cardHtml}</div>` : '';
   const side = sideHtml ? `<aside class="race-layout__side">${sideHtml}</aside>` : '';
   return `<div class="race-layout">${card}${side}<div class="race-layout__main">${crumbsHtml}${mainHtml}</div></div>`;
+}
+
+/**
+ * Lugares, tipo de terreno, distancia y desnivel dentro de `.race-headcard`,
+ * como `StageInfoHeader` y `StageInfoBlock` en las apps. Común a Jornada,
+ * Perfil, Mapa, Clasificaciones y Orden de salida.
+ *
+ * @param {RaceDay|null|undefined} rd
+ * @param {Race|null|undefined} race
+ * @param {{ showEmptyRoute?: boolean, showEmptyKm?: boolean }} [opciones]
+ */
+export function raceHeadcardRouteHtml(rd, race, { showEmptyRoute = false, showEmptyKm = false } = {}) {
+  if (!rd) return '';
+  const isEn = getLang() === 'en';
+  const startName = rdLocation(rd, 'startLocation');
+  const finishName = rdLocation(rd, 'finishLocation');
+  const hasLocation = !!(startName || finishName);
+  const sameLocation = !!(startName && (!finishName || startName === finishName));
+
+  let routeBlock = '';
+  if (hasLocation) {
+    const body = sameLocation
+      ? `${ROUTE_PIN_SVG}<div class="route-block__place route-block__place--solo">${esc(startName)}</div><div class="route-block__note">${t('search.startAndFinish')}</div>`
+      : `${ROUTE_PIN_SVG}<div class="route-block__place">${esc(startName) || '-'}</div>${ROUTE_ARROW_SVG}<div class="route-block__place">${esc(finishName) || '-'}</div>`;
+    routeBlock = `<div class="route-grid__block"><div class="route-grid__title">${t('stage.route')}</div><div class="route-grid__body route-grid__body--route">${body}</div></div>`;
+  } else if (showEmptyRoute) {
+    routeBlock = `<div class="route-grid__block"><div class="route-grid__title">${t('stage.route')}</div><div class="route-grid__body route-grid__body--route"><div class="route-block__note route-block__note--empty">${t('stage.noData')}</div></div></div>`;
+  }
+
+  const kmFormatted = rd.distanceKm ? fixedDecimal(rd.distanceKm, { lang: isEn ? 'en' : 'es' }) : null;
+  const kmHtml = kmFormatted
+    ? `<div class="route-block__km">${kmFormatted}${isEn ? 'km' : ' km'}</div>`
+    : (showEmptyKm ? '<div class="route-block__km route-block__km--empty">-</div>' : '');
+  const elevGain = rd.elevationProfile?.elevationGain;
+  const elevHtml = elevGain != null
+    ? `<div class="route-block__elev">+${String(Math.round(elevGain / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, isEn ? ',' : '.')} m</div>`
+    : '';
+  const typesHtml = rd.primaryType ? stageTypesHtml(rd.primaryType, rd.secondaryType, race?.countryCode) : '';
+  const tipoHtml = typesHtml ? `<div class="route-block__type">${typesHtml}</div>` : '';
+  const metricsBody = `${kmHtml}${elevHtml}${tipoHtml}`;
+  const metricsBlock = metricsBody
+    ? `<div class="route-grid__block route-grid__block--type"><div class="route-grid__title">${t('stage.distanceAndType')}</div><div class="route-grid__body">${metricsBody}</div></div>`
+    : '';
+
+  if (!routeBlock && !metricsBlock) return '';
+  return `<div class="race-headcard__route">${routeBlock}${metricsBlock}</div>`;
 }
 
 // ── Hero de carrera (logo, bandera, nombre, categoría, fecha) ────
@@ -140,7 +190,7 @@ export function buildRaceHeader({
   const r = race || {};
   const name = raceName(r) || '';
   const female = needsFemaleMark({ gender: r.gender, name, uciCategory: r.uciCategory })
-    ? femaleMark({ style: 'font-size:0.55em;opacity:0.7;font-weight:400;vertical-align:0.15em' })
+    ? femaleMark()
     : '';
   const flag = countryFlag(countryCode != null ? countryCode : r.countryCode || '');
   const showFlag = !hideFlag;
@@ -158,10 +208,13 @@ export function buildRaceHeader({
   // El nombre de la carrera es el título real de la página: va en <h1>, no en
   // un <div> con estilos. Sin él la navegación por encabezados de estas
   // páginas —las más profundas del sitio— empezaba en nivel 2 (WCAG 1.3.1).
+  const inlineFlagHtml = logoHtml && showFlag && flag
+    ? ` <span class="race-header__inline-flag">${flag}</span>`
+    : '';
   const nameHtml = name
     ? (href
-        ? `<h1 class="race-header__name"><a href="${href}" style="text-decoration:none;display:block;color:inherit">${esc(name)}${female}</a></h1>`
-        : `<h1 class="race-header__name">${esc(name)}${female}</h1>`)
+        ? `<h1 class="race-header__name"><a href="${href}" style="text-decoration:none;display:inline;color:inherit">${esc(name)}</a>${inlineFlagHtml}${female}</h1>`
+        : `<h1 class="race-header__name">${esc(name)}${inlineFlagHtml}${female}</h1>`)
     : '';
 
   const colorVar = r.colorHex ? ` style="--card-color:${r.colorHex}"` : '';
@@ -199,7 +252,6 @@ export function buildRaceHeader({
         ${logoHtml
           ? `<div class="race-header__brand">
                ${logoHtml}
-               ${showFlag ? `<span class="race-header__flag">${flag}</span>` : ''}
              </div>`
           : (showFlag ? `<div class="race-header__flag race-header__flag--solo">${flag}</div>` : '')
         }

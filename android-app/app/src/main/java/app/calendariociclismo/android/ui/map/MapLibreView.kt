@@ -42,9 +42,10 @@ data class MapMarker(
     val id: String,
     val coord: LatLng,
     val fillColor: Int,      // ARGB
-    val glyph: String,       // texto centrado del pin ("1", "S", "▶", "🏁"…)
+    val glyph: String,       // texto centrado del pin ("1", "S", "▶", "■"…)
     val calloutTitle: String,
     val calloutSubtitle: String?,
+    val glyphColor: Int = AndroidColor.WHITE,
 )
 
 /**
@@ -320,7 +321,7 @@ private fun drawMarkers(style: Style, markers: List<MapMarker>) {
     val features = ArrayList<Feature>(markers.size)
     markers.forEachIndexed { i, m ->
         val imageId = "pin-$i"
-        style.addImage(imageId, pinBitmap(m.fillColor, m.glyph))
+        style.addImage(imageId, pinBitmap(m.fillColor, m.glyph, m.glyphColor))
         val f = Feature.fromGeometry(Point.fromLngLat(m.coord.lon, m.coord.lat))
         f.addStringProperty(PROP_ICON, imageId)
         f.addStringProperty(PROP_TITLE, m.calloutTitle)
@@ -365,7 +366,7 @@ private fun fitToRoute(map: org.maplibre.android.maps.MapLibreMap, points: List<
 /** Glyph especial del pin: dibuja la rejilla del pavé en lugar de texto. */
 internal const val PIN_GLYPH_GRID = "grid"
 
-private fun pinBitmap(fillColor: Int, glyph: String): Bitmap {
+private fun pinBitmap(fillColor: Int, glyph: String, glyphColor: Int = AndroidColor.WHITE): Bitmap {
     val sizePx = 72                      // ~24dp a densidad media; nítido en symbol
     val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
@@ -398,7 +399,7 @@ private fun pinBitmap(fillColor: Int, glyph: String): Bitmap {
     }
 
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.WHITE
+        color = glyphColor
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         // Glyphs largos ("HC") más pequeños para que quepan.

@@ -74,4 +74,48 @@ describe('Chronorace, visor UCI xco', () => {
     expect(otherDay.categories).toEqual([]);
     expect(otherDay.skipped).toEqual([{ category: 'ME', reason: 'Manga del 2025-11-09' }]);
   });
+
+  it('con allowLive emite solo filas OK en MaxLaps cuando el líder ya cruzó meta y omite mangas aún en carrera', () => {
+    const [me, , , , , wj] = chronoraceXcoCategories(read('tree'));
+    const arrivals = copy(manga('me'));
+    arrivals.overview.Status = 'Arrivals';
+    arrivals.overview.AllPassed = false;
+    // Solo los 10 primeros han cruzado la vuelta 8 (MaxLaps); el resto sigue en vuelta 7, más R80 y DNS.
+    for (const row of arrivals.overview.OverviewData.slice(10)) {
+      row.LapDetails = (row.LapDetails || []).filter(lap => lap.LapNr < arrivals.overview.MaxLaps);
+    }
+    const racing = copy(manga('wj'));
+    racing.overview.Status = 'Running';
+    racing.overview.AllPassed = false;
+    racing.overview.FirstFinished = false;
+    for (const row of racing.overview.OverviewData) {
+      row.LapDetails = (row.LapDetails || []).filter(lap => lap.LapNr < racing.overview.MaxLaps);
+    }
+    const input = { ctx: '20251108_uec', eventName: 'UEC', raceId: 'race', seasonKey: '2025-26', timezone: 'Europe/Brussels',
+      sourceUrl: 'https://prod.chronorace.be/angular/results.html#/uci/event/20251108_uec' };
+
+    // Sin allowLive (CLI manual) no emite llegadas en curso.
+    const manualDoc = buildChronoraceXcoDocument({ ...input, mangas: [{ ...me, ...arrivals }] });
+    expect(manualDoc.categories).toEqual([]);
+    expect(manualDoc.skipped).toEqual([{ category: 'ME', reason: 'Manga sin terminar en Chronorace (Arrivals)' }]);
+
+    // Con allowLive (worker) emite live de meta solo con los 10 que cruzaron MaxLaps, parcial y sin officialReviewed.
+    const liveDoc = buildChronoraceXcoDocument({ ...input, allowLive: true, mangas: [{ ...me, ...arrivals }, { ...wj, ...racing }] });
+    expect(liveDoc.categories).toHaveLength(1);
+    expect(liveDoc.categories[0]).toMatchObject({ category: 'ME', live: true,
+      evidence: { partial: true, lockAutomatic: false, chronoraceXco: { ctx: '20251108_uec', category: 'ME' } } });
+    expect(liveDoc.categories[0].evidence.officialReviewed).toBeUndefined();
+    expect(liveDoc.categories[0].rows).toHaveLength(10);
+    expect(liveDoc.categories[0].rows.map(r => r.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(liveDoc.categories[0].rows.every(r => r.irm == null && r.timeSeconds != null)).toBe(true);
+    expect(liveDoc.skipped).toEqual([{ category: 'WJ', reason: 'Manga sin terminar en Chronorace (Running)' }]);
+  });
+
+  it('acepta StrPos «-» cuando dos corredores entran en el mismo segundo y Pos ya es entero', () => {
+    const sample = copy(manga('me'));
+    sample.overview.OverviewData[0].StrPos = '-';
+    sample.overview.OverviewData[1].StrPos = '-';
+    const { rows } = parseChronoraceXco(sample);
+    expect(rows.slice(0, 2).map(row => [row.rank, row.rankText, row.bib])).toEqual([[1, '1', '2'], [2, '2', '1']]);
+  });
 });

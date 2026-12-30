@@ -71,7 +71,7 @@ async function init() {
   const content = document.getElementById('videosContent');
   let todayKey = toDateKey(new Date());
 
-  const title = isEn ? 'Cycling videos - Calendario Ciclismo' : 'Vídeos de ciclismo - Calendario Ciclismo App';
+  const title = isEn ? 'Cycling Highlights Today: Videos and Replays - Calendario Ciclismo' : 'Resúmenes de ciclismo hoy: vídeos y repeticiones - Calendario Ciclismo';
   document.title = title;
   if (window.gtag) gtag('event', 'page_view', { page_location: window.gaLocation?.() ?? location.href, page_title: title });
   setMetaProperty('og:title', title);
@@ -80,7 +80,7 @@ async function init() {
   // Carretera fijada. Del primer lunes de marzo al tercer lunes de agosto no
   // hay conmutador y la vista es Carretera (services/today-season.js).
   const initialView = () => (cyclocrossHome(todayKey) && !roadPinned() ? 'cx' : 'road');
-  const switchHtml = () => (cyclocrossAvailable(todayKey) ? videosSwitchHtml({ view, pinned: roadPinned(), isEn }) : '');
+  const switchHtml = () => (cyclocrossAvailable(todayKey) ? videosSwitchHtml({ view, pinned: roadPinned(), isEn, cxHome: cyclocrossHome(todayKey) }) : '');
   // Con el conmutador pulsado antes de cargar este módulo, la vista que puso el script en línea.
   let view = window.ccVideosVista || initialView();
   // Vista inicial pintada en el build (tools/site/prerender-videos.mjs): se

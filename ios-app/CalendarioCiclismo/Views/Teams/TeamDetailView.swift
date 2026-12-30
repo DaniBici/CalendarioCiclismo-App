@@ -11,6 +11,7 @@ struct TeamDetailView: View {
     @State private var loaded = false
     @State private var showsFullRoster = false
     @State private var showsAllUpcoming = false
+    @State private var expandedUpcomingIds: Set<String> = []
     @State private var showsAllResults = false
     @State private var resultsTarget: TeamsResultsTarget?
     @State private var upcomingDestination: TeamsUpcomingDestination?
@@ -77,20 +78,20 @@ struct TeamDetailView: View {
             )
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    TeamsTeamHeader(team: team, riders: riders.count, averageAge: isDesktop ? TeamsLogic.averageAge(riders) : nil)
+                    TeamsTeamHeader(team: team, riders: riders.count)
                     if isDesktop {
                         // Vista de escritorio (iPad en horizontal), como la web:
                         // plantilla en lista a la izquierda; calendario y pruebas a la derecha.
                         HStack(alignment: .top, spacing: 24) {
                             rosterList(riders, team: team)
                                 .frame(width: 340)
-                            VStack(alignment: .leading, spacing: 0) { races }
+                            VStack(alignment: .leading, spacing: 0) { races(team: team, isDesktop: true) }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     } else {
                         // Móvil e iPad en vertical: dos corredores por fila.
                         rosterGrid(riders, team: team)
-                        races
+                        races(team: team, isDesktop: false)
                     }
                 }
                 .frame(maxWidth: isDesktop ? Self.wideMaxWidth : AdaptiveLayoutPolicy.headerStripMaxWidth)
@@ -107,16 +108,36 @@ struct TeamDetailView: View {
     }
 
     /// Calendario previsto, victorias de la temporada y pruebas disputadas.
-    @ViewBuilder private var races: some View {
+    @ViewBuilder private func races(team: TeamsTeam, isDesktop: Bool) -> some View {
         if !upcoming.isEmpty {
+            let visibleUpcoming = Array(upcoming.prefix(showsAllUpcoming ? .max : 10))
+            let hasAnyLineup = upcoming.contains { !$0.riders.isEmpty }
             TeamsSectionTitle(LocaleService.t("Calendario previsto", "Planned schedule")).id("proximas")
-            TeamsLinesCard(items: Array(upcoming.prefix(showsAllUpcoming ? .max : 10)).map(UpcomingItem.init), year: \.year) { item in
-                Button {
-                    openUpcoming(item.race)
-                } label: {
-                    TeamsRaceLine(race: item.race, cleanFeminine: cleanFeminine, isLoading: loadingUpcomingRaceId == item.race.raceId)
-                }
-                .buttonStyle(.plain)
+            TeamsLinesCard(items: visibleUpcoming.map(UpcomingItem.init), year: \.year) { item in
+                TeamUpcomingRaceRow(
+                    race: item.race,
+                    team: team,
+                    cleanFeminine: cleanFeminine,
+                    isLoading: loadingUpcomingRaceId == item.race.raceId,
+                    hasAnyLineup: hasAnyLineup,
+                    isExpanded: expandedUpcomingIds.contains(item.race.raceId),
+                    isDesktop: isDesktop,
+                    onOpenRace: { openUpcoming(item.race) },
+                    onToggleLineup: {
+                        Haptics.play(.selection)
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            if expandedUpcomingIds.contains(item.race.raceId) {
+                                expandedUpcomingIds.remove(item.race.raceId)
+                            } else {
+                                expandedUpcomingIds.insert(item.race.raceId)
+                            }
+                        }
+                    },
+                    onOpenStartlist: {
+                        Haptics.play(.navigation)
+                        upcomingDestination = .startlist(item.race.raceId)
+                    }
+                )
             }
             if !showsAllUpcoming, upcoming.count > 10 {
                 TeamsMoreButton(LocaleService.t("Ver todas", "See all")) { showsAllUpcoming = true }
@@ -135,7 +156,10 @@ struct TeamDetailView: View {
             if !showsAllResults, results.count > 16 {
                 TeamsMoreButton(LocaleService.t("Ver todas", "See all")) { showsAllResults = true }
             }
-        } else if !loaded {
+        } else if loaded {
+            TeamsSectionTitle(LocaleService.t("Pruebas disputadas", "Races ridden")).id("disputadas")
+            TeamsEmptyLine(LocaleService.t("Todavía sin pruebas disputadas.", "No races ridden yet."))
+        } else {
             ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
         }
     }
@@ -170,14 +194,14 @@ struct TeamDetailView: View {
     /// Título de la plantilla con el enlace a sus altas y bajas en Fichajes y
     /// el conmutador del orden.
     private func rosterHeader(_ riders: [TeamsRider], order: TeamsLogic.RosterOrder) -> some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .center, spacing: 4) {
             TeamsSectionTitle(LocaleService.t("Plantilla \(String(TeamsLogic.season))", "\(String(TeamsLogic.season)) roster"))
             Button {
                 Haptics.play(.navigation)
                 transfersRoute = TransfersTeamRoute(teamId: teamId)
             } label: {
                 Text(LocaleService.t("Altas y bajas", "Ins and outs"))
-                    .ccFont(.s13, weight: .semibold)
+                    .ccFont(.s12, weight: .semibold)
                     .foregroundStyle(AppTheme.accentText)
                     .fixedSize()
                     .minimumHitArea(CGSize(width: 80, height: 18))
@@ -189,28 +213,34 @@ struct TeamDetailView: View {
         }
     }
 
-    /// Móvil: tarjeta con dos corredores por fila (uno con letra de
-    /// accesibilidad), por ránking UCI de entrada, y «Ver los N corredores».
+    /// Móvil e iPad vertical (6.1.x): 2 corredores por fila (1 solo con Dynamic Type
+    /// de accesibilidad), por ránking UCI de entrada y botón «Ver los N corredores».
     private func rosterGrid(_ riders: [TeamsRider], team: TeamsTeam) -> some View {
         let order = rosterOrder ?? .rank
         let sorted = TeamsLogic.sortedRoster(riders, by: order)
         let shown = showsFullRoster ? sorted : Array(sorted.prefix(12))
-        let columns = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        let isCompact = dynamicTypeSize.isAccessibilitySize
         return VStack(spacing: 0) {
             rosterHeader(riders, order: order)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columns), spacing: 0) {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { index, rider in
-                    rosterCell(rider, team: team, showsRank: order == .rank)
-                        .overlay(alignment: .top) {
-                            if index >= columns { Divider() }
-                        }
-                        .overlay(alignment: .leading) {
-                            // Dentro de un HStack, el filete es vertical.
-                            if index % columns == 1 { HStack(spacing: 0) { Divider() } }
-                        }
+            if isCompact {
+                TeamsLinesCard(items: shown) { rider in
+                    rosterRow(rider, team: team, showsRank: order == .rank)
                 }
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 2), spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, rider in
+                        rosterCell(rider, team: team, showsRank: order == .rank)
+                            .overlay(alignment: .top) {
+                                if index >= 2 { Divider() }
+                            }
+                            .overlay(alignment: .leading) {
+                                // Dentro de un HStack, el filete es vertical.
+                                if index % 2 == 1 { HStack(spacing: 0) { Divider() } }
+                            }
+                    }
+                }
+                .ccCardSurface()
             }
-            .ccCardSurface()
             if !showsFullRoster, riders.count > 12 {
                 let title = team.isFemale
                     ? LocaleService.t("Ver las \(riders.count) corredoras", "See all \(riders.count) riders")
@@ -314,7 +344,7 @@ struct TeamDetailView: View {
                     }
                 } else if let age = rider.edad {
                     Text(String(age))
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .monospacedDigit()
                         .foregroundStyle(AppTheme.textMuted)
                 }
@@ -406,66 +436,78 @@ private struct UpcomingItem: Identifiable {
     var year: Int { race.anio }
 }
 
-/// Cabecera del equipo con sus colores: nombre, «WT | 2027», bandera y país,
-/// «28 ciclistas» y, en vistas anchas, la edad media. Misma composición que la cabecera de Fichajes.
+/// Cabecera de equipo (6.2 con colores de equipo de 6.1.4): maillot 3D en banda
+/// neutra a la izquierda en iPad/escritorio y a la derecha en móvil, nombre 28 Bold
+/// en regular / 20 Bold en móvil y línea única de metadatos. «Altas y bajas» vive
+/// junto a Plantilla.
 struct TeamsTeamHeader: View {
     let team: TeamsTeam
     let riders: Int
-    var averageAge: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var colors: (background: Color, text: Color)? { team.palette }
+    private var isRegular: Bool { sizeClass == .regular }
+    private var factsFont: AppTheme.TextSize { isRegular ? .s14 : .s12 }
 
     private var detailStyle: AnyShapeStyle {
         colors.map { AnyShapeStyle($0.text) } ?? AnyShapeStyle(AppTheme.textMuted)
     }
 
+    private var separatorColor: Color {
+        colors.map { $0.text.opacity(0.65) } ?? AppTheme.textDim
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                if typeSize.stacksTeamsRows {
-                    // Letra muy grande: el nombre entero y un dato por línea.
-                    name.fixedSize(horizontal: false, vertical: true)
-                    season
-                    Group {
-                        if let code = team.pais { country(code) }
-                        riderCount
-                    }
-                    .ccFont(.s13)
-                    .foregroundStyle(detailStyle)
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        name.lineLimit(1)
-                        Spacer(minLength: 8)
-                        season
-                            .layoutPriority(1)
-                    }
-                    HStack(spacing: 6) {
-                        if let code = team.pais {
-                            country(code)
-                            MetaSeparatorView()
-                        }
-                        riderCount
-                        if let averageAge {
-                            MetaSeparatorView()
-                            Text(averageAge).fontWeight(.bold) + Text(LocaleService.t(" años de media", " average age"))
-                        }
-                    }
-                    .ccFont(.s13)
-                    .foregroundStyle(detailStyle)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .foregroundStyle(colors?.text ?? .primary)
-
-            if let jerseyUrl = team.jerseyUrl, !jerseyUrl.isEmpty {
+            if isRegular, let jerseyUrl = team.jerseyUrl, !jerseyUrl.isEmpty {
                 FlippableTeamJersey(
                     frontUrl: jerseyUrl,
                     backUrl: team.jerseyBackUrl,
                     teamName: team.nombre,
-                    height: 64
+                    height: 74
+                )
+            }
+
+            VStack(alignment: .leading, spacing: isRegular ? 6 : 4) {
+                if typeSize.stacksTeamsRows {
+                    name.fixedSize(horizontal: false, vertical: true)
+                    Group {
+                        if let code = team.pais { country(code) }
+                        season
+                        riderCount
+                    }
+                    .ccFont(factsFont)
+                    .foregroundStyle(detailStyle)
+                } else {
+                    name
+                        .lineLimit(isRegular ? 1 : 2)
+                        .fixedSize(horizontal: false, vertical: !isRegular)
+                    HStack(spacing: 6) {
+                        if let code = team.pais {
+                            country(code)
+                            MetaSeparatorView(color: separatorColor)
+                        }
+                        season
+                        MetaSeparatorView(color: separatorColor)
+                        riderCount
+                    }
+                    .ccFont(factsFont)
+                    .foregroundStyle(detailStyle)
+                    .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, isRegular ? 18 : 14)
+            .padding(.vertical, isRegular ? 14 : 10)
+            .foregroundStyle(colors?.text ?? .primary)
+
+            if !isRegular, let jerseyUrl = team.jerseyUrl, !jerseyUrl.isEmpty {
+                FlippableTeamJersey(
+                    frontUrl: jerseyUrl,
+                    backUrl: team.jerseyBackUrl,
+                    teamName: team.nombre,
+                    height: 60
                 )
             }
         }
@@ -475,7 +517,7 @@ struct TeamsTeamHeader: View {
 
     private var name: some View {
         Text(team.nombre)
-            .ccFont(.s20, weight: .bold)
+            .ccFont(isRegular ? .s28 : .s20, weight: .bold)
             .truncationMode(.tail)
             .accessibilityAddTraits(.isHeader)
     }
@@ -483,18 +525,19 @@ struct TeamsTeamHeader: View {
     private var season: some View {
         HStack(spacing: 6) {
             Text(team.div)
+                .fontWeight(.semibold)
                 .accessibilityLabel(TeamsLogic.divisionPluralName(team.div))
-            MetaSeparatorView()
+            MetaSeparatorView(color: separatorColor)
             Text(String(TeamsLogic.season))
         }
-        .ccFont(.s13, weight: .semibold)
+        .ccFont(factsFont)
         .foregroundStyle(detailStyle)
         .fixedSize()
     }
 
     private func country(_ code: String) -> some View {
         HStack(spacing: 6) {
-            CountryFlag(countryCode: code, width: 16)
+            CountryFlag(countryCode: code, width: 16, outlined: true)
                 .accessibilityHidden(true)
             Text(TeamsLogic.countryName(code) ?? code)
         }

@@ -9,12 +9,12 @@ struct RaceCardIdentity<Title: View, Details: View>: View {
     @ViewBuilder var title: () -> Title
     @ViewBuilder var details: () -> Details
     var body: some View {
-        HStack(alignment: stackedFlag ? .top : .center, spacing: 10) {
+        HStack(alignment: stackedFlag ? .top : .center, spacing: 12) {
             if stackedFlag {
-                VStack(spacing: 3) {
-                    RaceLogo(logoUrl, size: 32, placeholder: logoPlaceholder).frame(width: 32, height: 32)
-                    CountryFlag(countryCode: countryCode, outlined: true).frame(height: 16)
-                }.frame(width: 36)
+                VStack(spacing: 4) {
+                    RaceLogo(logoUrl, size: 32, placeholder: logoPlaceholder)
+                    CountryFlag(countryCode: countryCode, width: 20, outlined: true)
+                }.frame(width: 32)
             } else { RaceLogo(logoUrl, size: 36, placeholder: logoPlaceholder) }
             VStack(alignment: .leading, spacing: 3) { title(); details() }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -53,8 +53,8 @@ struct RaceActionLabel: View {
         if primary { return AppTheme.neutralLinkBadgeColor() }
         if neutral { return AppTheme.neutralBadgeColor() }
         return AppTheme.BadgeColor(
-            background: Color.accentColor.opacity(selected ? 0.18 : 0.10),
-            foreground: .accentColor
+            background: AppTheme.brandSoft,
+            foreground: AppTheme.accentText
         )
     }
     var body: some View {
@@ -77,10 +77,12 @@ struct RaceActionLabel: View {
             }
         }
         .ccFont(.s12, weight: .semibold)
-        .padding(.horizontal, label.isEmpty ? 6 : 8).padding(.vertical, 3)
+        .padding(.horizontal, label.isEmpty ? 6 : 8).padding(.vertical, neutral ? 3 : 4)
+        .frame(minHeight: neutral ? 22 : 26)
         .foregroundStyle(colors.foreground)
         .background(colors.background)
         .clipShape(shape)
+        .contentShape(Rectangle())
     }
 }
 
@@ -218,7 +220,7 @@ struct RaceActionTileLabel<Detail: View>: View {
     /// Tinte neutro (secundario) para los indicadores de categoría CX.
     var neutral = false
     @ViewBuilder var detail: () -> Detail
-    private var tint: Color { neutral ? AppTheme.textMuted : .accentColor }
+    private var tint: Color { neutral ? AppTheme.textMuted : AppTheme.accentText }
     /// El cuadro crece con la letra hasta XXXL; por encima la tarjeta perdería
     /// la fila y el texto se queda en ese tamaño (VoiceOver lee la tarjeta entera).
     @ScaledMetric(relativeTo: .caption) private var scale: CGFloat = 1

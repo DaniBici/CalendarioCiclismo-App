@@ -1,6 +1,7 @@
 package app.calendariociclismo.android.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import app.calendariociclismo.android.ui.theme.CCIcons
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -60,11 +61,13 @@ fun FinishedVideoAction(
     val buttonModifier = if (buttonSize != null) Modifier.size(buttonSize) else Modifier
     @Composable
     fun TvGlyph(description: String) {
+        // Compensa ~1,5 dp el peso más bajo de la pantalla bajo las antenas de
+        // `Tv` frente a la copa de `Trophy`, sin alterar el área táctil del botón.
         Icon(
             imageVector = CCIcons.Tv,
             contentDescription = description,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(glyph),
+            modifier = Modifier.size(glyph).offset(y = (-1.5).dp),
         )
     }
     when {

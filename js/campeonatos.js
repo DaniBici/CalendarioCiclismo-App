@@ -11,6 +11,7 @@ import { jornadaUrl, startlistUrl } from './shared/urls.js';
 import { setMeta, setMetaProperty } from './shared/page-meta.js';
 import { setPressed } from './shared/a11y.js';
 import { getLang, initI18n } from './i18n.js';
+import { bindRoadBack, roadCalendarUrl } from './shared/road-back.js';
 import { openRaceDataModal, openResultsModal } from './race-data-modal.js';
 import { initCintillo } from './cintillo.js';
 import { CAMP } from './campeonatos-config.js';
@@ -24,6 +25,10 @@ async function init() {
   window.__spaDrivenAnalytics = true; // Cancelar fallback de analytics.js — disparamos manualmente
   const content = document.getElementById('campeonatosContent');
   const isEn = getLang() === 'en';
+  bindRoadBack(document.getElementById('backBtn'), {
+    lang: getLang(),
+    fallback: roadCalendarUrl(getLang()),
+  });
 
   updateSeo();
   initCintillo(); // cintillo (today_highlights), igual que la portada "Hoy"

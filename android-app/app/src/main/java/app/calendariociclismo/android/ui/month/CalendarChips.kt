@@ -25,6 +25,7 @@ import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.theme.CCRadius
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.theme.accentText
+import app.calendariociclismo.android.ui.theme.brandSoft
 
 /**
  * Chips del Calendario (Mes, Temporada), Campeonatos y la agenda de
@@ -44,7 +45,6 @@ fun CalendarFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         FilterChip(
             selected = selected,
@@ -52,7 +52,7 @@ fun CalendarFilterChip(
             label = {
                 Text(
                     text = label,
-                    style = CCText.S13,
+                    style = CCText.S14,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 )
             },
@@ -60,7 +60,7 @@ fun CalendarFilterChip(
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = MaterialTheme.colorScheme.surface,
                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                selectedContainerColor = primary.copy(alpha = 0.15f),
+                selectedContainerColor = MaterialTheme.colorScheme.brandSoft,
                 selectedLabelColor = MaterialTheme.colorScheme.accentText,
             ),
             border = null,
@@ -77,7 +77,6 @@ fun CalendarMonthChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         FilterChip(
             selected = selected,
@@ -93,7 +92,7 @@ fun CalendarMonthChip(
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = Color.Transparent,
                 labelColor = MaterialTheme.colorScheme.onSurface,
-                selectedContainerColor = primary.copy(alpha = 0.15f),
+                selectedContainerColor = MaterialTheme.colorScheme.brandSoft,
                 selectedLabelColor = MaterialTheme.colorScheme.accentText,
             ),
             border = null,
@@ -114,7 +113,7 @@ fun CalendarSelectorChip(
         AssistChip(
             onClick = onClick,
             // Una sola línea: el año o el país no se parten en dos.
-            label = { Text(text = label, style = CCText.S13, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) },
+            label = { Text(text = label, style = CCText.S14, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) },
             leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
             shape = RoundedCornerShape(CCRadius.Control),
             colors = AssistChipDefaults.assistChipColors(

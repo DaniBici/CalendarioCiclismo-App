@@ -51,14 +51,19 @@ skill `cc-videos`. Vídeos de ciclocross: `cx_videos` y skill `cc-cx-carreras`.
   en la web), días con cabecera, ventana de 14 días anclada al último día con
   vídeos y «Cargar más carreras» de 7 en 7 hasta el principio de la temporada.
   Cada carrera es una tarjeta que se despliega hacia abajo; plegada, solo la
-  carrera y una flecha hacia abajo. Filas: vídeos por tipo y, al final, las
-  emisiones de Revive restantes. Sin vídeos, una sola emisión da el botón
-  «Emisión ↗» y varias despliegan la tarjeta. Al pie, «Ir a la etapa / carrera
-  / prueba ›».
-- Ciclocross en la sección: tipo deducido del título (`Carrera completa`,
-  `Resumen`, `Meta`; las emisiones de YouTube convertidas son `full`) y Revive
-  con el estado de resultados de la agenda. En la ficha CX, el emisor bajo el
-  título.
+  carrera y una flecha hacia abajo (que gira al desplegar). Filas: vídeos por
+  tipo y, al final, las emisiones de Revive restantes. Sin vídeos, una sola
+  emisión da en móvil el botón «Emisión ↗» sin desplegar y desde 761 px abre
+  su panel lateral como el resto; varias emisiones despliegan la tarjeta. En
+  web, desde 761 px, lista (320-380 px) y panel lateral acotados a 1040 px y
+  alineados arriba. Al pie, «Ir a la etapa / carrera / prueba ›».
+- Ciclocross en la sección y en la ficha (web `?view=videos`, iOS y Android):
+  mismo acordeón (`videoRowsHtml` / `StageVideoList`), sin cabecera repetida,
+  con tipo deducido del título (`Carrera completa`, `Resumen`, `Meta`; las
+  emisiones de YouTube convertidas son `full`) y las emisiones de Revive
+  restantes al final; en la ficha, con la columna lateral de contexto (Mapa y
+  Horarios sin categoría resaltada) a la derecha en tablet vertical y
+  horizontal (280/320).
 - Orden CX (web y apps; decisión de Dani, 2026-11-14, que sustituye a la del
   2026-11-11 con la carrera completa delante): en la ficha y en la sección,
   los vídeos de `cx_videos` por categoría (ME, WE, MU, WU, MJ, WJ; lo común,

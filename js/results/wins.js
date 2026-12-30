@@ -17,8 +17,26 @@ export const WINS_ROWS = 100;
 /** Del filtro de Hoy, solo el nivel: el género lo da la página. */
 export const WINS_FILTER_GROUPS = ROAD_FILTER_GROUPS.filter(group => group.key === 'level');
 
+/** Temporada inicial de Victorias: la más reciente con victorias (p. ej. 2026
+ * mientras el año nuevo aún no tenga ninguna). Acepta objeto o Map. */
+export function defaultWinsSeason(rowsBySeason) {
+  const get = year => (rowsBySeason instanceof Map ? rowsBySeason.get(year) : rowsBySeason?.[year]);
+  for (const year of WINS_SEASONS) {
+    const rows = get(year);
+    if (Array.isArray(rows) && rows.length > 0) return year;
+  }
+  return WINS_SEASONS[0];
+}
+
+/** Si la temporada más reciente llega sin victorias, cae a la anterior. */
+export function fallbackWinsSeason(season, rows) {
+  return season === WINS_SEASONS[0] && Array.isArray(rows) && rows.length === 0 && WINS_SEASONS.length > 1
+    ? WINS_SEASONS[1]
+    : null;
+}
+
 /** Vista de partida: la que publica el servidor. */
-export const newWinsState = () => ({ season: WINS_SEASONS[0], entity: 'rider', shown: WINS_ROWS });
+export const newWinsState = (season = WINS_SEASONS[0]) => ({ season, entity: 'rider', shown: WINS_ROWS });
 
 /** Las filas de la base en lo que se pinta y se publica; `linkOf(fila)`, la URL de su ficha o null. */
 export const compactWinRows = (rows, linkOf) => rows.map(row => ({

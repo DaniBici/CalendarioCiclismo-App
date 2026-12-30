@@ -88,7 +88,9 @@ struct FeedEntry: Identifiable, Hashable {
     /// 'gc' FINAL? (espejo de `_finalGc`; permite que la fila `stage` previa
     /// sea sustituida por la final cuando llega).
     var oneDayFinalGc: Bool = false
-    /// Solo las entradas seleccionadas por `featured_races_for_dates` amplían la tarjeta.
+    /// Solo las carreras de carretera seleccionadas por `showsComplementary(for:)`
+    /// amplían la tarjeta en Resultados con sus clasificaciones complementarias
+    /// (sin alterar el orden en Hoy, Resultados ni Vídeos).
     var isFeatured: Bool = false
     var complementary: [FeedComplementaryClassification] = []
 
@@ -344,18 +346,14 @@ enum ResultsFeedLogic {
         }
     }
 
-    /// Como en Hoy, las carreras destacadas del día (`featured_races_for_dates`,
-    /// claves `fecha#raceId`) abren ese día con todas sus entradas juntas; el
-    /// resto conserva el orden canónico. Espejo de `featuredRank` en
-    /// `js/resultados-feed.js`.
-    static func featuredFirst(_ entries: [FeedEntry], selected: Set<String>) -> [FeedEntry] {
-        guard !selected.isEmpty else { return entries }
-        let rank = { (e: FeedEntry) in selected.contains("\(e.date)#\(e.race.id)") ? 0 : 1 }
-        return entries.enumerated().sorted { a, b in
-            if a.element.date != b.element.date { return a.element.date > b.element.date }
-            let ra = rank(a.element), rb = rank(b.element)
-            return ra != rb ? ra < rb : a.offset < b.offset
-        }.map(\.element)
+    /// Carreras de carretera que despliegan clasificaciones complementarias
+    /// (General, Puntos, Montaña, Jóvenes, Equipos) en el feed de Resultados:
+    /// vueltas WorldTour masculinas (`2.UWT`) y Grandes Vueltas (`isGrandTour`,
+    /// incluidas las tres femeninas). Regla automática por sistema, sin tabla
+    /// editorial ni efecto sobre el orden en Hoy, Resultados o Vídeos.
+    static func showsComplementary(for race: Race) -> Bool {
+        guard !race.isOneDay else { return false }
+        return race.uciCategory == "2.UWT" || race.isGrandTour
     }
 
     // MARK: - Orden canónico dentro del día

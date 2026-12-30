@@ -5,8 +5,7 @@
 // versión nueva. Sin lecturas de Supabase.
 // Pantalla de carga de marca si la página tarda: se monta sin marcador y se retira al terminar
 // load y asentar fuentes e imágenes (js/page-loading.js).
-import '../../../js/page-loading.js';
-import { bindSearch } from '../../../js/header-search.js';
+import { cabeceraFija } from './comun.js';
 import { bindRankingRows, packCxDays, packFeaturedEntries } from '../../../js/resultados-feed-layout.js';
 import { RESULTS_SEASON_START, previousResultsWindow } from '../../../js/services/result-feed-pagination.js';
 import { roadPinned, setRoadPinned } from '../../../js/services/today-season.js';
@@ -17,20 +16,13 @@ import { bindMenuButtons } from '../../../js/components/menu-button.js';
 import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, CX_FILTERS_KEY, cxFilterGroups, loadRoadFilters, loadCxFilters, filterLabels } from '../../../js/race-filters.js';
 import { aplicarFiltros } from './filtros-resultados.js';
 import { feedPageFromPath, pageGender, pagePeriod, pageView, viewPage } from '../../../js/results/feed-pages.js';
-import { WINS_FILTER_GROUPS, newWinsState, winsBodyHtml, winsStateAfter } from '../../../js/results/wins.js';
+import { WINS_FILTER_GROUPS, WINS_SEASONS, fallbackWinsSeason, newWinsState, winsBodyHtml, winsStateAfter } from '../../../js/results/wins.js';
 
 const COMPROBACION_MS = 60_000;
 const CX_VENTANA = 14;
 const sumarDias = (clave, dias) => { const d = new Date(`${clave}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); };
 
-const raiz = document.documentElement;
-const cabecera = document.getElementById('siteHeader');
-new ResizeObserver(() => {
-  const fija = getComputedStyle(cabecera).position === 'sticky';
-  raiz.style.setProperty('--site-header-h', `${fija ? cabecera.getBoundingClientRect().height : 0}px`);
-}).observe(cabecera);
-document.getElementById('navAppsBtn')?.addEventListener('click', event => window.openAppsModal?.(event));
-bindSearch(cabecera);
+cabeceraFija();
 
 const main = document.getElementById('resultsContent');
 const panel = document.getElementById('resultsFeedPanel');
@@ -86,7 +78,10 @@ const filtrosRuta = loadRoadFilters();
 
 // Victorias: temporada, corredores o equipos y filas a la vista. El historial lo guarda para volver
 // de una ficha a la misma lista.
-let victorias = history.state?.victorias ?? newWinsState();
+const winsSeasonInicial = Number(main.dataset.winsSeason) || WINS_SEASONS[0];
+const winsDePartida = () => newWinsState(winsSeasonInicial);
+let victorias = history.state?.victorias ?? winsDePartida();
+let temporadaVictoriasElegida = Boolean(history.state?.victorias);
 const filasVictorias = new Map();
 async function leerVictorias(temporada) {
   if (!filasVictorias.has(temporada)) {
@@ -95,7 +90,7 @@ async function leerVictorias(temporada) {
     filasVictorias.set(temporada, await respuesta.json());
   }
 }
-const victoriasDePartida = () => JSON.stringify(victorias) === JSON.stringify(newWinsState());
+const victoriasDePartida = () => JSON.stringify(victorias) === JSON.stringify(winsDePartida());
 const htmlVictorias = () => winsBodyHtml(filasVictorias.get(victorias.season) ?? null, { gender: genero, state: victorias, levels: filtrosRuta.level, isEn: lang === 'en' });
 
 // Con las filas ya leídas pinta al momento. Mientras llegan, la vista de partida sin filtros es la
@@ -112,6 +107,11 @@ async function mostrarVictorias({ esperar = false } = {}) {
       return;
     }
     if (vista !== 'wins' || victorias.season !== season) return;
+  }
+  const respaldo = !temporadaVictoriasElegida && fallbackWinsSeason(season, filasVictorias.get(season));
+  if (respaldo) {
+    victorias = { ...victorias, season: respaldo };
+    return mostrarVictorias({ esperar });
   }
   patchHtml(panel, htmlVictorias());
 }
@@ -173,7 +173,8 @@ addEventListener('popstate', ({ state }) => {
   const destino = state?.vista || pageView(nueva);
   genero = state?.genero || pageGender(nueva);
   periodo = state?.periodo || pagePeriod(nueva);
-  victorias = state?.victorias ?? newWinsState();
+  victorias = state?.victorias ?? winsDePartida();
+  temporadaVictoriasElegida = Boolean(state?.victorias);
   if (destino !== vista) mostrar(destino);
   else if (conGenero(vista)) mostrarConGenero();
   ponerCabeza(nueva);
@@ -328,6 +329,7 @@ main.addEventListener('click', evento => {
   }
   const nuevas = vista === 'wins' && winsStateAfter(objetivo, victorias);
   if (nuevas) {
+    if (nuevas.season !== victorias.season) temporadaVictoriasElegida = true;
     victorias = nuevas;
     mostrarVictorias();
     history.replaceState(estadoActual(), '', location.href);

@@ -6,11 +6,20 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-export function mainCheckoutEnvPath(cwd = process.cwd()) {
-  const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' });
-  if (git.status !== 0) return resolve(cwd, '.env');
-  return resolve(dirname(git.stdout.trim()), '.env');
+const SCRIPT_REPO_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+
+export function mainCheckoutEnvPath(cwd) {
+  const explicit = cwd !== undefined;
+  const dir = explicit ? cwd : process.cwd();
+  const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: dir, encoding: 'utf8' });
+  if (git.status === 0) return resolve(dirname(git.stdout.trim()), '.env');
+  const direct = resolve(dir, '.env');
+  if (explicit || existsSync(direct)) return direct;
+  const fallbackGit = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: SCRIPT_REPO_DIR, encoding: 'utf8' });
+  if (fallbackGit.status === 0) return resolve(dirname(fallbackGit.stdout.trim()), '.env');
+  return resolve(SCRIPT_REPO_DIR, '.env');
 }
 
 function parseEnv(text) {

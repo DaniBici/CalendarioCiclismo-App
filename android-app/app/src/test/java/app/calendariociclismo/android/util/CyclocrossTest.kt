@@ -173,6 +173,31 @@ class CyclocrossTest {
         assertFalse(CxPresentation.tournamentCompetesBySelection(sp, "MJ"))
     }
 
+    @Test fun `foco de estado CX marca solo la manga en marcha hoy sin resultados ni cancelacion`() {
+        val liveCat = CxCategory(
+            "ME",
+            startTimeUtc = "2027-01-31T14:00:00Z",
+            dateKey = "2027-01-31",
+            durationFormat = "individual",
+            durationRuleVersion = CyclocrossLogic.durationVersion,
+            durationMinutes = 60,
+        )
+        val futureCat = liveCat.copy(category = "WE", startTimeUtc = "2027-01-31T15:30:00Z", durationMinutes = 50)
+        val finishedCat = liveCat.copy(category = "MJ", startTimeUtc = "2027-01-31T12:00:00Z", durationMinutes = 40)
+        val provisionalCat = liveCat.copy(category = "MU", resultsStatus = "provisional")
+        val cancelledCat = liveCat.copy(category = "WJ", isCancelled = true)
+        val testRace = race.copy(categories = listOf(liveCat, futureCat, finishedCat, provisionalCat, cancelledCat))
+        val at = java.time.Instant.parse("2027-01-31T14:20:00Z")
+
+        assertTrue(CxPresentation.isCategoryLiveFocus(testRace, liveCat, "2027-01-31", at, todayKey = "2027-01-31"))
+        assertFalse(CxPresentation.isCategoryLiveFocus(testRace, futureCat, "2027-01-31", at, todayKey = "2027-01-31"))
+        assertFalse(CxPresentation.isCategoryLiveFocus(testRace, finishedCat, "2027-01-31", at, todayKey = "2027-01-31"))
+        assertFalse(CxPresentation.isCategoryLiveFocus(testRace, provisionalCat, "2027-01-31", at, todayKey = "2027-01-31"))
+        assertFalse(CxPresentation.isCategoryLiveFocus(testRace, cancelledCat, "2027-01-31", at, todayKey = "2027-01-31"))
+        assertFalse(CxPresentation.isCategoryLiveFocus(testRace, liveCat, "2027-01-31", at, todayKey = "2027-01-30"))
+        assertFalse(CxPresentation.isCategoryLiveFocus(testRace, liveCat, "2027-01-31", at, todayKey = "2027-02-01"))
+    }
+
     private class MemoryDao : CxCacheDao {
         val months = mutableMapOf<String, CxMonthCacheEntity>()
         val details = mutableMapOf<String, CxDetailCacheEntity>()

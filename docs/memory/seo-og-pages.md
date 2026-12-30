@@ -197,10 +197,16 @@ fichajes» en `docs/runbooks/pages-build-selectivo.md`.
 
 ## Equipos y Corredores publicados por el publicador (2026-12-20)
 
-Páginas `/equipos/`, `/equipos/<slug>/`, `/corredores/<id>/` (EN `/en/teams/`,
-`/en/riders/`), de `tools/publicacion/familia-equipos.mjs` con los datos de
+Páginas `/equipos/`, `/equipos/<slug>-<temporada>/`, `/corredores/<id>/` (EN
+`/en/teams/`, `/en/teams/<slug>-<temporada>/`, `/en/riders/`), de
+`tools/publicacion/familia-equipos.mjs` con los datos de
 `tools/publicacion/equipos.mjs`; la isla es `tools/publicacion/cliente/isla-equipos.js`
-y la hoja `css/equipos.css`.
+y la hoja `css/equipos.css`. Desde el 2026-12-25 las páginas de equipo llevan
+el año al final (`-2027`) y el sufijo `-we` solo en equipos femeninos que
+comparten nombre con un equipo masculino (sin `-me` en los masculinos); sus
+títulos, descripciones y JSON-LD añaden «femenino» (ES) o «Women» (EN) para no
+duplicar metadatos. Las URL anteriores sin año o con `-me` redirigen con 301
+(`deploy/publicador-vps/nginx-mapas.inc` y `nginx-sitio.inc`).
 
 - Separadores visibles: el filete vertical de la web (`SEP` de `js/shared/html.js`,
   `.sep`), nunca el punto medio «·» como texto ni como `content` de CSS (regla

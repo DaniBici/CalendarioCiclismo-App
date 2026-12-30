@@ -15,7 +15,7 @@ let datos = null;
 
 // Perfil y mapa vuelven a las clasificaciones si se llegó desde ellas y, si no, a su jornada; el
 // orden de salida, a la página de procedencia.
-if (tipo === 'orden') volver(main.dataset.volver);
+if (tipo === 'orden') volver(main.dataset.volver, null, null, { evitarCx: true });
 else bindStageBack(document.getElementById('backBtn'), main.dataset.volver);
 
 // Columna «Tiempo» de la tarjeta Horario de perfil y mapa, en el plazo en que puede verse

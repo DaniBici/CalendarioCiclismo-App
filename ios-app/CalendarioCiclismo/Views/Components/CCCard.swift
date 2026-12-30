@@ -7,12 +7,16 @@ enum AdaptiveLayoutPolicy {
     static let twoColumnThreshold: CGFloat = 620
     static let detailThreshold: CGFloat = 820
     static let spacing: CGFloat = 12
-    /// Columna lateral de contexto junto a una clasificación (perfil y datos
-    /// de la jornada; mapa y horarios de ciclocross): 280 pt y 320 pt desde
-    /// 1100 pt de contenedor, como `.res-layout--context` de la web. En un
-    /// iPad en vertical la clasificación conserva así cerca de dos tercios.
+    static let contextColumnWidthCompact: CGFloat = 280
+    static let contextColumnWidthWide: CGFloat = 320
+    static let contextColumnWideThreshold: CGFloat = 1100
+    static let startlistFourColumnThreshold: CGFloat = 1200
+    static let maxStartlistColumns: Int = 4
+    /// Columna lateral de contexto junto a una clasificación, orden de salida,
+    /// jornada o ficha CX: 280 pt desde 740 pt y 320 pt desde 1100 pt, espejo
+    /// de `.res-layout--context` en la web y `AdaptiveLayoutPolicy` en Android.
     static func contextColumnWidth(containerWidth: CGFloat) -> CGFloat {
-        containerWidth >= 1100 ? 320 : 280
+        containerWidth >= contextColumnWideThreshold ? contextColumnWidthWide : contextColumnWidthCompact
     }
 
     /// Columna Equipo de las clasificaciones: con 600 pt de tabla, el equipo
@@ -35,31 +39,35 @@ enum AdaptiveLayoutPolicy {
     static let videoDetailWidth: CGFloat = 760
     /// Ancho máximo del contenido y los botones del onboarding.
     static let onboardingWidth: CGFloat = 520
-    /// Ancho de contenido mínimo para tres columnas de vídeos: tres
-    /// tarjetas de 260 pt y dos separaciones. Cubre la pantalla interior del
-    /// iPhone Duo en horizontal (951 pt) aunque lleve márgenes de seguridad
-    /// laterales (Android: `VIDEO_THREE_COLUMN_MIN_DP`, medido sobre la
-    /// ventana).
-    static let videoThreeColumnThreshold: CGFloat = 3 * 260 + 2 * spacing
+    /// Ancho mínimo de contenedor para la columna lateral de contexto (mapa y
+    /// horarios de ciclocross, 280 pt y 320 pt desde 1100 pt), espejo de
+    /// `.res-layout--context` en la web (`@media (min-width: 761px)`): cubre
+    /// todos los iPad tanto en vertical (desde iPad mini, 744 pt) como en
+    /// horizontal, manteniendo fuera iPhone y ventanas compactas de iPadOS.
+    static let contextColumnThreshold: CGFloat = 740
 
     static func feedColumns(width: CGFloat, isRegular: Bool) -> Int {
         isRegular && width >= twoColumnThreshold ? 2 : 1
     }
 
-    /// Columnas de los vídeos de ciclocross: dos con el ancho de dos columnas
-    /// de Hoy y tres en un contenedor apaisado con ancho para tres tarjetas
-    /// (iPad y pantalla interior del iPhone Duo en horizontal). En vertical,
-    /// dos.
-    static func videoColumns(width: CGFloat, isLandscape: Bool, isRegular: Bool) -> Int {
-        guard feedColumns(width: width, isRegular: isRegular) > 1 else { return 1 }
-        return isLandscape && width >= videoThreeColumnThreshold ? 3 : 2
+    static func usesContextColumn(width: CGFloat, isRegular: Bool) -> Bool {
+        isRegular && width >= contextColumnThreshold
     }
 
+    /// Rejilla de Inscritos: 1 columna en compacto, 2–3 en 740–1199 pt y hasta
+    /// 4 columnas desde 1200 pt.
     static func startlistColumns(width: CGFloat, isRegular: Bool) -> Int {
         guard isRegular else { return 1 }
+        let maxCols = width >= startlistFourColumnThreshold ? maxStartlistColumns : 3
         let usable = max(0, width)
         let fitted = Int((usable + spacing) / (290 + spacing))
-        return min(3, max(1, fitted))
+        return min(maxCols, max(1, fitted))
+    }
+
+    /// Rejilla de Equipos: 1 columna en compacto, 3 en 740–1099 pt y 4 desde 1100 pt.
+    static func teamsColumns(width: CGFloat, isRegular: Bool) -> Int {
+        guard isRegular, width >= contextColumnThreshold else { return 1 }
+        return width >= contextColumnWideThreshold ? 4 : 3
     }
 
     static func usesWideDetail(width: CGFloat, isRegular: Bool) -> Bool {
@@ -100,6 +108,15 @@ enum AdaptiveLayoutPolicy {
         return result
     }
 
+    /// Filas estrictas para rejillas de 2 columnas (Hoy / Próximas): nunca
+    /// estira una tarjeta impar o única al 100 % cuando `columns > 1`.
+    static func strictRows<Item: Identifiable>(
+        _ items: [Item],
+        columns: Int
+    ) -> [AdaptiveGridRow<Item>] {
+        rows(items, columns: columns, spansAllColumns: { _ in false })
+    }
+
     static func divisionSpacing(in _: GeometryProxy, fallback: CGFloat = 24) -> CGFloat {
         fallback
     }
@@ -109,6 +126,117 @@ struct AdaptiveGridRow<Item: Identifiable>: Identifiable {
     let items: [Item]
     let spansAllColumns: Bool
     var id: Item.ID { items[0].id }
+}
+
+/// Rejilla estricta de N columnas (p. ej. 2 cols en Hoy y Próximas) con tope
+/// del `1 / columns` por tarjeta (50 % en 2 cols, sin estirar tarjetas impares
+/// al 100 %) e igualación de altura por fila.
+///
+/// Paridad: Android `StrictAdaptiveGridRow`.
+struct StrictAdaptiveGrid<Item: Identifiable, Content: View>: View {
+    let items: [Item]
+    let columns: Int
+    var spacing: CGFloat = AdaptiveLayoutPolicy.spacing
+    @ViewBuilder let content: (Item) -> Content
+
+    var body: some View {
+        let rows = AdaptiveLayoutPolicy.strictRows(items, columns: columns)
+        LazyVStack(spacing: spacing) {
+            ForEach(rows) { row in
+                if columns <= 1 {
+                    content(row.items[0])
+                        .frame(maxWidth: .infinity, alignment: .top)
+                } else {
+                    HStack(alignment: .top, spacing: spacing) {
+                        ForEach(row.items) { item in
+                            content(item)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        }
+                        if row.items.count < columns {
+                            ForEach(0..<(columns - row.items.count), id: \.self) { _ in
+                                Color.clear
+                                    .frame(maxWidth: .infinity, maxHeight: 0)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Marca visual de equipo compartida (maillot mini + respaldo franjas)
+
+/// Tamaños canónicos del maillot mini (`ResultTeamMark`).
+/// - `.compact` (`16 pt`): subtítulos de equipo en móvil / tablet estrecha.
+/// - `.regular` (`20 pt`): tablas de escritorio, Fichajes, Inscritos y cabecera de corredor.
+enum ResultTeamMarkSize {
+    case compact
+    case regular
+    case custom(CGFloat)
+
+    var height: CGFloat {
+        switch self {
+        case .compact: return 16
+        case .regular: return 20
+        case .custom(let value): return value
+        }
+    }
+}
+
+/// Marca visual unificada de un equipo en Clasificaciones, Orden de salida,
+/// Inscritos, Fichajes y Equipos (disponible fuera de WorldTour):
+/// 1. Si `jerseyThumbUrl != nil` → solo miniatura `-256.webp` (`797:1024`),
+///    nunca `TeamColorBands` a la vez.
+/// 2. Si `jerseyThumbUrl == nil` → `TeamColorBands` solo si tiene colores
+///    curados y cumple la regla de selecciones nacionales (`!isNationalSelection || mixed`).
+///
+/// Paridad: web `teamMarkHtml` / `resultTeamMark` (`js/team-appearance.js`) y Android `ResultTeamMark`.
+struct ResultTeamMark: View {
+    let jerseyThumbUrl: String?
+    let fallbackTeam: Team?
+    var mixed: Bool = false
+    var height: CGFloat = ResultTeamMarkSize.regular.height
+
+    init(team: Team, mixed: Bool = false, size: ResultTeamMarkSize) {
+        self.jerseyThumbUrl = team.jerseyThumbUrl
+        self.fallbackTeam = team
+        self.mixed = mixed
+        self.height = size.height
+    }
+
+    init(team: Team, mixed: Bool = false, height: CGFloat = ResultTeamMarkSize.regular.height) {
+        self.jerseyThumbUrl = team.jerseyThumbUrl
+        self.fallbackTeam = team
+        self.mixed = mixed
+        self.height = height
+    }
+
+    init(
+        jerseyThumbUrl: String?,
+        fallbackTeam: Team?,
+        mixed: Bool = false,
+        size: ResultTeamMarkSize = .regular
+    ) {
+        self.jerseyThumbUrl = jerseyThumbUrl
+        self.fallbackTeam = fallbackTeam
+        self.mixed = mixed
+        self.height = size.height
+    }
+
+    var body: some View {
+        Group {
+            if let thumb = jerseyThumbUrl {
+                TeamJerseyImage(urlString: thumb, height: height)
+                    .fixedSize()
+            } else if let team = fallbackTeam, team.hasResultBadge(mixed: mixed) {
+                TeamColorBands(team: team)
+            }
+        }
+        .accessibilityHidden(true)
+    }
 }
 
 /// Tarjeta canónica de la app: superficie neutra de `AppTheme.cardBackground`

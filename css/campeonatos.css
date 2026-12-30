@@ -75,7 +75,7 @@
 .camp-flag { font-size: var(--fs-5); line-height: 1; }
 .camp-flag img { width: 2em; height: 1.5em; }
 .camp-sede {
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 600;
   color: var(--text-muted);
   line-height: 1.15;

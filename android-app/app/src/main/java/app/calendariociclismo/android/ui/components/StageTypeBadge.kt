@@ -23,7 +23,7 @@ import app.calendariociclismo.android.util.RaceLogic
 @Composable
 fun StageTypeText(primaryType: String?, secondaryType: String?, countryCode: String?, modifier: Modifier = Modifier) {
     val text = stageTypeAnnotated(primaryType, secondaryType, countryCode) ?: return
-    Text(text = text, inlineContent = metaSeparatorContent(), style = CCText.S13, modifier = modifier)
+    Text(text = text, inlineContent = metaSeparatorContent(), style = CCText.S12, modifier = modifier)
 }
 
 /**

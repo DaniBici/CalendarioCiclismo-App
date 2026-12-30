@@ -4,78 +4,76 @@
    ciclocross (css/ciclocross.css) y los botones de ver más de Resultados.
    ═══════════════════════════════════════════════════════════════ */
 
-/* Un color por tipo de material, solo en el icono (el texto del botón va en
-   --text). Azul, verde, naranja y lila salen de tokens.css; turquesa y dorado
-   son propios de esta página, con ≥ 4,5:1 del icono sobre el botón en claro y
-   oscuro. */
+/* Accesos de Próximas en monocromo neutro (sin colores por tipo de material). */
 .prox {
-  --mat-schedule: #45d9e0;
-  --mat-results: #f0dc3c;
   width: var(--page-width);
   max-width: var(--content-max);
   margin: 0 auto;
   padding: 0.75rem 0 2.5rem;
 }
-html.light .prox { --mat-schedule: #006f80; --mat-results: #6e6000; }
-@media (prefers-color-scheme: light) {
-  html:not(.dark) .prox { --mat-schedule: #006f80; --mat-results: #6e6000; }
-}
 
 /* Franjas, separadas por un filete */
-/* Bajo el filete de la barra, la primera franja deja el mismo hueco que las demás bajo su separador. */
-#proxBody > .prox-band:first-child { padding-top: 1rem; }
+/* Bajo el filete de la barra, la primera franja deja el mismo hueco que los botones encima del filete (.agenda-filters__inner). */
+#proxBody > .prox-band:first-child { padding-top: 0.6rem; }
 .prox-band + .prox-band { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
-.prox-band__title { margin: 0 0 0.375rem; font: 600 var(--fs-5)/1.3 var(--font-display); color: var(--text); }
+.prox-band__title { margin: 0 0 0.375rem; font: 700 var(--fs-5)/1.3 var(--font-display); color: var(--text); }
 
+/* Rejilla continua de 2 columnas en «Esta semana» (≥ 761 px):
+   las pruebas fluyen en pares rellenando huecos libres con el día siguiente,
+   con cabeceras alineadas y altura igualada por fila. */
+.prox-week-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-block); align-items: stretch; margin-top: 0.4rem; }
+.prox-day { grid-column: 1 / -1; }
+.prox-slot { display: flex; flex-direction: column; min-width: 0; }
+.prox-slot > .prox-day__hdr { margin: 0 0 0.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prox-slot--hdr-spacer > .prox-day__hdr { visibility: hidden; }
+.prox-slot > .race-card--next { flex: 1; align-content: start; }
+.prox-slot-grouped { grid-column: 1 / -1; }
 /* Día: cabecera a ancho completo, como la de los días de Resultados */
-.prox-day__hdr { margin: 1.1rem 0 0.4rem; font: 600 var(--fs-2) var(--font-display); color: var(--text-muted); }
+.prox-day__hdr { margin: 1.1rem 0 0.4rem; font: 600 var(--fs-3) var(--font-display); color: var(--text-muted); }
 .prox-day__hdr strong { color: var(--text); font-weight: 600; }
 .prox-day--today .prox-day__hdr strong { color: var(--accent-text); }
 .prox-day:first-of-type .prox-day__hdr, .prox-feature .prox-day__hdr { margin-top: 0.25rem; }
-/* Las dos tarjetas de una fila, con la misma altura y el contenido centrado, aunque los materiales de una ocupen dos
-   líneas. Con un grupo abierto, cada una con su altura: la de al lado no se estira hasta el final de la lista. */
+.prox-week-grid > .prox-day > .prox-day__hdr { margin-top: 0.35rem; }
+/* Las dos tarjetas de una fila, siempre con la misma altura y contenido alineado arriba,
+   aunque los materiales de una ocupen dos líneas. Tope estricto al 50 % desde 761 px:
+   una prueba suelta o impar no se estira al 100 %. */
 .prox-day__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-block); align-items: stretch; }
-.prox-day__cards > .race-card--next { align-content: center; }
-.prox-day__cards:has(.prox-group__races:not([hidden])) { align-items: start; }
-/* Una sola prueba: ancho completo */
-.prox-day__cards--single { grid-template-columns: minmax(0, 1fr); }
+.prox-day__cards > .race-card--next { align-content: start; }
+.prox-day__cards--single { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .prox-card-gap { margin-bottom: var(--gap-block); }
+.prox-feature > .prox-card-gap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-block); align-items: stretch; }
+.prox-feature > .prox-card-gap > .race-card--next { align-content: start; }
 
-/* Tarjeta de prueba: logo, nombre y clase, una línea de datos y materiales.
-   Logo y bandera, centrados en vertical respecto a la tarjeta. */
-.race-card--next { cursor: default; row-gap: 0; --prox-mat-gap: 6px; }
-.race-card--next .race-card__logo { grid-column: 1; grid-row: 1 / span 2; align-self: center; justify-content: center; }
+/* Tarjeta de prueba: logo 40x40 centrado verticalmente frente a nombre y subtítulo, bandera en línea junto al nombre y materiales monocromos. */
+.race-card--next { cursor: default; row-gap: 0; --prox-mat-gap: 6px; grid-template-columns: 40px minmax(0, 1fr); }
+.race-card--next .race-card__logo { grid-column: 1; grid-row: 1; width: 40px; flex: 0 0 40px; align-self: center; justify-content: center; }
+.race-card--next .race-logo-img { width: 40px; height: 40px; }
 .race-card--next .race-card__main { grid-column: 2; grid-row: 1; }
+.race-card--next .race-card__inline-flag { display: inline-flex; align-items: center; flex: none; }
 /* El nombre de la prueba va siempre en una línea: si no cabe, se acorta con «…» y la categoría se mantiene. */
 .race-card--next .race-card__name > :is(a, .prox-name-static) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* La bandera que hace de logo, algo menor que él: un rectángulo de color pesa más que un logo */
 .prox-flag-logo { display: block; width: 28px; height: 21px; object-fit: cover; border-radius: 2px; }
 /* Línea de datos: una sola línea con puntos suspensivos, sin separadores colgando */
-.race-card--next .race-card__sub { display: block; height: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.race-card--next .race-card__sub { display: block; height: auto; font-size: var(--fs-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .race-card--next .race-card__sub > :not(.sep) { display: inline; }
 .prox-strong { color: var(--text); font-weight: 700; }
-/* Manga de la prueba en su torneo: peso normal, junto al nombre del torneo */
-.prox-round { font-weight: 400; color: var(--text-muted); }
+/* Manga de la prueba en su torneo: peso seminegrita atenuado tras barra vertical */
+.prox-round { font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 /* La cuenta atrás va siempre en seminegrita */
 .prox-when { font-weight: 600; }
 
-/* Materiales: botones neutros con el icono de su color */
-.race-card--next .prox-materials { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--prox-mat-gap); }
-/* Mismo tamaño que los badges de enlace de Hoy: 12 px y 20 px de alto */
-.badge.prox-mat { gap: 0.4rem; height: 1.25rem; min-height: 1.25rem; padding-block: 0; font-size: var(--fs-1); line-height: 1; color: var(--text); text-decoration: none; }
-.prox-mat svg { flex: none; width: 1em; height: 1em; }
+/* Materiales: botones monocromos 12 px SemiBold y 26 px de alto mínimo (sin diferenciación de color en badges). */
+.race-card--next .prox-materials { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.badge.prox-mat { gap: 0.4rem; min-height: 26px; padding: 0 0.55rem; font-size: var(--fs-1); font-weight: 600; line-height: 1; color: var(--text); text-decoration: none; }
+.prox-mat svg { flex: none; width: 12px; height: 12px; color: var(--text-muted); }
 .prox-mat:hover { color: var(--text); }
-:is(.prox-mat, .prox-rowmat):is([data-k="schedule"], [data-k="startOrder"]) svg { color: var(--mat-schedule); }
-:is(.prox-mat, .prox-rowmat)[data-k="list"] svg { color: var(--accent-text); }
-:is(.prox-mat, .prox-rowmat):is([data-k="map"], [data-k="route"]) svg { color: var(--green); }
-:is(.prox-mat, .prox-rowmat):is([data-k="guide"], [data-k="profile"]) svg { color: var(--orange); }
-:is(.prox-mat, .prox-rowmat):is([data-k="tv"], [data-k="videos"]) svg { color: var(--badge-wc-color); }
-:is(.prox-mat, .prox-rowmat)[data-k="results"] svg { color: var(--mat-results); }
+.prox-rowmat svg { color: var(--text-muted); }
 
 /* Línea de nacionales agrupadas */
-.prox-more { grid-column: 1 / -1; display: block; min-width: 0; padding: 0.25rem 0; box-sizing: content-box; max-height: 2.8em; overflow: hidden; font: 600 var(--fs-2)/1.4 var(--font-body); color: var(--text-muted); }
+.prox-more { grid-column: 1 / -1; display: block; min-width: 0; padding: 0.25rem 0; box-sizing: content-box; max-height: 2.8em; overflow: hidden; font: 600 var(--fs-1)/1.4 var(--font-body); color: var(--text-muted); }
 .prox-more a { color: inherit; text-decoration: none; }
-.prox-more a:hover { color: var(--text); text-decoration: underline; }
+.prox-more a:hover { color: var(--text); }
 .prox-more a.prox-more__count { color: var(--text); font-weight: 700; }
 /* Cada prueba es una pieza que no se parte. Las que no caben en dos líneas las oculta js/prox-more-fit.js y deja el «…». */
 .prox-more__item { white-space: nowrap; }
@@ -84,7 +82,7 @@ html.light .prox { --mat-schedule: #006f80; --mat-results: #6e6000; }
 
 /* Filas compactas: Más adelante y Recientes */
 .prox-list { background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--card-shadow); overflow: hidden; }
-.prox-row { display: grid; grid-template-columns: 5.25rem 28px minmax(0, 1fr) 7.5rem 5.5rem; align-items: center; column-gap: 0.75rem; padding: 0.6rem 1rem; border-top: 1px solid var(--border); font: 500 var(--fs-3) var(--font-body); }
+.prox-row { display: grid; grid-template-columns: 5.25rem 28px minmax(0, 1fr) 7.5rem 6.25rem; align-items: center; column-gap: 0.75rem; padding: 0.6rem 1rem; border-top: 1px solid var(--border); font: 500 var(--fs-3) var(--font-body); }
 .prox-row:first-child { border-top: 0; }
 /* Recientes: sin columna de cuenta atrás; el trofeo de Resultados queda en el extremo derecho. */
 .prox-row--recent { grid-template-columns: 5.25rem 28px minmax(0, 1fr) auto; }
@@ -97,23 +95,20 @@ html.light .prox { --mat-schedule: #006f80; --mat-results: #6e6000; }
 .prox-row__logo .race-logo-img { width: 28px; height: 28px; object-fit: contain; }
 .prox-row__main { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); line-height: 1.25rem; }
 .prox-row__main :is(a, .prox-name-static) { color: var(--text); font-weight: 600; text-decoration: none; }
-.prox-row__main a:hover { text-decoration: underline; }
-/* Badge de clase a la altura del texto; cuando le sigue el de género van agrupados. */
+.prox-row__main a:hover { color: var(--text); }
+/* Badge de clase a la altura del texto; el distintivo femenino usa el mismo hueco que Hoy. */
 .prox-row__main .badge { height: 1.25rem; margin-left: 0.4rem; padding-block: 0; line-height: 1.25rem; vertical-align: top; }
-.prox-row__main .badge + .badge { margin-left: 0.25rem; }
-/* El símbolo femenino va pegado a la categoría, como en las apps. */
-.race-card--next .race-card__name-cat:has(.badge--female) { gap: 0; }
-.prox-row__main .badge + .badge--female { margin-left: 0; }
+.prox-row__main .badge + .badge { margin-left: 0.375rem; }
 /* Sede (ciclocross) tras el badge, y bandera junto al badge (carretera) o al final de la línea. */
 .prox-row__place { margin-left: 0.5rem; }
 .prox-row__flag { display: inline-flex; flex: none; align-items: center; height: 1.25rem; margin-left: 0.45rem; vertical-align: top; }
 .prox-row__main .flag-img--outlined { margin-left: 0.45em; }
 .prox-row__flag .flag-img--outlined { margin-left: 0; }
-.prox-row__mat { display: flex; gap: 0.6rem; font-size: 1.1rem; white-space: nowrap; }
+.prox-row__mat { display: flex; gap: 0.6rem; font-size: var(--fs-4); white-space: nowrap; }
 .prox-rowmat { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-sm); color: var(--text-muted); }
 .prox-rowmat:not(.prox-rowmat--static):hover { background: var(--hover-bg); }
 .prox-rowmat svg { width: 1em; height: 1em; }
-.prox-row__when { text-align: right; color: var(--text-muted); font-size: var(--fs-2); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prox-row__when { text-align: right; color: var(--text-muted); font-size: var(--fs-1); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Campeonatos agrupados: el nombre es un botón que despliega las pruebas bajo la fila, como en Temporada. */
 .prox-toggle { display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
@@ -133,10 +128,17 @@ html.light .prox { --mat-schedule: #006f80; --mat-results: #6e6000; }
 a.feed-more { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* Barra: conmutador y fecha (enlace a Calendario) a la izquierda y «Filtros» a la derecha. */
-#proxContent .agenda-filters__inner .agenda-filter-slot { margin-left: auto; }
+.prox .agenda-filters__inner .agenda-filter-slot { margin-left: auto; }
 
 @media (max-width: 760px) {
-  .prox-day__cards { grid-template-columns: minmax(0, 1fr); }
+  .prox-week-grid { grid-template-columns: minmax(0, 1fr); gap: var(--gap-block); margin-top: 0; }
+  .prox-slot > .prox-day__hdr { display: block; margin: 0.35rem 0 0.4rem; white-space: normal; overflow: visible; }
+  .prox-slot:first-child > .prox-day__hdr { margin-top: 0.25rem; }
+  .prox-slot--cont > .prox-day__hdr,
+  .prox-slot--hdr-spacer > .prox-day__hdr { display: none; }
+  .prox-day__cards,
+  .prox-day__cards--single,
+  .prox-feature > .prox-card-gap { grid-template-columns: minmax(0, 1fr); }
   /* Fila de dos líneas con logo: la fecha y «En X días» a la izquierda, el logo, el nombre con su categoría y debajo el
      torneo y la sede, y a la derecha los iconos de materiales, centrados entre las dos líneas. */
   .prox-row { grid-template-columns: 4.2rem 28px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 0.5rem; row-gap: 0; padding-inline: 0.75rem; }
@@ -146,7 +148,7 @@ a.feed-more { display: inline-flex; align-items: center; text-decoration: none; 
   .prox-row__tour-short { display: inline; }
   .prox-row__date-short { display: inline; }
   /* «en 11 días», en minúscula y sin negrita. */
-  .prox-row__when { grid-column: 1; grid-row: 2; align-self: start; text-align: left; font-weight: 400; }
+  .prox-row__when { grid-column: 1; grid-row: 2; align-self: start; text-align: left; font-weight: 400; white-space: normal; line-height: 1.15; }
   .prox-row__when::first-letter { text-transform: lowercase; }
   /* Recientes no lleva cuenta atrás: la fecha se centra entre las dos líneas. */
   .prox-row--recent .prox-row__date { grid-row: 1 / 3; align-self: center; }
@@ -154,7 +156,7 @@ a.feed-more { display: inline-flex; align-items: center; text-decoration: none; 
   .prox-row__main { grid-column: 3; grid-row: 1 / 3; }
   .prox-row__mat { grid-column: 4; grid-row: 1 / 3; gap: 0.1rem; }
   .prox-row__name, .prox-row__place { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .prox-row__place { margin-left: 0; font-size: var(--fs-2); }
+  .prox-row__place { margin-left: 0; font-size: var(--fs-1); }
   /* El nombre se acorta, la categoría y la bandera no. */
   .prox-row__name { display: flex; align-items: center; min-width: 0; }
   .prox-row__name :is(a, .prox-name-static) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -173,6 +175,10 @@ a.feed-more { display: inline-flex; align-items: center; text-decoration: none; 
 
 /* Pantalla estrecha: en Más adelante, sin iconos de materiales en cada fila; Recientes conserva Resultados. */
 @media (max-width: 640px) { .prox-row:not(.prox-row--recent) .prox-row__mat--icons { display: none; } }
+@media (max-width: 600px) {
+  .prox { padding-top: 0.25rem; }
+  #proxBody > .prox-band:first-child { padding-top: 0.5rem; }
+}
 
 /* Próximas no subraya el nombre al pasar el ratón (como Hoy): ciclocross.css lo añade a race-card--cx. */
 .race-card--next.race-card--cx .race-card__name a:hover { text-decoration: none; }

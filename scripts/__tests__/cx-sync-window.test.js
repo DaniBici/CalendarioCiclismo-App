@@ -60,4 +60,28 @@ describe('ventanas de recogida por final estimado UCI',()=>{
       const f=fixture();f.link[key]=value;expect(decide(f,'2026-11-01T16:00:00Z')).toMatchObject({due:false,review:true});
     }
   });
+  it('acelera a 1 min la cadencia de acn y chronorace_xco solo en la ventana de llegada y mientras no sea oficial',()=>{
+    for(const provider of ['acn','chronorace_xco']){
+      const f=fixture();
+      f.link={raceId:'cx-only',provider,eventId:null,ctx:'20261101_super',categoryKeys:{},syncEnabled:true,
+        syncStartOffsetMinutes:-15,syncStopOffsetMinutes:720,syncIntervalMinutes:5};
+      // Final estimado: 15:00:00Z. En 14:48Z (antes de end - 10 min) rigen los 5 min del enlace.
+      f.manga.resultsLastFetchAt='2026-11-01T14:46:00Z';
+      expect(decide(f,'2026-11-01T14:48:00Z').due).toBe(false);
+      // En 15:02Z (dentro de [14:50Z, 15:30Z]) basta 1 min desde el último fetch.
+      f.manga.resultsLastFetchAt='2026-11-01T15:01:00Z';
+      expect(decide(f,'2026-11-01T15:02:00Z').due).toBe(true);
+      expect(decide(f,'2026-11-01T15:01:30Z').due).toBe(false);
+      // Si ya es oficial, vuelve a los 5 min del enlace.
+      f.manga.resultsStatus='official';
+      expect(decide(f,'2026-11-01T15:02:00Z').due).toBe(false);
+      // Pasado end + 30 min (15:35Z), vuelve a los 5 min del enlace aunque siga provisional.
+      f.manga.resultsStatus='provisional';
+      f.manga.resultsLastFetchAt='2026-11-01T15:33:00Z';
+      expect(decide(f,'2026-11-01T15:35:00Z').due).toBe(false);
+    }
+    // DataRide no se acelera en la ventana de llegada.
+    const dr=fixture();dr.manga.resultsLastFetchAt='2026-11-01T15:01:00Z';
+    expect(decide(dr,'2026-11-01T15:02:00Z').due).toBe(false);
+  });
 });

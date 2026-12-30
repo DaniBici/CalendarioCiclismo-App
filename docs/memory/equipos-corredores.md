@@ -82,7 +82,12 @@ Reglas de `rider_season_results` que no se ven en el código de las pantallas:
   Edad en todas.
 - **Calendario previsto** / «Planned schedule»: sin carreras, no aparece. Una
   carrera sin ficha y con inscritos abre su lista.
-  Las vueltas llevan el rango de fechas («5-10/4»), en web y apps.
+  Las vueltas llevan el rango de fechas («5-10/4»), en web y apps. En la ficha
+  de equipo (`team_upcoming_races` devuelve `riders` ordenados por dorsal y,
+  sin dorsal, por ránking UCI), la carrera abre directo, el tic de confirmación
+  aparece si la alineación está confirmada (sin contador) y el icono de
+  corredores despliega la alineación del equipo con enlace a cada ficha y a
+  Inscritos (sin columna de dorsal si no hay dorsales, ni botón si hay 0).
 - **Victorias AAAA**: bajo «Calendario previsto», en equipo y corredor. Cinco a
   la vista y «Más»; en el equipo, con el apellido del ganador. Sin victorias en
   la temporada, no aparece.
@@ -124,8 +129,12 @@ de las cuatro caras: `today-highlights.md`. Buscador: `buscador.md`.
 | Pantallas | `tools/publicacion/familia-equipos.mjs`, `css/equipos.css` | `Views/Teams/` | `ui/teams/` |
 | Lógica | `tools/publicacion/cliente/isla-equipos.js` | `Views/Teams/TeamsLogic.swift` | `util/TeamsLogic.kt` |
 
-La web es HTML publicado por el VPS. Un cambio en plantillas, fichas o
-inscritos repinta estas páginas en un minuto como mucho; uno de resultados, en
-cinco (`INTERVALOS` de `tools/publicacion/servicio.mjs`). Las URL de las fichas
-retiradas en junio de 2026 (`/corredor/`, `/equipo/`, `/en/rider/`,
-`/en/team/`) redirigen con 301 (`deploy/publicador-vps/nginx-sitio.inc`).
+La web es HTML publicado por el VPS. Las fichas de equipo viven en
+`/equipos/<slug>-<temporada>/` (EN `/en/teams/<slug>-<temporada>/`), con `-we`
+solo en equipos femeninos cuyo nombre coincide con un masculino (sin `-me`) y
+título/descripción SEO diferenciados con «femenino»/«Women». Un cambio en
+plantillas, fichas o inscritos repinta estas páginas en un minuto como mucho;
+uno de resultados, en cinco (`INTERVALOS` de `tools/publicacion/servicio.mjs`).
+Las URL retiradas en junio de 2026 (`/corredor/`, `/equipo/`, `/en/rider/`,
+`/en/team/`) y las publicadas sin año o con `-me` hasta el 2026-12-25 redirigen
+con 301 (`deploy/publicador-vps/nginx-sitio.inc` y `nginx-mapas.inc`).

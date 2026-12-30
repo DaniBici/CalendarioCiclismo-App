@@ -138,9 +138,22 @@ export function dotsSpec(fill) {
   return { base: '#FFFFFF', sleeves: '#FFFFFF', layers: [{ fill, polys }] };
 }
 
+// Maillot de líder con rayas horizontales (race_classifications."jerseyPattern"
+// = 'stripes', designKey 'leader:<clase>:stripes'): blanco con dos rayas
+// horizontales de su color en el cuerpo y mangas blancas, como los de la Volta
+// a Catalunya. Mismas medidas en iOS y Android (JerseySpec.stripes).
+const STRIPES = [[0.26, 0.43], [0.57, 0.74]];
+export function stripesSpec(fill) {
+  return {
+    base: '#FFFFFF',
+    sleeves: '#FFFFFF',
+    bands: STRIPES.map(([from, to]) => ({ dir: 'h', from, to, color: fill })),
+  };
+}
+
 // Relleno del maillot de una fila de race_jerseys.
 //   líder sin color → null (sin icono, la reasignación sigue valiendo);
-//   líder con lunares → blanco con lunares de su color;
+//   líder con lunares o rayas → blanco con el motivo de su color;
 //   campeón nacional sin diseño documentado → bandera del país.
 //   carrera femenina → primero la variante «clave:female» si existe.
 export function jerseyFill(entry, designs, gender) {
@@ -148,7 +161,10 @@ export function jerseyFill(entry, designs, gender) {
   if (entry.jerseyKind === 'leader') {
     const c = color(entry.colorHex);
     if (!c) return null;
-    return /:dots$/.test(entry.designKey || '') ? { spec: dotsSpec(c) } : { color: c };
+    const key = entry.designKey || '';
+    if (/:dots$/.test(key)) return { spec: dotsSpec(c) };
+    if (/:stripes$/.test(key)) return { spec: stripesSpec(c) };
+    return { color: c };
   }
   const key = entry.designKey || '';
   const design = (gender === 'female' && designs?.get(`${key}:female`)) || designs?.get(key);

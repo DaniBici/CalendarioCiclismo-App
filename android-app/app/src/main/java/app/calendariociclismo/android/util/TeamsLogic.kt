@@ -269,13 +269,6 @@ object TeamsLogic {
         else -> null
     }
 
-    /** Edad media con un decimal («27,3»); null sin fechas de nacimiento. */
-    fun averageAge(riders: List<TeamsRider>): String? {
-        val ages = riders.mapNotNull { it.age }.ifEmpty { return null }
-        val locale = if (LocaleHolder.shouldShowEnglishContent) Locale.ENGLISH else Locale.forLanguageTag("es")
-        return String.format(locale, "%.1f", ages.average())
-    }
-
     // ─── Filas de Supabase → pantalla ──────────────────────────────
 
     fun win(row: SeasonWinRow) = TeamsWin(
@@ -448,25 +441,27 @@ object TeamsLogic {
     data class SlugSeason(val teamId: String, val name: String?, val gender: String?, val category: String?)
 
     private val DIVISION_GENDER = mapOf("WT" to "male", "PT" to "male", "WWT" to "female", "PRW" to "female")
-    private val GENDER_SUFFIX = mapOf("male" to "me", "female" to "we")
+    private val YEAR_SUFFIX = Regex("-\\d{4}$")
 
     /**
-     * teamId → slug, réplica de buildMarket: sobre todas las filas de
-     * team_seasons de la temporada (ordenadas por teamId e id), los nombres que
-     * coinciden se separan por género (-me / -we) y lo que aún coincida, con -N.
+     * teamId → slug base, réplica de `teamSlugMaps` (`js/equipos-alcance.js`):
+     * sobre todas las filas de team_seasons de la temporada (ordenadas por
+     * teamId e id), el masculino conserva el slug corto, el femenino con mismo
+     * nombre que un masculino añade `-we` y un resto de colisión añade `-N`.
      */
     fun teamSlugs(seasons: List<SlugSeason>): Map<String, String> {
         val baseOf = seasons.map { teamSlug(it.name?.takeIf(String::isNotEmpty) ?: it.teamId) }
-        val baseCount = baseOf.groupingBy { it }.eachCount()
+        val basesWithMale = HashSet<String>()
+        seasons.forEachIndexed { index, s ->
+            val gender = s.gender?.takeIf(String::isNotEmpty) ?: DIVISION_GENDER[s.category]
+            if (gender == "male") basesWithMale += baseOf[index]
+        }
         val taken = HashSet<String>()
         val out = LinkedHashMap<String, String>()
         seasons.forEachIndexed { index, s ->
             val base = baseOf[index]
-            var slug = base
-            if ((baseCount[base] ?: 0) > 1) {
-                val gender = s.gender?.takeIf(String::isNotEmpty) ?: DIVISION_GENDER[s.category]
-                slug = GENDER_SUFFIX[gender]?.let { "$base-$it" } ?: base
-            }
+            val gender = s.gender?.takeIf(String::isNotEmpty) ?: DIVISION_GENDER[s.category]
+            val slug = if (gender == "female" && base in basesWithMale) "$base-we" else base
             var candidate = slug
             var n = 1
             while (candidate in taken) { n++; candidate = "$slug-$n" }
@@ -474,5 +469,25 @@ object TeamsLogic {
             out[s.teamId] = candidate
         }
         return out
+    }
+
+    /**
+     * Variantes de un slug web de equipo para enlaces universales: tal cual,
+     * sin sufijo de temporada (`-2027`) y sin el antiguo sufijo `-me`.
+     */
+    fun teamSlugCandidates(raw: String): List<String> {
+        val trimmed = raw.trim().lowercase(Locale.ROOT)
+        if (trimmed.isEmpty()) return emptyList()
+        val candidates = ArrayList<String>(4)
+        candidates += trimmed
+        val withoutYear = trimmed.replace(YEAR_SUFFIX, "")
+        if (withoutYear != trimmed && withoutYear.isNotEmpty()) candidates += withoutYear
+        for (base in candidates.toList()) {
+            if (base.endsWith("-me")) {
+                val clean = base.removeSuffix("-me")
+                if (clean.isNotEmpty() && clean !in candidates) candidates += clean
+            }
+        }
+        return candidates
     }
 }

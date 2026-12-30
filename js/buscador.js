@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────────
 import { esc, SEP } from './shared/html.js';
 import { supabase } from './shared/supabase.js';
-import { raceName, nameImpliesFemale, femaleMark } from './shared/race-name.js';
+import { raceName, needsFemaleMark, femaleMark } from './shared/race-name.js';
 import { rdLocation, stageLabel } from './shared/stage-labels.js';
 import { countryFlag } from './shared/countries.js';
 import { raceUrl, jornadaUrl, startlistUrl } from './shared/urls.js';
@@ -16,7 +16,7 @@ import { getLang, initI18n } from './i18n.js';
 import { LOGO_ONERROR, logoPlaceholderHtml } from './components/logo-placeholder.js';
 import { cxRaceName, cxRaceUrl, cxVenueLabel } from './cx/presentation.js';
 import { divisionName } from './fichajes-html.js';
-import { teamPathFromSlug, riderPathFromId } from './equipos-alcance.js';
+import { teamPathFromSlug, riderPathFromId, cxRiderPathFromId } from './equipos-alcance.js';
 import { loadSearchIndex, prepareEntries, searchEntries } from './services/search-index.js';
 
 const TEXT = {
@@ -31,6 +31,7 @@ const TEXT = {
     many: n => `${n} resultados`,
     startlist: 'Inscritos',
     provisional: 'Lista provisional de inscritos',
+    cyclocross: 'Ciclocross',
   },
   en: {
     label: 'Search',
@@ -43,6 +44,7 @@ const TEXT = {
     many: n => `${n} results`,
     startlist: 'Startlist',
     provisional: 'Provisional startlist',
+    cyclocross: 'Cyclocross',
   },
 };
 
@@ -85,7 +87,7 @@ function logoHtml(race, flagCode) {
 }
 
 const femaleHtml = (race, name) =>
-  race.gender === 'female' && !nameImpliesFemale(name || '') ? femaleMark({ cls: 'search-row__fem' }) : '';
+  needsFemaleMark({ gender: race.gender, name, uciCategory: race.uciCategory }) ? femaleMark() : '';
 
 /** Marcado y destino de un resultado. */
 function rowOf({ entry, score }) {
@@ -108,6 +110,18 @@ function rowOf({ entry, score }) {
       lead: `<span class="search-row__logo search-row__logo--rider">${photo}</span>`,
       name: esc(rider.name),
       sub: sub([rider.teamName]),
+    };
+  }
+  if (entry.kind === 'cx-rider') {
+    const { rider } = entry;
+    const photo = rider.photoThumbUrl
+      ? `<img class="search-row__rider-photo" src="${esc(rider.photoThumbUrl)}" alt="" loading="lazy">`
+      : (rider.nationality ? `<span class="search-row__flag">${countryFlag(rider.nationality, { outline: true })}</span>` : '');
+    return {
+      href: cxRiderPathFromId(rider.riderId, lang === 'en'),
+      lead: `<span class="search-row__logo search-row__logo--rider">${photo}</span>`,
+      name: esc(rider.name),
+      sub: sub([text().cyclocross, rider.teamName]),
     };
   }
   if (entry.kind === 'cx') {
@@ -139,7 +153,8 @@ function rowOf({ entry, score }) {
     return {
       href: startlistUrl(race),
       lead: logoHtml(race, race.countryCode),
-      name: esc(name) + femaleHtml(race, name),
+      name: esc(name),
+      female: femaleHtml(race, name),
       sub: sub([dates(entry.start, entry.end), race.uciCategory, startlist.provisional ? text().provisional : text().startlist]),
     };
   }
@@ -149,7 +164,8 @@ function rowOf({ entry, score }) {
   return {
     href: day ? jornadaUrl(day) : raceUrl(race),
     lead: logoHtml(race, race.countryCode),
-    name: esc(name) + femaleHtml(race, name),
+    name: esc(name),
+    female: femaleHtml(race, name),
     sub: sub([dates(entry.start, entry.end), race.uciCategory, from && to && from !== to ? `${from} › ${to}` : from || to]),
   };
 }
@@ -216,7 +232,7 @@ function render() {
     rows: found.map((result, index) => {
       const row = rowOf(result);
       return `<a class="search-row" role="option" id="search-row-${index}" data-index="${index}" aria-selected="false" tabindex="-1" href="${esc(row.href)}">` +
-        `${row.lead}<span class="search-row__main"><span class="search-row__name">${row.name}</span><span class="search-row__sub">${row.sub}</span></span></a>`;
+        `${row.lead}<span class="search-row__main"><span class="search-row__name"><span class="search-row__name-text">${row.name}</span>${row.female || ''}</span><span class="search-row__sub">${row.sub}</span></span></a>`;
     }).join(''),
   });
   status.textContent = found.length === 1 ? text().one : text().many(found.length);

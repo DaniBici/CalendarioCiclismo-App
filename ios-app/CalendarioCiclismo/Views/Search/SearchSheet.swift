@@ -141,33 +141,57 @@ struct SearchSheet: View {
     private func loadEntries() async {
         do {
             async let teamsLoad: Void = TeamsStore.shared.load()
+            async let cxRidersLoad: Void = CxRiderStore.shared.load()
             let source = try await SupabaseService.shared.searchSource(todayKey: todayKey)
             await teamsLoad
+            await cxRidersLoad
             let entries = SearchLogic.entries(source) { CyclocrossPresentation.hiddenClasses.contains($0.raceClass) }
-            load = .ready(entries + SearchLogic.riderEntries(Self.riders(TeamsStore.shared.directory)))
+            load = .ready(entries + SearchLogic.riderEntries(Self.riders(TeamsStore.shared.directory, cx: CxRiderStore.shared.directory)))
         } catch {
             load = .failed
         }
     }
 
-    /// Corredores con ficha del directorio de Equipos (una fila por corredor).
-    private static func riders(_ directory: TeamsDirectory?) -> [SearchLogic.Rider] {
-        guard let directory else { return [] }
-        var seen = Set<String>()
-        return directory.roster.compactMap { entry in
-            guard seen.insert(entry.riderId).inserted, !entry.fullName.isEmpty else { return nil }
-            let team = directory.team(ofRider: entry.riderId)
-            return SearchLogic.Rider(
-                riderId: entry.riderId,
-                name: entry.fullName,
-                teamName: team?.nombre,
-                nationality: entry.nationality,
-                photoThumbUrl: entry.photoThumbUrl,
-                initials: TeamsLogic.initials(firstName: entry.firstName ?? "", lastName: entry.lastName ?? ""),
-                backgroundHex: team?.fondo,
-                textHex: team?.texto
-            )
+    /// Corredores con ficha: carretera primero y solo-CX sin duplicar duales.
+    private static func riders(_ directory: TeamsDirectory?, cx: CxRiderDirectory?) -> [SearchLogic.Rider] {
+        var seenRoad = Set<String>()
+        var result: [SearchLogic.Rider] = []
+        if let directory {
+            for entry in directory.roster {
+                guard seenRoad.insert(entry.riderId).inserted, !entry.fullName.isEmpty else { continue }
+                let team = directory.team(ofRider: entry.riderId)
+                result.append(SearchLogic.Rider(
+                    riderId: entry.riderId,
+                    name: entry.fullName,
+                    teamName: team?.nombre,
+                    nationality: entry.nationality,
+                    photoThumbUrl: entry.photoThumbUrl,
+                    initials: TeamsLogic.initials(firstName: entry.firstName ?? "", lastName: entry.lastName ?? ""),
+                    backgroundHex: team?.fondo,
+                    textHex: team?.texto
+                ))
+            }
         }
+        if let cx {
+            var seenCx = Set<String>()
+            for entry in cx.riders {
+                guard seenCx.insert(entry.riderId).inserted, !entry.fullName.isEmpty else { continue }
+                if entry.hasRoadPage == true { continue }
+                if let roadId = entry.roadRiderId, seenRoad.contains(roadId) { continue }
+                result.append(SearchLogic.Rider(
+                    riderId: entry.riderId,
+                    name: entry.fullName,
+                    teamName: entry.teamName,
+                    nationality: entry.nationality,
+                    photoThumbUrl: entry.photo,
+                    initials: entry.initials,
+                    backgroundHex: nil,
+                    textHex: nil,
+                    isCx: true
+                ))
+            }
+        }
+        return result
     }
 
     /// Cierra la hoja y abre la pantalla del resultado.
@@ -179,7 +203,8 @@ struct SearchSheet: View {
         case .team:
             link = .team(entry.team?.teamId ?? "")
         case .rider:
-            link = .rider(entry.rider?.riderId ?? "")
+            let r = entry.rider
+            link = (r?.isCx == true) ? .cxRider(r?.riderId ?? "") : .rider(r?.riderId ?? "")
         case .cx:
             link = .cxRace(entry.cx?.id ?? "", anchor: nil)
         case .stage:
@@ -234,13 +259,19 @@ private struct SearchRow: View {
             VStack(spacing: 4) { lead(entry) }
                 .frame(width: 32)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: name(entry))
-                    .ccFont(.s16, weight: .medium)
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .lineLimit(typeSize.stacksTeamsRows ? nil : 1)
+                HStack(alignment: .center, spacing: 6) {
+                    Text(verbatim: name(entry))
+                        .ccFont(.s16, weight: .medium)
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .lineLimit(typeSize.stacksTeamsRows ? nil : 1)
+                        .truncationMode(.tail)
+                    if showsFemale(entry) {
+                        FemaleBadge()
+                    }
+                }
                 if let sub = sub(entry) {
                     sub
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .foregroundStyle(AppTheme.textMuted)
                         .lineLimit(typeSize.stacksTeamsRows ? nil : 1)
                 }
@@ -305,10 +336,13 @@ private struct SearchRow: View {
         case .stage: return entry.day.flatMap(route) ?? "—"
         case .race:
             guard let race = entry.race else { return "" }
-            let base = raceName(race)
-            let female = race.gender == "female" && !(race.category?.hasSuffix("WWT") ?? false) && !RaceLogic.nameImpliesFemale(race.name)
-            return female ? base + " ♀" : base
+            return raceName(race)
         }
+    }
+
+    private func showsFemale(_ entry: SearchLogic.Entry) -> Bool {
+        guard entry.kind == .race, let race = entry.race else { return false }
+        return race.gender == "female" && !(race.category?.hasSuffix("WWT") ?? false) && !RaceLogic.nameImpliesFemale(race.name)
     }
 
     private func sub(_ entry: SearchLogic.Entry) -> Text? {

@@ -61,6 +61,7 @@ class CalendarioCiclismoApp : Application(), Configuration.Provider, SingletonIm
     lateinit var cxRepository: CyclocrossRepository
         private set
     lateinit var teamsRepository: TeamsRepository
+    lateinit var cxRiderRepository: app.calendariociclismo.android.data.repository.CxRiderRepository
         private set
     lateinit var offlineManager: OfflineManager
         private set
@@ -82,6 +83,7 @@ class CalendarioCiclismoApp : Application(), Configuration.Provider, SingletonIm
         repository = CalendarRepository(database, supabaseService, this)
         cxRepository = CyclocrossRepository(database.cxCacheDao(), supabaseService)
         teamsRepository = TeamsRepository(supabaseService, this)
+        cxRiderRepository = app.calendariociclismo.android.data.repository.CxRiderRepository(supabaseService, this)
         // Instanciar antes que OfflineManager para que el singleton
         // `ImageAssetCache.instance()` esté disponible nada más arrancar.
         imageAssetCache = ImageAssetCache(this)
@@ -125,6 +127,7 @@ class CalendarioCiclismoApp : Application(), Configuration.Provider, SingletonIm
         // Directorio de Equipos y Corredores: decide qué nombres enlazan a su
         // ficha en toda la app (fichero + red si tiene más de seis horas).
         appScope.launch { runCatching { teamsRepository.loadDirectory() } }
+        appScope.launch { runCatching { cxRiderRepository.loadDirectory() } }
         // 3. Widget «Carreras de hoy»: asegurar el refresco periódico y
         //    redibujar al cambiar idioma, filtros fijados o seguimientos.
         observeWidgetPreferences()

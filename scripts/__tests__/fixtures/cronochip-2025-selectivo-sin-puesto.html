@@ -1,0 +1,221 @@
+<html xmlns='http://www.w3.org/1999/xhtml' >
+<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Resultados | Selectivo Estatal Durango (09/Mar/2025)</title>
+<script src='../../../js/jquery-1.8.3.min.js' type='text/javascript'></script>            
+<script type='text/javascript' src='../../../js/picnet.table.filter.min.js'></script>    
+<script type='text/javascript'>
+        $(document).ready(function() {
+            //  Randomly Create Data Rows
+
+          // Initialise Plugin
+            var options1 = {
+//                additionalFilterTriggers: [$('#masculino'), $('#femenino'), $('#quickfind')],//IMPORTANTE OPCIONES DE CHECKBOX
+                clearFiltersControls: [$('#cleanfilters')],
+                matchingRow: function(state, tr, textTokens) {
+                  if (!state || !state.id) {
+                    return true;
+                  }
+                  var child = tr.children('td:eq(1)');
+                  if (!child) return true;
+                  var val = child.text();
+                  switch (state.id) {
+//                  case 'masculino':
+//                    return state.value !== true || val === 'Masculino';
+//                  case 'femenino':
+//                    return state.value !== true || val === 'Femenino';
+                  default:
+                    return true;
+                  }
+                }
+            };
+
+            $('#divTabla').tableFilter(options1);
+      
+           var grid2 = $('#demotable2');
+           var options2 = {                
+        
+           filteringRows: function(filterStates) {
+                grid2.addClass('filtering');
+              },
+              filteredRows: function(filterStates) {
+                grid2.removeClass('filtering');
+                setRowCountOnGrid2();
+              }
+            };      
+     
+            function setRowCountOnGrid2() {
+              var rowcount = grid2.find('tbody tr:not(:hidden)').length;
+              $('#rowcount').text('(Rows ' + rowcount + ')');
+            }
+         
+        });
+    </script>
+<style type='text/css'>
+body {
+	background:#FFFFFF url(bg.jpg) center top repeat fixed;
+}
+
+p {
+	font-size:12px;
+	font-family:Segoe, "Segoe UI", "DejaVu Sans", "Trebuchet MS", Verdana, sans-serif;
+	text-align:center;
+	color:#FF6600;
+}
+
+h1 {
+	font-size:30px;
+	font-family:Arial, Helvetica, sans-serif;
+	text-align:center;
+	color:#53312F;
+}
+
+h2 {
+	font-size:24px;
+	font-family:Arial, Helvetica, sans-serif;
+	text-align:center;
+	color:#0928D8;
+}
+
+.wrapper {
+	width:1200px;
+	margin:0 auto;
+}
+
+.header {
+	width:1200px;
+	margin-bottom:10px;
+	padding-bottom:10px;
+	border-bottom:1px solid #ddd;
+}
+
+.content {
+	font-size:14pt;
+	font-family:Arial, Helvetica, sans-serif;
+	color:#111111;
+	clear:both;
+}
+
+.instructions, .column1 {
+	display:inline;
+	position:relative;
+	float:left;
+}
+
+table {
+	border:none;
+	color:#111111;
+	padding:2px;
+	font-family:Arial, Helvetica, sans-serif;
+	font-size:9pt;
+	text-align:center;
+}
+
+table {
+	border-collapse:collapse;
+}
+
+/*table td, table th {
+	border:1px solid #fff;
+}*/
+
+.column1 {
+	width:1200px;
+}
+
+table#demotable2 {
+	width:100px;
+}
+
+th {
+	background-color:#53312F;
+	color:#FFFFFF;
+	font-size:14px;
+	border:1px solid #FFFFFF;
+}
+
+a {
+	color:#222222;
+	text-decoration:none;
+	font-weight:bold;
+}  
+
+a:hover {
+	color:#F5C972;
+	text-decoration:underline;
+	font-weight:bold;
+	font-size:10pt;
+}
+
+.filtering {
+	background-color:light-gray
+}
+
+#jqtf_filters {
+	list-style:none;  
+}
+
+#jqtf_filters li {
+	display:inline-block; 
+	position:relative; 
+	float:left;
+	margin-bottom:20px
+}
+
+#quickfind {
+	width:0px;
+	border:1px solid #ccc;
+}
+
+.clear {
+	clear:both
+}
+
+#cleanfilters {
+	margin-left:20px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+
+<table align="center">
+	<tr><td width="400"><img src="logo.png" alt=""/></td><td width="350"><p align="center">
+	<h2>Resultados</h2>
+	<h1>Selectivo Estatal<br>Durango</h1>
+	<h2>09 / MARZO / 2025</p></h2></td><td width="400"><img src="logo2.png" alt=""/></td></tr>
+</table>
+
+<div class='wrapper'>
+    <div class='content'>
+<!--    	<input type='checkbox' id='masculino' hidden />
+        <input type='checkbox' id='femenino' hidden /> -->
+        <center>Utiliza las casillas de color blanco para filtar o buscar informaci&oacute;n de los resultados.
+        <input hidden type='text' id='quickfind' />
+        <input type="button" value="Ver todos los registros" onClick="cleanfilters" id='cleanfilters' /> 
+        <div class='clear'>
+        </div></center>
+        <br/>
+        		<div class='column1'>  
+		  <table cellpadding="2" cellspacing="0" id="divTabla" align="center">
+				<thead>
+				<tr><th width="80">N&uacute;mero</th><th width="700">Nombre</th><th width="100">Tiempo<br>Oficial</th><th width="200" filter-type='ddl'>Distancia</th><th width="60">Categoria</th><th width="80">Certificado</th><th>Compartir<br>FB</th></tr>
+				</thead>
+				<tr height=30 bgcolor=#eeeeee><td>27</td><td>BARBARA ISABEL SOTO</td><td><strong>01:10:24</strong></td><td>34 km</td><td>Juvenil A</td><td><a href='certificado.php?valor=27'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D27&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>34</td><td>VICTOR MANUEL HEREDIA MORENO</td><td><strong>01:27:35</strong></td><td>34 km</td><td>Juvenil A</td><td><a href='certificado.php?valor=34'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D34&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>26</td><td>JULIA RENATA LERMA QUEZADA</td><td><strong>01:07:55</strong></td><td>34 km</td><td>Juvenil B</td><td><a href='certificado.php?valor=26'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D26&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>28</td><td>JOSE PABLO BERUMEN BENCOMO</td><td><strong>02:06:10</strong></td><td>62 km</td><td>Juvenil B</td><td><a href='certificado.php?valor=28'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D28&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>30</td><td>SEBASTIAN MARTINEZ SOTO</td><td><strong>01:43:29</strong></td><td>62 km</td><td>Juvenil C</td><td><a href='certificado.php?valor=30'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D30&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>29</td><td>GILBERTO DE LA CRUZ BELTRAN</td><td><strong>01:50:48</strong></td><td>62 km</td><td>Juvenil C</td><td><a href='certificado.php?valor=29'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D29&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>24</td><td>DIEGO ARREOLA DIMAS</td><td><strong>01:32:55</strong></td><td>62 km</td><td>Sub 23</td><td><a href='certificado.php?valor=24'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D24&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>33</td><td>KEVIN ALLAN SOLIS CAMACHO</td><td><strong>01:43:01</strong></td><td>62 km</td><td>Sub 23</td><td><a href='certificado.php?valor=33'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D33&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>25</td><td>MANUEL ALEJANDRO RAMOS RIVERA</td><td><strong>01:43:28</strong></td><td>62 km</td><td>Sub 23</td><td><a href='certificado.php?valor=25'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D25&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>31</td><td>ALVARO MEZA FLORES</td><td><strong>01:44:09</strong></td><td>62 km</td><td>Sub 23</td><td><a href='certificado.php?valor=31'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D31&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>32</td><td>EMILIO RODRIGUEZ TRASVIÑA</td><td><strong>01:45:03</strong></td><td>62 km</td><td>Sub 23</td><td><a href='certificado.php?valor=32'>Clic Aqu&iacute;</a></td><td><a href='http://www.facebook.com/plugins/like.php?href=http%3A%2F%2Fcronochip.com.mx%2Fresultados%2F2025%2F2025-03-09_SELECTIVO%2Fcertificado.php%3Fvalor%3D32&width&layout=standard&action=like&show_faces=true&share=true&height=80'><img src='../../../images/fb.png'></a></td></tr> 
+			</table>
+		</div>
+</div>
+</body>
+</html>

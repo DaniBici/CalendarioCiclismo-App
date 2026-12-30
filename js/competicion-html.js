@@ -29,6 +29,7 @@ import { noExtraInfoMessage, stageRouteText, formatStageMetrics, stageSubHtml, s
          startOrderBadgeHtml, scheduleHtml, finishedVideoActionHtml } from './components/stage-card.js';
 import { agendaMetaState } from './services/today-agenda-layout.js';
 import { buildElevationSparkline } from './stage/elevation-profile.js';
+import { profileThemeName } from './stage/profile-theme.js';
 import { hasModalData } from './race-data-modal.js';
 import { tvBadge } from './race-assets.js';
 
@@ -44,9 +45,10 @@ function formatDateShort(dk) {
 // Miniperfil de la jornada (banda inferior), o null si no tiene. Completo con
 // el color de la carrera en cualquier estado, como en las apps: el avance
 // temporal se pinta en Hoy y en la jornada.
-function sparkline(rd, color) {
+function sparkline(rd, color, race = null) {
+  const theme = profileThemeName(race?.slug || race?.slugEn ? race : rd);
   return rd.elevationProfile && !rd.profileNotViewable && !rd.isCancelledDay
-    ? buildElevationSparkline(rd.elevationProfile, 1, rd.id, color, rd.profileSummits ?? [], rd.profileWaypoints ?? [])
+    ? buildElevationSparkline(rd.elevationProfile, 1, rd.id, color, rd.profileSummits ?? [], rd.profileWaypoints ?? [], { theme })
     : null;
 }
 
@@ -77,7 +79,7 @@ function competitionCardDynamic(rd, { race }) {
   // Fila de badges bajo el nombre (paridad iOS): Cancelada → TV → Orden de
   // salida. Una jornada cancelada no tiene emisión. El tipo va como texto en
   // la línea de datos (competitionCardHtml).
-  const profile = sparkline(rd, color);
+  const profile = sparkline(rd, color, race);
   const tvHtml = (showResults || waiting || rd.isCancelledDay) ? ''
     : tvBadge(rd.tvStatus, rd._broadcasts, rd.neutralStartTimeUtc, rd._assets?.find(a => a.type === 'live_text')?.url || null, rd.id, rd._tvBlocked);
   const startOrderHtml = isTimeTrial && rd._assets?.some(a => a.url && a.type === 'startOrder') && !rd.isCancelledDay && !showResults && !waiting

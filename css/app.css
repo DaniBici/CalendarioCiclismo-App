@@ -57,7 +57,7 @@
      con mayor especificidad). El panel no importa esta hoja y no cambia. */
   --accent:        var(--brand);
   --accent-text:   var(--brand);
-  --accent-dim:    color-mix(in srgb, var(--brand) 15%, transparent);
+  --accent-dim:    var(--brand-soft);
   --btn-primary-text: #0b0c0f;
   --profile-dark-correction: 1;
   --profile-light-correction: 0;
@@ -83,20 +83,20 @@
   /* Los diálogos consumen la misma jerarquía cromática que la web. Estos
      alias evitan que una superficie modal conserve una paleta independiente
      cuando cambian los fondos, bordes o cabeceras globales. */
-  --modal-scrim:      rgba(0,0,0,0.6);
+  --modal-scrim:      rgba(0,0,0,0.55);
   --modal-surface:    var(--bg-card);
-  --modal-header:     var(--bg-header);
+  --modal-header:     var(--bg-card);
   --modal-field:      var(--bg);
   --modal-border:     var(--border);
-  /* Fondo del segmento activo: disciplina, filtros, pestañas de Resultados y divisiones de Fichajes. */
-  --segment-active-bg: color-mix(in srgb, var(--accent) 15%, var(--bg));
+  /* Fondo del segmento activo unificado con --brand-soft (disciplina, filtros,
+     días de Hoy, etapas, pestañas de Resultados y divisiones de Fichajes). */
+  --segment-active-bg: var(--brand-soft);
 }
 /* Tema claro. La cabecera y la barra inferior son una superficie, como las
    tarjetas, igual que en el tema oscuro (el panel conserva su token). */
 html.light {
   --bg-header: var(--bg-card);
-  /* Al 12 %: al 15 % el azul de --accent-text quedaba en 4,47:1. */
-  --segment-active-bg: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  --segment-active-bg: var(--brand-soft);
   --profile-dark-correction: 0;
   --profile-light-correction: 1;
   --slope-0: #c5cfdc; --slope-1: #f3c969; --slope-2: #ec8b3b; --slope-3: #c9421a; --slope-4: #8a1c12;
@@ -104,6 +104,12 @@ html.light {
   --profile-pending-color: #657185;
   --dorsal-bg-a: #eeeff2;
   --loading-terrain: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+@media (prefers-color-scheme: light) {
+  html:not(.dark) {
+    --bg-header: var(--bg-card);
+    --segment-active-bg: var(--brand-soft);
+  }
 }
 /* Reset. */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -253,9 +259,10 @@ main :where(a, button, select, input, textarea, [tabindex]) { scroll-margin-top:
   margin-inline: auto;
 }
 
-@media (max-width: 600px) {
-  /* Hueco al pie para que la barra inferior no tape el contenido. */
-  body { padding-bottom: calc(61px + env(safe-area-inset-bottom)); }
+@media (max-width: 1023px), (max-width: 1439px) and (pointer: coarse) {
+  /* Hueco al pie para que la barra inferior no tape el contenido ni pegue la
+     última tarjeta al borde en móvil, ancho de tableta y tableta táctil (sin .site-footer). */
+  body { padding-bottom: calc(61px + 1.5rem + env(safe-area-inset-bottom)); }
 }
 
 @media (min-width: 701px) {
@@ -409,8 +416,7 @@ button.back-btn { border: 0; font-family: inherit; cursor: pointer; }
 .theme-toggle svg { display: block; }
 html.light .theme-toggle__light, html:not(.light) .theme-toggle__dark { display: none; }
 
-/* Idioma: doble botón, con el aspecto del conmutador CX | Ruta
-   (.discipline-switch): una pieza con las dos opciones y la activa tintada. */
+/* Idioma (ES / EN): selector neutro y discreto sin caja blanca ni negra inversa. */
 .lang-switcher {
   display: inline-flex;
   align-items: stretch;
@@ -418,8 +424,9 @@ html.light .theme-toggle__light, html:not(.light) .theme-toggle__dark { display:
   min-height: var(--control-h);
   gap: 2px;
   padding: 2px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--text) 8%, var(--bg-header));
+  background: transparent;
 }
 .lang-knob { display: none; }
 .lang-btn {
@@ -427,17 +434,17 @@ html.light .theme-toggle__light, html:not(.light) .theme-toggle__dark { display:
   align-items: center;
   justify-content: center;
   min-width: 2rem;
-  padding: 0 0.6rem;
+  padding: 0 0.5rem;
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
   color: var(--text-muted);
-  font: 500 var(--fs-3) var(--font-display);
+  font: 500 var(--fs-1) var(--font-display);
   cursor: pointer;
   transition: color var(--transition), background var(--transition);
 }
 .lang-btn:hover { color: var(--header-text); background: var(--hover-bg); }
-.lang-btn--active, .lang-btn--active:hover { color: var(--selected-text); background: var(--selected-bg); font-weight: 700; }
+.lang-btn--active, .lang-btn--active:hover { color: var(--accent-text); background: var(--brand-soft); font-weight: 700; }
 
 /* Flechas de desplazamiento compartidas (js/scroll-rail.js): zona propia,
    separadores y extremos desactivados. */
@@ -488,7 +495,7 @@ html.light .theme-toggle__light, html:not(.light) .theme-toggle__dark { display:
   min-height: 48px;
   padding: 0 0.9rem;
   color: var(--text-muted);
-  font: 500 var(--fs-2) var(--font-display);
+  font: 500 var(--fs-3) var(--font-display);
   white-space: nowrap;
   transition: color var(--transition), background var(--transition);
 }
@@ -549,13 +556,13 @@ svg.giro-countdown__logo { color: var(--accent); }
 .giro-countdown__link--caras { position: relative; }
 .giro-countdown__stretch { color: inherit; text-decoration: none; }
 .giro-countdown__stretch::after { content: ''; position: absolute; inset: 0; }
-.giro-countdown__face-link { position: relative; z-index: 1; display: block; flex: none; border-radius: var(--radius-sm); }
-.giro-countdown__face-link + .giro-countdown__face-link { margin-left: -8px; }
+.giro-countdown__face-link { position: relative; z-index: 1; display: block; flex: none; border-radius: 50%; }
+.giro-countdown__face-link + .giro-countdown__face-link { margin-left: -6px; }
 .giro-countdown__face-link:hover, .giro-countdown__face-link:focus-visible { z-index: 2; }
 .giro-countdown__face-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .giro-countdown__face {
-  width: 36px; height: 36px; object-fit: cover; display: block; flex: none;
-  border-radius: var(--radius-sm); box-shadow: 0 0 0 2px var(--bg-card); background: var(--bg);
+  width: 32px; height: 32px; object-fit: cover; object-position: center top; display: block; flex: none;
+  border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-card); background: var(--bg);
 }
 .giro-countdown__face--initials {
   display: flex; align-items: center; justify-content: center;
@@ -590,7 +597,7 @@ html.light .giro-countdown__team--oscuro { display: none; }
   overflow-wrap: anywhere;
 }
 .giro-countdown__days {
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   color: var(--text-muted);
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -598,26 +605,38 @@ html.light .giro-countdown__team--oscuro { display: none; }
 .giro-countdown__days strong { font-weight: 600; }
 .giro-countdown__chevron { flex: none; color: var(--text-muted); }
 
-/* Cintillo en tarjeta, como en iOS y Android, en todos los anchos: centrado y
-   con el ancho máximo de las tiras de cabecera de las apps (640). Título y
-   subtítulo en dos líneas; el subtítulo, en una sola con puntos suspensivos. */
+/* Cintillo en tarjeta centrado con el ancho del selector de días (640 px,
+   espejo de `headerStripMaxWidth` / `HEADER_STRIP_MAX_DP` en las apps):
+   altura compacta (~54-58 px) y flechas agrupadas a la derecha. */
 .giro-countdown { padding-top: var(--gap-block); }
 .giro-card {
+  width: var(--page-width);
   max-width: 640px;
-  padding-inline: 12px;
+  min-height: 56px;
+  padding-inline: 10px 6px;
   border-bottom: 0;
   border-radius: var(--radius);
   background: var(--bg-card);
   box-shadow: var(--card-shadow);
 }
-.giro-countdown__link { justify-content: flex-start; padding-block: 6px; }
-.giro-countdown__body { flex-direction: column; align-items: flex-start; gap: 3px; max-width: 100%; }
+.giro-card > .giro-text-area { order: 1; }
+.giro-card > .cc-scroll-arrow[data-direction="prev"] { order: 2; flex: 0 0 24px; width: 24px; min-width: 24px; }
+.giro-card > .cc-scroll-arrow[data-direction="next"] { order: 3; flex: 0 0 24px; width: 24px; min-width: 24px; }
+.giro-countdown__link { justify-content: flex-start; padding: 8px 6px; gap: 10px; }
+.giro-countdown__body { flex-direction: column; align-items: flex-start; gap: 2px; max-width: 100%; }
+.giro-countdown__title-row { max-width: 100%; min-width: 0; }
+.giro-countdown__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; overflow-wrap: normal; }
 .giro-countdown__days { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; line-height: 1.35; }
 @media (max-width: 600px) {
   .giro-countdown { padding-top: 8px; }
+  .giro-card { min-height: 52px; padding-inline: 8px 4px; }
+  .giro-card > .cc-scroll-arrow { flex: 0 0 20px; width: 20px; min-width: 20px; font-size: 20px; }
+  .giro-countdown__link { padding: 6px 4px; gap: 8px; }
+  .giro-countdown__face { width: 30px; height: 30px; }
 }
-/* En móviles estrechos, tres caras: con cuatro, el título pasa a tres líneas. */
-@media (max-width: 379px) {
+/* En móviles (hasta 440 px, incl. 390/402 px), tres caras para que el título
+   quepa en una sola línea y no infle el alto ni recorte el subtítulo. */
+@media (max-width: 440px) {
   .giro-countdown__face-link:nth-child(n + 4) { display: none; }
 }
 
@@ -632,7 +651,7 @@ html.light .giro-countdown__team--oscuro { display: none; }
   background: color-mix(in srgb, var(--bg-card-hover) 45%, var(--bg));
   border-top: 1px solid var(--border-light);
   color: var(--text-muted);
-  font: 400 var(--fs-2)/1.5 var(--font-body);
+  font: 400 var(--fs-1)/1.5 var(--font-body);
 }
 /* Pie sin pintar mientras la pantalla de carga está abierta
    (js/page-loading.js), que ya lo tapa: el contenido que llega lo desplaza y
@@ -688,7 +707,7 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   padding: 0;
   border: 0;
   background: none;
-  font: 500 var(--fs-2) var(--font-display);
+  font: 500 var(--fs-1) var(--font-display);
   color: var(--accent-text);
   cursor: pointer;
   text-decoration: none;
@@ -697,7 +716,7 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
 .site-footer .footer-link {
   min-height: 32px;
   color: var(--text);
-  font: 500 var(--fs-2)/1.3 var(--font-body);
+  font: 500 var(--fs-1)/1.3 var(--font-body);
   text-align: left;
   text-underline-offset: 0.25em;
 }
@@ -732,7 +751,7 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
 .site-footer a.site-footer__brand:hover { color: var(--text); text-decoration: none; }
 .site-footer a.site-footer__brand:focus-visible { outline: 2px solid var(--text); outline-offset: 4px; border-radius: var(--radius-sm); }
 .site-footer__mark { color: var(--brand-text); }
-.site-footer p.site-footer__desc { max-width: 38ch; font-size: var(--fs-2); line-height: 1.5; }
+.site-footer p.site-footer__desc { max-width: 38ch; font-size: var(--fs-1); line-height: 1.5; }
 .site-footer__col { min-width: 0; }
 .site-footer p.site-footer__heading {
   font: 700 var(--fs-1)/1.2 var(--font-body);
@@ -747,19 +766,14 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   padding: 0;
   list-style: none;
 }
-@media (max-width: 760px) {
-  .site-footer__top { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 1rem; padding: 2rem 0 1.5rem; }
-  .site-footer__about { grid-column: 1 / -1; }
-}
-
 @media (max-width: 600px) {
   /* La cabecera se desplaza con la página: solo la barra inferior y los
      controles propios de cada agenda quedan fijos. */
   .site-header { position: relative; }
   .site-logo__text { display: none; }
   .site-logo__mark { width: 54px; height: 28px; margin-right: 0; }
-  /* Enlaces del pie con 40 px de alto táctil. */
-  .site-footer .footer-link { min-height: 40px; }
+  /* Móvil: sin pie de página; la navegación queda en la barra fija inferior. */
+  .site-footer { display: none; }
   .header-support-link>span:last-child, .nav-apps-btn>span:last-child { display: none; }
   .nav-search-btn, .nav-apps-btn, .header-support-link, .theme-toggle { width: 40px; padding: 0; justify-content: center; }
   /* Zona táctil de 44 px; la cabecera mide 56 px y no crece. */
@@ -797,10 +811,10 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   .primary-nav a.active::after { top: -1px; bottom: auto; right: 30%; left: 30%; }
 }
 
-/* Calendario (6.0): sexto destino solo desde 761 px; la barra inferior de
-   móvil lleva cinco (Hoy, Próximas, Resultados, Equipos y Vídeos), como la de
-   las apps, y Calendario se abre desde la fecha de Hoy y Próximas. */
-@media (max-width: 760px) {
+/* Calendario (6.0): en móvil (≤ 600 px) la barra inferior lleva cinco destinos
+   (Hoy, Próximas, Resultados, Equipos y Vídeos), y Calendario se abre desde la
+   fecha de Hoy y Próximas; desde 601 px entran los seis destinos. */
+@media (max-width: 600px) {
   .primary-nav__main--desktop { display: none !important; }
 }
 
@@ -819,31 +833,111 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
 }
 
 @media (min-width: 601px) and (max-width: 760px) {
-  /* Tableta estrecha: acciones solo con icono y 4 px entre ellas, para que
-     marca y acciones quepan en la primera fila con sus huecos simétricos. */
+  /* Ancho de tableta estrecha: acciones solo con icono y 4 px entre ellas, para
+     que marca y acciones quepan en una sola fila sin rebosar. */
   .header-support-link>span:last-child, .nav-apps-btn>span:last-child { display: none; }
   .nav-apps-btn, .header-support-link { width: 32px; padding: 0; justify-content: center; }
   .header-actions { gap: 0.25rem; }
 }
 
-@media (min-width: 601px) and (max-width: 1399px) {
-  /* Tableta y escritorio estrecho: los destinos ocupan una segunda fila
-     dentro de la cabecera. Marca, menú y acciones necesitan unos 1360 px (seis destinos)
-     para compartir fila; por debajo de 1400 px las acciones se partían. */
-  .primary-nav { order: 3; flex-basis: 100%; margin-inline: calc(-1 * var(--page-gutter)); border-top: 1px solid var(--border); }
-  .primary-nav__inner a { min-height: 44px; }
+@media (min-width: 1024px) {
+  /* Cabecera única de 52 px estrictamente en web escritorio (≥ 1024 px). */
+  .site-header { min-height: 53px; }
+  .site-header__inner { min-height: 52px; flex-wrap: nowrap; column-gap: 0.5rem; }
+  .site-logo { min-height: 52px; font-size: var(--fs-3); font-weight: 700; }
+  .site-logo__mark { width: 46px; height: 24px; margin-right: 0.35rem; }
+  .back-btn { width: 28px; height: 28px; margin-right: -0.25rem; }
+  .back-btn--placeholder, .back-btn--movil { display: none; }
+  .primary-nav__inner a { min-height: 52px; padding: 0 0.5rem; gap: 0.3rem; font-size: var(--fs-1); }
+  .primary-nav__icon { width: 14px; height: 14px; }
+  .primary-nav a.active::after { right: 0.5rem; left: 0.5rem; }
+  .header-actions { gap: 0.2rem; margin-right: 0; }
 }
 
-@media (min-width: 601px) {
-  /* Simetría con el hueco de la flecha de volver. */
-  .header-actions { margin-right: var(--back-slot); }
+@media (min-width: 1024px) and (max-width: 1379px) {
+  /* Escritorio 1024–1379 px: Apps y Apoyar en modo solo-icono para que marca,
+     flecha atrás opcional, 6 destinos y acciones quepan con aire sin rebosar. */
+  .header-support-link>span:last-child, .nav-apps-btn>span:last-child { display: none; }
+  .nav-apps-btn, .header-support-link { width: 28px; padding: 0; justify-content: center; }
+  .nav-search-btn, .theme-toggle { width: 28px; }
 }
 
-@media (min-width: 1400px) {
-  .primary-nav__inner a { min-height: 56px; }
-  /* Menú centrado en la página, independiente del ancho de la marca y de las
-     acciones. */
+@media (min-width: 1200px) {
+  .site-header__inner { column-gap: 0.9rem; }
+  .site-logo { font-size: var(--fs-4); }
+  .site-logo__mark { width: 54px; height: 28px; margin-right: 0.5rem; }
+  .back-btn { width: 32px; height: 32px; margin-right: -0.5rem; }
+  .primary-nav__inner a { padding: 0 0.65rem; gap: 0.35rem; font-size: var(--fs-3); }
+  .primary-nav__icon { width: 16px; height: 16px; }
+  .primary-nav a.active::after { right: 0.65rem; left: 0.65rem; }
+  .header-actions { gap: 0.35rem; }
+  .nav-search-btn, .nav-apps-btn, .header-support-link, .theme-toggle { width: 32px; }
+}
+
+@media (min-width: 1380px) {
+  /* Desde 1380 px sobra anchura para mostrar las etiquetas Apps y Apoyar. */
+  .site-header__inner { column-gap: 1.25rem; }
+  .primary-nav__inner a { padding: 0 0.75rem; gap: 0.4rem; }
+  .primary-nav a.active::after { right: 0.75rem; left: 0.75rem; }
+  .header-actions { gap: 0.55rem; }
+  .nav-apps-btn, .header-support-link { width: auto; padding: 0 0.55rem; }
+}
+
+@media (min-width: 1440px) {
+  /* Menú centrado en la página solo cuando la mitad libre evita cualquier solape. */
   .primary-nav { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); }
+}
+
+/* Ancho de tableta en cualquier dispositivo (601–1023 px) y tableta táctil en
+   horizontal (1024–1439 px con pointer: coarse): sin doble menú superior ni pie
+   de página; barra fija inferior con los seis destinos y cabecera de una fila. */
+@media (min-width: 601px) and (max-width: 1023px), (min-width: 1024px) and (max-width: 1439px) and (pointer: coarse) {
+  .site-footer { display: none; }
+  .site-header { min-height: 53px; }
+  .site-header__inner { min-height: 52px; flex-wrap: nowrap; }
+  .site-logo { min-height: 52px; font-size: var(--fs-4); font-weight: 700; }
+  .site-logo__mark { width: 54px; height: 28px; margin-right: 0.5rem; }
+  .back-btn--placeholder, .back-btn--movil { display: none; }
+  .header-actions { margin-right: 0; }
+  .primary-nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: var(--z-nav);
+    order: 0;
+    flex-basis: auto;
+    margin-inline: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--bg-header);
+    border-top: 1px solid var(--border);
+    transform: none;
+  }
+  .primary-nav__inner {
+    max-width: 840px;
+    margin: 0 auto;
+  }
+  .primary-nav__inner a {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+    min-height: 60px;
+    padding: 0 2px;
+    font-size: var(--fs-1);
+    line-height: 1.1;
+  }
+  .primary-nav__inner a>span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .primary-nav__icon { width: 22px; height: 22px; }
+  .primary-nav a.active::after { top: -1px; bottom: auto; right: 30%; left: 30%; }
+  .primary-nav__main--desktop { display: inline-flex !important; }
+}
+@media (min-width: 761px) and (max-width: 1023px), (min-width: 1024px) and (max-width: 1439px) and (pointer: coarse) {
+  /* Al pasar el menú a la barra inferior, la fila superior conserva las
+     etiquetas de Apps y Apoyar y zonas táctiles cómodas en todo el rango. */
+  .site-header__inner { column-gap: 0.9rem; }
+  .header-actions { gap: 0.45rem; }
+  .header-support-link>span:last-child, .nav-apps-btn>span:last-child { display: inline; }
+  .nav-apps-btn, .header-support-link { width: auto; padding: 0 0.55rem; }
+  .nav-search-btn, .theme-toggle { width: 36px; }
 }
 
 /* ═══ Estados de carga y vacíos ═════════════════════════════════════════ */
@@ -878,7 +972,7 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   background: var(--badge-neutral-bg);
   color: var(--text);
   font-family: var(--font-display);
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -1068,9 +1162,12 @@ html.cc-booting::before {
 }
 /* El margen automático empuja categoría y «Ordenar» al extremo derecho. */
 .agenda-date {
+  display: inline-flex;
+  align-items: center;
   min-width: 0;
+  min-height: 1.75rem;
   margin-right: auto;
-  font: 600 var(--fs-2) var(--font-body);
+  font: 600 var(--fs-1) var(--font-body);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1079,10 +1176,7 @@ html.cc-booting::before {
 /* La fecha enlaza con Calendario (6.0, js/shared.js agendaDateLinkHtml):
    calendario delante y flecha detrás; si no cabe, se acorta el texto. */
 a.agenda-date {
-  display: inline-flex;
-  align-items: center;
   gap: 0.35rem;
-  min-height: 2rem;
   text-decoration: none;
   border-radius: var(--radius-sm);
   transition: color var(--transition);
@@ -1091,7 +1185,10 @@ a.agenda-date:hover { color: var(--text); text-decoration: none; }
 a.agenda-date:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .agenda-date__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .agenda-date__icon, .agenda-date__chevron { flex-shrink: 0; }
-a.agenda-date:empty { min-height: 0; }
+.agenda-date:empty { min-height: 0; }
+/* Botón «Hoy» en móvil (Lámina 06): fuera de la tira de 7 días, a la derecha
+   de la fila de fecha; en tableta y escritorio sigue junto a la tira. */
+.agenda-today-btn { display: none; }
 .agenda-filter-cats { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 .agenda-filter-divider { display: none; }
 /* Ranuras de «Filtros» y «Ordenar» (js/components/filter-menu.js y
@@ -1115,7 +1212,7 @@ a.agenda-date:empty { min-height: 0; }
   align-items: center;
   padding: 0.25rem 0.7rem;
   border-radius: var(--radius-pill);
-  font: 500 var(--fs-2) var(--font-body);
+  font: 500 var(--fs-3) var(--font-body);
   white-space: nowrap;
   color: var(--text-muted);
   transition: color var(--transition), background var(--transition);
@@ -1193,7 +1290,7 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   border: none;
   border-radius: var(--radius-pill);
   font-family: var(--font-body);
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
@@ -1237,8 +1334,9 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  min-height: var(--control-h);
   font-family: var(--font-display);
-  font-size: var(--fs-1);
+  font-size: var(--fs-3);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1;
@@ -1247,7 +1345,7 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   color: var(--text);
   border: none;
   border-radius: var(--radius-pill);
-  padding: 0.34rem 0.8rem;
+  padding: 0 0.75rem;
   cursor: pointer;
   white-space: nowrap;
   text-decoration: none;
@@ -1278,16 +1376,108 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   /* Chincheta de 12 px, como la del desplegable «Categoría», con 24 px de
      alto táctil sin elevar el conmutador. Con ella, conmutador, «Categoría» y
      «Ordenar» siguen en una fila desde 375 px. */
-  .discipline-switch__option { padding-inline: 0.6rem; }
+  .discipline-switch__option { padding-inline: 0.55rem; }
   button.discipline-switch__pin { width: 0.875rem; height: 1.5rem; margin: -0.25rem -0.35rem -0.25rem -0.1rem; }
   .discipline-switch__pin .tcat-pin__svg { width: 0.75rem; height: 0.75rem; }
-  /* Con el conmutador, la fecha no cabe en la fila: pasa debajo, completa,
-     sobre el filete. Sin él comparte fila con los desplegables y omite el día
-     de la semana, que ya da la tira, como en las apps. */
-  .agenda-filters__inner:has(.discipline-switch) { flex-wrap: wrap; row-gap: 0.5rem; }
-  .agenda-filters__inner:has(.discipline-switch) .agenda-date { order: 1; flex-basis: 100%; margin-right: 0; }
-  .agenda-filters__inner:has(.discipline-switch) .agenda-filter-slot { margin-left: auto; }
-  .agenda-filters__inner:not(:has(.discipline-switch)) .agenda-date__wd { display: none; }
+  /* Móvil (Lámina 06): el botón «Hoy» sale de la tira de 7 días para no
+     apretarla y pasa a la derecha de la fila de la fecha, justo bajo la tira. */
+  .date-bar .date-today-btn { display: none; }
+  .agenda-today-btn--visible {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-height: 28px;
+    padding: 0 0.65rem;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+    color: var(--text);
+    font: 600 var(--fs-1)/1 var(--font-body);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--transition), border-color var(--transition);
+  }
+  .agenda-today-btn--visible:hover { background: var(--bg-card-hover); }
+  /* Próximas (Lámina 01, sin botón «Hoy»): conmutador y «Filtros» en fila 1
+     (alineado al borde derecho) y la fecha debajo sobre el filete. */
+  .agenda-filters__inner:has(.discipline-switch):not(:has(.agenda-today-btn)) {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
+  }
+  .agenda-filters__inner:has(.discipline-switch):not(:has(.agenda-today-btn)) .agenda-date {
+    order: 1;
+    flex-basis: 100%;
+    margin-right: 0;
+  }
+  .agenda-filters__inner:has(.discipline-switch):not(:has(.agenda-today-btn)) .agenda-filter-slot {
+    margin-left: auto;
+  }
+  /* Hoy (Lámina 06, con botón «Hoy»): fecha + «Hoy» en fila 1 bajo la tira de
+     7 días, y conmutador + «Filtros» + orden en fila 2. */
+  .agenda-filters__inner:has(.discipline-switch):has(.agenda-today-btn) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 0.35rem;
+    row-gap: 0.5rem;
+  }
+  .agenda-filters__inner:has(.discipline-switch):has(.agenda-today-btn) .agenda-date {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    margin-right: 0;
+  }
+  .agenda-filters__inner:has(.discipline-switch):has(.agenda-today-btn--visible) .agenda-date {
+    grid-column: 1 / -2;
+  }
+  .agenda-filters__inner:has(.discipline-switch):has(.agenda-today-btn) .agenda-today-btn {
+    grid-row: 1;
+    grid-column: -2 / -1;
+    justify-self: end;
+  }
+  .agenda-filters__inner:has(.discipline-switch):has(.agenda-today-btn) .discipline-switch {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .agenda-filters__inner:has(.discipline-switch):has(.agenda-today-btn) .agenda-filter-slot {
+    grid-row: 2;
+    grid-column: 3;
+    margin-left: 0;
+    justify-self: end;
+  }
+  .agenda-filters__inner:has(.discipline-switch):has(.agenda-today-btn) .agenda-sort-slot {
+    grid-row: 2;
+    grid-column: 4;
+    justify-self: end;
+  }
+  .agenda-filters__inner:not(:has(.discipline-switch)):not(:has(.agenda-today-btn--visible)) .agenda-date__wd { display: none; }
+  .agenda-filters__inner:not(:has(.discipline-switch)):has(.agenda-today-btn--visible) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 0.35rem;
+    row-gap: 0.5rem;
+  }
+  .agenda-filters__inner:not(:has(.discipline-switch)):has(.agenda-today-btn--visible) .agenda-date {
+    grid-row: 1;
+    grid-column: 1 / -2;
+    margin-right: 0;
+  }
+  .agenda-filters__inner:not(:has(.discipline-switch)):has(.agenda-today-btn--visible) .agenda-today-btn {
+    grid-row: 1;
+    grid-column: -2 / -1;
+    justify-self: end;
+  }
+  .agenda-filters__inner:not(:has(.discipline-switch)):has(.agenda-today-btn--visible) .agenda-filter-slot {
+    grid-row: 2;
+    grid-column: 2;
+    justify-self: end;
+  }
+  .agenda-filters__inner:not(:has(.discipline-switch)):has(.agenda-today-btn--visible) .agenda-sort-slot {
+    grid-row: 2;
+    grid-column: 3;
+    justify-self: end;
+  }
   /* Móvil: botón iCal de Temporada solo con icono. */
   .btn-ical--inline { padding: 0.28rem 0.5rem; gap: 0.3rem; }
   .btn-ical__label { display: none; }
@@ -1448,7 +1638,7 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
 #raceList {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--gap-block);
   width: var(--page-width);
   max-width: var(--content-max);
   margin: 0 auto;
@@ -1477,8 +1667,8 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
 
 
 @media (min-width: 761px) {
-  /* Rejilla de dos columnas; los estados de carga, vacío y error ocupan la fila. */
-  #raceList { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  /* Rejilla de dos columnas con altura igualada por fila; los estados de carga, vacío y error ocupan la fila. */
+  #raceList { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; }
   #raceList>:is(.loading,.empty-state,.day-load-error) { grid-column: 1/-1; }
   /* Una sola jornada ocupa la columna izquierda, como Resultados. */
 }
@@ -1488,14 +1678,14 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
 
 .race-card {
   /* Fondo neutro. El color de la carrera solo rellena la tarjeta como avance
-     de una jornada en directo (--progress, js/app.js); sin directo no hay tinte. */
-  background: linear-gradient(to right, color-mix(in srgb, var(--card-color, var(--accent)) 8%, var(--bg-card)) var(--progress, 0%), var(--bg-card) var(--progress, 0%));
+     de una jornada en directo (--progress, js/app.js); sin directo es plano. */
+  background: var(--bg-card);
   border-radius: var(--radius-lg);
   padding: 1rem 1.25rem;
   display: grid;
   grid-template-columns: auto 1fr auto;
-  gap: 0.75rem 1rem;
-  align-items: center;
+  gap: 0.5rem 0.75rem;
+  align-items: start;
   cursor: pointer;
   transition: background var(--transition);
   position: relative;
@@ -1525,6 +1715,9 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   color: var(--accent-text);
   text-decoration: underline;
 }
+.race-card[style*="--progress"]:not(.race-card--elevation) {
+  background: linear-gradient(to right, color-mix(in srgb, var(--card-color, var(--accent)) 8%, var(--bg-card)) var(--progress), var(--bg-card) var(--progress));
+}
 /* Con perfil de elevación: fondo sólido (sin gradiente de progreso) y hueco para el SVG. */
 .race-card--elevation {
   background: var(--bg-card);
@@ -1535,10 +1728,12 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
    fondo de la página. */
 @media (hover: hover) and (pointer: fine) {
   .race-card:not(.race-card--rest-day, .race-card--placeholder):hover {
-    background: linear-gradient(to right, color-mix(in srgb, var(--card-color, var(--accent)) 12%, var(--card-hover)) var(--progress, 0%), var(--card-hover) var(--progress, 0%));
+    background: var(--card-hover);
     box-shadow: var(--card-hover-shadow);
   }
-  .race-card--elevation:not(.race-card--rest-day, .race-card--placeholder):hover { background: var(--card-hover); }
+  .race-card[style*="--progress"]:not(.race-card--rest-day, .race-card--placeholder, .race-card--elevation):hover {
+    background: linear-gradient(to right, color-mix(in srgb, var(--card-color, var(--accent)) 12%, var(--card-hover)) var(--progress), var(--card-hover) var(--progress));
+  }
 }
 /* Silueta del perfil, anclada al pie de la tarjeta. */
 .race-card__elevation {
@@ -1582,13 +1777,13 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
 .race-card__main { min-width: 0; }
 .race-card__name {
   font-family: var(--font-display);
-  font-weight: 500;
+  font-weight: 600;
   font-size: var(--fs-4);
   letter-spacing: 0;
   text-transform: none;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 6px;
   min-width: 0;
 }
 .race-card__name > span:first-child {
@@ -1607,7 +1802,7 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
    competición (20 px). */
 .race-card__name-cat .badge { height: 1.25rem; padding-block: 0; }
 .race-card__sub {
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   color: var(--text-muted);
   margin-top: 0.15rem;
   display: flex;
@@ -1695,7 +1890,7 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   color: var(--text-muted);
   white-space: nowrap;
 }
-.race-card__time-start { font-size: var(--fs-2); font-weight: 400; }
+.race-card__time-start { font-size: var(--fs-3); font-weight: 400; }
 .race-card__time-arrow {
   font-size: var(--fs-1);
   color: var(--text-dim);
@@ -1703,7 +1898,7 @@ span.discipline-switch__pin { display: inline-flex; color: var(--accent-text); }
   align-self: center;
   margin: 0.15rem 0;
 }
-.race-card__time-finish { font-size: var(--fs-2); font-weight: 600; }
+.race-card__time-finish { font-size: var(--fs-3); font-weight: 600; }
 .race-card__time-stack.badge--time-user { cursor: help; }
 .badge {
   display: inline-flex;
@@ -1736,9 +1931,16 @@ button.badge {
   color: var(--text-muted);
   gap: 0;
   padding-inline: 0.3rem;
+  flex: none;
 }
 .badge--female::before { content: "\200b"; }
 .badge--female svg { display: block; width: 1em; height: 1em; }
+.race-header__name .badge--female,
+.jornada-hero__name .badge--female,
+.rd-modal__race-name .badge--female {
+  margin-left: 0.4rem;
+  vertical-align: middle;
+}
 /* Tipo de etapa: dato fijo de la jornada, en texto seminegrita con el color de
    su terreno (sin caja de distintivo). */
 .stage-types { font-weight: 600; white-space: nowrap; }
@@ -1774,9 +1976,9 @@ button.badge {
 .race-card__overview-btn { position: relative; }
 .race-card__overview-btn::after { content: ''; position: absolute; inset: -6px; }
 .badge--tv { background: var(--badge-neutral-bg); color: var(--text); }
-/* Los badges que son enlaces sí son objetivos táctiles: 24 px de alto
-   mínimo (WCAG 2.5.8). Los badges informativos no se tocan. */
-a.badge { min-height: 24px; }
+/* Los badges que son enlaces o botones son controles táctiles: 12 px SemiBold y 26 px
+   de alto mínimo (por encima de WCAG 2.5.8). */
+a.badge, button.badge { font-size: var(--fs-1); min-height: 26px; }
 .badge--tv-link { text-decoration: none; }
 .badge--tv-link:hover { background: var(--badge-neutral-hover); }
 .badge--notv { background: var(--badge-neutral-bg); color: var(--text-muted); }
@@ -1849,7 +2051,8 @@ a.badge { min-height: 24px; }
   text-decoration: none;
   white-space: nowrap;
 }
-.menu-popover__item:hover, .menu-popover__item:focus-visible { background: var(--hover-bg); outline: none; }
+.menu-popover__item:hover { background: var(--hover-bg); }
+.menu-popover__item:focus-visible { background: var(--hover-bg); outline: 2px solid var(--accent-text); outline-offset: -2px; }
 /* Filtros de opciones marcables (js/components/filter-menu.js): Fichajes, Hoy,
    Mes, Temporada y la agenda de Ciclocross. Un grupo sin rótulo se separa del
    anterior con un filete. */
@@ -1928,7 +2131,7 @@ a.badge { min-height: 24px; }
 }
 .bib-search__head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0 1rem 0.5rem; }
 .bib-search__title { font-size: var(--fs-3); font-weight: 700; }
-.bib-search__all { font-size: var(--fs-2); color: var(--accent); text-decoration: none; }
+.bib-search__all { font-size: var(--fs-1); color: var(--accent); text-decoration: none; }
 .bib-search__all:hover { text-decoration: underline; }
 .bib-search__field { display: flex; align-items: center; gap: 0.6rem; padding: 0 1rem; color: var(--text-muted); font-size: 1.4rem; }
 .bib-search__input {
@@ -1945,14 +2148,14 @@ a.badge { min-height: 24px; }
 }
 .bib-search__input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bib-search__result { min-height: 9.5rem; padding-top: 0.5rem; }
-.bib-search__note { margin: 0; padding: 0.35rem 1rem; font-size: var(--fs-2); color: var(--text-muted); }
+.bib-search__note { margin: 0; padding: 0.35rem 1rem; font-size: var(--fs-1); color: var(--text-muted); }
 .bib-search__hit { display: flex; align-items: center; gap: 0.85rem; padding: 0.25rem 1rem 0.6rem; }
 .bib-search__bib { font: 700 var(--fs-7)/1 var(--font-display); font-variant-numeric: tabular-nums; }
 .bib-search__who { min-width: 0; }
 .bib-search__name { display: flex; align-items: center; gap: 0.4rem; font-size: var(--fs-4); font-weight: 700; }
 .bib-search__name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bib-search__team { font-size: var(--fs-2); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bib-search__out { font-size: var(--fs-2); color: var(--red); }
+.bib-search__team { font-size: var(--fs-1); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bib-search__out { font-size: var(--fs-1); color: var(--red); }
 .bib-search__hit--out .bib-search__name > span:last-child { text-decoration: line-through; }
 .bib-search__mates-title { padding: 0.35rem 1rem 0.15rem; border-top: 1px solid var(--border-light); font-size: var(--fs-1); color: var(--text-dim); }
 .badge--startlist.badge--icon { background: none; color: var(--text-muted); }
@@ -1981,16 +2184,50 @@ a.badge { min-height: 24px; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.2rem;
+  width: 36px;
+  gap: 4px;
 }
-/* Logotipo tal cual, sin caja, fondo ni borde. */
+/* Logotipo tal cual, sin caja, fondo ni borde (6.2: 36×36 unificado). */
 .race-logo-img {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   max-width: none;
   flex: none;
   object-fit: contain;
   border-radius: var(--radius-sm);
+}
+.race-card__inline-flag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+/* Hoy carretera (#raceList): CN sin logo usa bandera 28×21 en el bloque de 36 px;
+   badges neutros salvo Directo y cero punto decorativo en Directo. */
+#raceList .race-card__flag {
+  width: 36px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#raceList .race-card__flag .flag-img {
+  width: 28px;
+  height: 21px;
+  object-fit: cover;
+}
+#raceList .badge:not(.badge--tv--live):not(.badge--livetext) {
+  background: var(--badge-neutral-bg);
+  color: var(--text);
+}
+#raceList .badge:not(.badge--tv--live):not(.badge--livetext):hover {
+  background: var(--badge-neutral-hover);
+  color: var(--text);
+}
+#raceList :is(.badge--tv--live, .badge--livetext)::before,
+#raceList :is(.badge--tv--live, .badge--livetext)::after {
+  content: none;
 }
 /* Hueco de logotipo (js/components/logo-placeholder.js): la marca de la
    cabecera en --text-dim sobre el relleno neutro, al tamaño del logo que
@@ -2051,7 +2288,7 @@ html.dark .race-card__elevation--time path:last-of-type { fill-opacity: 0.5; }
   gap: 4px 8px;
   font-variant-numeric: tabular-nums;
 }
-.race-card__schedule>span { color: var(--text-muted); font-size: var(--fs-2); }
+.race-card__schedule>span { color: var(--text-muted); font-size: var(--fs-1); }
 .race-card__schedule>strong { font-size: var(--fs-4); }
 .race-card__metrics { display: contents; }
 /* Lo que depende de la región en una página publicada: no cuenta para la disposición. */
@@ -2061,19 +2298,35 @@ html.dark .race-card__elevation--time path:last-of-type { fill-opacity: 0.5; }
 .race-card:not(:has(>.race-card__logo,>.race-card__flag)) {
   grid-template-columns: minmax(0,1fr) auto;
 }
-/* Hoy (#raceList). En la rejilla de dos columnas todas las tarjetas reservan
-   la banda del miniperfil y alinean el contenido arriba, de modo que las dos
-   fichas de una fila coinciden aunque una no tenga perfil. La destacada ocupa
-   toda la fila y lleva el perfil a una columna central. */
+/* Hoy (#raceList). El nombre fluye en hasta dos líneas con categoría, botón de
+   competición y ♀ en línea tras el texto. En 2 columnas cada pareja de la misma
+   fila se iguala por CSS Grid sin forzar banda vacía en las fichas sin perfil. */
 #raceList .race-card--cancelled .race-card__name>span:first-child { text-decoration: line-through; }
-/* Sin jornada, canceladas y descansos: mismo relleno y tamaño que el resto de
-   tarjetas de la lista (la variante reducida es solo de Buscar). */
+#raceList .race-card__name {
+  display: block;
+  line-height: 1.24;
+  min-height: 1.25rem;
+}
+#raceList .race-card__name > span:first-child {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  margin-right: 0.15rem;
+}
+#raceList .race-card__name-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  vertical-align: middle;
+  transform: translateY(-1px);
+  white-space: nowrap;
+}
+/* Sin jornada, canceladas y descansos: mismo relleno base que las tarjetas sin perfil. */
 #raceList .race-card--placeholder { padding: 1rem 1.25rem; }
 #raceList .race-card--placeholder .race-card__main {
-  min-height: 4.5rem;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
 }
 /* El cartel (Salida/Meta/Inicio/Final) y la hora van en filas distintas. */
 .race-card .race-card__schedule:not(.race-card__schedule--waiting) {
@@ -2117,8 +2370,8 @@ html.dark .race-card__elevation--time path:last-of-type { fill-opacity: 0.5; }
 @media (max-width: 760px) {
   /* Móvil y tablet estrecha: mismo punto de corte que la rejilla de dos
      columnas de Hoy (761 px) y que COMPACT_VIEWPORT_QUERY (js/shared.js). */
-  .race-card { grid-template-columns: auto 1fr; row-gap: 0.3rem; }
-  .race-card__logo, .race-card__flag { grid-row: 1 / span 2; align-self: center; }
+  .race-card { grid-template-columns: auto 1fr; padding: 0.75rem 1rem; row-gap: 0.3rem; }
+  .race-card__logo, .race-card__flag { grid-row: 1 / span 2; align-self: start; }
   /* Solo bandera (Campeonatos Nacionales, sin logo): arriba, junto a la
      primera línea del nombre, como en las apps. */
   .race-card__flag { align-self: start; }
@@ -2133,6 +2386,9 @@ html.dark .race-card__elevation--time path:last-of-type { fill-opacity: 0.5; }
      hay sitio de sobra → se mantiene la ruta. */
   #raceList .race-card__sub .race-card__route-wrap { display: none; }
   #raceList .race-card__sep--after-route { display: none; }
+  /* Cuando la ruta era el único dato del subtítulo, ocultarlo por completo para
+     que la rejilla no estire una fila fantasma entre el título y las etiquetas. */
+  #raceList .race-card__sub:not(:has(.race-card__stage, .stage-types, .race-card__metrics)) { display: none; }
   /* Modo terminado: 2 iconos (copa+TV) necesitan algo más de hueco que el
      horario apilado → reserva 4.9rem para que no rocen el texto fundido. */
   .race-card--finished .race-card__main { padding-right: 4.9rem; }
@@ -2164,21 +2420,24 @@ html.dark .race-card__elevation--time path:last-of-type { fill-opacity: 0.5; }
   .race-card:not(:has(>.race-card__logo,>.race-card__flag))>:is(.race-card__main,.race-card__meta) {
     grid-column: 1;
   }
-  /* Hoy en móvil: el nombre en una línea con puntos suspensivos; la hora o
-     los iconos de jornada terminada van arriba a la derecha, como en
-     escritorio; debajo, cifras y etiquetas a todo el ancho. */
+  /* Hoy en móvil: nombre en 16 px medio con hasta dos líneas y badges del
+     título fluyendo tras el texto; la hora o los iconos van arriba a la derecha;
+     debajo, cifras y etiquetas a todo el ancho. Las tarjetas sin perfil quedan
+     compactas sin reservar el hueco de la banda. */
+  #raceList .race-card--placeholder { padding: 0.6875rem 1rem; }
+  #raceList .race-card--placeholder .race-card__name { font-size: var(--fs-4); line-height: 1.22; }
   #raceList .race-card:not(.race-card--placeholder) {
     grid-template-columns: auto minmax(0,1fr) auto;
     column-gap: 12px;
     row-gap: 0;
-    align-items: center;
-    padding: 0.875rem 1rem;
+    align-items: start;
+    padding: 0.6875rem 1rem;
   }
   #raceList .race-card:not(.race-card--placeholder)>.race-card__main { display: contents; }
-  #raceList .race-card:not(.race-card--placeholder)>:is(.race-card__logo,.race-card__flag) { grid-column: 1; grid-row: 1 / span 3; align-self: start; }
-  #raceList .race-card:not(.race-card--placeholder) .race-card__name { grid-column: 2; grid-row: 1; font-size: var(--fs-4); line-height: 1.3; }
-  #raceList .race-card:not(.race-card--placeholder) .race-card__sub { grid-column: 2; grid-row: 2; margin: 2px 0 0; line-height: 1.35; }
-  #raceList .race-card:not(.race-card--placeholder) .race-card__badges { grid-column: 2 / -1; grid-row: 3; margin: 6px 0 0; }
+  #raceList .race-card:not(.race-card--placeholder)>:is(.race-card__logo,.race-card__flag) { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+  #raceList .race-card:not(.race-card--placeholder) .race-card__name { grid-column: 2; grid-row: 1; font-size: var(--fs-4); line-height: 1.22; }
+  #raceList .race-card:not(.race-card--placeholder) .race-card__sub { grid-column: 2; grid-row: 2; margin: 2px 0 0; line-height: 1.3; }
+  #raceList .race-card:not(.race-card--placeholder) .race-card__badges { grid-column: 1 / -1; grid-row: 3; margin: 8px 0 0; }
   /* Hora o iconos de jornada terminada arriba a la derecha, junto al nombre,
      como en escritorio. */
   #raceList .race-card:not(.race-card--placeholder)>.race-card__meta {
@@ -2187,10 +2446,11 @@ html.dark .race-card__elevation--time path:last-of-type { fill-opacity: 0.5; }
     align-self: start;
     margin-top: 0;
   }
-  /* Terminada: los iconos ocupan una fila y la línea de datos usa el ancho de
-     debajo. */
-  #raceList .race-card--finished:not(.race-card--placeholder)>.race-card__meta { grid-row: 1; }
-  #raceList .race-card--finished:not(.race-card--placeholder) .race-card__sub { grid-column: 2 / -1; }
+  /* Sin cifras visibles en móvil: el horario/iconos ocupan solo la fila 1 para
+     no repartir altura en una fila 2 vacía sobre los botones. Con cifras,
+     tanto programadas como terminadas conservan `grid-row: 1 / span 2` para
+     que los iconos de 28 px no estiren la fila 1 bajo un título de una línea. */
+  #raceList .race-card:not(.race-card--placeholder):not(:has(.race-card__stage, .stage-types, .race-card__metrics))>.race-card__meta { grid-row: 1; }
   /* Hora apilada y contenida: cartel pequeño sobre la hora. */
   #raceList .race-card__schedule:not(.race-card__schedule--waiting) { flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.15; }
   #raceList .race-card__schedule>span { font-size: var(--fs-1); }
@@ -2201,9 +2461,9 @@ html.dark .race-card__elevation--time path:last-of-type { fill-opacity: 0.5; }
   :is(#raceList, #competicionContent) .race-card__meta .badge--icon svg { width: 1.15rem; height: 1.15rem; }
   :is(#raceList, #competicionContent) .race-card__meta .badge--menu { width: auto; }
   :is(#raceList, #competicionContent) .race-card__meta .badge--menu .badge__chevron { width: 0.75rem; height: 0.75rem; }
-  /* Miniperfil: banda de 36 px. */
-  #raceList .race-card--elevation, #raceList .race-card:has(.race-card__profile) { padding-bottom: calc(36px + 0.75rem); }
-  #raceList :is(.race-card__profile, .race-card__elevation, .race-card__ep-inds) { height: 36px; }
+  /* Miniperfil: banda de 40 px en Hoy con 6 px de aire y 10 px de relleno superior. */
+  #raceList .race-card--elevation, #raceList .race-card:has(.race-card__profile) { padding-top: 0.625rem; padding-bottom: calc(40px + 6px); }
+  #raceList :is(.race-card__profile, .race-card__elevation, .race-card__ep-inds) { height: 40px; }
   /* Competición: mismas medidas de tarjeta que Hoy (relleno, interlineado,
      iconos arriba a la derecha y banda de perfil de 36 px). */
   #competicionContent .race-card:not(.race-card--placeholder) { padding: 0.875rem 1rem; }
@@ -2216,13 +2476,22 @@ html.dark .race-card__elevation--time path:last-of-type { fill-opacity: 0.5; }
 
 /* Lista de jornadas de Competición: una columna en móvil y dos desde 761 px,
    como la lista de Hoy. */
-div.stage-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 0.5rem; }
+div.stage-list { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--gap-block); }
 @media (min-width: 761px) {
   div.stage-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 
 @media (min-width: 761px) {
-  #raceList>.race-card { align-items: start; padding: 1rem 1.25rem 58px; }
+  #raceList>.race-card { align-items: start; align-content: start; padding: 1rem 1.25rem; }
+  #raceList>.race-card:not(.race-card--placeholder) { row-gap: 0; }
+  #raceList>.race-card:not(.race-card--placeholder)>.race-card__main { display: contents; }
+  #raceList>.race-card:not(.race-card--placeholder)>:is(.race-card__logo,.race-card__flag) { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+  #raceList>.race-card:not(.race-card--placeholder) .race-card__name { grid-column: 2; grid-row: 1; }
+  #raceList>.race-card:not(.race-card--placeholder) .race-card__sub { grid-column: 2; grid-row: 2; margin: 2px 0 0; }
+  #raceList>.race-card:not(.race-card--placeholder) .race-card__badges { grid-column: 1 / -1; grid-row: 3; margin: 8px 0 0; }
+  #raceList>.race-card:not(.race-card--placeholder)>.race-card__meta { grid-column: 3; grid-row: 1 / span 2; align-self: start; }
+  #raceList>.race-card:not(.race-card--placeholder):not(:has(.race-card__stage, .stage-types, .race-card__metrics))>.race-card__meta { grid-row: 1; }
+  #raceList>.race-card:is(.race-card--elevation, :has(.race-card__profile)) { padding-bottom: 58px; }
   /* Competición: contenido e iconos alineados arriba, como en Hoy. */
   #competicionContent .race-card:not(.race-card--placeholder) { align-items: start; }
   /* Sin diseño propio para las destacadas: la ordenación por categoría ya las
@@ -2231,24 +2500,31 @@ div.stage-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 0.5re
   #raceList .race-card__flag { line-height: 1.25rem; }
 }
 
-/* Altura única de las tarjetas de carretera de Hoy y Competición: todas miden
-   lo que una tarjeta completa (nombre, subtítulo, fila de etiquetas y banda
-   del miniperfil), tengan o no perfil, subtítulo, etiquetas o botón de competición. Nombre,
-   subtítulo y etiquetas ocupan una línea cada uno: la ruta se recorta con «…»
-   y las etiquetas que no caben quedan fuera de la tarjeta. El contenido se
-   alinea arriba y la banda del perfil, abajo. --road-card-h suma, en el mismo
-   orden, relleno superior, nombre, subtítulo (margen y línea), etiquetas
-   (margen y fila) y banda; al cambiar una de esas medidas, cambiarla aquí. */
-:is(#raceList, #competicionContent .stage-list) > .race-card {
-  --road-card-h: calc(1rem + 1.5rem + 0.15rem + var(--fs-2) * 1.5 + 0.3rem + 1.5rem + 58px);
+/* Altura de las tarjetas de carretera:
+   - Competición conserva la altura única (--road-card-h) para todas sus etapas.
+   - En Hoy (#raceList), solo las tarjetas con miniperfil reservan el alto de
+     tarjeta completa (~143 px en móvil con perfil de 40 px y ~150 px desde
+     761 px con perfil de 58 px); las tarjetas sin perfil quedan compactas en
+     1 columna y, en 2 columnas, CSS Grid iguala automáticamente cada pareja
+     de la misma fila. */
+#competicionContent .stage-list > .race-card {
+  --road-card-h: calc(1rem + 1.5rem + 0.15rem + var(--fs-3) * 1.5 + 0.3rem + 1.5rem + 58px);
   min-height: var(--road-card-h);
   align-content: start;
 }
-:is(#raceList, #competicionContent .stage-list) > .race-card .race-card__name { min-height: 1.5rem; }
+#competicionContent .stage-list > .race-card .race-card__name { min-height: 1.5rem; }
+#raceList > .race-card { align-content: start; }
+#raceList > .race-card:is(.race-card--elevation, :has(.race-card__profile)) {
+  --road-card-h: calc(1rem + 1.5rem + 0.15rem + var(--fs-3) * 1.5 + 0.3rem + 1.5rem + 58px);
+  min-height: var(--road-card-h);
+}
 :is(#raceList, #competicionContent .stage-list) > .race-card .race-card__badges { flex-wrap: nowrap; min-height: 1.5rem; }
 @media (max-width: 760px) {
-  :is(#raceList, #competicionContent .stage-list) > .race-card {
-    --road-card-h: calc(0.875rem + 1.5rem + 2px + var(--fs-2) * 1.35 + 6px + 1.5rem + 36px + 0.75rem);
+  #competicionContent .stage-list > .race-card {
+    --road-card-h: calc(0.75rem + 1.5rem + 2px + var(--fs-3) * 1.35 + 6px + 1.5rem + 36px + 0.75rem);
+  }
+  #raceList > .race-card:is(.race-card--elevation, :has(.race-card__profile)) {
+    --road-card-h: calc(0.75rem + 2.45rem + 2px + var(--fs-3) * 1.3 + 5px + 1.5rem + 40px + 6px);
   }
 }
 
@@ -2353,7 +2629,7 @@ div.stage-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 0.5re
 @media (max-width: 760px) {
   .sl-level { gap: 4px; }
   .sl-level__grade { width: 44px; height: 44px; font-size: var(--fs-5); }
-  .sl-level__score { font-size: var(--fs-2); }
+  .sl-level__score { font-size: var(--fs-1); }
 }
 /* Fila propia de dorsales y orden de salida, bajo la barra de pestañas (shared.raceViewHeadHtml). */
 .race-view-head {
@@ -2364,7 +2640,7 @@ div.stage-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 0.5re
   min-height: 28px;
   margin-bottom: 0.85rem;
 }
-.race-view-head__text { min-width: 0; margin: 0; font: 600 var(--fs-2)/1.4 var(--font-display); color: var(--text-muted); }
+.race-view-head__text { min-width: 0; margin: 0; font: 600 var(--fs-3)/1.4 var(--font-display); color: var(--text-muted); }
 .race-view-head__text strong { color: var(--text); font-weight: 700; }
 .race-view-head .btn-ical { flex: none; }
 .race-view-head__actions { display: flex; flex: none; align-items: center; gap: 0.5rem; }
@@ -2415,7 +2691,7 @@ nav.stage-list { display: none; }
   min-height: 34px;
   padding: 0.3rem 0.75rem;
   font-family: var(--font-display);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   line-height: 1.3;
   color: var(--text);
   text-decoration: none;
@@ -2424,10 +2700,12 @@ nav.stage-list { display: none; }
 .stage-list__item:hover, .stage-list__all:hover { background: var(--hover-bg); }
 .stage-list__n { flex: none; font-weight: 700; }
 .stage-list__route { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
-/* Etapa en la que estamos: texto de acento y fondo tintado. */
+/* Etapa en la que estamos: --brand-soft + texto --accent-text Bold, cero border-left. */
 .stage-list__item[aria-current="page"], .stage-list__all[aria-current="page"] {
   color: var(--accent-text);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  background: var(--brand-soft);
+  font-weight: 700;
+  border-left: 0;
 }
 .stage-list__item[aria-current="page"] .stage-list__route { color: inherit; }
 .stage-list__gc { border-bottom: 1px solid var(--border); }
@@ -2537,7 +2815,7 @@ nav.stage-list { display: none; }
   border-radius: var(--radius);
   color: var(--red);
   font-family: var(--font-display);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
@@ -2599,7 +2877,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
   margin-bottom: 0.4rem;
 }
 .info-row__label {
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   color: var(--text-muted);
   min-width: 160px;
   flex-shrink: 0;
@@ -2636,7 +2914,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
    bloque no lleva tinte propio. */
 .route-grid__title {
   font-family: var(--font-display);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 600;
   color: var(--text-muted);
   margin-bottom: 0.4rem;
@@ -2660,9 +2938,9 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
   text-align: center;
 }
 .route-block__place--solo { font-size: var(--fs-6); line-height: 1.1; }
-.route-block__note { font-size: var(--fs-2); color: var(--text); text-align: center; }
+.route-block__note { font-size: var(--fs-1); color: var(--text); text-align: center; }
 /* Día de la hora cuando cae en otra fecha que la jornada («(sáb.)»). */
-.route-block__day { font-family: var(--font-body); font-size: var(--fs-2); font-weight: 400; color: var(--text-muted); line-height: 1.2; text-align: center; }
+.route-block__day { font-family: var(--font-body); font-size: var(--fs-1); font-weight: 400; color: var(--text-muted); line-height: 1.2; text-align: center; }
 .route-block__note--empty { font-style: italic; }
 .route-block__km {
   font-family: var(--font-display);
@@ -2689,7 +2967,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
   justify-content: center;
   margin-top: 0.15rem;
 }
-.route-block__type .stage-types { font-size: var(--fs-2); }
+.route-block__type .stage-types { font-size: var(--fs-1); }
 .route-arrow {
   width: 14px;
   height: 22px;
@@ -2751,7 +3029,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
 .tv-panel:not(.tv-panel--all) .tv-entry--regional-hidden { display: none; }
 .tv-panel--all .tv-region-badge { display: inline-flex; }
 .tv-panel--all .tv-no-region-msg { display: none; }
-.tv-entry__channel { font-size: var(--fs-2); color: var(--text-muted); }
+.tv-entry__channel { font-size: var(--fs-1); color: var(--text-muted); }
 .tv-entry__time { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-3); }
 .tv-link-btn, .result-btn {
   display: inline-flex;
@@ -2804,7 +3082,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
 .stage-text-panel .jornada-description + .info-row { margin-top: 0; }
 .stage-text-panel .info-row { margin: 0; padding: 10px 12px; border-top: 1px solid var(--border); }
 .stage-text-panel .stage-profile-heading + .info-row { border-top: 0; }
-.stage-text-panel .info-row__label { font-size: var(--fs-2); }
+.stage-text-panel .info-row__label { font-size: var(--fs-1); }
 /* Anclas de Próximas: el panel no queda bajo la cabecera fija. */
 #tv, #perfil, #pfeProfile { scroll-margin-top: calc(var(--site-header-h, 0px) + 1rem); }
 /* Panel de televisión: misma superficie, cabecera y filas que Puntos clave. */
@@ -2936,7 +3214,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
   border: 0;
   border-radius: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.15;
@@ -3013,8 +3291,8 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
   border: 0;
   border-radius: var(--radius-sm);
   padding: 6px 8px;
-  font: 600 var(--fs-2) var(--font-body);
-  color: var(--accent-text);
+  font: 600 var(--fs-3) var(--font-body);
+  color: var(--text);
   background: transparent;
   cursor: pointer;
   text-decoration: none;
@@ -3058,7 +3336,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
   min-width: 0;
   height: 1.5rem;
   overflow: hidden;
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -3110,7 +3388,7 @@ button.stage-key-row { cursor: pointer; }
 .stage-key-name small {
   display: block;
   color: var(--text-muted);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   margin-top: 2px;
 }
 .stage-key-km { font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
@@ -3219,7 +3497,7 @@ button.stage-key-row { cursor: pointer; }
 }
 .video-row__text { display: flex; flex-direction: column; min-width: 0; }
 .video-row__title { font: 400 var(--fs-3)/1.35 var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.video-row__channel { font: 400 var(--fs-2)/1.35 var(--font-body); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.video-row__channel { font: 400 var(--fs-1)/1.35 var(--font-body); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .video-row__action { display: flex; align-items: center; white-space: nowrap; }
 .video-fold { border-bottom: 1px solid var(--border); }
 .video-fold > summary { list-style: none; cursor: pointer; border-bottom: 0; }
@@ -3234,7 +3512,6 @@ button.stage-key-row { cursor: pointer; }
 .video-frame { display: block; width: 100%; aspect-ratio: 16/9; border: 0; border-radius: var(--radius-sm); background: #000; }
 /* Miniatura con botón (js/video-facade.js): ocupa el sitio del reproductor, que se crea al pulsarla. */
 .video-facade { position: relative; display: block; width: 100%; aspect-ratio: 16/9; padding: 0; border: 0; border-radius: var(--radius-sm); background: #000; overflow: hidden; cursor: pointer; }
-.video-facade--cx { border-radius: var(--radius); }
 .video-facade img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .video-facade__play { position: absolute; top: 50%; left: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: rgba(0, 0, 0, .72); transition: background-color .15s; }
 .video-facade__play::after { content: ""; position: absolute; top: 50%; left: 50%; margin: -12px 0 0 -7px; border-style: solid; border-width: 12px 0 12px 20px; border-color: transparent transparent transparent #fff; }
@@ -3253,27 +3530,65 @@ button.stage-key-row { cursor: pointer; }
   width: var(--page-width);
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: 0.5rem 0 1.25rem;
+  padding: 0;
 }
 .startlist-disclaimer {
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-style: italic;
   color: var(--text-dim);
   display: block;
 }
 .startlist-disclaimer + .startlist-disclaimer { margin-top: 0.5rem; }
-.startlist-disclaimer--provisional { color: var(--text); font-style: normal; }
-.startlist-disclaimer--provisional strong { color: var(--accent-text); }
+/* Aviso de lista provisional: misma tarjeta Grafito, icono, título 14 SemiBold
+   en --accent-text y cuerpo 12 en --text-muted que iOS y Android. */
+.startlist-disclaimer--provisional {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  font-style: normal;
+  color: var(--text-muted);
+}
+.startlist-disclaimer__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.startlist-disclaimer__icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+.startlist-disclaimer__title,
+.startlist-disclaimer--provisional strong {
+  font-size: var(--fs-3);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--accent-text);
+}
+.startlist-disclaimer__body {
+  margin: 0;
+  font-size: var(--fs-1);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
 /* Rejilla de equipos: una columna hasta 760 px; desde 761 px, tantas columnas
    de ≥300px como quepan (dos en el iPad en vertical). */
 .startlist-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr));
+  gap: var(--gap-block);
   width: var(--page-width);
   max-width: var(--content-max);
   margin: 0 auto;
   padding: 1rem 0 3rem;
+}
+@media (min-width: 1200px) {
+  .startlist-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .startlist-toolbar + .startlist-grid { padding-top: 0; }
 .startlist-team { background: var(--bg-card); box-shadow: var(--card-shadow); border-radius: var(--radius); overflow: hidden; min-width: 0; }
@@ -3282,11 +3597,37 @@ button.stage-key-row { cursor: pointer; }
   overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  /* Altura uniforme: acomoda el cuadrado sin desfase con cabeceras sin él. */
+  gap: 8px;
+  /* Altura uniforme entre cabeceras con y sin color editorial. */
   min-height: 38px;
   padding: 8px 12px;
 }
+.race-header__inner:has(> .sl-header-aside) { align-items: center; flex-wrap: nowrap; gap: 12px; }
+.race-header__inner:has(> .sl-header-aside) .race-header__main { min-width: 0; flex: 1 1 auto; }
+.sl-header-aside { display: flex; align-items: center; gap: 12px; flex: none; }
+.sl-header-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.sl-header-actions .btn-ical {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  font-size: var(--fs-3);
+  font-weight: 600;
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sl-header-actions .btn-ical:hover { background: var(--hover-bg); }
+@media (max-width: 760px) {
+  .startlist-grid { grid-template-columns: minmax(0, 1fr); }
+  .sl-header-actions { display: none; }
+}
+#inscritosContent .race-headcard ~ .race-layout__main > .race-view-head,
+#startlistContent .race-headcard ~ .race-layout__main > .race-view-head { display: none; }
 .startlist-team__header--enriched {
   /* Fondo y color los fija el style inline por equipo */
   transition: background var(--dur) ease;
@@ -3323,6 +3664,26 @@ button.stage-key-row { cursor: pointer; }
 /* Franjas en un solo elemento (teamStripes): un hijo vacío conserva la línea
    base de la caja con hijos, y con ella su posición vertical. */
 .team-stripes::before { content: ''; flex: 1; }
+/* Maillot mini ilustrado compartido (teamMarkHtml / resultTeamMark de
+   js/team-appearance.js): relación fija 797:1024 (-256.webp), 16 px móvil /
+   subtítulos (--sm) y 20 px escritorio, Fichajes, Inscritos y cabecera (--md). */
+.team-mark-jersey {
+  display: inline-block;
+  height: 20px;
+  width: auto;
+  aspect-ratio: 797 / 1024;
+  object-fit: contain;
+  flex: none;
+  vertical-align: -4px;
+}
+.team-mark-jersey--sm {
+  height: 16px;
+  vertical-align: -3px;
+}
+.team-mark-jersey--md {
+  height: 20px;
+  vertical-align: -4px;
+}
 /* Maillot de líder o de campeón junto al nombre (js/jerseys.js): dibujo de
    18 unidades a 16 px, con filete del color de borde para que el blanco no
    desaparezca. */
@@ -3371,11 +3732,12 @@ button.stage-key-row { cursor: pointer; }
   min-height: 1.1rem;
   text-align: center;
   flex-shrink: 0;
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   border-radius: var(--radius-sm);
   padding: 0.05rem 0.3rem;
   background: var(--dorsal-bg-a);
 }
+.startlist-rider__dorsal:empty { background: transparent; }
 .startlist-rider__flag {
   display: inline-flex;
   align-items: center;
@@ -3436,11 +3798,11 @@ button.stage-key-row { cursor: pointer; }
   flex-shrink: 0;
   white-space: nowrap;
   color: var(--red);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 600;
 }
 .startlist-rider--out .rider-mark { opacity: 0.7; }
-.rider-tip__mark { font-size: var(--fs-2); color: var(--text); }
+.rider-tip__mark { font-size: var(--fs-1); color: var(--text); }
 .startlist-rider[data-rider-name] {
   cursor: default;
   border-radius: var(--radius-btn);
@@ -3487,7 +3849,7 @@ button.stage-key-row { cursor: pointer; }
 .rider-tip__dnf {
   margin-top: 0.2rem;
   color: var(--red);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 600;
 }
 /* Enlace dentro de tablas so-table (corredor→equipo / equipo→página), sin subrayado. */
@@ -3544,7 +3906,7 @@ button.stage-key-row { cursor: pointer; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   color: var(--text-muted);
 }
 .so-flag { margin-right: 0.4rem; }
@@ -3640,11 +4002,11 @@ button.stage-key-row { cursor: pointer; }
 .so-tz-note {
   width: var(--page-width);
   max-width: var(--content-max);
-  margin: 0.75rem auto -0.25rem;
-  padding: 0.5rem 0;
-  font-size: var(--fs-2);
+  margin: 0 auto 0.5rem;
+  padding: 0;
+  font-size: var(--fs-1);
   color: var(--text-muted);
-  text-align: center;
+  text-align: left;
   line-height: 1.4;
 }
 .so-td--time span[title] {
@@ -3757,15 +4119,16 @@ button.stage-key-row { cursor: pointer; }
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  font-size: var(--fs-2);
   border: 2px solid #fff;
   box-shadow: 0 1px 4px rgba(0,0,0,0.45);
-  background: #fff;
+  color: #fff;
+  cursor: pointer;
 }
-.cc-map-flag--start { background: #111; color: #fff; }
+.cc-map-flag--start { background: #0f9d58; }
+.cc-map-flag--finish { background: #c53030; }
 /* Popups: heredan el tema de la app. */
 .cc-map-wrap .maplibregl-popup-content {
   background: var(--bg-card);
@@ -3778,35 +4141,70 @@ button.stage-key-row { cursor: pointer; }
 .cc-map-wrap .maplibregl-popup-content b { font-size: var(--fs-4); color: var(--text); }
 .cc-map-wrap .maplibregl-popup-tip { display: none; }
 .cc-map-wrap .maplibregl-popup-close-button { color: var(--text-muted); }
-.cc-map-km { color: var(--text-muted); font-size: var(--fs-2); }
-/* Barra de controles (mapa/satélite · 2D/3D · perfil). */
+.cc-map-km { color: var(--text-muted); font-size: var(--fs-1); }
+/* Controles MapLibre (+, −, brújula, expandir, i) en paleta Grafito. */
+.cc-map-wrap .maplibregl-ctrl-group {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  overflow: visible;
+}
+.cc-map-wrap .maplibregl-ctrl-group button {
+  background: transparent;
+  color: var(--text);
+}
+.cc-map-wrap .maplibregl-ctrl-group button:hover {
+  background: var(--hover-bg);
+}
+.cc-map-wrap .maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--border);
+}
+.cc-map-wrap .maplibregl-ctrl-group button:first-child {
+  border-top-left-radius: calc(var(--radius) - 1px);
+  border-top-right-radius: calc(var(--radius) - 1px);
+}
+.cc-map-wrap .maplibregl-ctrl-group button:last-child {
+  border-bottom-left-radius: calc(var(--radius) - 1px);
+  border-bottom-right-radius: calc(var(--radius) - 1px);
+}
+html:not(.light) .cc-map-wrap .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+  filter: invert(0.88);
+}
+/* Barra de controles (mapa/satélite · 2D/3D): superficie Grafito + estado activo unificado. */
 .cc-map-toolbar {
   position: absolute;
   top: 14px;
   left: 14px;
   z-index: 5;
-  display: flex;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-}
-.cc-map-tbtn {
-  font: inherit;
-  font-size: var(--fs-2);
-  cursor: pointer;
-  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
   background: var(--bg-card);
-  border: 0;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0.4rem 0.65rem;
   box-shadow: var(--card-shadow);
 }
-.cc-map-tbtn.is-active { background: var(--accent); color: var(--btn-primary-text); }
+.cc-map-tbtn {
+  font: 600 var(--fs-1)/1 var(--font-body);
+  cursor: pointer;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  height: 26px;
+  padding: 0 9px;
+  white-space: nowrap;
+}
+.cc-map-tbtn:hover { color: var(--text); background: var(--hover-bg); }
+.cc-map-tbtn.is-active { background: var(--brand-soft); color: var(--accent-text); }
 .cc-map-tbtn[disabled] { opacity: 0.4; pointer-events: none; }
 .cc-map-tsep {
   width: 1px;
-  align-self: stretch;
+  height: 16px;
   background: var(--border);
-  margin: 2px 0;
+  margin: 0 3px;
 }
 /* Punto de la traza que corresponde a un km elegido en Puntos clave; oscuro
    como la bandera de salida para destacar sobre la línea del recorrido. */
@@ -3835,9 +4233,9 @@ button.stage-key-row { cursor: pointer; }
   line-height: 1.15;
 }
 .cc-map-wx__icon { grid-row: span 2; width: 22px; height: 22px; }
-.cc-map-wx__temp { display: flex; align-items: center; gap: 0.15rem; font-size: 13px; font-weight: 700; }
+.cc-map-wx__temp { display: flex; align-items: center; gap: 0.15rem; font-size: var(--fs-1); font-weight: 700; }
 .cc-map-wx__wind { width: 12px; height: 12px; color: var(--text-muted); }
-.cc-map-wx__time { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.cc-map-wx__time { font-size: var(--fs-1); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 /* Leyenda: la intensidad del viento lateral, abajo a la izquierda. */
 .cc-map-wx-legend {
   position: absolute;
@@ -3854,7 +4252,7 @@ button.stage-key-row { cursor: pointer; }
   color: var(--text-muted);
   border-radius: var(--radius);
   box-shadow: var(--card-shadow);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
 }
 .cc-map-wx-legend__title { color: var(--text); font-weight: 600; }
 .cc-map-wx-legend__item { display: inline-flex; align-items: center; gap: 0.3rem; }
@@ -3862,9 +4260,6 @@ button.stage-key-row { cursor: pointer; }
 html:not(.light) .cc-map-wx-legend__item i { box-shadow: 0 0 0 1px #fff; }
 /* Botón (i) de créditos: panel bajo el botón, alineado a la derecha. */
 .cc-map-info-ctrl { position: relative; }
-/* Los grupos de controles de MapLibre son blancos en los dos temas: los iconos
-   propios llevan la misma tinta que zoom y brújula (en oscuro se perdían). */
-.cc-map-wrap :is(.cc-map-info-ctrl > button, .cc-map-expand-ctrl button) { color: #333; }
 .cc-map-info-ctrl > button {
   display: flex;
   align-items: center;
@@ -3872,7 +4267,7 @@ html:not(.light) .cc-map-wx-legend__item i { box-shadow: 0 0 0 1px #fff; }
   width: 29px;
   height: 29px;
   color: var(--text);
-  background: var(--bg-card);
+  background: transparent;
   border: none;
   cursor: pointer;
 }
@@ -3884,15 +4279,16 @@ html:not(.light) .cc-map-wx-legend__item i { box-shadow: 0 0 0 1px #fff; }
   padding: 0.55rem 0.75rem;
   background: var(--bg-card);
   color: var(--text);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--card-shadow);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   line-height: 1.4;
 }
 .cc-map-info-panel[hidden] { display: none; }
 .cc-map-info-panel p { margin: 0 0 0.4rem; }
 .cc-map-info-panel p:last-child { margin: 0; }
-.cc-map-info-panel a { color: var(--accent); }
+.cc-map-info-panel a { color: var(--accent-text); }
 /* Botón de expandir + controles MapLibre: icono centrado, tema de la app. */
 .cc-map-expand-ctrl button {
   display: flex;
@@ -3901,7 +4297,7 @@ html:not(.light) .cc-map-wx-legend__item i { box-shadow: 0 0 0 1px #fff; }
   width: 29px;
   height: 29px;
   color: var(--text);
-  background: var(--bg-card);
+  background: transparent;
   border: none;
   cursor: pointer;
 }
@@ -3918,6 +4314,430 @@ html:not(.light) .cc-map-wx-legend__item i { box-shadow: 0 0 0 1px #fff; }
 }
 .cc-map-wrap.cc-map--expanded .cc-map { height: 100%; border-radius: 0; }
 body.cc-map-expanded-lock { overflow: hidden; }   /* sin desplazamiento de fondo */
+
+/* ── Mapa de etapa a pantalla completa (estética de las apps) ────────── */
+body:has(#mapaEtapaContent .cc-map-stage) {
+  overflow: hidden;
+  height: 100dvh;
+  padding-bottom: 0 !important;
+}
+body:has(#mapaEtapaContent .cc-map-stage) > .site-footer {
+  display: none;
+}
+#mapaEtapaContent:has(.cc-map-stage) {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  height: calc(100dvh - var(--site-header-h, 52px));
+  position: relative;
+  overflow: hidden;
+}
+.cc-map-stage {
+  --map-sheet-w: 340px;
+  --map-head-h: 64px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+.cc-map-stage .cc-map-wrap,
+.cc-map-stage .cc-map-wrap:empty {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg);
+}
+.cc-map-stage .cc-map {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+/* En pantalla completa, la barra Mapa|Satélite · 2D|3D va abajo a la izquierda
+   en escritorio (sin chocar con la cabecera flotante). */
+.cc-map-stage .cc-map-toolbar {
+  top: auto;
+  bottom: 12px;
+  left: 12px;
+}
+.cc-map-stage .cc-map-wx-legend {
+  left: 12px;
+  bottom: 54px;
+  border: 1px solid var(--border);
+}
+/* Controles de MapLibre a la izquierda del panel lateral de Puntos clave. */
+.cc-map-stage .maplibregl-ctrl-top-right {
+  top: 2px;
+  right: 2px;
+  transition: right var(--dur) ease;
+}
+.cc-map-stage--points:not(.cc-map-stage--sheet-collapsed) .maplibregl-ctrl-top-right {
+  right: calc(var(--map-sheet-w) + 14px);
+}
+/* Cabecera flotante compacta arriba a la izquierda. */
+.cc-map-head {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 6;
+  width: min(680px, calc(100% - 80px));
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.cc-map-stage--points:not(.cc-map-stage--sheet-collapsed) .cc-map-head {
+  width: min(680px, calc(100% - var(--map-sheet-w) - 80px));
+}
+.cc-map-head__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+}
+.cc-map-head__logo {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+.cc-map-head__info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cc-map-head__title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cc-map-head__name {
+  font: 600 var(--fs-4)/1.25 var(--font-body);
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+a.cc-map-head__name:hover { text-decoration: underline; }
+.cc-map-head__flag { display: inline-flex; flex: none; }
+.cc-map-head__flag .flag-img { width: 16px; height: 12px; }
+.cc-map-head__cat {
+  font: 400 var(--fs-1)/1.2 var(--font-body);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex: none;
+}
+.cc-map-head__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0;
+  min-width: 0;
+  overflow: hidden;
+  font: 400 var(--fs-1)/1.3 var(--font-body);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.cc-map-head__meta .sep { margin: 0 6px; flex: none; }
+.cc-map-head__stage { font-weight: 600; color: var(--text); flex: none; }
+.cc-map-head__route { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cc-map-head__num { font-variant-numeric: tabular-nums; flex: none; }
+.cc-map-head__type { flex: none; font-weight: 600; }
+/* Selector compacto de etapas dentro de la cabecera flotante. */
+.cc-map-stage-nav {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-tint);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.cc-map-stage-nav__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+.cc-map-stage-nav__btn:hover { background: var(--hover-bg); }
+.cc-map-stage-nav__btn.is-disabled { opacity: 0.3; pointer-events: none; }
+.cc-map-stage-menu { position: relative; }
+.cc-map-stage-menu__trigger {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  font: 600 var(--fs-1)/1 var(--font-body);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cc-map-stage-menu__trigger::-webkit-details-marker { display: none; }
+.cc-map-stage-menu__trigger:hover { background: var(--hover-bg); }
+.cc-map-stage-menu__list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 220px;
+  max-width: 290px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--popover-shadow);
+  padding: 4px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cc-map-stage-menu__item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  color: var(--text);
+}
+.cc-map-stage-menu__item:hover { background: var(--hover-bg); }
+.cc-map-stage-menu__item.is-active { background: var(--brand-soft); color: var(--accent-text); }
+.cc-map-stage-menu__label { font: 600 var(--fs-1)/1.25 var(--font-body); }
+.cc-map-stage-menu__route {
+  font: 400 var(--fs-1)/1.25 var(--font-body);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cc-map-stage-menu__item.is-active .cc-map-stage-menu__route { color: inherit; opacity: 0.85; }
+/* Barra de assets estándar integrada bajo la cabecera flotante en escritorio. */
+.cc-map-head__actions {
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);
+  overflow: hidden;
+}
+.cc-map-head__actions .asset-links-wrap {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.cc-map-head__actions .asset-btn {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: max-content;
+  min-height: 54px;
+  padding: 8px 10px;
+}
+.cc-map-head__actions .asset-btn svg { width: 16px; height: 16px; }
+.cc-map-head__actions .asset-btn__label { font-size: var(--fs-1); }
+
+/* Panel lateral flotante de Puntos clave (escritorio / tablet). */
+.cc-map-sheet {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 7;
+  width: var(--map-sheet-w);
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+  transition: transform var(--dur) ease, opacity var(--dur) ease;
+}
+.cc-map-stage--sheet-collapsed .cc-map-sheet {
+  transform: translateX(calc(100% + 24px));
+  opacity: 0;
+  pointer-events: none;
+}
+.cc-map-sheet > .stage-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.cc-map-sheet .stage-key-panel {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  height: auto;
+}
+.cc-map-sheet .stage-key-shell { flex: 1 1 auto; min-height: 0; }
+.cc-map-sheet .stage-profile-heading { padding-right: 40px; }
+.cc-map-sheet__handle { display: none; }
+.cc-map-sheet__collapse {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.cc-map-sheet__collapse:hover { background: var(--hover-bg); color: var(--text); }
+.cc-map-sheet-reopen {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  font: 600 var(--fs-1)/1 var(--font-body);
+  cursor: pointer;
+}
+.cc-map-sheet-reopen[hidden] { display: none; }
+.cc-map-sheet-reopen:hover { background: var(--hover-bg); }
+
+@media (max-width: 1023px), (max-width: 1439px) and (pointer: coarse) {
+  body:has(#mapaEtapaContent .cc-map-stage) .primary-nav {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .cc-map-stage .cc-map-head,
+  .cc-map-stage--points:not(.cc-map-stage--sheet-collapsed) .cc-map-head {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    padding: 0;
+    gap: 0;
+  }
+  .cc-map-head__top { padding: 8px 10px; }
+  .cc-map-head__logo { width: 28px; height: 28px; }
+  .cc-map-head__flag,
+  .cc-map-head__route,
+  .cc-map-head__route + .sep,
+  .cc-map-head__type,
+  .cc-map-head__meta .sep:has(+ .cc-map-head__type),
+  .cc-map-stage-nav,
+  .cc-map-head__actions {
+    display: none;
+  }
+  /* En móvil, los controles de mapa van justo debajo de la cabecera flotante. */
+  .cc-map-stage .cc-map-toolbar {
+    top: calc(var(--map-head-h, 58px) + 18px);
+    bottom: auto;
+    left: 10px;
+  }
+  .cc-map-stage .maplibregl-ctrl-top-right,
+  .cc-map-stage--points:not(.cc-map-stage--sheet-collapsed) .maplibregl-ctrl-top-right {
+    top: calc(var(--map-head-h, 58px) + 8px);
+    right: 0;
+  }
+  .cc-map-stage .cc-map-wx-legend {
+    left: 10px;
+    bottom: 12px;
+  }
+  .cc-map-stage--points .cc-map-wx-legend {
+    bottom: 176px;
+  }
+  /* Hoja inferior deslizable de Puntos clave (espejo de iOS/Android). */
+  .cc-map-sheet {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 164px;
+    max-height: 68dvh;
+    border-radius: 14px 14px 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.32);
+    transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .cc-map-stage--sheet-collapsed .cc-map-sheet {
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .cc-map-sheet.cc-map-sheet--open {
+    height: min(62dvh, 520px);
+  }
+  .cc-map-sheet__collapse,
+  .cc-map-sheet-reopen {
+    display: none !important;
+  }
+  .cc-map-sheet__handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+    flex: none;
+  }
+  .cc-map-sheet__grab {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border);
+  }
+  .cc-map-sheet .stage-profile-heading {
+    padding: 2px 12px 8px;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .cc-map-sheet .stage-key-list {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
 
 @media (max-width: 600px) {
   .pfe-wrap :is(.race-headcard__route, .jornada-section--schedule) { display: none; }
@@ -3976,47 +4796,36 @@ body:has(dialog:modal) { overflow: hidden; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.65rem 1rem;
-  background: var(--modal-header);
+  min-height: 48px;
+  padding: 10px 16px;
+  background: var(--modal-surface);
   border-bottom: 1px solid var(--modal-border);
   flex-shrink: 0;
-  gap: 0.75rem;
+  gap: 12px;
 }
 .asset-modal__title {
-  font-family: var(--font-display);
-  font-size: var(--fs-3);
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--header-text);
+  font: 600 var(--fs-4)/1.25 var(--font-display);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.asset-modal__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
 .asset-modal__external {
-  font-family: var(--font-display);
-  font-size: var(--fs-1);
-  font-weight: 600;
-  color: var(--header-text);
-  opacity: 0.7;
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font: 600 var(--fs-1) var(--font-body);
+  color: var(--accent-text);
   text-decoration: none;
   white-space: nowrap;
-  transition: opacity var(--transition);
+  transition: background var(--transition);
 }
-.asset-modal__external:hover { opacity: 1; }
-.asset-modal__close {
-  background: none;
-  border: none;
-  color: var(--header-text);
-  opacity: 0.7;
-  font-size: var(--fs-4);
-  cursor: pointer;
-  padding: 0.2rem 0.4rem;
-  line-height: 1;
-  flex-shrink: 0;
-  transition: opacity var(--transition);
-}
-.asset-modal__close:hover { opacity: 1; }
+.asset-modal__external:hover { background: var(--hover-bg); }
 .asset-modal__body {
   overflow-y: auto;
   flex: 1;
@@ -4040,60 +4849,36 @@ body:has(dialog:modal) { overflow: hidden; }
   position: fixed;
   z-index: var(--z-top);
   pointer-events: none;
-  background: var(--bg-header);
-  color: var(--header-text);
+  background: var(--bg-card);
+  color: var(--text);
   font-family: var(--font-display);
   font-size: var(--fs-1);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   padding: 0.35rem 0.65rem;
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.18);
-  opacity: 0.92;
+  box-shadow: var(--popover-shadow);
 }
 /* Aviso anclado al elemento al tocar en móvil (data-ph-anchor): en varias líneas. */
 #ph-tooltip.ph-tooltip--anchored { white-space: normal; max-width: min(280px, calc(100vw - 16px)); }
-#ph-banner {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-top);
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  background: var(--modal-scrim);
-}
-#ph-banner-box {
-  background: var(--modal-surface);
-  color: var(--text);
-  border-radius: calc(var(--radius) * 2);
-  width: 100%;
-  max-width: 360px;
-  box-shadow: var(--modal-shadow);
-  overflow: hidden;
-}
-.ph-banner__bar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1.1rem 1rem 1rem 1.5rem;
-  background: var(--modal-header);
-  border-bottom: 1px solid var(--modal-border);
-}
+#ph-banner-box { max-width: 360px; }
 .ph-banner__header-text { flex: 1; min-width: 0; }
-.ph-banner__name {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-4);
-  line-height: 1.25;
-  color: var(--text);
-  display: block;
+.ph-banner__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
-.ph-banner__sub { font-size: var(--fs-2); color: var(--text-muted); margin-top: 0.25rem; }
-.ph-banner__body { padding: 1rem 1.5rem; }
+.ph-banner__flag { display: inline-flex; flex: none; line-height: 1; }
+.ph-banner__name {
+  font: 600 var(--fs-4)/1.25 var(--font-display);
+  color: var(--text);
+  min-width: 0;
+}
+.ph-banner__sub { font-size: var(--fs-1); color: var(--text-muted); margin-top: 2px; }
+.ph-banner__body { padding: 12px 16px 14px; }
 .ph-banner__body p {
   margin: 0;
   font-family: var(--font-body);
@@ -4101,20 +4886,8 @@ body:has(dialog:modal) { overflow: hidden; }
   line-height: 1.5;
   color: var(--text-muted);
 }
-#ph-banner button {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0;
-  line-height: 1;
-  flex-shrink: 0;
-  font-size: var(--fs-5);
-  transition: color var(--transition);
-}
-#ph-banner button:hover { color: var(--text); }
 
-/* Datos de carrera desde Mes y Temporada (js/race-data-modal.js). */
+/* Diálogos modales comunes (js/race-data-modal.js, ical-modal.js, apps-modal.js, ph-tooltip.js). */
 .rd-modal-overlay {
   display: none;
   position: fixed;
@@ -4129,7 +4902,7 @@ body:has(dialog:modal) { overflow: hidden; }
   position: relative;
   background: var(--modal-surface);
   color: var(--text);
-  border-radius: calc(var(--radius) * 2);
+  border-radius: var(--radius);
   width: 100%;
   max-width: 540px;
   max-height: calc(100dvh - 2rem);
@@ -4140,38 +4913,72 @@ body:has(dialog:modal) { overflow: hidden; }
 .rd-modal--tv { max-width: 900px; }
 .rd-modal__bar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1.1rem 1rem 1rem 1.5rem;
+  gap: 12px;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--modal-border);
   position: sticky;
   top: 0;
-  background: var(--modal-header);
-  z-index: 1;
+  background: var(--modal-surface);
+  z-index: 2;
 }
+.rd-modal__bar:only-child,
+.rd-modal__bar:has(+ .rd-modal__body:empty) { border-bottom: 0; }
 .rd-modal__body { background: var(--modal-surface); }
 .rd-modal__header-text { flex: 1; min-width: 0; }
+.rd-modal__identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.rd-modal__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.rd-modal__logo {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+.rd-modal__flag { display: inline-flex; line-height: 1; font-size: 15px; }
+.rd-modal__flag--solo { font-size: 20px; flex: none; }
+.rd-modal__titles { flex: 1; min-width: 0; }
 .rd-modal__race-name {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-4);
-  line-height: 1.25;
+  font: 600 var(--fs-4)/1.25 var(--font-display);
   color: var(--text);
   display: block;
 }
-.rd-modal__date { font-size: var(--fs-2); color: var(--text-muted); margin-top: 0.25rem; }
+.rd-modal__category,
+.rd-modal__date {
+  font: 400 var(--fs-1)/1.3 var(--font-body);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
 .rd-modal__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -4px -6px -4px 0;
   background: none;
   border: none;
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
   cursor: pointer;
-  padding: 0.15rem;
   line-height: 1;
   flex-shrink: 0;
-  transition: color var(--transition);
+  transition: color var(--transition), background var(--transition);
 }
-.rd-modal__close:hover { color: var(--text); }
+.rd-modal__close:hover { color: var(--text); background: var(--hover-bg); }
+.search-modal__bar .rd-modal__close { margin: 0; }
+.climb-sheet__bar .rd-modal__close { margin: -2px -4px 0 0; }
 .rd-modal__loading {
   display: flex;
   gap: 0.35rem;
@@ -4191,6 +4998,121 @@ body:has(dialog:modal) { overflow: hidden; }
 @keyframes rdModalDot {
   0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
   40%           { opacity: 1;   transform: scale(1);   }
+}
+/* Cuerpo del modal de jornada y TV (js/race-data-modal.js): una sola
+   superficie sin cajas anidadas, con la misma composición que RaceDayHeading
+   y los paneles de Jornada. */
+.rd-modal__hero { padding: 12px 16px 14px; }
+.rd-modal__stage {
+  font: 700 var(--fs-5)/1.2 var(--font-display);
+  color: var(--text);
+}
+.rd-modal__stage-date {
+  font: 400 var(--fs-3)/1.3 var(--font-body);
+  color: var(--text-muted);
+}
+.rd-modal__stage + .rd-modal__stage-date { margin-top: 4px; }
+.rd-modal__hero .jornada-cancelled-banner { margin: 10px 0 0; }
+.rd-modal__route.race-headcard__route { margin-top: 10px; }
+.rd-modal__route.race-headcard__route:first-child { margin-top: 0; }
+.rd-modal__route.race-headcard__route .route-grid__block { padding: 2px 0; }
+.rd-modal__route.race-headcard__route .route-grid__block:last-child { padding-bottom: 0; }
+.rd-modal__route.race-headcard__route .route-grid__block--type .route-block__elev::before { display: none; }
+.rd-modal__route.race-headcard__route .route-grid__block--type .route-grid__body:has(.route-block__type, .route-block__km) .route-block__elev::before {
+  display: inline-block;
+}
+.rd-modal__actions { border-top: 1px solid var(--modal-border); }
+.rd-modal__actions:first-child { border-top: 0; }
+.rd-modal__actions .asset-links-wrap {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.rd-modal__actions .asset-btn {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+@media (min-width: 601px) {
+  .rd-modal__actions .asset-btn {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 64px;
+    padding: 8px 12px;
+  }
+}
+.rd-modal__body .jornada-section--schedule {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--modal-border);
+}
+.rd-modal__body .jornada-section--schedule:first-child { border-top: 0; }
+.rd-modal__body .jornada-section--schedule .route-grid {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  margin: 0;
+}
+.rd-modal__body .jornada-section--schedule .route-grid__title {
+  padding: 10px 16px 0;
+  border-bottom: 0;
+  text-align: left;
+  font: 600 var(--fs-3)/1.3 var(--font-display);
+  color: var(--text);
+}
+.rd-modal__body .jornada-section--schedule .route-grid__body { padding: 10px 16px 14px; }
+.rd-modal__body .tv-panel,
+.rd-modal__body .stage-text-panel {
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  border-top: 1px solid var(--modal-border);
+}
+.rd-modal__body .tv-panel:first-child,
+.rd-modal__body .stage-text-panel:first-child { border-top: 0; }
+.rd-modal__body .tv-panel .stage-profile-heading {
+  min-height: 0;
+  padding: 10px 16px 6px;
+  border-bottom: 0;
+}
+.rd-modal__body .tv-panel .stage-profile-heading h2 { font-size: var(--fs-3); font-weight: 600; }
+.rd-modal .rd-modal__body .tv-panel .tv-panel__list { grid-template-columns: minmax(0, 1fr); }
+.rd-modal .rd-modal__body .tv-panel .tv-panel__list::before { display: none; }
+.rd-modal__body .tv-panel__list > :is(.tv-entry, .info-row) { padding: 9px 16px; }
+.rd-modal__body .tv-panel__list > :is(.tv-entry, .info-row):last-child { border-bottom: 0; }
+.rd-modal__body .stage-text-panel .jornada-description { padding: 12px 16px; }
+.rd-modal__body .stage-text-panel .info-row { padding: 10px 16px; }
+.rd-modal__body .stage-text-panel .info-row:first-child { border-top: 0; }
+.rd-modal__empty {
+  padding: 20px 16px;
+  text-align: center;
+  font-size: var(--fs-3);
+  color: var(--text-muted);
+}
+.rd-modal__tv-player { padding: 12px 16px; }
+.rd-modal__tv-player .tv-embed-wrap { margin-bottom: 0; }
+.rd-modal__tv-player .tv-link-btn {
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font: 600 var(--fs-3) var(--font-body);
+  color: var(--accent-text);
+  background: transparent;
+}
+.rd-modal__tv-player .tv-link-btn:hover { background: var(--hover-bg); }
+/* Sugerencia flotante dentro del propio <dialog> (capa superior). */
+.rd-modal__tip {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  background: var(--bg-card);
+  color: var(--text);
+  font: 600 var(--fs-1) var(--font-display);
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  box-shadow: var(--popover-shadow);
 }
 
 /* Buscador (js/buscador.js): <dialog> anclado arriba, con el velo y el botón de
@@ -4255,11 +5177,19 @@ body:has(dialog:modal) { overflow: hidden; }
 .search-row__flag { display: inline-flex; }
 .search-row__flag img { display: block; width: 1.25em; height: 0.95em; border-radius: var(--radius-sm); }
 .search-row__main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.search-row__name,
+.search-row__name {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: var(--fs-4);
+  font-weight: 500;
+  line-height: 1.3;
+}
+.search-row__name-text,
 .search-row__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.search-row__name { font-size: var(--fs-4); font-weight: 500; line-height: 1.3; }
-.search-row__fem { font-size: 0.75em; font-weight: 400; opacity: 0.7; }
-.search-row__sub { margin-top: 0.05rem; font-size: var(--fs-2); color: var(--text-muted); }
+.search-row__name-text { min-width: 0; }
+.search-row__sub { margin-top: 0.05rem; font-size: var(--fs-1); color: var(--text-muted); }
 .search-modal__body { max-height: calc(100dvh - 14rem); }
 @media (max-width: 600px) {
   .search-modal.rd-modal-overlay[open] { padding: 0.5rem; }
@@ -4342,99 +5272,107 @@ body:has(dialog:modal) { overflow: hidden; }
 @keyframes climbSheetIn { from { opacity: 0; } }
 
 /* Apps (js/apps-modal.js). */
+#apps-modal-overlay .rd-modal { max-width: 420px; }
 .apps-modal__header-logo {
   display: flex;
   align-items: center;
+  gap: 10px;
   color: var(--accent-text);
-  font-size: var(--fs-5);
   flex: 1;
   min-width: 0;
 }
+.apps-modal__mark { flex: none; display: block; }
 .apps-modal__header-name {
-  font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font: 600 var(--fs-4)/1.25 var(--font-display);
   color: var(--text);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .apps-modal__tagline {
-  font-size: var(--fs-3);
+  margin: 0;
+  padding: 10px 16px;
+  font-size: var(--fs-1);
+  line-height: 1.4;
   color: var(--text-muted);
-  padding: 1.25rem 1.5rem;
-  text-align: center;
-  letter-spacing: 0.01em;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--modal-border);
 }
 .apps-modal__platforms { display: flex; flex-direction: column; }
 .apps-modal__card {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 1rem 1.5rem;
-  border-bottom: 1px solid var(--border);
+  gap: 12px;
+  padding: 12px 16px;
   text-decoration: none;
   color: var(--text);
+  transition: background var(--transition);
 }
+.apps-modal__card + .apps-modal__card { border-top: 1px solid var(--modal-border); }
+.apps-modal__card:hover { background: var(--hover-bg); }
 .apps-modal__platform-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: calc(var(--radius) * 1.5);
-  background: var(--modal-field);
-  box-shadow: var(--card-shadow);
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
-  color: var(--text);
+  color: var(--text-muted);
 }
 .apps-modal__platform-info {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 2px;
   min-width: 0;
 }
 .apps-modal__platform-name {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-4);
+  font: 600 var(--fs-4)/1.25 var(--font-display);
   color: var(--text);
 }
-.apps-modal__platform-sub { font-size: var(--fs-2); color: var(--text-muted); }
+.apps-modal__platform-sub { font-size: var(--fs-1); color: var(--text-muted); }
 .apps-modal__dl-badge {
-  font-family: var(--font-display);
-  font-size: var(--fs-2);
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  padding: 0.4rem 0.95rem;
+  font: 600 var(--fs-1) var(--font-body);
+  padding: 6px 10px;
   background: var(--accent-dim);
   color: var(--accent-text);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
   white-space: nowrap;
   transition: background var(--transition), color var(--transition);
 }
-.apps-modal__dl-badge:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.apps-modal__card:hover .apps-modal__dl-badge { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+/* Enlace a /apps/ y /en/apps/ desde el modal. */
+.apps-modal__more {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  border-top: 1px solid var(--modal-border);
+  font: 600 var(--fs-3) var(--font-display);
+  color: var(--accent-text);
+  text-align: center;
+  text-decoration: none;
+  box-sizing: border-box;
+  transition: background var(--transition);
+}
+.apps-modal__more:hover { background: var(--hover-bg); }
 /* «Seguir navegando en la web»: solo en la apertura automática. */
 .apps-modal__continue {
   display: block;
   width: 100%;
-  padding: 1rem 1.5rem;
+  padding: 12px 16px;
   background: none;
-  border: none;
-  font-family: var(--font-display);
-  font-size: var(--fs-3);
-  font-weight: 600;
+  border: 0;
+  border-top: 1px solid var(--modal-border);
+  font: 600 var(--fs-3) var(--font-display);
   color: var(--text-muted);
   text-align: center;
   cursor: pointer;
   transition: color var(--transition), background var(--transition);
 }
-.apps-modal__continue:hover { color: var(--text); background: var(--modal-field); }
+.apps-modal__continue:hover { color: var(--text); background: var(--hover-bg); }
 .apps-modal__continue[hidden] { display: none; }
 
-/* Suscripción iCal: tarjetas de calendario (compartidas con /suscripcion/). */
+/* Suscripción iCal: tarjetas en /suscripcion/ y filas planas dentro del modal. */
 .sus-feeds { display: grid; grid-template-columns: 1fr; gap: 0.6rem; }
 .sus-feed {
   display: flex;
@@ -4466,7 +5404,7 @@ body:has(dialog:modal) { overflow: hidden; }
   line-height: 1.2;
 }
 .sus-feed__desc {
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   color: var(--text-muted);
   margin: 0;
   line-height: 1.4;
@@ -4482,7 +5420,7 @@ body:has(dialog:modal) { overflow: hidden; }
   margin-right: 0.4rem;
   background: transparent;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
   cursor: pointer;
   transition: background var(--dur-fast), color var(--dur-fast);
@@ -4490,36 +5428,45 @@ body:has(dialog:modal) { overflow: hidden; }
 .sus-feed__copy:hover { background: var(--bg-card-hover); color: var(--text); }
 .sus-feed__copy.copied { color: var(--accent-text); }
 .sus-feed__copy svg { width: 18px; height: 18px; }
-.sus-feed--event { border-color: var(--accent); }
-.sus-feed--event .sus-feed__link:hover { background: var(--accent-dim); }
-.ical-modal__body { padding: 1.25rem 1.5rem 1.5rem; }
+.ical-modal__body { padding: 0; }
 .ical-modal__section {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-1);
-  text-transform: none;
-  letter-spacing: 0;
+  margin: 0;
+  padding: 10px 16px 4px;
+  font: 600 var(--fs-1)/1.3 var(--font-display);
   color: var(--text-muted);
-  margin: 0 0 0.5rem;
 }
-.ical-modal__or {
+.ical-modal__body .sus-feeds + .ical-modal__section {
+  border-top: 1px solid var(--modal-border);
+  padding-top: 12px;
+}
+.ical-modal__body .sus-feeds {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  color: var(--text-muted);
-  font-size: var(--fs-2);
-  margin: 1.25rem 0 0.75rem;
+  flex-direction: column;
+  gap: 0;
 }
-.ical-modal__or::before, .ical-modal__or::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border);
+.ical-modal__body .sus-feed {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
 }
+.ical-modal__body .sus-feed + .sus-feed { border-top: 1px solid var(--modal-border); }
+.ical-modal__body .sus-feed__link { padding: 10px 12px 10px 16px; }
+.ical-modal__body .sus-feed__link:hover { background: var(--hover-bg); }
+.ical-modal__body .sus-feed__label {
+  font-size: var(--fs-3);
+  font-weight: 600;
+}
+.ical-modal__body .sus-feed--event .sus-feed__label { color: var(--accent-text); }
+.ical-modal__body .sus-feed__copy {
+  width: 36px;
+  height: 36px;
+  margin-right: 8px;
+}
+.ical-modal__body .sus-feed__copy:hover { background: var(--hover-bg); }
 
 @media (max-width: 600px) {
-  .ical-modal__body { padding: 1rem 1rem 1.25rem; }
   .sus-feed__link { padding: 0.9rem 1rem; }
+  .ical-modal__body .sus-feed__link { padding: 10px 12px 10px 16px; }
 }
 
 /* ═══ Avisos ════════════════════════════════════════════════════════════ */
@@ -4574,7 +5521,7 @@ html.cc-android-banner-pending body::before { content: ''; display: block; heigh
 .android-app-banner__sub { font-size: var(--fs-1); color: var(--text-muted); line-height: 1.3; }
 .android-app-banner__btn {
   font-family: var(--font-display);
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -4644,7 +5591,7 @@ html.cc-android-banner-pending body::before { content: ''; display: block; heigh
 }
 .cookie-panel__btn:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 
-@media (max-width: 600px) {
+@media (max-width: 1023px), (max-width: 1439px) and (pointer: coarse) {
   /* Sobre la barra inferior: 60 px de celda, 1 px de filete y zona segura. */
   body:has(.primary-nav) .cookie-panel {
     bottom: calc(61px + env(safe-area-inset-bottom) + var(--page-gutter));
@@ -4673,8 +5620,8 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius-pill);
-  box-shadow: var(--card-shadow);
-  background: var(--bg-card);
+  box-shadow: none;
+  background: var(--bg-tint);
 }
 .stage-profile-modes button { border-radius: var(--radius-pill); color: var(--text-muted); font-weight: 500; }
 .stage-profile-modes [aria-pressed=true] { color: var(--accent-text); background: var(--segment-active-bg); font-weight: 700; }
@@ -4786,7 +5733,8 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
 
 /* Lugares y datos de la jornada, sin títulos ni bordes de la rejilla. */
 .race-headcard__route .route-grid__block { padding: 2px 16px; border: 0; background: none; box-shadow: none; }
-.race-headcard__route .route-grid__block--type { padding-bottom: 10px; }
+.race-headcard__route .route-grid__block:last-child { padding-bottom: 10px; }
+.race-headcard__route:last-child .route-grid__block:last-child { padding-bottom: 14px; }
 .race-headcard__route .route-grid__title { display: none; }
 .race-headcard__route .route-grid__body {
   flex-direction: row;
@@ -4795,8 +5743,8 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   align-items: baseline;
   text-align: left;
 }
-.race-headcard__route .route-grid__block:first-child .route-grid__body { gap: 0.4rem; align-items: center; }
-.race-headcard__route .route-grid__block:first-child .route-arrow { transform: rotate(-90deg); height: 12px; width: auto; }
+.race-headcard__route .route-grid__body--route { gap: 0.4rem; align-items: center; }
+.race-headcard__route .route-grid__body--route .route-arrow { transform: rotate(-90deg); height: 12px; width: auto; }
 .race-headcard__route .route-block__place--solo { font-size: var(--fs-4); line-height: 1.2; }
 .race-headcard__route .route-block__note { color: var(--text-muted); }
 .race-headcard__route .route-grid__body:has(.route-block__place--solo) :is(.route-block__place--solo, .route-block__note) { align-self: baseline; }
@@ -4805,11 +5753,11 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
 .race-headcard__route .route-block__elev { order: 3; }
 .race-headcard__route .route-grid__block--type :is(.route-block__km, .route-block__elev) {
   margin: 0;
-  font: 400 var(--fs-2)/1.4 var(--font-body);
+  font: 400 var(--fs-1)/1.4 var(--font-body);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
-.race-headcard__route .route-grid__block--type .route-block__elev::before,
+.race-headcard__route .route-grid__block--type .route-grid__body:has(.route-block__type, .route-block__km) .route-block__elev::before,
 .race-headcard__route .route-grid__block--type .route-grid__body:has(.route-block__type) .route-block__km::before {
   content: '';
   display: inline-block;
@@ -4825,11 +5773,24 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
 .route-block__pin { display: none; }
 @media (min-width: 601px) {
   .race-headcard__route .route-block__pin { display: block; flex: none; color: var(--text-muted); }
-  .race-headcard__route .route-grid__block:first-child .route-block__place { font-weight: 400; }
+  .race-headcard__route .route-grid__body--route .route-block__place { font-weight: 400; }
 }
 
 /* Tira de documentos dentro de la tarjeta. */
-.race-headcard .asset-links-wrap { width: auto; max-width: calc(100% - 32px); min-width: 0; overflow: hidden; margin: 2px 16px 16px !important; box-shadow: var(--card-shadow); border: 0; background: var(--bg-card); }
+/* Barra de utilidades integrada con separador fino (sin caja flotante anidada). */
+.race-headcard .asset-links-wrap {
+  width: auto;
+  max-width: calc(100% - 32px);
+  min-width: 0;
+  overflow: hidden;
+  margin: 4px 16px 12px !important;
+  padding-top: 8px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
 .race-headcard > .cx-race-docs { padding: 0; }
 /* «Ficha de la carrera» no sale en móvil: allí lleva a la competición el
    botón de la barra superior. */
@@ -4873,12 +5834,19 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   gap: 4px;
 }
 .race-headcard > .race-header .race-header__logo {
-  height: 32px;
-  min-width: 32px;
-  width: 32px;
+  height: 36px;
+  min-width: 36px;
+  width: 36px;
 }
 .race-headcard > .race-header .race-header__flag { font-size: 15px; line-height: 1; }
-.race-headcard > .race-header .race-header__flag--solo { grid-column: 1; grid-row: 1 / span 2; font-size: 20px; }
+.race-headcard > .race-header .race-header__flag--solo { grid-column: 1; grid-row: 1 / span 2; width: 36px; display: flex; align-items: center; justify-content: center; }
+.race-headcard > .race-header .race-header__flag--solo .flag-img { width: 28px; height: 21px; object-fit: cover; }
+.race-header__inline-flag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  vertical-align: -2px;
+}
 .race-headcard > .race-header .race-header__name {
   grid-column: 2;
   grid-row: 1;
@@ -4896,7 +5864,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   grid-column: 2;
   grid-row: 2;
   margin-top: 2px;
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 400;
   line-height: 1.3;
   color: var(--text-muted);
@@ -4989,7 +5957,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   flex: 1 0 100%;
   order: 2;
   margin-top: 0;
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   line-height: 1.3;
   color: var(--text-muted);
 }
@@ -4997,7 +5965,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   flex: 1 0 100%;
   order: 2;
   font-family: var(--font-body);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 400;
   line-height: 1.3;
   color: var(--text-muted);
@@ -5005,7 +5973,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
 .race-headcard > .race-header .race-header__comp-stages {
   order: 3;
   font-family: var(--font-body);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 700;
   line-height: 1.3;
   color: var(--text-muted);
@@ -5018,7 +5986,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   flex: 1 0 100%;
   order: 4;
   margin-top: 0;
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 400;
   line-height: 1.3;
   color: var(--text-muted);
@@ -5028,7 +5996,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   display: inline;
   order: 4;
   font-family: var(--font-body);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 400;
   line-height: 1.3;
   color: var(--text-muted);
@@ -5082,7 +6050,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   order: 5;
   margin-top: 0;
   font-family: var(--font-body);
-  font-size: var(--fs-2);
+  font-size: var(--fs-1);
   font-weight: 400;
   line-height: 1.3;
   color: var(--text-muted);
@@ -5101,7 +6069,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   flex-wrap: wrap;
   order: 5;
   margin-top: 0;
-  font: 400 var(--fs-2)/1.3 var(--font-body);
+  font: 400 var(--fs-1)/1.3 var(--font-body);
   letter-spacing: 0;
   color: var(--text-muted);
 }
@@ -5150,7 +6118,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   clip-path: none;
   white-space: normal;
   text-align: center;
-  font: 400 var(--fs-2)/1.3 var(--font-body);
+  font: 400 var(--fs-1)/1.3 var(--font-body);
   color: var(--text-muted);
 }
 
@@ -5164,8 +6132,8 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
 .weather-col__main { display: flex; white-space: nowrap; align-items: center; justify-content: center; gap: 8px; }
 .weather-col__icon { width: 1.9rem; height: 1.9rem; flex: none; }
 .weather-col__temp { font: 600 var(--fs-5)/1.1 var(--font-body); font-variant-numeric: tabular-nums; }
-.weather-col__wind { display: flex; white-space: nowrap; align-items: center; justify-content: center; gap: 4px; font: 400 var(--fs-2)/1.3 var(--font-body); color: var(--text-muted); }
-.weather-col__map { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; font: 400 var(--fs-2)/1.25 var(--font-body); color: var(--accent); text-align: center; text-decoration: none; }
+.weather-col__wind { display: flex; white-space: nowrap; align-items: center; justify-content: center; gap: 4px; font: 400 var(--fs-1)/1.3 var(--font-body); color: var(--text-muted); }
+.weather-col__map { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; font: 400 var(--fs-1)/1.25 var(--font-body); color: var(--accent); text-align: center; text-decoration: none; }
 .weather-col__map-icon { width: 1rem; height: 1rem; flex: none; }
 .weather-col__map:hover { text-decoration: underline; }
 .route-grid__block--weather { animation: weather-fade 0.25s ease both; }
@@ -5175,13 +6143,19 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
 /* Un solo hueco (--gap-block) entre tarjetas y bloques consecutivos. */
 .race-headcard ~ .race-layout__main > .race-view-head { margin: var(--gap-block) 0 0; }
 /* El recuento de inscritos va dentro de la tarjeta; su fila conserva solo el PDF. */
-#inscritosContent .race-headcard ~ .race-layout__main > .race-view-head .race-view-head__text { display: none; }
-#inscritosContent .race-headcard ~ .race-layout__main > .race-view-head { justify-content: flex-end; }
-#inscritosContent .race-headcard ~ .race-layout__main > .startlist-grid { margin-top: var(--gap-block); padding-top: 0; gap: var(--gap-block); }
+:is(#inscritosContent, #startlistContent) .race-headcard ~ .race-layout__main > .race-view-head .race-view-head__text { display: none; }
+:is(#inscritosContent, #startlistContent) .race-headcard ~ .race-layout__main > .race-view-head { justify-content: flex-end; }
+:is(#inscritosContent, #startlistContent) .race-headcard ~ .race-layout__main > .startlist-toolbar { margin-top: var(--gap-block); padding: 0; }
+:is(#inscritosContent, #startlistContent) .race-headcard ~ .race-layout__main > .startlist-grid { margin-top: var(--gap-block); padding-top: 0; gap: var(--gap-block); }
+@media (min-width: 1360px) {
+  :is(#inscritosContent, #startlistContent) .race-headcard ~ .race-layout__main > .startlist-toolbar { margin-top: 0; }
+  :is(#inscritosContent, #startlistContent) .race-headcard ~ .race-layout__main > .startlist-grid { margin-top: 0; }
+  :is(#inscritosContent, #startlistContent) .race-headcard ~ .race-layout__main > .startlist-toolbar + .startlist-grid { margin-top: var(--gap-block); }
+}
 #startOrderContent .race-headcard ~ .race-layout__main > .res-layout { margin-top: 0; }
 #startOrderContent .so-filters__inner { padding: var(--gap-block) 0; }
 #startOrderContent .so-table-wrap { margin-top: 0; }
-#startOrderContent .so-filters[hidden] ~ .so-table-wrap { margin-top: var(--gap-block); }
+#startOrderContent .so-filters[hidden] + :is(.so-tz-note, .so-table-wrap) { margin-top: var(--gap-block); }
 .race-headcard ~ .race-layout__main > .res-stages,
 #competicionContent .race-headcard ~ .race-layout__main > div:first-child > .stage-list { margin-top: var(--gap-block); }
 #competicionContent .stage-list { gap: var(--gap-block); }
@@ -5207,7 +6181,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
    seminegrita y debajo tipo, distancia y desnivel. */
 /* Misma altura para todas las tarjetas de la lista, también la de descanso. */
 #competicionContent .stage-list > .race-card {
-  --road-card-h: calc(1rem + var(--fs-2) * 1.35 + 2px + var(--fs-4) * 1.3 + var(--fs-2) * 1.4 + 0.3rem + 1.5rem + 58px);
+  --road-card-h: calc(1rem + var(--fs-1) * 1.35 + 2px + var(--fs-4) * 1.3 + var(--fs-1) * 1.4 + 0.3rem + 1.5rem + 58px);
 }
 #competicionContent .stage-list > .race-card:has(> .race-card__stage-short) {
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -5220,7 +6194,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
 #competicionContent .race-card:has(> .race-card__stage-short) .race-card__name { grid-column: 2; grid-row: 1; align-self: end; }
 #competicionContent .race-card:has(> .race-card__stage-short) > .race-card__meta { grid-column: 3; grid-row: 1 / span 2; align-self: center; margin: 0; }
 #competicionContent .race-card:has(> .race-card__stage-short) .race-card__sub { grid-column: 2; grid-row: 2; align-self: start; }
-#competicionContent .race-card:has(> .race-card__stage-short) .race-card__badges { grid-column: 2 / -1; grid-row: 3; }
+#competicionContent .race-card:has(> .race-card__stage-short) .race-card__badges { grid-column: 1 / -1; grid-row: 3; margin-top: 8px; }
 #competicionContent .race-card > .race-card__stage-short {
   display: block;
   grid-column: 1;
@@ -5231,7 +6205,7 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
-#competicionContent .race-card:has(> .race-card__stage-short) .race-card__name { min-height: 0; font-size: var(--fs-2); line-height: 1.35; color: var(--text-muted); }
+#competicionContent .race-card:has(> .race-card__stage-short) .race-card__name { min-height: 0; font-size: var(--fs-1); line-height: 1.35; color: var(--text-muted); }
 #competicionContent .race-card:has(> .race-card__stage-short) :is(.race-card__title, .race-card__name .sep) { display: none; }
 #competicionContent .race-card:has(> .race-card__stage-short) .race-card__sub { flex-wrap: wrap; row-gap: 0; margin-top: 2px; }
 #competicionContent .race-card:has(> .race-card__stage-short) .race-card__route-wrap {
@@ -5244,31 +6218,43 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
 #competicionContent .race-card:has(> .race-card__stage-short) .race-card__km { font-weight: 400; color: var(--text-muted); }
 
 /* Grandes Vueltas (propuesta de Alejandro Monteagudo Niella): el color de cada
-   una en la etapa actual y la pestaña activa de sus páginas. Se detecta por la
-   URL canónica o por «Ver todas las etapas»; el «-2» del año evita otras
-   carreras (giro-della-…). */
+   una rellena la etapa actual y la pestaña activa de sus páginas. Se detecta
+   por la URL canónica o por «Ver todas las etapas»; el «-2» del año evita otras
+   carreras (giro-della-…). En el resto de carreras cae a --brand-soft +
+   --accent-text. */
 :root:has(:is(link[rel="canonical"], a.stage-list__all):is([href*="/tour-de-francia-2"], [href*="/tour-de-francia-femenino-2"], [href*="/tour-de-france-2"], [href*="/tour-de-france-femmes-2"])) {
   --race-accent: #FFE100;
   --race-accent-ink: #10233f;
+  --race-accent-line: transparent;
 }
 :root:has(:is(link[rel="canonical"], a.stage-list__all):is([href*="/giro-de-italia-2"], [href*="/giro-de-italia-femenino-2"], [href*="/giro-ditalia-2"], [href*="/giro-ditalia-women-2"])) {
   --race-accent: #EF5A9D;
   --race-accent-ink: #fff;
+  --race-accent-line: transparent;
 }
 :root:has(:is(link[rel="canonical"], a.stage-list__all):is([href*="/la-vuelta-2"], [href*="/la-vuelta-femenina-2"])) {
   --race-accent: #E30613;
   --race-accent-ink: #fff;
+  --race-accent-line: transparent;
 }
 :root .stage-list__item[aria-current="page"], :root .stage-list__all[aria-current="page"],
 :root .asset-btn[aria-current] {
-  background: var(--race-accent, color-mix(in srgb, var(--accent) 16%, transparent));
+  background: var(--race-accent, var(--brand-soft));
   color: var(--race-accent-ink, var(--accent-text));
+  font-weight: 700;
+  border-left: 0;
 }
-:root .res-stage-btn--active:not(.cx-category-nav *), :root .res-tab--active {
-  background: var(--race-accent, transparent);
-  color: var(--race-accent-ink, var(--text));
+:root .res-stage-btn--active:not(.cx-category-nav *),
+:root .res-stage-btn--active:not(.cx-category-nav *):hover {
+  background: var(--race-accent, var(--brand-soft));
+  color: var(--race-accent-ink, var(--accent-text));
+  font-weight: 700;
+  box-shadow: none;
 }
-:root .res-stage-btn--active:not(.cx-category-nav *):hover, :root .res-tab--active:hover {
-  background: var(--race-accent, var(--hover-bg));
-  color: var(--race-accent-ink, var(--text));
+:root .res-tab--active,
+:root .res-tab--active:hover {
+  background: var(--race-accent, var(--brand-soft));
+  color: var(--race-accent-ink, var(--accent-text));
+  font-weight: 700;
+  border-bottom-color: var(--race-accent-line, var(--accent-text));
 }

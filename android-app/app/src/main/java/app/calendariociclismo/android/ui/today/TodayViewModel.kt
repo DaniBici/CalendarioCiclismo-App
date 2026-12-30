@@ -26,13 +26,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Orden de la agenda de Hoy. Espejo de `sortAgenda`
- * (`js/services/today-agenda-order.js`): las destacadas encabezan solo en los
- * órdenes por nivel y por categoría y nunca adelantan a las carreras de la cola.
+ * (`js/services/today-agenda-order.js`): ordena según el modo elegido y deja
+ * siempre al final las carreras de la cola. El antiguo marcador de destacada de
+ * carretera no interviene en el orden.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun sortTodayAgenda(
     items: List<EnrichedRaceDay>,
     sortMode: TodayViewModel.SortMode,
-    featuredRaceIds: Set<String>,
+    featuredRaceIds: Set<String> = emptySet(),
 ): List<EnrichedRaceDay> {
     val comparator = when (sortMode) {
         TodayViewModel.SortMode.LEVEL -> RaceLogic.byLevel
@@ -40,14 +42,7 @@ internal fun sortTodayAgenda(
         TodayViewModel.SortMode.TV_TIME -> RaceLogic.byTvTime
         TodayViewModel.SortMode.FINISH_TIME -> RaceLogic.byFinishTime
     }
-    fun featured(item: EnrichedRaceDay): Boolean =
-        (sortMode == TodayViewModel.SortMode.LEVEL || sortMode == TodayViewModel.SortMode.CATEGORY) &&
-            !RaceLogic.isAgendaTail(item) &&
-            item.race?.id in featuredRaceIds
-    return items.sortedWith(Comparator { a, b ->
-        val af = featured(a); val bf = featured(b)
-        if (af != bf) if (af) -1 else 1 else comparator.compare(a, b)
-    })
+    return items.sortedWith(comparator)
 }
 
 internal fun cachedTodayDayHasElevation(data: DayData): Boolean =

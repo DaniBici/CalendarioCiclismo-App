@@ -282,11 +282,11 @@ struct RaceHeaderCard: View {
         guard !category.isEmpty || summary != nil || startlistCounts != nil else { return nil }
         return AnyView(
             VStack(alignment: .leading, spacing: 4) {
-                if !category.isEmpty { Text(category).ccFont(.s13) }
-                if let summary { summary.ccFont(.s13) }
+                if !category.isEmpty { Text(category).ccFont(.s12) }
+                if let summary { summary.ccFont(.s12) }
                 // Inscritos: equipos y corredores en una línea propia.
                 if let counts = startlistCounts {
-                    counts.text.ccFont(.s13)
+                    counts.text.ccFont(.s12)
                         .padding(.top, StartlistCounts.topSpacing)
                 }
             }
@@ -307,7 +307,9 @@ struct RaceHeaderCard: View {
         // la ficha de jornada y en Android.
         let showNotifications = true
         if hasWebsite || technicalGuide != nil || hasStartlist || linksRace || showNotifications {
-            ResultsFittingRail(height: 60) {
+            Divider()
+                .padding(.horizontal, -16)
+            ResultsFittingRail(height: 56) {
                 // Inscritos: vuelta a la competición, primero, como en el resto
                 // de vistas.
                 if linksRace {
@@ -342,7 +344,8 @@ struct RaceHeaderCard: View {
                     RaceNotificationChip(raceId: race.id)
                 }
             }
-            .padding(.top, 4)
+            .padding(.horizontal, -12)
+            .padding(.bottom, -10)
         }
     }
 

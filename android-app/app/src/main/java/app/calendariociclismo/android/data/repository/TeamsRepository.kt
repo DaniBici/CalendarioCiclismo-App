@@ -14,6 +14,7 @@ import app.calendariociclismo.android.data.model.TeamsTeam
 import app.calendariociclismo.android.data.model.TeamsTeamDetail
 import app.calendariociclismo.android.data.model.TeamsTeamResult
 import app.calendariociclismo.android.data.model.TeamsUpcomingRace
+import app.calendariociclismo.android.data.model.TeamsUpcomingRider
 import app.calendariociclismo.android.data.model.TeamsWin
 import app.calendariociclismo.android.data.model.UpcomingRaceRow
 import app.calendariociclismo.android.data.remote.SupabaseService
@@ -165,8 +166,14 @@ class TeamsRepository(
         }
     }
 
-    fun teamIdForSlug(directory: TeamsDirectory, slug: String): String? =
-        directory.slugs.entries.firstOrNull { it.value == slug }?.key?.takeIf { id -> directory.teams.any { it.teamId == id } }
+    fun teamIdForSlug(directory: TeamsDirectory, slug: String): String? {
+        for (candidate in TeamsLogic.teamSlugCandidates(slug)) {
+            val id = directory.slugs.entries.firstOrNull { it.value == candidate }?.key
+                ?.takeIf { key -> directory.teams.any { it.teamId == key } }
+            if (id != null) return id
+        }
+        return null
+    }
 
     private fun affiliation(directory: TeamsDirectory, riderId: String): SeasonTeamRiderRow? =
         TeamsLogic.currentAffiliation(directory.riders.filter { it.riderId == riderId }, today())
@@ -306,6 +313,18 @@ class TeamsRepository(
         raceId = r.raceId, nameEs = r.name, nameEn = r.nameEn, startDate = r.startDate, endDate = r.endDate,
         format = r.raceFormat, category = r.uciCategory,
         countryCode = r.countryCode.takeUnless { r.hideFlag == true }, logoUrl = r.logoUrl,
+        isProvisional = r.isProvisional == true,
+        isConfirmed = r.isConfirmed == true,
+        riders = r.riders.map { x ->
+            TeamsUpcomingRider(
+                riderId = x.riderId,
+                firstName = x.firstName.orEmpty(),
+                lastName = x.lastName.orEmpty(),
+                countryCode = x.countryCode?.takeIf(String::isNotBlank)?.lowercase(),
+                dorsal = x.dorsal?.takeIf { it > 0 },
+                photoThumbUrl = x.photoThumbUrl,
+            )
+        },
     )
 
     companion object {

@@ -7,6 +7,7 @@
 
 /* ── Variables (modo oscuro por defecto) ──────────────────────── */
 :root {
+  color-scheme: light dark;
   --content-max: 1440px;
   --page-gutter: 16px;
   /* Paleta Grafito: superficies casi sin croma, para que el color quede en
@@ -20,7 +21,7 @@
   --border-light:  #4c5058;
   --text:          #f2f3f5;
   --text-muted:    #a9adb5;
-  --text-dim:      #8f949d;
+  --text-dim:      #969ba4;
   --accent:        #1a73e8;
   --accent-dim:    rgba(26,115,232,0.20);
   /* Texto en color de acento SOBRE fondo --accent-dim (día seleccionado,
@@ -50,10 +51,9 @@
   /* Hueco único entre tarjetas, entre filas de botones y entre una fila y la
      tarjeta siguiente, en todas las vistas y anchos. */
   --gap-block:   12px;
-  /* Escala tipográfica: siete tamaños. Ninguna regla fija otro valor. */
-  --fs-1: 0.75rem;     /* 12 px: etiquetas y metadatos */
-  --fs-2: 0.8125rem;   /* 13 px: texto secundario */
-  --fs-3: 0.875rem;    /* 14 px: controles y texto de interfaz */
+  /* Escala tipográfica solo de pares: seis tamaños. Ninguna regla fija otro valor. */
+  --fs-1: 0.75rem;     /* 12 px: etiquetas, chips de tarjeta y metadatos */
+  --fs-3: 0.875rem;    /* 14 px: subtítulos de tarjeta, filas, horas CX y controles */
   --fs-4: 1rem;        /* 16 px: títulos de tarjeta y texto corrido */
   --fs-5: 1.25rem;     /* 20 px: títulos de sección */
   --fs-6: 1.75rem;     /* 28 px: cifras destacadas */
@@ -82,7 +82,7 @@
   --z-top:        9999;  /* ayuda de carreras sin ficha */
   /* Sombras flotantes: menús y fichas sobre tarjetas; ventanas modales. */
   --popover-shadow: var(--card-shadow), 0 8px 24px rgba(0,0,0,0.25);
-  --modal-shadow:   0 24px 64px rgba(0,0,0,0.5);
+  --modal-shadow:   0 12px 32px rgba(0,0,0,0.45);
   /* ── Capa visual sobria (docs/plans/capa-visual-sobria.md) ───────
      Tokens añadidos en la pasada 2; aún sin consumidores: las pasadas
      siguientes los usan al rehacer cada familia de pantallas. */
@@ -90,16 +90,14 @@
   /* Controles sin contorno: superficie de tarjeta y filetes interiores. */
   --control-bg:    var(--bg-card);
   --control-sep:   var(--border);
-  /* «Selección inversa»: estado activo de pestañas, segmentados y botón
-     principal. Oscuro: relleno claro con texto oscuro. */
-  --inverse-bg:     #f2f3f5;
-  --inverse-text:   #0b0c0f;
-  --inverse-border: #f2f3f5;
-  --selected-bg:    var(--inverse-bg);
-  --selected-text:  var(--inverse-text);
-  --selected-border: var(--inverse-border);
-  /* Firma de marca: logo y estado activo del menú, en ningún otro sitio. */
-  --brand:          #b7f34a;
+  /* Firma de marca y estado activo unificado (--brand-soft + --accent-text).
+     Retirada la selección inversa negra/blanca. */
+  --brand:            #b7f34a;
+  --brand-soft:       rgba(183,243,74,0.12);
+  --brand-soft-solid: #3a4530;
+  --selected-bg:      var(--brand-soft);
+  --selected-text:    var(--brand);
+  --selected-border:  transparent;
   /* Nota de la lista de salida (js/startlist/level.js), igual en claro y en
      oscuro. La letra de B es oscura: el blanco sobre ámbar no llega a 3:1. */
   --level-s-bg: #b3261e; --level-a-bg: #e8590c; --level-b-bg: #f08c00; --level-c-bg: #2b8a3e;
@@ -196,21 +194,22 @@ html.light {
   --bg-header:     #edf1f6;
   /* En claro, la misma sombra que ccCardShadow() en iOS: negro 6 %. */
   --card-shadow: 0 3px 16px rgba(0,0,0,0.06);
+  --popover-shadow: var(--card-shadow), 0 8px 24px rgba(0,0,0,0.10);
+  --modal-shadow:   0 8px 28px rgba(0,0,0,0.14);
   --card-hover: var(--bg-card);
   --card-hover-shadow: 0 4px 20px rgba(0,0,0,0.16);
   --rail-bg: var(--bg-card);
   --rail-shadow: var(--card-shadow);
-  --bg-tint:       #e8f1ff;
-  --control-bg:    var(--bg-card);
-  --control-sep:   var(--border);
-  --inverse-bg:     #1f1f1f;
-  --inverse-text:   #ffffff;
-  --inverse-border: #1f1f1f;
-  --selected-bg:    var(--inverse-bg);
-  --selected-text:  var(--inverse-text);
-  --selected-border: var(--inverse-border);
-  --brand:          #1769e0;
-  --brand-text:     var(--brand);
+  --bg-tint:          #f3f5f8;
+  --control-bg:       var(--bg-card);
+  --control-sep:      var(--border);
+  --brand:            #1769e0;
+  --brand-text:       var(--accent-text);
+  --brand-soft:       rgba(23,105,224,0.10);
+  --brand-soft-solid: #dfebfc;
+  --selected-bg:      var(--brand-soft);
+  --selected-text:    var(--accent-text);
+  --selected-border:  transparent;
 
   --badge-wt-bg:     #d3e3fd;
   --badge-wt-color:  #0842a0;
@@ -272,21 +271,22 @@ html.light {
     --header-text:   #1f1f1f;
     --bg-header:     #edf1f6;
     --card-shadow:   0 3px 16px rgba(0,0,0,0.06);
+    --popover-shadow: var(--card-shadow), 0 8px 24px rgba(0,0,0,0.10);
+    --modal-shadow:   0 8px 28px rgba(0,0,0,0.14);
     --card-hover: var(--bg-card);
     --card-hover-shadow: 0 4px 20px rgba(0,0,0,0.16);
     --rail-bg:       var(--bg-card);
     --rail-shadow:   var(--card-shadow);
-    --bg-tint:       #e8f1ff;
-    --control-bg:    var(--bg-card);
-    --control-sep:   var(--border);
-    --inverse-bg:     #1f1f1f;
-    --inverse-text:   #ffffff;
-    --inverse-border: #1f1f1f;
-    --selected-bg:    var(--inverse-bg);
-    --selected-text:  var(--inverse-text);
-    --selected-border: var(--inverse-border);
-    --brand:          #1769e0;
-    --brand-text:     var(--brand);
+    --bg-tint:          #f3f5f8;
+    --control-bg:       var(--bg-card);
+    --control-sep:      var(--border);
+    --brand:            #1769e0;
+    --brand-text:       var(--accent-text);
+    --brand-soft:       rgba(23,105,224,0.10);
+    --brand-soft-solid: #dfebfc;
+    --selected-bg:      var(--brand-soft);
+    --selected-text:    var(--accent-text);
+    --selected-border:  transparent;
 
     --badge-wt-bg:     #d3e3fd;
     --badge-wt-color:  #0842a0;

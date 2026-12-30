@@ -86,6 +86,7 @@ import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.boldCountText
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.components.MiniElevationProfile
+import app.calendariociclismo.android.ui.stage.ProfileThemes
 import app.calendariociclismo.android.ui.components.stageTypeAnnotated
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.theme.colorFromHex
@@ -336,7 +337,7 @@ internal fun RaceSummaryLine(race: Race, stageCount: Int, showCategory: Boolean 
         if (category.isNotEmpty()) {
             Text(
                 text = category,
-                style = CCText.S13,
+                style = CCText.S12,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -344,7 +345,7 @@ internal fun RaceSummaryLine(race: Race, stageCount: Int, showCategory: Boolean 
             Text(
                 text = summary,
                 inlineContent = metaSeparatorContent(),
-                style = CCText.S13,
+                style = CCText.S12,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -683,6 +684,7 @@ private fun StageRow(
                     summits = rd.profileSummits.orEmpty(),
                     waypoints = rd.profileWaypoints.orEmpty(),
                     primaryType = rd.primaryType,
+                    themeName = ProfileThemes.name(race?.slug, rd.slug),
                 )
             }
         }

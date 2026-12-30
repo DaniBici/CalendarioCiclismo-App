@@ -101,7 +101,7 @@ Migración: `038_broadcasts_country_groups.sql`.
 | `EUROPA` | Pan-europeo | **Eurosport / HBO Max / Max**, TNT Sports paneuropeo |
 | `ES` | España | RTVE Play, Teledeporte, Esport3, ETB1, TVG, A Galega, RTPA, Canal Deporte, G2 |
 | `PT` | Portugal | RTP, RTP Play |
-| `FR` | Francia | France 2, France 3, France TV, L'Équipe |
+| `FR` | Francia | France Télévisions, L'Équipe, NOVO19 |
 | `BE` | Bélgica | RTBF Auvio, La Une, Tipik, Sporza, VRT, Eén, Canvas |
 | `NL` | Países Bajos | NOS, NPO 1/2/3 |
 | `IT` | Italia | RAI 1/2/Sport, RaiPlay |
@@ -121,6 +121,17 @@ Migración: `038_broadcasts_country_groups.sql`.
 - **Eurosport / HBO Max / Max → `EUROPA`** (paneuropeo). Excepción: TNT Sports UK → `UK_IE`.
 - **YouTube oficial / streams del organizador → `ALL`**.
 - Fuentes: webs oficiales de organizadores y cadenas.
+
+## Francia 2027 (referencia de derechos y grafías)
+
+Resumen de referencia tomado de [Vélofuté (28 dic 2026)](https://www.velofute.com/post/cyclisme-%C3%A0-la-tv-sur-quelles-cha%C3%AEnes-regarder-les-courses-en-2027). No autoriza cargas automáticas en `broadcasts`: antes de crear filas hay que contrastar cada carrera con la parrilla oficial y su hora UTC.
+
+- **Eurosport / HBO Max** (`EUROPA`): renueva RCS Sport hasta 2029 (Giro, Strade Bianche, Tirreno-Adriatico, Milán-San Remo, Lombardía) y mantiene las tres Grandes Vueltas, los cinco Monumentos y gran parte del WorldTour. Sincronizador automático activo en el VPS.
+- **France Télévisions** (`FR`): contrato ASO hasta 2030 (París-Niza, Flandes M, París-Roubaix M/W, Flecha Valona M/W, Lieja-Bastoña-Lieja M/W, Tro Bro Leon, Tour Auvergne-Rhône-Alpes, Tour de France M/W, Bretagne Classic y París-Tours) y Super Mundiales de Alta Saboya (24 ago–5 sep 2027) al completo. Sin sincronizador automático.
+- **La Chaîne L'Équipe** (`FR`): previstas en 2027 Boucles Drôme-Ardèche, Tour de La Provence, Gante-Wevelgem, Flecha Brabanzona, Tour of the Alps, Romandía, Hungría, Boucles de la Mayenne, Suiza y Route d'Occitanie. Sincronizador automático activo en el VPS.
+- **NOVO19** (`FR`, canal 19 TNT): renueva con la LNC las 13 pruebas de las FDJ United Series (antigua Copa de Francia) en abierto. Estreno previsto el 18 mar en `GP Denain` (tras cancelarse `GP La Marseillaise`). Solo digital (no TDT): `Tour du Finistère` (15 may), `Boucles de l'Aulne` (16 may) y `La Polynormande` (15 ago). Sin sincronizador automático.
+
+Grafías canónicas en `FR` para nuevas altas: `NOVO19`, `L'Équipe` y `France Télévisions`. En 2026 quedaron 3 grafías para `NOVO19` (`Novo 19`, `Novo19`, `NOVO19`), 3 para `L'Équipe` (`L'Équipe TV`, `L'Équipe`, `L'Équipe La Chaine`) y 3 para `France Télévisions` (`France Télévisions`, `France 3`, `France TV`). Las 6 filas heredadas de `Novo 19` (5) y `Novo19` (1) se unificaron a `NOVO19` el 2026-12-29.
 
 ## Filtro por región en cliente
 

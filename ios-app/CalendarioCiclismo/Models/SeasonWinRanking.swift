@@ -33,8 +33,14 @@ struct SeasonWinRankingItem: Identifiable {
 
 /// Espejo de `winRanking` en `js/results/wins.js` y de `SeasonWinRankingLogic` en Android.
 enum SeasonWinRankingLogic {
-    /// Temporadas a elegir; abre en la primera.
+    /// Temporadas a elegir; abre en la más reciente con victorias.
     static var seasons: [Int] { [TeamsLogic.season, TeamsLogic.season - 1] }
+
+    /// Si el año nuevo llega vacío, cae al anterior mientras no haya victorias.
+    static func fallbackSeason(for season: Int, rows: [SeasonWinRankingRow]) -> Int? {
+        guard season == seasons.first, rows.isEmpty, seasons.count > 1 else { return nil }
+        return seasons[1]
+    }
 
     /// Clasificación de `entity` en un género con los niveles marcados en los
     /// filtros. Con todos, cuenta todo, también las categorías sin nivel. A igual

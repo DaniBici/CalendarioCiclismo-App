@@ -7,9 +7,12 @@ import { aplicarFiltros, chinchetaPendiente, esperaDatos } from './filtros-resul
 const panel = document.getElementById('resultsFeedPanel');
 const raiz = document.getElementById('resultsContent');
 // Solo en la portada (/resultados/): /resultados/ciclocross/ siempre abre en Ciclocross.
+let fijada = false;
 try {
-  if ('portada' in raiz.dataset && panel.dataset.view === 'cx' && localStorage.getItem('cc_default_discipline') === 'road') raiz.dataset.fijada = '1';
+  fijada = localStorage.getItem('cc_default_discipline') === 'road';
 } catch { /* Almacenamiento no disponible. */ }
+const pedirRuta = /^#(carretera|road)$/i.test(location.hash);
+if ('portada' in raiz.dataset && panel.dataset.view === 'cx' && (fijada || pedirRuta)) raiz.dataset.fijada = '1';
 const colocar = () => {
   aplicarFiltros(raiz, panel, panel.dataset.view);
   // La chincheta de la 5.2.3 la convierte la isla, que entonces pinta la lista; Victorias, con
@@ -28,7 +31,7 @@ window.ccMontarFijada = () => {
   document.body.append(inicial);
   panel.replaceChildren(document.querySelector('template[data-panel="latest"]').content.cloneNode(true));
   panel.dataset.view = 'latest';
-  raiz.querySelector('.feed-hero > .feed-view-switch')?.replaceWith(document.querySelector('template[data-pestanas="latest-1"]').content.cloneNode(true));
+  raiz.querySelector('.feed-hero > .feed-view-switch')?.replaceWith(document.querySelector(`template[data-pestanas="latest-${fijada ? 1 : 0}"]`).content.cloneNode(true));
   delete raiz.dataset.fijada;
   colocar();
 };

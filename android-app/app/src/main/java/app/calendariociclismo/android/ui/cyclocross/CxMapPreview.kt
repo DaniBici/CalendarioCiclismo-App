@@ -21,38 +21,72 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.calendariociclismo.android.R
 import app.calendariociclismo.android.ui.stage.SectionCard
 import app.calendariociclismo.android.ui.stage.SectionTitle
+import app.calendariociclismo.android.ui.theme.CCText
+import app.calendariociclismo.android.ui.theme.accentText
 import app.calendariociclismo.android.util.LocaleHolder
+import androidx.compose.ui.text.font.FontWeight
 import coil3.compose.AsyncImage
 
-// maxHeight: la columna lateral de resultados muestra el mapa en pequeño,
-// como la web.
+// El mapa llena siempre el ancho disponible a su proporción natural, sin
+// topes de altura que generen bandas vacías horizontales o verticales.
 @Composable
-fun CxMapPreview(url: String, maxHeight: Dp = 480.dp) {
+fun CxMapPreview(url: String) {
     var expanded by remember(url) { mutableStateOf(false) }
     var attempt by remember(url) { mutableIntStateOf(0) }
     var failed by remember(url, attempt) { mutableStateOf(false) }
+    var aspectRatio by remember(url, attempt) { mutableStateOf<Float?>(null) }
     val uri = LocalUriHandler.current
     val label = stringResource(R.string.asset_map)
 
     @Composable
-    fun MapImage(modifier: Modifier) {
+    fun MapImage(
+        modifier: Modifier,
+        contentScale: ContentScale = ContentScale.Fit,
+        onAspectRatio: ((Float) -> Unit)? = null,
+    ) {
         key(url, attempt) {
-            AsyncImage(model = url, contentDescription = label, contentScale = ContentScale.Fit,
-                modifier = modifier, onError = { failed = true })
+            AsyncImage(
+                model = url,
+                contentDescription = label,
+                contentScale = contentScale,
+                modifier = modifier,
+                onSuccess = { state ->
+                    val size = state.painter.intrinsicSize
+                    if (size.width > 0f && size.height > 0f && size.width.isFinite() && size.height.isFinite()) {
+                        onAspectRatio?.invoke(size.width / size.height)
+                    }
+                },
+                onError = { failed = true },
+            )
         }
     }
 
     SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Mismo titular que Horarios y el resto de secciones de la jornada.
-            SectionTitle(label)
+            // Mismo titular que Horarios, con acción «Ampliar ↗» en accentText (como «Ver ↗»).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                SectionTitle(label)
+                if (!failed) {
+                    val expandLabel = LocaleHolder.t("Ampliar mapa", "Expand map")
+                    Text(
+                        text = LocaleHolder.t("Ampliar ↗", "Expand ↗"),
+                        style = CCText.S12,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.accentText,
+                        modifier = Modifier
+                            .heightIn(min = 32.dp)
+                            .clickable(role = Role.Button) { expanded = true }
+                            .semantics { contentDescription = expandLabel }
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                    )
+                }
+            }
             if (failed) {
                 Text(LocaleHolder.t("No se ha podido cargar el mapa.", "The map could not be loaded."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -61,8 +95,21 @@ fun CxMapPreview(url: String, maxHeight: Dp = 480.dp) {
                     OutlinedButton(onClick = { uri.openUri(url) }) { Text(LocaleHolder.t("Abrir mapa", "Open map")) }
                 }
             } else {
-                MapImage(Modifier.fillMaxWidth().heightIn(min = minOf(220.dp, maxHeight), max = maxHeight).background(Color.White)
-                    .clickable(role = Role.Button, onClickLabel = LocaleHolder.t("Ampliar mapa", "Expand map")) { expanded = true })
+                val ratio = aspectRatio
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (ratio == null) {
+                        Box(modifier = Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    MapImage(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (ratio != null) Modifier.aspectRatio(ratio).background(Color.White).clickable(role = Role.Button, onClickLabel = LocaleHolder.t("Ampliar mapa", "Expand map")) { expanded = true } else Modifier),
+                        contentScale = ContentScale.FillWidth,
+                        onAspectRatio = { aspectRatio = it },
+                    )
+                }
             }
         }
     }

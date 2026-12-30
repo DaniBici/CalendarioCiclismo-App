@@ -286,11 +286,13 @@ function closeTeam() {
   }
 }
 
-// Resuelve un teamId desde el valor de ?team=/?equipo= (slug legible bilingüe o,
-// retrocompatible, el teamId antiguo team_...). Devuelve null si no casa.
+// Resuelve un teamId desde el valor de ?team=/?equipo= (slug legible bilingüe,
+// su variante anterior con -me o el teamId antiguo team_...). Devuelve null si no casa.
 function resolveTeamParam(value) {
   if (!value) return null;
-  const teamId = _market.slugToTeamId.get(value) || value;
+  const teamId = _market.slugToTeamId.get(value)
+    || _market.slugToTeamId.get(value.replace(/-me$/, ''))
+    || value;
   return hasTeamView(_market, teamId) ? teamId : null;
 }
 

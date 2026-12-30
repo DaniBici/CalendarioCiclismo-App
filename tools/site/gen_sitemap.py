@@ -158,7 +158,8 @@ DAY_SELECT = ("race_days?select=id,slug,slugEn,raceId,stageNumber,startLocation,
               "dateKey,updatedAt,isRestDay,isCancelledDay,neutralStartTimeUtc,elevationProfile,profileNotViewable,routeGpxUrl"
               "&editorialStatus=eq.published&slug=not.is.null&order=dateKey.desc,id")
 CX_SELECT = ("cx_races?select=id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,"
-             "logoUrl,isCancelled,createdAt,updatedAt,cx_tournaments(id,slug,updatedAt)&editorialStatus=eq.published&order=dateKey,id")
+             "logoUrl,isCancelled,createdAt,updatedAt,cx_tournaments(id,slug,updatedAt),"
+             "cx_race_categories(isCancelled,resultsStatus,startlistImportedAt)&editorialStatus=eq.published&order=dateKey,id")
 
 
 def indexable(races, racedays):
@@ -249,22 +250,8 @@ def alias_masters(racedays):
 
 
 def startlist_page_listed(race, race_days, race_ids_with_startlist):
-    """Inscritos en el sitemap: lista cargada o página anticipada.
-
-    La anticipada (como la de resultados) pone la URL en el sitemap desde que la
-    carrera tiene jornadas publicadas, antes de que exista la lista. Se limita a
-    carreras no terminadas, no canceladas y sin `resultsOnly`, que nunca tendrán
-    inscritos, para no acumular páginas vacías permanentes."""
-    if race.get("id") in race_ids_with_startlist:
-        return True
-    if race.get("isCancelled") or race.get("resultsOnly"):
-        return False
-    days = [rd for rd in race_days if not rd.get("isRestDay")]
-    if not days:
-        return False
-    last = (race.get("endDate") or race.get("startDate")
-            or max((rd.get("dateKey") or "" for rd in days), default=""))
-    return bool(last) and str(last)[:10] >= today
+    """Inscritos en el sitemap: solo carreras con equipos cargados (criterio limpio CX/ruta)."""
+    return race.get("id") in race_ids_with_startlist
 
 
 def road_sections(data):
@@ -384,9 +371,9 @@ def road_sections(data):
         else:
             entries.append(sitemap_entry(es_url, lm, "weekly", "0.5"))
 
-    # ── Resultados (UCI in-house): una URL por (carrera × etapa), exista o no ──
-    # clasificación real todavía (adelanta la creación para SEO — toda jornada
-    # publicada/no-descanso recibe ya su hueco de resultados.
+    # ── Resultados (UCI in-house): solo URLs con clasificación publicada ──
+    # (más etapas canceladas de vueltas que ya tienen clasificación, por las
+    # generales arrastradas). Las vacías salen con noindex en gen_og_pages.py.
     entries = sections["resultados"]
     res_count = 0
     res_en_count = 0
@@ -405,14 +392,10 @@ def road_sections(data):
             _res_updated_by_key.setdefault((_rid, _entry), []).append(st["updatedAt"])
     for _rid, _entries in list(_res_real_by_race.items()):
         _res_real_by_race[_rid] = without_ambiguous_plain_entries(_entries)
-    _res_days_by_race = {}
+    _res_cancelled_by_race = {}
     _res_day_by_key = {}
     for rd in racedays:
         rid = rd.get("raceId")
-        # El descanso no tiene página de resultados. La CANCELADA sí: desde
-        # 2026-07-16 su página muestra el aviso de cancelación + las generales
-        # arrastradas de la etapa anterior → es contenido real e indexable
-        # (espejo de og-pages.yml).
         if not rid or rd.get("isRestDay"):
             continue
         rf = _rmap_res.get(rid, {}).get("raceFormat")
@@ -420,11 +403,12 @@ def road_sections(data):
         if rf != "one_day" and sn is None:
             continue
         _entry = result_entry_key(rf, sn, rd.get("id"), _res_suffix_by_day)
-        _res_days_by_race.setdefault(rid, set()).add(_entry)
         _res_day_by_key[(rid, _entry)] = rd
+        if rd.get("isCancelledDay") and rf != "one_day" and _res_real_by_race.get(rid):
+            _res_cancelled_by_race.setdefault(rid, set()).add(_entry)
     _res_by_race = {
-        rid: _res_real_by_race.get(rid, set()) | _res_days_by_race.get(rid, set())
-        for rid in set(_res_real_by_race) | set(_res_days_by_race)
+        rid: _res_real_by_race.get(rid, set()) | _res_cancelled_by_race.get(rid, set())
+        for rid in set(_res_real_by_race) | set(_res_cancelled_by_race)
     }
     for rid in sorted(_res_by_race):
         stage_set = _res_by_race[rid]
@@ -474,13 +458,21 @@ def cx_entries(cx_races):
         es_url = f"{BASE_URL}/ciclocross/{quote(race['slug'])}/"
         en_url = f"{BASE_URL_EN}/cyclocross/{quote(race.get('slugEn') or race['slug'])}/"
         lastmod = safe_lastmod(race.get("updatedAt"),race.get("createdAt"))
+        categories = [c for c in race.get("cx_race_categories") or [] if not c.get("isCancelled")]
+        has_startlist = any(c.get("startlistImportedAt") for c in categories)
+        has_results = any(c.get("resultsStatus") in ("provisional", "official") for c in categories)
+        subpages = []
+        if has_startlist:
+            subpages.append(("inscritos", "startlist"))
+        if has_results:
+            subpages.append(("resultados", "results"))
         if not cx_race_has_english(race):
             entries.append(sitemap_entry(es_url, lastmod, "daily", "0.7"))
-            for suffix_es in ["inscritos","resultados"]:
+            for suffix_es, _ in subpages:
                 entries.append(sitemap_entry(es_url + suffix_es + "/", lastmod, "daily", "0.6"))
             continue
         add_bilingual(entries, es_url, en_url, lastmod, "daily", "0.7")
-        for suffix_es,suffix_en in [("inscritos","startlist"),("resultados","results")]:
+        for suffix_es, suffix_en in subpages:
             add_bilingual(entries, es_url + suffix_es + "/", en_url + suffix_en + "/", lastmod, "daily", "0.6")
     return entries
 
@@ -660,7 +652,7 @@ def write_atom(racedays, races, cx_races):
     atom = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="es">\n'
-        f'  <title>Calendario Ciclismo App - Próximas jornadas</title>\n'
+        f'  <title>Calendario Ciclismo - Próximas jornadas</title>\n'
         f'  <subtitle>Carreras de carretera y ciclocross: horarios, TV, resultados y clasificaciones.</subtitle>\n'
         f'  <link href="{BASE_URL}/atom.xml" rel="self" type="application/atom+xml"/>\n'
         f'  <link href="{BASE_URL}/" rel="alternate" type="text/html"/>\n'

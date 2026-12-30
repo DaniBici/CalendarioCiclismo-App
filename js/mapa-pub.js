@@ -114,10 +114,14 @@ function render(rd, race, siblings, assets = [], uci = []) {
 
   // ── Title & SEO ───────────────────────────────────────────────
   const racePart  = name ? `${name}${year ? ' ' + year : ''}` : '';
-  const stagePart = (!rd.isRestDay && rd.stageNumber != null) ? stage : '';
-  const fullTitle = [racePart, stagePart].filter(Boolean).join(' - ');
+  const isOneDayForTitle = race?.raceFormat === 'one_day';
+  const stageLower = (!isOneDayForTitle && !rd.isRestDay && rd.stageNumber != null)
+    ? (rd.stageNumber === 0 ? (isEn ? 'prologue' : 'prólogo') : (isEn ? `stage ${rd.stageNumber}` : `etapa ${rd.stageNumber}`))
+    : '';
   const siteName  = t('seo.siteName');
-  const pageTitle = `${t('map.pageTitle')} - ${fullTitle} - ${siteName}`;
+  const pageTitle = isEn
+    ? (stageLower ? `${racePart} ${stageLower} route map - ${siteName}` : `${racePart} route map - ${siteName}`)
+    : (stageLower ? `Mapa del recorrido ${racePart} ${stageLower} - ${siteName}` : `Mapa del recorrido ${racePart} - ${siteName}`);
 
   const startLoc  = (isEn && rd.startLocationEn)  || rd.startLocation  || '';
   const finishLoc = (isEn && rd.finishLocationEn) || rd.finishLocation || '';

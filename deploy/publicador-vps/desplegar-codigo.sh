@@ -9,11 +9,20 @@ TRABAJO=/var/lib/cc-publicador/trabajo
 # Con este archivo, los cambios que no tocan el núcleo del publicador se recargan sin reiniciarlo
 # (docs/plans/despliegue-incremental-publicador.md). Sin él, el alcance solo se anota.
 RECARGA_ACTIVA=/var/lib/cc-publicador/recarga-activa
+REINICIO_MINIMO=900
+REINICIO_APLAZADO="$TRABAJO/reinicio-aplazado"
 repo() { runuser -u cc-results -- git -C "$CHECKOUT" "$@"; }
 
 INICIO=$(date +%s%N)
 # Milisegundos desde que empezó esta vuelta, para el diario.
 paso() { echo "[$(( ($(date +%s%N) - INICIO) / 1000000 )) ms] $1"; }
+
+reinicio_aplazado_vigente() {
+  [ -n "$1" ] || return 1
+  local seg
+  seg=$(date -d "$1" +%s 2>/dev/null) || return 1
+  [ $(( $(date +%s) - seg )) -lt "$REINICIO_MINIMO" ]
+}
 
 # Servicio retirado a propósito o arrancando: nada que hacer en esta vuelta. El arranque dura hasta que el
 # servicio ha pintado las familias baratas (menos de un minuto); el resto de la primera pasada no hace esperar.
@@ -27,7 +36,29 @@ systemctl is-enabled -q cc-publicador.service || exit 0
 repo fetch -q --no-write-fetch-head origin +refs/heads/main:refs/cc-publicador/main
 NUEVO=$(repo rev-parse refs/cc-publicador/main)
 ANTERIOR=$(cat "$FUENTE/.codigo" 2>/dev/null || true)
-[ "$NUEVO" != "$ANTERIOR" ] || exit 0
+if [ "$NUEVO" = "$ANTERIOR" ]; then
+  rm -f "$REINICIO_APLAZADO"
+  exit 0
+fi
+
+# Si (ANTERIOR, NUEVO) ya se clasificó como reinicio aplazado para el mismo arranque del servicio y aún no
+# vence REINICIO_MINIMO, salir sin extraer el archivo ni evaluar alcance.mjs con esbuild cada 10 s.
+if [ -f "$REINICIO_APLAZADO" ]; then
+  ARRANQUE=$(systemctl show -p ActiveEnterTimestamp --value cc-publicador.service)
+  {
+    IFS= read -r APL_ANTERIOR || true
+    IFS= read -r APL_NUEVO || true
+    IFS= read -r APL_ARRANQUE || true
+    IFS= read -r APL_MODO || true
+  } < "$REINICIO_APLAZADO"
+  if [ "$APL_ANTERIOR" = "$ANTERIOR" ] && [ "$APL_NUEVO" = "$NUEVO" ] \
+    && [ -n "$ARRANQUE" ] && [ "$APL_ARRANQUE" = "$ARRANQUE" ] \
+    && { [ "$APL_MODO" = reinicio ] || [ ! -f "$RECARGA_ACTIVA" ]; } \
+    && reinicio_aplazado_vigente "$ARRANQUE"; then
+    exit 0
+  fi
+  rm -f "$REINICIO_APLAZADO"
+fi
 
 # Commits sin nada de la web: se anotan sin reiniciar. De scripts/ la web solo usa scripts/db/ y de deploy/ solo
 # deploy/publicador-vps/ (los demás son unidades de otros servicios del VPS); las pruebas
@@ -89,9 +120,12 @@ fi
 # Reinicio. Cada uno repinta el sitio entero (unos 6 min de CPU compartida con nginx) y corta el sitio base en
 # curso: varios seguidos dejaban la web lenta durante horas (12-12-2026). Tras un arranque se esperan
 # REINICIO_MINIMO segundos; los commits que lleguen entretanto se despliegan juntos en la primera vuelta posterior.
-REINICIO_MINIMO=900
 ARRANQUE=$(systemctl show -p ActiveEnterTimestamp --value cc-publicador.service)
-if [ -n "$ARRANQUE" ] && [ $(( $(date +%s) - $(date -d "$ARRANQUE" +%s) )) -lt "$REINICIO_MINIMO" ]; then
+if reinicio_aplazado_vigente "$ARRANQUE"; then
+  if [ "$MODO" = reinicio ] || [ ! -f "$RECARGA_ACTIVA" ]; then
+    printf '%s\n%s\n%s\n%s\n' "$ANTERIOR" "$NUEVO" "$ARRANQUE" "$MODO" > "$REINICIO_APLAZADO.tmp"
+    mv -f "$REINICIO_APLAZADO.tmp" "$REINICIO_APLAZADO"
+  fi
   paso "Reinicio de $NUEVO aplazado: el servicio arrancó a las $ARRANQUE"
   exit 0
 fi

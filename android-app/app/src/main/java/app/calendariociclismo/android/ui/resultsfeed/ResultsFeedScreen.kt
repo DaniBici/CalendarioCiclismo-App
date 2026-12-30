@@ -17,9 +17,8 @@ import app.calendariociclismo.android.ui.cyclocross.cxTitle
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
+import app.calendariociclismo.android.ui.components.CCSegment
 import app.calendariociclismo.android.ui.components.CCSegmentedRow
-import app.calendariociclismo.android.ui.components.CCSegmentedShape
-import app.calendariociclismo.android.ui.components.ccSegmentedColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -85,12 +84,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import app.calendariociclismo.android.ui.components.FemaleBadge
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -118,6 +117,7 @@ import app.calendariociclismo.android.ui.components.RouteLoadingView
 import app.calendariociclismo.android.ui.components.stageTypeAnnotated
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
+import app.calendariociclismo.android.ui.adaptive.StrictAdaptiveGridRow
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.rememberApp
@@ -253,9 +253,19 @@ private fun rankingView(state: RankingState.Ready, period: RankingPeriod, gender
  * construcción y orden de las entradas vive en `ResultsFeedLogic` (testeada);
  * aquí solo carga + render.
  */
+/** Petición puntual para abrir la pestaña Resultados en una sección concreta. */
+data class ResultsSectionRequest(
+    val section: ResultsSection,
+    val nonce: Long = System.nanoTime(),
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ResultsFeedScreen(navController: NavController) {
+fun ResultsFeedScreen(
+    navController: NavController,
+    requestedSection: ResultsSectionRequest? = null,
+    onConsumeRequestedSection: () -> Unit = {},
+) {
     val app = rememberApp()
     val haptic = rememberHaptics()
     val context = LocalContext.current
@@ -275,8 +285,17 @@ fun ResultsFeedScreen(navController: NavController) {
     // Pestañas según la fecha ([ResultsSections]); se reevalúan al volver a
     // primer plano, como la disponibilidad de Hoy en la barra.
     var sectionsLayout by remember { mutableStateOf(ResultsSections.layout()) }
-    var chosenSection by rememberSaveable { mutableStateOf<ResultsSection?>(null) }
-    val activeSection = chosenSection?.takeIf { it in sectionsLayout.sections } ?: sectionsLayout.initial
+    var chosenSection by rememberSaveable { mutableStateOf<ResultsSection?>(requestedSection?.section) }
+    val activeSection = (requestedSection?.section ?: chosenSection)
+        ?.takeIf { it in sectionsLayout.sections }
+        ?: sectionsLayout.initial
+
+    LaunchedEffect(requestedSection) {
+        val req = requestedSection ?: return@LaunchedEffect
+        sectionsLayout = ResultsSections.layout()
+        if (req.section in sectionsLayout.sections) chosenSection = req.section
+        onConsumeRequestedSection()
+    }
     // Pestaña Ciclocross: meses de la temporada en curso con la caché de
     // CyclocrossRepository.
     val cxState = remember { CyclocrossAgendaState(app.cxRepository, seasonWide = true) }
@@ -294,6 +313,7 @@ fun ResultsFeedScreen(navController: NavController) {
     // Victorias por temporada, según se piden; las cargadas siguen a la vista.
     val winRows = remember { mutableStateMapOf<Int, List<SeasonWinRankingRow>>() }
     var winsSeason by rememberSaveable { mutableStateOf(SeasonWinRankingLogic.SEASONS.first()) }
+    var winsSeasonChosen by rememberSaveable { mutableStateOf(false) }
     var winsEntity by rememberSaveable { mutableStateOf("rider") }
     var winsFailed by remember { mutableStateOf(false) }
     var winsRefreshing by remember { mutableStateOf(false) }
@@ -395,7 +415,14 @@ fun ResultsFeedScreen(navController: NavController) {
     suspend fun reloadWins(season: Int = winsSeason) {
         winsFailed = false
         try {
-            winRows[season] = app.repository.loadSeasonWinRanking(season)
+            val loaded = app.repository.loadSeasonWinRanking(season)
+            winRows[season] = loaded
+            if (!winsSeasonChosen) {
+                val fallback = SeasonWinRankingLogic.fallbackSeason(season, loaded)
+                if (fallback != null) {
+                    winsSeason = fallback
+                }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -625,6 +652,7 @@ fun ResultsFeedScreen(navController: NavController) {
                                     },
                                     onSeasonSelect = {
                                         haptic(Haptics.Event.Selection)
+                                        winsSeasonChosen = true
                                         winsSeason = it
                                     },
                                     onRetry = { winsRefreshing = true },
@@ -704,16 +732,20 @@ private fun ResultsSectionSelector(
     CCSegmentedRow(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
     ) {
-        options.forEachIndexed { index, (section, label) ->
-            SegmentedButton(
-                colors = ccSegmentedColors(),
+        options.forEach { (section, label) ->
+            CCSegment(
                 selected = active == section,
                 onClick = { if (active != section) onSelect(section) },
-                shape = CCSegmentedShape,
-                icon = {},
-                contentPadding = PaddingValues(horizontal = 2.dp),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
             ) {
-                Text(label, style = CCText.S13, maxLines = 1)
+                Text(
+                    label,
+                    style = CCText.S14,
+                    fontWeight = if (active == section) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -763,20 +795,22 @@ private fun UciRankingTag(text: String, style: UciRankingKeyStyle?, modifier: Mo
 }
 
 /** Control segmentado a su ancho; con poco margen, para que quepan dos por fila en el móvil. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun <T> RankingSegments(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     CCSegmentedRow {
         options.forEach { (value, label) ->
-            SegmentedButton(
-                colors = ccSegmentedColors(),
+            CCSegment(
                 selected = selected == value,
                 onClick = { if (selected != value) onSelect(value) },
-                shape = CCSegmentedShape,
-                icon = {},
-                contentPadding = PaddingValues(0.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                Text(label, style = CCText.S13, maxLines = 1)
+                Text(
+                    label,
+                    style = CCText.S12,
+                    fontWeight = if (selected == value) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }
@@ -819,8 +853,8 @@ private fun UciRankingContent(
                 // si cabe y, si no, debajo (como la web).
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     RankingSegments(
                         options = listOf(
@@ -908,13 +942,13 @@ private fun UciRankingKeyPanel(view: UciRankingView, modifier: Modifier) {
                     UciRankingTag(item.label, item.style)
                     Text(
                         text = item.text,
-                        style = CCText.S13,
+                        style = CCText.S12,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             view.keyNote?.let { note ->
-                Text(text = note, style = CCText.S13, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = note, style = CCText.S12, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -1054,23 +1088,17 @@ private fun FeedList(
                         val entry = row.items.first()
                         FeedEntryRow(entry = entry, onClick = { onEntryTap(entry) })
                     } else {
-                        // Misma altura para las tarjetas de la fila: la fila
-                        // toma el alto de la más alta.
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            row.items.forEach { entry ->
-                                Box(Modifier.weight(1f).fillMaxHeight()) {
-                                    FeedEntryRow(
-                                        entry = entry,
-                                        onClick = { onEntryTap(entry) },
-                                        modifier = Modifier.fillMaxHeight(),
-                                    )
-                                }
-                            }
-                            repeat(columns - row.items.size) { Spacer(Modifier.weight(1f)) }
+                        // Fila estricta de 2 cols (tope 50 % + misma altura por fila).
+                        StrictAdaptiveGridRow(
+                            items = row.items,
+                            columns = columns,
+                            horizontalSpacing = 8.dp,
+                        ) { entry, itemModifier ->
+                            FeedEntryRow(
+                                entry = entry,
+                                onClick = { onEntryTap(entry) },
+                                modifier = itemModifier,
+                            )
                         }
                     }
                 }
@@ -1085,6 +1113,11 @@ private fun FeedList(
                             onClick = onLoadMore,
                             enabled = !loadingMore,
                             shape = RoundedCornerShape(CCRadius.Control),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
                             modifier = Modifier.semantics {
                                 if (loadingMore) contentDescription = LocaleHolder.t("Cargando más resultados", "Loading more results")
                             },
@@ -1138,8 +1171,8 @@ private fun FeedEntryRow(
         // Nombre con el peso de los títulos de Hoy (16 seminegrita), en una
         // línea con puntos suspensivos; el símbolo femenino queda visible.
         Row(
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 text = race.localizedName,
@@ -1150,11 +1183,7 @@ private fun FeedEntryRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (RaceLogic.shouldShowFemaleIndicator(race)) {
-                Text(
-                    text = "♀",
-                    style = CCText.S12,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                FemaleBadge()
             }
         }
 
@@ -1162,7 +1191,7 @@ private fun FeedEntryRow(
             // Las generales finales solo llevan su etiqueta (sin datos de etapa).
             Text(
                 text = stringResource(R.string.results_feed_gc_final),
-                style = CCText.S13,
+                style = CCText.S12,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1181,7 +1210,7 @@ private fun FeedEntryRow(
                 Text(
                     text = subtitle,
                     inlineContent = metaSeparatorContent(),
-                    style = CCText.S13,
+                    style = CCText.S14,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1207,7 +1236,7 @@ private fun FeedEntryRow(
                     text = feedTeamLine(
                         entry.winner, entry.winnerTeam, MaterialTheme.colorScheme.onSurfaceVariant, tie = entry.winnerTie,
                     ),
-                    style = CCText.S13,
+                    style = CCText.S14,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1248,7 +1277,7 @@ private fun FeedEntryRow(
 internal fun FeedDayHeader(date: String, isFirst: Boolean) {
     Text(
         text = DateFormatting.formatDateLongContent(date),
-        style = CCText.S13,
+        style = CCText.S12,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
@@ -1295,8 +1324,9 @@ internal fun FeedRowFrame(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
+                val flagSolo = !logoPlaceholder && logoUrl.isNullOrBlank()
                 RaceLogo(url = logoUrl, size = 36.dp, placeholder = logoPlaceholder)
-                if (flagCountryCode != null) CountryFlag(countryCode = flagCountryCode, outlined = true)
+                if (flagCountryCode != null) CountryFlag(countryCode = flagCountryCode, height = if (flagSolo) 21.dp else 15.dp, outlined = true)
             }
 
             Column(

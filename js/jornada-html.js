@@ -9,14 +9,12 @@
 
 import { esc } from './shared/html.js';
 import { formatTimeUser, timeWithDay } from './shared/times.js';
-import { stageTypesHtml, rdLocation } from './shared/stage-labels.js';
 import { broadcastRegionBadgeLabel, filterBroadcastsByRegion } from './shared/broadcast-region.js';
 import { enBase } from './shared/urls.js';
 import { stageResultsLink, raceSideStageList } from './shared/stage-lists.js';
 import { buildActionButtons } from './shared/action-buttons.js';
-import { buildRaceHero, raceLayoutHtml } from './shared/race-header.js';
+import { buildRaceHero, raceHeadcardRouteHtml, raceLayoutHtml } from './shared/race-header.js';
 import { stageScheduleHtml } from './stage/schedule-html.js';
-import { fixedDecimal } from './fixed-number.js';
 import { t, getLang } from './i18n.js';
 import { getBroadcastEmbed } from './broadcast-embed.js';
 import { shouldShowBroadcastNote } from './broadcast-priority.js';
@@ -109,61 +107,7 @@ export function jornadaHtml(rd, race, broadcasts, assets, siblings = [], hasStar
   // lugares, datos y tipo, y la tira de acciones (como `RaceDayHeading` en las apps).
   let cardHtml = '';
   if (hasRecorrido || hasHorarios) {
-    // SVG flecha vertical compartida
-    const arrowSvg = `<svg class="route-arrow" viewBox="0 0 14 22" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><line x1="7" y1="0" x2="7" y2="17" stroke-width="1.5" stroke-linecap="round"/><polyline points="3,13 7,19 11,13" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
-
-    // — Bloque 1: RECORRIDO —
-    const sameLocation = rd.startLocation && (!rd.finishLocation || rd.startLocation === rd.finishLocation);
-    let recorridoHtml = '';
-    if (rd.startLocation) {
-      if (sameLocation) {
-        recorridoHtml = `<div class="route-block__place route-block__place--solo">${rdLocation(rd, 'startLocation')}</div>
-          <div class="route-block__note">${t('search.startAndFinish')}</div>`;
-      } else {
-        recorridoHtml = `<div class="route-block__place">${rdLocation(rd, 'startLocation')}</div>
-          ${arrowSvg}
-          <div class="route-block__place">${rdLocation(rd, 'finishLocation') || '-'}</div>`;
-      }
-    } else {
-      recorridoHtml = `<div class="route-block__note route-block__note--empty">${t('stage.noData')}</div>`;
-    }
-
-    // — Bloque 2: DISTANCIA Y TIPO —
-    const kmFormatted = rd.distanceKm
-      ? fixedDecimal(rd.distanceKm, { lang: _isEn ? 'en' : 'es' })
-      : null;
-    const kmHtml = kmFormatted
-      ? `<div class="route-block__km">${kmFormatted}${_isEn ? 'km' : ' km'}</div>`
-      : `<div class="route-block__km route-block__km--empty">-</div>`;
-    const _elevGain = rd.elevationProfile?.elevationGain;
-    const elevHtml = _elevGain != null
-      ? `<div class="route-block__elev">+${String(Math.round(_elevGain / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, _isEn ? ',' : '.')} m</div>`
-      : '';
-    const tipoHtml = rd.primaryType
-      ? `<div class="route-block__type">${stageTypesHtml(rd.primaryType, rd.secondaryType, race.countryCode)}</div>`
-      : '';
-
-    // Lugares y datos van en la tarjeta de cabecera, antes de la tira de
-    // documentos; el horario, en su propia tarjeta en la columna principal.
-    // Icono de lugar delante del recorrido, como la ficha CX y las apps; en
-    // móvil no se muestra (css/app.css).
-    const pinSvg = '<svg class="route-block__pin" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
-    cardHtml = `<div class="race-headcard__route">
-        <div class="route-grid__block">
-          <div class="route-grid__title">${t('stage.route')}</div>
-          <div class="route-grid__body route-grid__body--route">
-            ${rd.startLocation ? pinSvg : ''}${recorridoHtml}
-          </div>
-        </div>
-        <div class="route-grid__block route-grid__block--type">
-          <div class="route-grid__title">${t('stage.distanceAndType')}</div>
-          <div class="route-grid__body">
-            ${kmHtml}
-            ${elevHtml}
-            ${tipoHtml}
-          </div>
-        </div>
-      </div>${assetsHtml}`;
+    cardHtml = raceHeadcardRouteHtml(rd, race, { showEmptyRoute: true, showEmptyKm: true }) + assetsHtml;
     html += stageScheduleHtml(rd, race, { timeZoneLabel, emptyNote: true });
   } // fin bloque unificado
 

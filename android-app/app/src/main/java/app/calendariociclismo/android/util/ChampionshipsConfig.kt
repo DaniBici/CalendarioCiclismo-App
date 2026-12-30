@@ -103,6 +103,17 @@ object ChampionshipsConfig {
         "KE", "CI", "SX", "CW", "GY", "TZ", "BH", "SY", "CD", "IQ", "SA",
     )
 
+    /** Orden de países para Campeonatos Nacionales de ciclocross: España
+     *  primero y el resto según el Men Elite Nation Cyclo-cross UCI Ranking
+     *  vigente (22-dic-2026). Espejo de `CAMP.CX_COUNTRY_ORDER`. */
+    val CX_COUNTRY_ORDER: List<String> = listOf(
+        "ES",
+        "BE", "NL", "FR", "IT", "GB", "CZ", "CH", "US", "PL", "CA",
+        "DK", "HU", "SK", "DE", "JP", "SE", "LU", "PT", "ET", "NZ",
+        "IE", "LT", "NO", "RO", "AU", "AT", "EE", "SI", "LV", "AL",
+        "FI", "GR", "CL", "IS", "HR", "CR", "UA",
+    )
+
     /** 8 eventos en orden fijo de columna. `labelRes` se resuelve con stringResource. */
     enum class Slot(val key: String, val labelRes: Int) {
         LINEA_MASC("linea_masc", R.string.champ_slot_linea_masc),
@@ -165,6 +176,15 @@ object ChampionshipsConfig {
     /** Índice de país; los ausentes van al final (mismo criterio que la rejilla). */
     fun countryIndex(countryCode: String?): Int =
         COUNTRY_INDEX[(countryCode ?: "").uppercase()] ?: COUNTRY_ORDER.size
+
+    private val CX_COUNTRY_INDEX: Map<String, Int> =
+        CX_COUNTRY_ORDER.withIndex().associate { (i, cc) -> cc to i }
+
+    /** Índice de país en ciclocross (España + ránking UCI CX); los ausentes van al final. */
+    fun cxCountryIndex(countryCode: String?): Int {
+        val base = (countryCode ?: "").substringBefore('-').uppercase()
+        return CX_COUNTRY_INDEX[base] ?: CX_COUNTRY_ORDER.size
+    }
 
     /** Prioridad de slot dentro de un país: línea primero (todas), luego CRI;
      *  dentro de cada bloque elite masc → elite fem → sub23 masc → sub23 fem. */

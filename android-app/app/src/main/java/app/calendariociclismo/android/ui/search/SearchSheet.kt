@@ -52,6 +52,7 @@ import app.calendariociclismo.android.data.model.CxRace
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.components.metaSeparated
+import app.calendariociclismo.android.ui.components.FemaleBadge
 import app.calendariociclismo.android.ui.components.metaSeparatorContent
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.rememberApp
@@ -103,8 +104,12 @@ fun SearchSheet(navController: NavController, onDismiss: () -> Unit) {
         load = try {
             // Corredores del directorio de Equipos y Corredores (sin él, el buscador sigue sin ellos).
             val directory = try { app.teamsRepository.loadDirectory() } catch (error: kotlinx.coroutines.CancellationException) { throw error } catch (_: Exception) { null }
+            val cxDirectory = try { app.cxRiderRepository.loadDirectory() } catch (error: kotlinx.coroutines.CancellationException) { throw error } catch (_: Exception) { null }
+            val roadRiders = directory?.let(app.teamsRepository::searchRiders).orEmpty()
+            val roadIds = roadRiders.mapTo(HashSet()) { it.riderId }
+            val cxRiders = cxDirectory?.let { app.cxRiderRepository.searchRiders(it, roadIds) }.orEmpty()
             val source = app.repository.searchSource(todayKey)
-                .copy(riders = directory?.let(app.teamsRepository::searchRiders).orEmpty())
+                .copy(riders = roadRiders + cxRiders)
             SearchLoad.Ready(SearchLogic.entries(source) { CxPresentation.isHidden(it) })
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
@@ -216,7 +221,10 @@ private fun open(
     val route = when (entry.kind) {
         // Equipo con ficha → su ficha; si no, su vista de Fichajes.
         SearchLogic.Kind.TEAM -> links.teamRoute(entry.team!!.teamId) ?: Routes.transfersTeam(entry.team.teamId)
-        SearchLogic.Kind.RIDER -> Routes.rider(entry.rider!!.riderId)
+        SearchLogic.Kind.RIDER -> {
+            val r = entry.rider!!
+            if (r.isCx) Routes.cxRider(r.riderId) else Routes.rider(r.riderId)
+        }
         SearchLogic.Kind.CX -> Routes.cxRace(entry.cx!!.id, title = cxName(entry.cx))
         SearchLogic.Kind.STAGE, SearchLogic.Kind.RACE -> {
             val race = entry.race!!
@@ -327,7 +335,7 @@ private fun SearchRow(result: SearchLogic.Result, onClick: () -> Unit) {
             val from = if (day != null && result.score == 2) day.localizedStartLocation else null
             val to = if (day != null && result.score == 2) day.localizedFinishLocation else null
             val place = if (!from.isNullOrBlank() && !to.isNullOrBlank() && from != to) "$from › $to" else from ?: to
-            name = race!!.localizedName + if (RaceLogic.shouldShowFemaleIndicator(race)) " ♀" else ""
+            name = race!!.localizedName
             val startlistLabel = when {
                 !entry.startlistOnly -> null
                 race.startlistProvisional -> LocaleHolder.t("Lista provisional de inscritos", "Provisional startlist")
@@ -373,20 +381,28 @@ private fun SearchRow(result: SearchLogic.Result, onClick: () -> Unit) {
                 }
             }
         }
+        val showFemale = entry.kind == SearchLogic.Kind.RACE && RaceLogic.shouldShowFemaleIndicator(race)
         val largeFont = LocalDensity.current.fontScale >= 1.3f
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                style = CCText.S16,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (largeFont) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = name,
+                    style = CCText.S16,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (largeFont) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (showFemale) FemaleBadge()
+            }
             Text(
                 text = metaSeparated(sub.joinToString(" · ")),
                 inlineContent = metaSeparatorContent(),
-                style = CCText.S13,
+                style = CCText.S12,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (largeFont) 2 else 1,
                 overflow = TextOverflow.Ellipsis,

@@ -155,11 +155,13 @@ Espejo de `css/app.css` desde el rediseño de octubre de 2026 (rama
 - Radios: 4 para controles y etiquetas, 8 para superficies; círculos solo en
   elementos circulares. iOS `AppTheme.Radius.control`/`.surface`; Android
   `CCRadius.Control`/`.Surface`.
-- Tipografía de siete tamaños (12, 13, 14, 16, 20, 28, 36). iOS
+- Tipografía solo de pares de seis tamaños (12, 14, 16, 20, 28, 36). iOS
   `.ccFont(.s12…)` con Dynamic Type; Android `CCText.S12…` y la `Typography`
   de Material 3 remapeada a la escala. Sin mayúsculas forzadas ni tracking.
-  Jerarquía: título de pantalla 20 negrita, panel 16 seminegrita, rótulo de
-  fecha o grupo 13 seminegrita gris, filas 14.
+  Jerarquía: título de pantalla/franja 20 negrita, título de tarjeta/panel 16
+  seminegrita, subtítulos de tarjeta, cabeceras de día, horas CX, filas y
+  controles de barra 14, chips de tarjeta (alto mínimo 26) y etiquetas pasivas
+  (alto 20) 12 seminegrita.
 - Color solo con significado: tipo de etapa y estados (en directo verde,
   cancelada y «No TV España» rojo, sin confirmar naranja). Categoría, género y
   etiquetas de enlace en neutro: `AppTheme.neutralFill` / `neutralFill`
@@ -184,32 +186,16 @@ Flag histórico `PREMIUM_TEST_BUILD`, reutilizado para simular Amigo activo:
 - **Para reactivar:** añadir `PREMIUM_TEST_BUILD` a `SWIFT_ACTIVE_COMPILATION_CONDITIONS` del Release + bumpar `CURRENT_PROJECT_VERSION`.
 - **Para desactivar:** borrar `SWIFT_ACTIVE_COMPILATION_CONDITIONS = PREMIUM_TEST_BUILD;` del Release + bumpar.
 
-### Xcode Cloud
+### Compilación y distribución iOS en local (Mac)
 
-- **Workflow `Default` → Start Condition:** push a `main` con filtro de ruta `/ios-app/`. Cambios fuera de `ios-app/` no disparan build.
-- **Secrets:** `Supabase.xcconfig` y `GoogleService-Info.plist` están en `.gitignore`. Se regeneran en cada build desde variables de entorno del workflow:
-  - `SUPABASE_URL` (sin `//` escapado — el script se encarga)
-  - `SUPABASE_ANON_KEY` (Secret)
-  - `GOOGLE_SERVICE_INFO_PLIST_B64` (Secret) — plist Firebase entero en base64. Generar con `base64 -i ios-app/CalendarioCiclismo/GoogleService-Info.plist`.
-- **Script pre-build:** `ios-app/ci_scripts/ci_pre_xcodebuild.sh`. Xcode Cloud lo ejecuta automáticamente.
-- El formato xcconfig trata `//` como comentario; el script escapa con `$()` para que `https://…` sobreviva.
-- **Archivos `.swift` nuevos:** Xcode Cloud compila del `.pbxproj` commiteado (no regenera con XcodeGen). Al añadir un `.swift` nuevo hay que registrarlo en el `.pbxproj` — corriendo `./setup.sh` (XcodeGen) y commiteando el resultado, o añadiendo a mano sus 4 entradas (PBXBuildFile + PBXFileReference + grupo + fase Sources) para los targets correspondientes.
+El 2026-12-29 se retiró de forma definitiva el workflow de Xcode Cloud y se eliminó `ios-app/ci_scripts/`: las compilaciones, archives y subidas a App Store Connect y TestFlight se hacen siempre en local desde el Mac (más rápidas y sin límite de cuota mensual).
+
+- **Secrets locales (`.gitignore`):** `ios-app/Config/Supabase.xcconfig` (`SUPABASE_URL` con `$()` para evitar que `//` se trate como comentario, y `SUPABASE_ANON_KEY`) y `ios-app/CalendarioCiclismo/GoogleService-Info.plist`. En el worktree `trabajo` se enlazan simbólicamente al checkout principal.
+- **Logos empaquetados:** `ios-app/CalendarioCiclismo/BundledLogos/` se actualiza en local con `node scripts/fetch-logos.mjs` antes de archivar.
+- **Archivos `.swift` nuevos:** registrarlos en el `.pbxproj` corriendo `./setup.sh` (XcodeGen) y commiteando el resultado, o añadiendo a mano sus 4 entradas (`PBXBuildFile` + `PBXFileReference` + grupo + fase `Sources`) para los targets correspondientes.
 - **Scheme manual:** `setup.sh`/XcodeGen no declara en `project.yml` el scheme manual `CalendarioAnalytics.xcscheme`; cada regeneración lo borra. Restaurarlo desde `origin/main` tras cada `setup.sh` y vigilar en futuras regeneraciones.
-- **Versión de release:** `ios-app/project.yml` es la fuente de verdad que el pre-build de Xcode Cloud aplica sobre el `.pbxproj`. Un bump debe actualizar `MARKETING_VERSION` y `CURRENT_PROJECT_VERSION` tanto en `project.yml` (base + target principal) como en el proyecto generado; cambiar solo el `.pbxproj` se revierte en Cloud.
-- **Contador de Xcode Cloud:** comprobarlo antes de cada incremento de `CURRENT_PROJECT_VERSION`; el último valor registrado está en los [registros históricos de las apps](../informes/apps-registros-historicos.md).
-- **SDK para el iPhone Duo:** las builds de iOS que se distribuyen deben compilarse en local con Xcode 27.1 RC o con el Xcode oficial que incluya el SDK de iOS 27.1. Con un SDK anterior (27.0) el iPhone Duo no usa la pantalla interior completa y la app no puede entrar en ese dispositivo. Si Xcode Cloud no ofrece el SDK 27.1, archivar y subir en local (como las 1455 a 1463) en lugar de depender de la compilación de Cloud. Desde el 2026-10-29 Xcode Cloud compila con Xcode 27.1 (27A9275): la build 1526 de 5.1.4 salió de Cloud con esa versión y pasó a las pruebas internas de TestFlight. Comprobar la versión en la información general de la build (App Store Connect → Xcode Cloud → Compilaciones).
-
-#### Script post-build — reporte de errores en GitHub
-
-`ios-app/ci_scripts/ci_post_xcodebuild.sh` — se ejecuta tras cada build, incluso si falla. Extrae errores del `.xcresult` y los publica como comentario en GitHub (en el PR si hay `CI_PULL_REQUEST_NUMBER`, o en el commit).
-
-**Prerequisito:** añadir en App Store Connect → Xcode Cloud → workflow Default → Environment Variables el secret `GITHUB_TOKEN` (PAT con `repo:write`).
-
-**Cuando hay un fallo:** buscar el comentario `❌ Xcode Cloud — Build fallido` en el commit de `main`. Contiene ruta del archivo + mensaje de error exacto — usar directamente sin reproducir el build.
-
-**Resultado en GitHub:** cada build publica en el commit el check `CalendarioCiclismo | Calendario Ciclismo | Archive - iOS` (app `xcode-cloud`). Un fallo de compilación queda como `action_required`, con los errores en `output.text` (`gh api repos/DaniBici/calendario-ciclismo/commits/<sha>/check-runs`), y no llega a TestFlight. Tras integrar un cambio en `ios-app/`, comprobar ese check: en las builds fallidas del 2026-10-23 (`252b2a2` y `064b417`) no se publicó el comentario del script.
-
-**Variables Xcode Cloud usadas:** `CI_XCODEBUILD_EXIT_CODE`, `CI_COMMIT`, `CI_BRANCH`, `CI_BUILD_NUMBER`, `CI_PULL_REQUEST_NUMBER`, `CI_DERIVED_DATA_PATH`.
+- **Versión y compilación:** mantener `MARKETING_VERSION` y `CURRENT_PROJECT_VERSION` sincronizados en `ios-app/project.yml` (base + target principal) y en `ios-app/CalendarioCiclismo.xcodeproj/project.pbxproj`, subiendo `CURRENT_PROJECT_VERSION` por encima de la última build subida a App Store Connect. Al exportar con `xcodebuild -exportArchive`, usar `manageAppVersionAndBuildNumber = false` para conservar ese número exacto.
+- **SDK para el iPhone Duo:** las builds de iOS que se distribuyen deben compilarse con Xcode 27.1 o posterior (SDK de iOS 27.1+; actualmente Xcode 27.3 en el Mac). Con un SDK anterior (27.0) el iPhone Duo no usa la pantalla interior completa y la app no puede entrar en ese dispositivo. Procedimiento completo de archive y subida en `docs/runbooks/ios-release.md`.
 
 ### Peso del bundle
 
@@ -254,7 +240,7 @@ Archivo: `ios-app/CalendarioCiclismo.xcodeproj/project.pbxproj`. Actualizar los 
 - **Barra de pestañas abajo:** en ancho regular iPadOS sube la barra de `TabView` a la cabecera. `ContentView` pasa `.compact` al `TabView` para dibujarla abajo, como en el iPhone, y devuelve la size class real a cada pestaña (`windowSizeClass`). Una pestaña nueva debe llevar `.windowSizeClass(horizontalSizeClass)`; sin él, sus vistas se ven como en el iPhone.
 - **Cabecera:** en ancho regular, la firma completa («Calendario Ciclismo») acompaña al conmutador «CX | Ruta». En iPad la barra coloca el elemento sin cápsula a 10 pt del borde; `CCHeaderMarkView` añade 6 pt para alinearlo con el contenido (16 pt).
 - **Anchos máximos:** `headerStripMaxWidth` (640 pt, cintillo y selector de días de Hoy y de Ciclocross, centrados; Android `HEADER_STRIP_MAX_DP` en el cintillo), `readingWidth` (680 pt, Ajustes) y `onboardingWidth` (520 pt, pasos y botón de la bienvenida; el perfil de la cabecera va a todo el ancho).
-- **Pantallas:** Competición reparte las jornadas en dos columnas (`feedColumns`), como la web desde 761 px. La página de torneo de Ciclocross reparte los días (fecha y pruebas, en una columna) de dos en dos con el mismo umbral, como `.cx-tournament-list` de la web; Android aplica la misma regla. La pestaña Vídeos de la ficha CX (`videoColumns`) coloca los vídeos de dos en dos con `feedColumns` y de tres en tres en un contenedor apaisado (más ancho que alto) con al menos 804 pt de contenido, tres tarjetas de 260 pt (Android: 900 dp de ventana): iPad, tablets y pantalla interior del iPhone Duo, dos en vertical y tres en horizontal. En el Duo, 669 pt en vertical y 951 pt en horizontal; el umbral deja unos 115 pt para márgenes de seguridad laterales. Resultados muestra el feed en dos columnas a todo el ancho. Perfil, como `perfil.html`, pone el perfil en la columna principal y Puntos clave en una lateral de 330 pt con `usesWideDetail` (en una columna, Puertos y Otros puntos); Android igual en tablets. Calendario alterna Temporada y Mes como en el iPhone y la web: sin Temporada y Agenda en paralelo desde el 2026-12-08 (decisión de Dani), también en Android. Fichajes usa tarjetas de equipo de al menos 200 pt en ancho regular, con el nombre completo sin truncar; las filas de Fichajes y Renovaciones siguen en una línea con puntos suspensivos. En el mapa del recorrido, Puntos clave pasa de la hoja con alturas (que en iPad sería un formulario modal sobre el mapa) a un inspector lateral (`inspector`). QuickLook, Safari, el mapa CX ampliado y los inscritos de Competición se presentan con `.presentationSizing(.page)`.
+- **Pantallas:** Competición reparte las jornadas en dos columnas (`feedColumns`), como la web desde 761 px. La página de torneo de Ciclocross reparte los días (fecha y pruebas, en una columna) de dos en dos con el mismo umbral, como `.cx-tournament-list` de la web; Android aplica la misma regla. La pestaña Vídeos de la ficha CX usa el mismo acordeón que la web (`StageVideoList`, primero abierto y Revive al final) junto a la columna lateral de contexto (Mapa y Horarios sin categoría resaltada, `usesContextColumn`: 280 pt/dp en tablet vertical desde 740 pt en iOS / 760 dp en Android y 320 pt/dp desde 1100 en horizontal, espejo de `.res-layout--context` desde 761 px en la web). Resultados muestra el feed en dos columnas a todo el ancho. Perfil, como `perfil.html`, pone el perfil en la columna principal y Puntos clave en una lateral de 330 pt con `usesWideDetail` (en una columna, Puertos y Otros puntos); Android igual en tablets. Calendario alterna Temporada y Mes como en el iPhone y la web: sin Temporada y Agenda en paralelo desde el 2026-12-08 (decisión de Dani), también en Android. Fichajes usa tarjetas de equipo de al menos 200 pt en ancho regular, con el nombre completo sin truncar; las filas de Fichajes y Renovaciones siguen en una línea con puntos suspensivos. En el mapa del recorrido, Puntos clave pasa de la hoja con alturas (que en iPad sería un formulario modal sobre el mapa) a un inspector lateral (`inspector`). QuickLook, Safari, el mapa CX ampliado y los inscritos de Competición se presentan con `.presentationSizing(.page)`.
 - **Lista y detalle:** Resultados y Fichajes no la usan desde el 2026-12-08 (decisión de Dani): en ancho regular, igual que la web en tableta, `ContentView` pone `ResultsFeedView` y `TransfersView` en la pila del iPhone y cada pantalla aplica su diseño ancho. Resultados reparte el feed en dos columnas (`feedColumns`) y abre la clasificación o la ficha CX como página; el ránking UCI ocupa la misma pila. Fichajes pone los paneles de Fichajes y Renovaciones en paralelo y la rejilla de equipos por división, y abre el equipo como página, también desde un enlace (`transfersTeamId`). Android hace lo mismo en tablets y plegables (`ResultsFeedScreen`, `TransfersScreen`); el enlace a un equipo (`DeepLink.Team`) deja el id en `TransfersDeepLink` y `TransfersScreen` empuja la ruta `transfers_team/<id>`. Solo Vídeos conserva columna lateral y detalle (`VideosSplitView`; Android: `AdaptiveLayoutPolicy.usesFeedListDetail`). Clasificaciones y fichas deciden su diseño ancho por el ancho real (`twoColumnThreshold`, `usesWideDetail`), no solo por la size class. Historia: la lista y detalle entró el 2026-11-06 (`b64ee9a22bb`) y se retiró el 2026-12-08.
 - **Widget:** `systemExtraLarge` (solo pantalla de inicio del iPad) muestra la lista del grande en dos columnas, hasta 14 filas.
 

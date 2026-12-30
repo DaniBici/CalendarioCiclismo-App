@@ -20,6 +20,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
+import app.calendariociclismo.android.data.model.CxRiderDirectory
 import app.calendariociclismo.android.data.model.TeamsDirectory
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.rememberApp
@@ -34,6 +35,7 @@ import app.calendariociclismo.android.ui.theme.CCRadius
 @Stable
 class TeamsLinks internal constructor(
     private val directory: TeamsDirectory?,
+    private val cxDirectory: CxRiderDirectory? = null,
     private val navigate: (String) -> Unit = {},
 ) {
     private val riderIds: Set<String> = directory?.riders?.mapTo(HashSet()) { it.riderId }.orEmpty()
@@ -41,6 +43,7 @@ class TeamsLinks internal constructor(
     private val specialEditions: Map<String, String> = directory?.specialEditions.orEmpty()
 
     fun hasRider(riderId: String?): Boolean = !riderId.isNullOrEmpty() && riderId in riderIds
+    fun hasCxRider(riderId: String?): Boolean = cxDirectory?.hasRider(riderId) == true
 
     /** Equipo con ficha de [teamId]; null si no tiene. */
     fun pageTeamId(teamId: String?): String? {
@@ -51,16 +54,21 @@ class TeamsLinks internal constructor(
 
     fun riderRoute(riderId: String?): String? = riderId?.takeIf(::hasRider)?.let(Routes::rider)
 
+    fun cxRiderRoute(riderId: String?): String? = riderId?.takeIf(::hasCxRider)?.let(Routes::cxRider)
+
     fun teamRoute(teamId: String?): String? = pageTeamId(teamId)?.let(Routes::team)
 
     /** Abre la ficha del corredor; false si no tiene. */
     fun openRider(riderId: String?): Boolean = riderRoute(riderId)?.also(navigate) != null
 
+    /** Abre la ficha CX del corredor; false si no tiene. */
+    fun openCxRider(riderId: String?): Boolean = cxRiderRoute(riderId)?.also(navigate) != null
+
     /** Abre la ficha del equipo; false si no tiene. */
     fun openTeam(teamId: String?): Boolean = teamRoute(teamId)?.also(navigate) != null
 
     /** Los mismos enlaces, pero antes de abrir la ficha corre [before] (cerrar una hoja). */
-    fun before(before: () -> Unit): TeamsLinks = TeamsLinks(directory) { route -> before(); navigate(route) }
+    fun before(before: () -> Unit): TeamsLinks = TeamsLinks(directory, cxDirectory) { route -> before(); navigate(route) }
 
     companion object {
         val Empty = TeamsLinks(null)
@@ -73,10 +81,14 @@ val LocalTeamsLinks = compositionLocalOf { TeamsLinks.Empty }
 /** Enlaces de Equipos y Corredores; lee el directorio guardado y lo refresca si caducó. */
 @Composable
 fun rememberTeamsLinks(navigate: (String) -> Unit = {}): TeamsLinks {
-    val repository = rememberApp().teamsRepository
+    val app = rememberApp()
+    val repository = app.teamsRepository
+    val cxRepository = app.cxRiderRepository
     val directory by repository.directory.collectAsState()
+    val cxDirectory by cxRepository.directory.collectAsState()
     LaunchedEffect(repository) { runCatching { repository.loadDirectory() } }
-    return remember(directory, navigate) { TeamsLinks(directory, navigate) }
+    LaunchedEffect(cxRepository) { runCatching { cxRepository.loadDirectory() } }
+    return remember(directory, cxDirectory, navigate) { TeamsLinks(directory, cxDirectory, navigate) }
 }
 
 /**
@@ -87,6 +99,13 @@ fun Modifier.riderLink(riderId: String?, onClickLabel: String? = null): Modifier
     val links = LocalTeamsLinks.current
     if (!links.hasRider(riderId)) Modifier
     else Modifier.clip(RoundedCornerShape(CCRadius.Control)).clickable(onClickLabel = onClickLabel) { links.openRider(riderId) }
+}
+
+/** Abre la ficha CX del corredor si tiene ficha activa (`has_cx_rider_page`). */
+fun Modifier.cxRiderLink(riderId: String?, onClickLabel: String? = null): Modifier = composed {
+    val links = LocalTeamsLinks.current
+    if (!links.hasCxRider(riderId)) Modifier
+    else Modifier.clip(RoundedCornerShape(CCRadius.Control)).clickable(onClickLabel = onClickLabel) { links.openCxRider(riderId) }
 }
 
 /** El nombre del equipo abre su ficha si la tiene. */

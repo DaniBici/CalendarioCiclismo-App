@@ -79,7 +79,7 @@ class SupabaseService : CxRemote {
     private val cxAgendaColumns = "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,venueEn,tournamentId,colorHex,logoUrl,isCancelled,timezone,tvStatus," +
         "assets(type,url)," +
         "cx_tournaments(id,name,nameEn,slug,colorHex,logoUrl)," +
-        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)," +
+        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,resultsEvidence,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)," +
         "cx_broadcasts(id,raceId,category,channel,startTimeUtc,url,country,sortOrder,embeddable)," +
         "cx_videos(id,raceId,category,title,titleEn,channel,url,sortOrder)"
 
@@ -119,7 +119,7 @@ class SupabaseService : CxRemote {
     private val cxIndexColumns = "id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,venueEn,tournamentId,colorHex,logoUrl,isCancelled,timezone,tvStatus," +
         "assets(type,url)," +
         "cx_tournaments(id,name,nameEn,slug,colorHex,logoUrl)," +
-        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)," +
+        "cx_race_categories(category,startTimeUtc,dateKey,sortOrder,isCancelled,resultsStatus,resultsEvidence,startlistImportedAt,winnerName,winnerTie,durationFormat,durationRuleVersion,durationMinutes,durationRuleSourceUrl)," +
         "cx_broadcasts(id,raceId)"
 
     override suspend fun cxSeasonIndex(season: String): List<CxRace> {
@@ -1014,6 +1014,34 @@ class SupabaseService : CxRemote {
         return null
     }
 
+    // ─────────── Fichas de corredor de ciclocross ───────────
+
+    suspend fun cxSeasonRiders(season: String): List<app.calendariociclismo.android.data.model.CxRiderProfileRow> =
+        client.postgrest.rpc("cx_season_riders", buildJsonObject { put("p_season_key", JsonPrimitive(season)) }).decodeList()
+
+    suspend fun cxRiderProfile(riderId: String, season: String): app.calendariociclismo.android.data.model.CxRiderProfileRow? =
+        client.postgrest.rpc("cx_rider_profile", buildJsonObject {
+            put("p_rider_id", JsonPrimitive(riderId))
+            put("p_season_key", JsonPrimitive(season))
+        }).decodeList<app.calendariociclismo.android.data.model.CxRiderProfileRow>().firstOrNull()
+
+    suspend fun cxRiderStandings(riderId: String, season: String): List<app.calendariociclismo.android.data.model.CxRiderStandingRow> =
+        client.postgrest.rpc("cx_rider_tournament_standings", buildJsonObject {
+            put("p_rider_id", JsonPrimitive(riderId))
+            put("p_season_key", JsonPrimitive(season))
+        }).decodeList()
+
+    suspend fun cxRiderUpcoming(riderId: String): List<app.calendariociclismo.android.data.model.CxRiderUpcomingRow> =
+        client.postgrest.rpc("cx_rider_upcoming_races", buildJsonObject {
+            put("p_rider_id", JsonPrimitive(riderId))
+        }).decodeList()
+
+    suspend fun cxRiderResults(riderId: String, season: String): List<app.calendariociclismo.android.data.model.CxRiderResultRow> =
+        client.postgrest.rpc("cx_rider_season_results", buildJsonObject {
+            put("p_rider_id", JsonPrimitive(riderId))
+            put("p_season_key", JsonPrimitive(season))
+        }).decodeList()
+
     /** Caras del cintillo de Equipos, en el orden de [ids]. */
     suspend fun featuredRiders(ids: List<String>): List<app.calendariociclismo.android.data.model.FeaturedRiderRow> {
         if (ids.isEmpty()) return emptyList()
@@ -1360,7 +1388,7 @@ class SupabaseService : CxRemote {
     suspend fun raceUciRank1(stageRefs: List<String>): List<UciRank1Row> {
         if (stageRefs.isEmpty()) return emptyList()
         return client.from("race_uci_results").select(
-            columns = Columns.raw("stageRef,raceId,bib,globalRiderId,teamId,riderDisplay,irm,rankTie")
+            columns = Columns.raw("stageRef,raceId,bib,globalRiderId,teamId,sourceTeamName,riderDisplay,irm,rankTie")
         ) {
             filter {
                 eq("rank", 1)
@@ -1567,9 +1595,6 @@ class SupabaseService : CxRemote {
 
     /** Carga datos completos de un día: jornadas + carreras + emisiones + assets + elevación. */
     suspend fun loadDayComplete(dateKey: String): DayData = coroutineScope {
-        // La selección destacada solo depende de la fecha: viaja con la primera tanda.
-        // Destacados es un complemento: un fallo puntual suyo no debe tirar el día entero.
-        val featuredDeferred = async { runCatching { featuredRaces(listOf(dateKey)) }.getOrDefault(emptyList()) }
         var raceDays = raceDaysByDate(dateKey).toMutableList()
 
         val raceIds = raceDays.mapNotNull { it.raceId }.distinct()
@@ -1586,7 +1611,6 @@ class SupabaseService : CxRemote {
         val fetchedBroadcasts = broadcastsDeferred.await()
         val fetchedAssets = assetsDeferred.await()
         val fetchedElev = elevDeferred.await()
-        val featured = featuredDeferred.await()
 
         val raceMap = fetchedRaces.associateBy { it.id }
         val broadcastsByRd = fetchedBroadcasts.groupBy { it.raceDayId }
@@ -1614,7 +1638,7 @@ class SupabaseService : CxRemote {
         DayData(
             raceDays = enriched,
             raceMap = raceMap,
-            featuredRaceIds = featured.filter { it.dateKey == dateKey }.map { it.raceId }.toSet(),
+            featuredRaceIds = emptySet(),
         )
     }
 

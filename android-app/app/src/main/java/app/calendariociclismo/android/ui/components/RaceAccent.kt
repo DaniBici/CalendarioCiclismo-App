@@ -4,9 +4,10 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Color de Tour, Giro o Vuelta y el texto que va sobre él, igual en claro y en
- * oscuro (web: `--race-accent` de `css/app.css`). Lo llevan la etapa actual y la
- * pestaña activa de sus clasificaciones.
+ * Color propio de las tres Grandes Vueltas (masculino y femenino) en claro y
+ * oscuro (web: `--race-accent` de `css/app.css`). Lo llevan la etapa actual y
+ * la pestaña activa de Clasificaciones; en el resto de carreras cae a
+ * `MaterialTheme.colorScheme.brandSoft` + `accentText`.
  */
 data class RaceAccent(val fill: Color, val ink: Color) {
     companion object {

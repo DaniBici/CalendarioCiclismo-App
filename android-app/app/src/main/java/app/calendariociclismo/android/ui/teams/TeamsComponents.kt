@@ -1,6 +1,7 @@
 package app.calendariociclismo.android.ui.teams
 
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +31,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +68,8 @@ import androidx.compose.ui.unit.sp
 import app.calendariociclismo.android.data.model.TeamsCareerTeam
 import app.calendariociclismo.android.data.model.TeamsRace
 import app.calendariociclismo.android.data.model.TeamsTeam
+import app.calendariociclismo.android.data.model.TeamsUpcomingRace
+import app.calendariociclismo.android.data.model.TeamsUpcomingRider
 import app.calendariociclismo.android.data.model.TeamsWin
 import app.calendariociclismo.android.ui.components.CCCard
 import app.calendariociclismo.android.ui.components.CategoryBadge
@@ -355,7 +362,17 @@ internal fun TeamsSectionTitle(text: String, modifier: Modifier = Modifier, topP
 @Composable
 internal fun TeamsMoreButton(text: String, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
-        OutlinedButton(onClick = onClick, shape = RoundedCornerShape(CCRadius.Control)) {
+        OutlinedButton(
+            onClick = onClick,
+            shape = RoundedCornerShape(CCRadius.Control),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.heightIn(min = 36.dp),
+        ) {
             Text(text, style = CCText.S14, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -370,10 +387,10 @@ internal fun TeamsListCard(modifier: Modifier = Modifier, content: @Composable C
 }
 
 @Composable
-internal fun TeamsRowDivider(strong: Boolean = false) {
+internal fun TeamsRowDivider() {
     HorizontalDivider(
-        thickness = if (strong) 2.dp else 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (strong) 1f else 0.7f),
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
     )
 }
 
@@ -421,7 +438,6 @@ internal fun PositionText(position: Int?, irm: String?, feminine: Boolean, modif
         fontWeight = if (isIrm) FontWeight.SemiBold else if (bold) FontWeight.Bold else FontWeight.Medium,
         color = when {
             isIrm || position == null -> MaterialTheme.colorScheme.onSurfaceVariant
-            position == 1 -> MaterialTheme.colorScheme.accentText
             else -> MaterialTheme.colorScheme.onSurface
         },
         maxLines = 1,
@@ -456,7 +472,7 @@ internal fun TeamsRaceLine(
     ) {
         Text(
             text = date,
-            style = CCText.S13,
+            style = CCText.S12,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             modifier = Modifier.width(dateWidth),
@@ -490,6 +506,283 @@ internal fun TeamsRaceLine(
 internal fun UpcomingRaceLine(race: TeamsRace, onClick: (() -> Unit)?, cleanFeminine: Boolean = false) {
     TeamsRaceLine(race = race, onClick = onClick, cleanFeminine = cleanFeminine) {
         CategoryBadge(race.category, height = 20.dp)
+    }
+}
+
+/**
+ * Carrera prevista en la ficha de equipo: la fila abre la carrera directo y el
+ * botón de cabecitas despliega los corredores del equipo sin contador numérico.
+ */
+@Composable
+internal fun TeamUpcomingRaceLine(
+    race: TeamsUpcomingRace,
+    teamColors: Pair<Color, Color>?,
+    cleanFeminine: Boolean,
+    hasAnyLineup: Boolean,
+    expanded: Boolean,
+    isDesktop: Boolean,
+    hasProfile: (String) -> Boolean,
+    onOpenRace: () -> Unit,
+    onToggleLineup: () -> Unit,
+    onOpenRider: (String) -> Unit,
+    onOpenStartlist: () -> Unit,
+) {
+    val hasRiders = race.riders.isNotEmpty()
+    val hasDorsals = race.riders.any { (it.dorsal ?: 0) > 0 }
+    val hasPhotos = race.riders.any { !it.photoThumbUrl.isNullOrBlank() }
+    val date = TeamsLogic.dateRange(race.startDate, race.endDate)
+    val dateWidth = 56.dp.scaledByFont()
+    val raceName = race.displayName(cleanFeminine)
+    val openBg = if (expanded && hasRiders) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.025f)
+    } else {
+        Color.Transparent
+    }
+    Column(modifier = Modifier.fillMaxWidth().background(openBg)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(end = if (hasAnyLineup) 6.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = onOpenRace)
+                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = date,
+                    style = CCText.S12.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.width(dateWidth),
+                )
+                if (!race.isNationalChampionship) {
+                    RaceLogo(url = race.logoUrl, size = 24.dp, placeholder = true)
+                }
+                CountryFlag(countryCode = race.countryCode, height = 11.dp, outlined = true)
+                Text(
+                    text = raceName,
+                    style = CCText.S14,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = if (LocalDensity.current.fontScale >= 1.15f) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (race.isLineupConfirmed) {
+                val confirmedLabel = LocaleHolder.t("Alineación confirmada", "Confirmed lineup")
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(RoundedCornerShape(CCRadius.Control))
+                        .background(MaterialTheme.colorScheme.primary)
+                        .semantics { contentDescription = confirmedLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = CCIcons.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(11.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+            }
+            CategoryBadge(race.category, height = 20.dp)
+            if (hasAnyLineup) {
+                if (hasRiders) {
+                    val toggleLabel = if (expanded) {
+                        LocaleHolder.t("Ocultar corredores de $raceName", "Hide riders for $raceName")
+                    } else {
+                        LocaleHolder.t("Ver corredores de $raceName", "Show riders for $raceName")
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(CCRadius.Control))
+                            .clickable(role = Role.Button, onClickLabel = toggleLabel, onClick = onToggleLineup)
+                            .semantics { contentDescription = toggleLabel },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(CCRadius.Control))
+                                .background(if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = CCIcons.Users,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.size(36.dp))
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = expanded && hasRiders) {
+            val startPad = if (isDesktop) 12.dp + dateWidth + 8.dp else 12.dp
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    thickness = 1.dp,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = startPad, end = 12.dp, top = 8.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val useTwoColumns = LocalDensity.current.fontScale < 1.3f
+                    if (useTwoColumns) {
+                        val colGap = if (isDesktop) 14.dp else 10.dp
+                        race.riders.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(colGap),
+                            ) {
+                                pair.forEach { rider ->
+                                    Box(Modifier.weight(1f)) {
+                                        UpcomingLineupRiderRow(
+                                            rider = rider,
+                                            teamColors = teamColors,
+                                            showDorsal = hasDorsals,
+                                            showPhoto = hasPhotos,
+                                            compact = !isDesktop,
+                                            hasProfile = hasProfile,
+                                            onOpenRider = onOpenRider,
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    } else {
+                        race.riders.forEach { rider ->
+                            UpcomingLineupRiderRow(
+                                rider = rider,
+                                teamColors = teamColors,
+                                showDorsal = hasDorsals,
+                                showPhoto = hasPhotos,
+                                compact = false,
+                                hasProfile = hasProfile,
+                                onOpenRider = onOpenRider,
+                            )
+                        }
+                    }
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        thickness = 1.dp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (race.isLineupConfirmed) {
+                                LocaleHolder.t("Alineación confirmada", "Confirmed lineup")
+                            } else {
+                                LocaleHolder.t("Previsión provisional", "Provisional lineup")
+                            },
+                            style = CCText.S12,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(CCRadius.Control))
+                                .clickable(role = Role.Button, onClick = onOpenStartlist)
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = LocaleHolder.t("Ver inscritos", "Startlist"),
+                                style = CCText.S12,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Icon(
+                                imageVector = CCIcons.ArrowRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingLineupRiderRow(
+    rider: TeamsUpcomingRider,
+    teamColors: Pair<Color, Color>?,
+    showDorsal: Boolean,
+    showPhoto: Boolean,
+    compact: Boolean = false,
+    hasProfile: (String) -> Boolean,
+    onOpenRider: (String) -> Unit,
+) {
+    val targetId = rider.riderId?.takeIf(hasProfile)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 28.dp)
+            .then(
+                if (targetId != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(CCRadius.Control))
+                        .clickable(role = Role.Button, onClick = { onOpenRider(targetId) })
+                } else {
+                    Modifier
+                },
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
+    ) {
+        if (showDorsal) {
+            Text(
+                text = rider.dorsal?.toString().orEmpty(),
+                style = CCText.S12.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.width((if (compact) 20.dp else 24.dp).scaledByFont()),
+            )
+        }
+        if (showPhoto) {
+            RiderAvatar(
+                photoUrl = rider.photoThumbUrl,
+                initials = TeamsLogic.initials(rider.firstName, rider.lastName),
+                colors = teamColors,
+                size = 22.dp,
+            )
+        }
+        CountryFlag(countryCode = rider.countryCode, height = 11.dp, outlined = true)
+        Text(
+            text = rider.name,
+            style = CCText.S12,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -541,14 +834,14 @@ internal fun TeamsWinsSection(
                     date = TeamsLogic.numericDate(win.date),
                     dateWidth = dateColumnWidth(),
                     detail = {
-                        TeamsLogic.winDetail(win)?.let { Text(it, style = CCText.S13, color = muted, maxLines = 1) }
+                        TeamsLogic.winDetail(win)?.let { Text(it, style = CCText.S12, color = muted, maxLines = 1) }
                         if (win.kind == "stage") TeamsLogic.chronoLabel(win.timeTrial)?.let { ChronoMark(it) }
                     },
                 ) {
                     if (showsRider) {
                         Text(
                             text = win.riderLastName.orEmpty(),
-                            style = CCText.S13,
+                            style = CCText.S12,
                             color = muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -570,7 +863,7 @@ internal fun TeamsWinsSection(
 internal fun TeamsMoreToggle(expanded: Boolean, onToggle: () -> Unit) {
     Text(
         text = if (expanded) LocaleHolder.t("Menos", "Less") else LocaleHolder.t("Más", "More"),
-        style = CCText.S13,
+        style = CCText.S12,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.accentText,
         maxLines = 1,
@@ -615,14 +908,14 @@ internal fun TeamsCareerList(
                 ) {
                     Text(
                         team.years,
-                        style = CCText.S13.copy(fontFeatureSettings = "tnum"),
+                        style = CCText.S12.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         modifier = Modifier.width(48.dp.scaledByFont()).semantics { contentDescription = team.spokenYears },
                     )
                     Text(
                         team.teamName,
-                        style = CCText.S13,
+                        style = CCText.S12,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = if (LocalDensity.current.fontScale >= 1.3f) 2 else 1,
@@ -654,7 +947,15 @@ internal fun RacesPlaceholder(state: RacesState, onRetry: () -> Unit) {
         if (state == RacesState.Failed) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 TeamsEmptyLine(LocaleHolder.t("No se han podido cargar las pruebas.", "Races could not be loaded."))
-                OutlinedButton(onClick = onRetry, shape = RoundedCornerShape(CCRadius.Control)) {
+                OutlinedButton(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(CCRadius.Control),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) {
                     Text(LocaleHolder.t("Reintentar", "Retry"), style = CCText.S14, fontWeight = FontWeight.SemiBold)
                 }
             }

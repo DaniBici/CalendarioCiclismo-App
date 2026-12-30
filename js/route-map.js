@@ -24,17 +24,11 @@
 
 import { t as defaultT, getLang } from './i18n.js';
 import { SEP } from './shared/html.js';
-import { indicatorBadgeSVG } from './stage/elevation-profile.js';
+import { guideMarkerSVG } from './stage/elevation-profile.js';
 import { effectiveSummitAlt } from './stage/climb-detection.js';
 
 const SPRINT_TYPES  = new Set(['intermediate_sprint', 'bonus_sprint']);
 const TERRAIN_TYPES = new Set(['cobblestone', 'sterrato']);
-// Pin de pavé del mapa: rejilla 3 × 3 blanca sobre gris, como en iOS y Android.
-const COBBLE_MAP_PIN = '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26" class="ann-ind" aria-hidden="true">'
-  + '<circle cx="13" cy="13" r="12" fill="#b0b0b0"/>'
-  + '<g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
-  + '<rect x="7.5" y="7.5" width="11" height="11" rx="1.5"/><path d="M7.5 11.2h11M7.5 14.8h11M11.2 7.5v11M14.8 7.5v11"/></g></svg>';
-
 // Reparto de profileWaypoints en sprints (o parciales en una CRI) y sectores.
 function splitWaypoints(waypoints = [], primaryType = null) {
   const isTimeTrial = primaryType === 'itt' || primaryType === 'ttt';
@@ -221,6 +215,10 @@ const SAT_ATTRIB = 'Tiles &copy; <a href="https://www.esri.com/" target="_blank"
 
 const htmlIsDark = () => !document.documentElement.classList.contains('light');
 
+// Pines de salida (verde ▶) y meta (rojo ■), espejo de iOS y Android, sin emojis.
+const START_PIN_SVG = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M3.2 2.2 10 6 3.2 9.8Z"/></svg>';
+const FINISH_PIN_SVG = '<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><rect x="1.5" y="1.5" width="7" height="7" rx="1"/></svg>';
+
 const INFO_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
 const EXPAND_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
 const COLLAPSE_SVG = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
@@ -232,7 +230,7 @@ export async function mountRouteMap(host, opts = {}) {
   const {
     gpx = null, gpxUrl = null, distanceKm = null, colorHex = null,
     elevationProfile = null, summits = [], waypoints = [], primaryType = null,
-    lang = getLang(), theme = null, t = defaultT,
+    profileTheme = 'tour', lang = getLang(), theme = null, t = defaultT, fullscreen = false, getPadding = null,
   } = opts;
   if (!host) return null;
   const isEn = lang === 'en';
@@ -314,9 +312,16 @@ export async function mountRouteMap(host, opts = {}) {
       map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': 4.5 } });
     }
   };
-  const fitRoute = () => map.fitBounds(bounds, { padding: 40, pitch: 58, bearing: -18, duration: 600 });
+  const resolvePadding = (fallback = 40) => {
+    const custom = typeof getPadding === 'function' ? getPadding() : null;
+    if (custom && typeof custom === 'object') return custom;
+    return fallback;
+  };
+  const fitRoute = () => map.fitBounds(bounds, { padding: resolvePadding(40), pitch: 58, bearing: -18, duration: 600 });
+  map.fitRoute = fitRoute;
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-  map.scrollZoom.disable();
+  if (fullscreen) map.scrollZoom.enable();
+  else map.scrollZoom.disable();
 
   // Punto de la traza en un km de carrera, con la misma escala que los
   // marcadores (km oficiales sobre la longitud del GPX). null lo oculta.
@@ -348,12 +353,12 @@ export async function mountRouteMap(host, opts = {}) {
     const span = new maplibregl.LngLatBounds();
     [from, to].forEach(km => span.extend(toLngLat(kmToLatLng(points, km, cursorTotal))));
     points.forEach(p => { if (p.km >= from * scale && p.km <= to * scale) span.extend([p.lon, p.lat]); });
-    map.fitBounds(span, { padding: { top: 70, left: 60, right: 60, bottom: 50 }, maxZoom: 11.5, pitch: Math.min(map.getPitch(), 45), bearing: map.getBearing(), duration: 600 });
+    const pad = resolvePadding({ top: 70, left: 60, right: 60, bottom: 50 });
+    map.fitBounds(span, { padding: pad, maxZoom: 11.5, pitch: Math.min(map.getPitch(), 45), bearing: map.getBearing(), duration: 600 });
   };
 
   // ── Control de expandir (overlay a viewport; sin Fullscreen API por iOS) ──
-  // Conmuta una clase que pone el contenedor en position:fixed sobre todo el
-  // viewport; tras conmutar, map.resize() recalcula el lienzo.
+  // En modo fullscreen nativo (/mapa/) el mapa ya cubre el viewport y no se añade.
   let expandBtn = null;
   const setExpanded = (on) => {
     host.classList.toggle('cc-map--expanded', on);
@@ -364,22 +369,24 @@ export async function mountRouteMap(host, opts = {}) {
     }
     setTimeout(() => { map.resize(); fitRoute(); }, 60);
   };
-  const expandCtrl = {
-    onAdd() {
-      const c = document.createElement('div');
-      c.className = 'maplibregl-ctrl maplibregl-ctrl-group cc-map-expand-ctrl';
-      expandBtn = document.createElement('button');
-      expandBtn.type = 'button';
-      expandBtn.innerHTML = EXPAND_SVG;
-      expandBtn.title = t('map.fullscreen');
-      expandBtn.addEventListener('click', () => setExpanded(!host.classList.contains('cc-map--expanded')));
-      c.appendChild(expandBtn);
-      this._c = c;
-      return c;
-    },
-    onRemove() { this._c?.remove(); },
-  };
-  map.addControl(expandCtrl, 'top-right');
+  if (!fullscreen) {
+    const expandCtrl = {
+      onAdd() {
+        const c = document.createElement('div');
+        c.className = 'maplibregl-ctrl maplibregl-ctrl-group cc-map-expand-ctrl';
+        expandBtn = document.createElement('button');
+        expandBtn.type = 'button';
+        expandBtn.innerHTML = EXPAND_SVG;
+        expandBtn.title = t('map.fullscreen');
+        expandBtn.addEventListener('click', () => setExpanded(!host.classList.contains('cc-map--expanded')));
+        c.appendChild(expandBtn);
+        this._c = c;
+        return c;
+      },
+      onRemove() { this._c?.remove(); },
+    };
+    map.addControl(expandCtrl, 'top-right');
+  }
 
   // ── Botón (i): créditos del mapa base (los de las fuentes del estilo, con el
   // satélite solo si está a la vista) y, con la capa del tiempo, la línea de MET
@@ -452,14 +459,14 @@ export async function mountRouteMap(host, opts = {}) {
         .setPopup(new maplibregl.Popup({ offset: 16, closeButton: false }).setHTML(popupHtml))
         .addTo(map);
     const pinNode = (svg) => { const n = document.createElement('div'); n.className = 'cc-map-pin'; n.innerHTML = svg; return n; };
-    const flagNode = (which, glyph) => { const n = document.createElement('div'); n.className = `cc-map-flag cc-map-flag--${which}`; n.textContent = glyph; return n; };
+    const flagNode = (which, svg) => { const n = document.createElement('div'); n.className = `cc-map-flag cc-map-flag--${which}`; n.innerHTML = svg; return n; };
 
-    // Salida y meta.
-    addMarker(flagNode('start', '▶'), [points[0].lon, points[0].lat],
+    // Salida y meta (mismos pines que iOS y Android: verde ▶ y rojo ■).
+    addMarker(flagNode('start', START_PIN_SVG), [points[0].lon, points[0].lat],
       `<b>${t('map.start')}</b><br><span class="cc-map-km">${t('profile.kmLabel')} 0</span>`);
     const finishKmLabel = totalKm ? Number(totalKm).toLocaleString(isEn ? 'en-GB' : 'es-ES') : '';
     const fp = points[points.length - 1];
-    addMarker(flagNode('finish', '🏁'), [fp.lon, fp.lat],
+    addMarker(flagNode('finish', FINISH_PIN_SVG), [fp.lon, fp.lat],
       `<b>${t('map.finish')}</b>${finishKmLabel ? `<br><span class="cc-map-km">${t('profile.kmLabel')} ${finishKmLabel}</span>` : ''}`);
 
     // Puertos (snap por altitud → en circuitos repetidos cada paso cae en su
@@ -474,7 +481,7 @@ export async function mountRouteMap(host, opts = {}) {
       const cat = (top.category && top.category !== 'M') ? `${SEP}${t('profile.cat')} ${top.category}` : '';
       const alt = altRaw != null ? `${SEP}${fmt(altRaw, isEn ? ',' : '.')} m` : '';
       const kms = passes.map(s => s.km).join(', ');
-      addMarker(pinNode(indicatorBadgeSVG('summit', top, { size: 26 })), toLngLat(ll),
+      addMarker(pinNode(guideMarkerSVG('summit', { size: 26, category: top.category, theme: profileTheme })), toLngLat(ll),
         `<b>${esc(passes[0].name || t('profile.climbsOne'))}</b><br><span class="cc-map-km">${kms}${kmUnit}${cat}${alt}</span>`);
     });
 
@@ -486,7 +493,7 @@ export async function mountRouteMap(host, opts = {}) {
     sprintGroups.forEach(({ ll, passes, top: w }) => {
       const lbl = isTimeTrial ? t('profile.splitsOne') : (w.type === 'bonus_sprint' ? t('profile.bonusSprint') : t('profile.intSprint'));
       const kms = passes.map(p => p.km).join(', ');
-      addMarker(pinNode(indicatorBadgeSVG(w.type, w, { size: 26 })), toLngLat(ll),
+      addMarker(pinNode(guideMarkerSVG(w.type, { size: 26, theme: profileTheme })), toLngLat(ll),
         `<b>${esc(w.name || lbl)}</b><br><span class="cc-map-km">${lbl}${SEP}${kms}${kmUnit}</span>`);
     });
 
@@ -495,7 +502,7 @@ export async function mountRouteMap(host, opts = {}) {
     terrain.forEach(w => {
       if (w.km == null) return;
       const lbl = terrainLabel(w.type, primaryType, t);
-      addMarker(pinNode(w.type === 'cobblestone' ? COBBLE_MAP_PIN : indicatorBadgeSVG(w.type, w, { size: 26 })), toLngLat(kmToLatLng(points, w.km, totalKm)),
+      addMarker(pinNode(guideMarkerSVG(w.type, { size: 26, theme: profileTheme })), toLngLat(kmToLatLng(points, w.km, totalKm)),
         `<b>${esc(w.name || lbl)}</b><br><span class="cc-map-km">${lbl}${SEP}${w.km}${kmUnit}</span>`);
     });
 

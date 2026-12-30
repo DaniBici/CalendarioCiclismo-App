@@ -230,22 +230,22 @@ struct WelcomeOnboardingView: View {
                     .ccFont(.s14, weight: .semibold)
                 Spacer(minLength: 0)
                 if !pending {
-                    Picker(localeService.t("Idioma", "Language"), selection: Binding(
-                        get: { localeService.current },
-                        set: { option in
-                            guard option != localeService.current else { return }
-                            localeService.setLocale(option)
-                            Haptics.play(.selection)
-                            AccessibilityAnnouncement.announce("\(LocaleService.t("Idioma", "Language")): \(option.label)")
-                            Task { await notifications.healSubscriptionIfNeeded() }
-                        }
-                    )) {
-                        ForEach(LocaleService.AppLocale.allCases) { option in
-                            Text(option.label).tag(option)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
+                    CCSegmentedControl(
+                        title: localeService.t("Idioma", "Language"),
+                        options: LocaleService.AppLocale.allCases.map { CCSegmentOption(value: $0, label: $0.label) },
+                        selection: Binding(
+                            get: { localeService.current },
+                            set: { option in
+                                guard option != localeService.current else { return }
+                                localeService.setLocale(option)
+                                Haptics.play(.selection)
+                                AccessibilityAnnouncement.announce("\(LocaleService.t("Idioma", "Language")): \(option.label)")
+                                Task { await notifications.healSubscriptionIfNeeded() }
+                            }
+                        ),
+                        fillWidth: false,
+                        hapticOnChange: false
+                    )
                     .transition(.opacity)
                 }
             }
@@ -270,7 +270,7 @@ struct WelcomeOnboardingView: View {
         return stepCard {
             HStack(spacing: 12) {
                 stepIcon("bell")
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(tr("Notificaciones", "Notifications"))
                         .ccFont(.s14, weight: .semibold)
                     Text(tr("Solo grandes citas y novedades", "Only major races and updates"))
@@ -311,7 +311,7 @@ struct WelcomeOnboardingView: View {
         stepCard {
             HStack(alignment: .top, spacing: 12) {
                 stepIcon("heart", tint: Color.accentColor)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(supportTitle)
                         .ccFont(.s14, weight: .semibold)
                     Text(supportBody)
@@ -326,7 +326,7 @@ struct WelcomeOnboardingView: View {
                                 ? "open_contributions" : "open_support")
                             premium.presentSupport()
                         }
-                        .padding(.top, 10)
+                        .padding(.top, 6)
                     }
                 }
                 Spacer(minLength: 0)

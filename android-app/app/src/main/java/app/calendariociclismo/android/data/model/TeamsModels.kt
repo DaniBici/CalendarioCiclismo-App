@@ -74,6 +74,17 @@ data class TeamsDirectory(
     val fetchedAt: Long = 0,
 )
 
+/** Corredor previsto en una carrera de `team_upcoming_races`. */
+@Serializable
+data class UpcomingRiderRow(
+    val riderId: String? = null,
+    val firstName: String? = null,
+    val lastName: String? = null,
+    val countryCode: String? = null,
+    val dorsal: Int? = null,
+    val photoThumbUrl: String? = null,
+)
+
 /** Fila de `rider_upcoming_races` y `team_upcoming_races`. */
 @Serializable
 data class UpcomingRaceRow(
@@ -90,6 +101,9 @@ data class UpcomingRaceRow(
     val hideFlag: Boolean? = null,
     val logoUrl: String? = null,
     val colorHex: String? = null,
+    val isProvisional: Boolean? = null,
+    val isConfirmed: Boolean? = null,
+    val riders: List<UpcomingRiderRow> = emptyList(),
 )
 
 /** Fila de `team_season_results`: mejor corredor del equipo en una prueba. */
@@ -401,6 +415,17 @@ data class TeamsFeaturedRider(
 )
 
 /** Carrera prevista en el programa de un equipo o de un corredor. */
+data class TeamsUpcomingRider(
+    val riderId: String?,
+    val firstName: String,
+    val lastName: String,
+    val countryCode: String?,
+    val dorsal: Int?,
+    val photoThumbUrl: String?,
+) {
+    val name: String get() = listOf(firstName, lastName).filter(String::isNotBlank).joinToString(" ")
+}
+
 data class TeamsUpcomingRace(
     override val raceId: String,
     override val nameEs: String,
@@ -411,7 +436,13 @@ data class TeamsUpcomingRace(
     override val category: String?,
     override val countryCode: String?,
     override val logoUrl: String?,
-) : TeamsRace
+    val isProvisional: Boolean = false,
+    val isConfirmed: Boolean = false,
+    val riders: List<TeamsUpcomingRider> = emptyList(),
+) : TeamsRace {
+    /** Alineación confirmada del equipo (anuncio oficial o lista definitiva). */
+    val isLineupConfirmed: Boolean get() = isConfirmed || (!isProvisional && riders.isNotEmpty())
+}
 
 /**
  * Victoria de la temporada: general final, etapa o prueba de un día. Una

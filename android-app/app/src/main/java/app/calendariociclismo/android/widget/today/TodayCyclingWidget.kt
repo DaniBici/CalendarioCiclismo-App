@@ -55,6 +55,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.calendariociclismo.android.CalendarioCiclismoApp
 import app.calendariociclismo.android.R
+import app.calendariociclismo.android.ui.theme.CCColors
 import app.calendariociclismo.android.widget.today.model.WidgetDayResponse
 import app.calendariociclismo.android.widget.today.model.WidgetItem
 import app.calendariociclismo.android.widget.today.model.WidgetNext
@@ -147,15 +148,16 @@ class TodayCyclingWidget : GlanceAppWidget() {
     }
 }
 
-// ─── Paleta sobre fondo de marca (igual que iOS) ─────────────────────────────
+// ─── Paleta Grafito oficial (paridad con AppTheme / CCColors / css/tokens.css) ─
 
-private val WgBg = ColorProvider(day = Color(0xFF1662C5), night = Color(0xFF000000))
-private val WgPrimary = ColorProvider(day = Color.White, night = Color.White)
-private val WgSecondary = ColorProvider(day = Color(0xBDFFFFFF), night = Color(0xBDFFFFFF))
-private val WgTertiary = ColorProvider(day = Color(0x7AFFFFFF), night = Color(0x7AFFFFFF))
-private val WgDivider = ColorProvider(day = Color(0x2EFFFFFF), night = Color(0x2EFFFFFF))
-private val WgBadge = ColorProvider(day = Color(0x2EFFFFFF), night = Color(0x2EFFFFFF))
-private val WgLive = ColorProvider(day = Color(0xFF6DD58C), night = Color(0xFF6DD58C))
+private val WgBg = ColorProvider(day = CCColors.LightCard, night = CCColors.DarkCard)
+private val WgPrimary = ColorProvider(day = CCColors.LightText, night = CCColors.DarkText)
+private val WgSecondary = ColorProvider(day = CCColors.LightTextMuted, night = CCColors.DarkTextMuted)
+private val WgTertiary = ColorProvider(day = Color(0xFF63686D), night = CCColors.DarkOutline)
+private val WgDivider = ColorProvider(day = CCColors.LightBorder, night = CCColors.DarkBorder)
+private val WgBadge = ColorProvider(day = CCColors.LightSurfaceTint, night = CCColors.DarkSurfaceTint)
+private val WgBrand = ColorProvider(day = CCColors.LightBrand, night = CCColors.DarkBrand)
+private val WgLive = ColorProvider(day = CCColors.LightGreen, night = CCColors.DarkGreen)
 
 // ─── Raíz ─────────────────────────────────────────────────────────────────────
 
@@ -204,12 +206,12 @@ private fun WidgetRoot(
     }
 }
 
-/** Filas que caben en la altura disponible (≈40 dp por fila con la letra
+/** Filas que caben en la altura disponible (≈44 dp por fila con la letra
  *  normal, más cabecera o pie). Con letra grande cada fila crece y caben menos. */
 private fun rowsFor(heightDp: Float, header: Boolean, fontScale: Float = 1f): Int {
     val scale = fontScale.coerceIn(1f, 2f)
     val chrome = (if (header) 60f else 44f) * scale
-    return ((heightDp - chrome) / (40f * scale)).toInt().coerceIn(1, 9)
+    return ((heightDp - chrome) / (44f * scale)).toInt().coerceIn(1, 9)
 }
 
 // ─── Pequeño: la carrera destacada ────────────────────────────────────────────
@@ -233,23 +235,23 @@ private fun SmallContent(
         }
         Spacer(GlanceModifier.height(4.dp))
         Text(item.name, style = TextStyle(color = WgPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 2)
-        Text(item.detailLine(now, text), style = TextStyle(color = WgSecondary, fontSize = 11.sp), maxLines = 2)
+        Text(item.detailLine(now, text), style = TextStyle(color = WgSecondary, fontSize = 12.sp), maxLines = 2)
         Spacer(GlanceModifier.defaultWeight())
         val actions = item.finishedActions(now)
         if (actions != null) {
-            FinishedActions(context, actions, text, 20)
+            FinishedActions(context, actions, text, 16)
         } else {
             item.badge(now, text)?.let { BadgeView(context, it, 14) }
             if (state == WidgetRaceState.SCHEDULED || state == WidgetRaceState.LIVE) {
-                item.tv?.channel?.let { Text(it, style = TextStyle(color = WgSecondary, fontSize = 10.sp), maxLines = 1) }
+                item.tv?.channel?.let { Text(it, style = TextStyle(color = WgSecondary, fontSize = 12.sp), maxLines = 1) }
             }
         }
         Spacer(GlanceModifier.height(4.dp))
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Logo(14)
+            Logo(16)
             Spacer(GlanceModifier.defaultWeight())
             if (items.size > 1) {
-                Text("+${items.size - 1}", style = TextStyle(color = WgTertiary, fontSize = 11.sp, fontWeight = FontWeight.Medium))
+                Text("+${items.size - 1}", style = TextStyle(color = WgTertiary, fontSize = 12.sp, fontWeight = FontWeight.Medium))
             }
         }
     }
@@ -274,15 +276,15 @@ private fun SingleContent(
                 Spacer(GlanceModifier.width(8.dp))
                 Text(
                     item.name,
-                    style = TextStyle(color = WgPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = WgPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 item.category?.let {
                     Text(
                         it,
-                        style = TextStyle(color = WgPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                        modifier = GlanceModifier.background(WgBadge).cornerRadius(4.dp).padding(horizontal = 5.dp, vertical = 2.dp),
+                        style = TextStyle(color = WgSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        modifier = GlanceModifier.background(WgBadge).cornerRadius(4.dp).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
                 if (stale) {
@@ -292,16 +294,16 @@ private fun SingleContent(
             }
             Spacer(GlanceModifier.height(2.dp))
             if (item.isCx) {
-                Text(item.tournament ?: "Ciclocross", style = TextStyle(color = WgSecondary, fontSize = 11.sp), maxLines = 1)
+                Text(item.tournament ?: "Ciclocross", style = TextStyle(color = WgSecondary, fontSize = 12.sp), maxLines = 1)
                 item.displaySessions.forEach { s ->
                     Row(modifier = GlanceModifier.fillMaxWidth()) {
-                        Text(s.label ?: s.category, style = TextStyle(color = WgSecondary, fontSize = 11.sp), modifier = GlanceModifier.defaultWeight())
+                        Text(s.label ?: s.category, style = TextStyle(color = WgSecondary, fontSize = 12.sp), modifier = GlanceModifier.defaultWeight())
                         val (label, color) = when {
                             s.hasResults == true -> text.s(R.string.widget_finished) to WgSecondary
                             s.isLive(now) -> text.s(R.string.widget_session_live) to WgLive
                             else -> (text.time(s.start) ?: "") to WgPrimary
                         }
-                        Text(label, style = TextStyle(color = color, fontSize = 11.sp))
+                        Text(label, style = TextStyle(color = color, fontSize = 12.sp))
                     }
                 }
             } else {
@@ -311,22 +313,22 @@ private fun SingleContent(
                     val line = listOfNotNull(glyph, detail).joinToString(" ")
                     // TalkBack lee el tipo de etapa en palabras, no el símbolo.
                     val spoken = listOfNotNull(glyph?.let { RaceLogic.typeLabel(text.context, item.primaryType) }, detail).joinToString(", ")
-                    Text(line, style = TextStyle(color = WgSecondary, fontSize = 11.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight().semantics { contentDescription = spoken })
-                    text.distance(item.distanceKm)?.let { Text(it, style = TextStyle(color = WgSecondary, fontSize = 11.sp)) }
+                    Text(line, style = TextStyle(color = WgSecondary, fontSize = 12.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight().semantics { contentDescription = spoken })
+                    text.distance(item.distanceKm)?.let { Text(it, style = TextStyle(color = WgSecondary, fontSize = 12.sp)) }
                 }
-                item.route?.let { Text(it, style = TextStyle(color = WgTertiary, fontSize = 10.sp), maxLines = 1) }
+                item.route?.let { Text(it, style = TextStyle(color = WgTertiary, fontSize = 12.sp), maxLines = 1) }
             }
         }
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val actions = item.finishedActions(now)
             if (actions != null) {
-                FinishedActions(context, actions, text, 20)
+                FinishedActions(context, actions, text, 16)
             } else {
                 item.badge(now, text)?.let { BadgeView(context, it, 14) }
                 if (!item.isCx && (state == WidgetRaceState.SCHEDULED || state == WidgetRaceState.LIVE)) {
                     item.tv?.channel?.let {
                         Spacer(GlanceModifier.width(10.dp))
-                        Text(it, style = TextStyle(color = WgSecondary, fontSize = 11.sp), maxLines = 1)
+                        Text(it, style = TextStyle(color = WgSecondary, fontSize = 12.sp), maxLines = 1)
                     }
                 }
             }
@@ -366,7 +368,7 @@ private fun ListContent(
             Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text.s(R.string.widget_today_label) + " | " + text.today(today),
-                    style = TextStyle(color = WgTertiary, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = WgTertiary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 if (stale) {
@@ -400,7 +402,7 @@ private fun ListContent(
                 if (overflow > 0) {
                     Text(
                         text.s(R.string.widget_more, overflow) + " ›",
-                        style = TextStyle(color = WgSecondary, fontSize = 11.sp),
+                        style = TextStyle(color = WgSecondary, fontSize = 12.sp),
                         modifier = GlanceModifier.clickable(openLink(context, "calendariociclismo://tab/today")),
                     )
                 }
@@ -424,12 +426,12 @@ private fun RaceRow(context: Context, item: WidgetItem, now: Instant, text: Widg
             Box(modifier = GlanceModifier.width(24.dp)) { Flag(item.countryCode, flags, 20) }
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.name, style = TextStyle(color = nameColor, fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(item.name, style = TextStyle(color = nameColor, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                     if (item.isCx) {
                         Spacer(GlanceModifier.width(4.dp))
                         Text(
                             "CX",
-                            style = TextStyle(color = WgSecondary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                            style = TextStyle(color = WgSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                             modifier = GlanceModifier.background(WgBadge).cornerRadius(4.dp).padding(horizontal = 4.dp),
                         )
                     }
@@ -439,7 +441,7 @@ private fun RaceRow(context: Context, item: WidgetItem, now: Instant, text: Widg
                 val spokenDetail = listOfNotNull(glyph?.let { RaceLogic.typeLabel(text.context, item.primaryType) }, detailText).joinToString(", ")
                 Text(
                     listOfNotNull(glyph, detailText).joinToString(" "),
-                    style = TextStyle(color = WgSecondary, fontSize = 11.sp),
+                    style = TextStyle(color = WgSecondary, fontSize = 12.sp),
                     maxLines = 1,
                     modifier = GlanceModifier.semantics { contentDescription = spokenDetail },
                 )
@@ -453,7 +455,7 @@ private fun RaceRow(context: Context, item: WidgetItem, now: Instant, text: Widg
             Spacer(GlanceModifier.width(4.dp))
             BadgeView(context, badge, 12)
         }
-        if (actions != null) FinishedActions(context, actions, text, 18)
+        if (actions != null) FinishedActions(context, actions, text, 16)
     }
 }
 
@@ -467,7 +469,7 @@ private fun NextLine(context: Context, next: WidgetNext, today: LocalDate, text:
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
                 text.s(R.string.widget_next) + " | " + text.day(next.date, today),
-                style = TextStyle(color = WgTertiary, fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = WgTertiary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
             )
             Text(
                 listOfNotNull(next.name, next.stageLabel).joinToString(" | "),
@@ -567,7 +569,7 @@ private fun Logo(height: Int) {
         provider = ImageProvider(R.drawable.ic_cc_header),
         contentDescription = null,
         contentScale = ContentScale.Fit,
-        colorFilter = ColorFilter.tint(WgPrimary),
+        colorFilter = ColorFilter.tint(WgBrand),
         modifier = GlanceModifier.height(height.dp).width((height * 74 / 32).dp),
     )
 }

@@ -11,7 +11,7 @@ import { jornadaUrl, raceUrl, startlistUrl, startOrderUrl } from './shared/urls.
 import { t, getLang, initI18n } from './i18n.js';
 import { writeCalendarParams } from './calendario-query.js';
 import { SEASON as MARKET_SEASON } from './services/fichajes-season.js';
-import { teamSlugMaps } from './equipos-alcance.js';
+import { teamPathFromSlug, teamSlugMaps } from './equipos-alcance.js';
 import { teamStripes } from './team-appearance.js';
 
 const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -264,13 +264,13 @@ export async function initCintillo(scope = 'road') {
       return;
     }
 
-    // Ficha de un equipo concreto (6.0.2): abre /equipos/<slug>/ (EN /en/teams/<slug>/).
+    // Ficha de un equipo concreto (6.0.2): abre /equipos/<slug>-2027/ (EN /en/teams/<slug>-2027/).
     // Las apps anteriores a la 6.0.2 descartan el tipo desconocido.
     if (h.targetType === 'team') {
       const team = h.teamId ? seasonTeamsById.get(h.teamId) : null;
       const slug = h.teamId ? teamIdToSlug.get(h.teamId) : null;
       if (!team || !slug) return;
-      const href = `${_isEn ? '/en/teams/' : '/equipos/'}${encodeURIComponent(slug)}/`;
+      const href = teamPathFromSlug(slug, _isEn);
       const name = _isEn ? (h.customTitleEn || h.customTitle || team.name) : (h.customTitle || team.name);
       const detail = _isEn ? (h.customDetailEn || h.customDetail || '') : (h.customDetail || '');
       const jerseyThumb = teamJerseyThumbUrl(team.jerseyUrl);

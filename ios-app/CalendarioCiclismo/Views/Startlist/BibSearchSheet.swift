@@ -160,9 +160,9 @@ struct BibSearchSheet: View {
                 }
                 if showsTeam {
                     HStack(spacing: 6) {
-                        if let team = entry.team.team { TeamColorBands(team: team) }
+                        if let team = entry.team.team { ResultTeamMark(team: team, size: .regular) }
                         Text(entry.team.displayName)
-                            .ccFont(.s13)
+                            .ccFont(.s12)
                             .foregroundStyle(AppTheme.textMuted)
                             .lineLimit(1)
                     }
@@ -170,7 +170,7 @@ struct BibSearchSheet: View {
                 }
                 if let riderOut {
                     MetaSeparator.text(outReason(riderOut))
-                        .ccFont(.s13)
+                        .ccFont(.s12)
                         .foregroundStyle(AppTheme.red)
                 }
             }

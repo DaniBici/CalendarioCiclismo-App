@@ -72,6 +72,7 @@
 		5F9E5F96DDDAEBC35010522C /* StartlistTeam.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E21AA16D681FECC7BFC7ED5 /* StartlistTeam.swift */; };
 		5FE5028A0621415A53F0646D /* DateFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 177FAB8B603DF443D9FD7908 /* DateFormatting.swift */; };
 		602B1853A9290489E70F1371 /* RiderNameText.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC5228ABBE82FC68D59090E2 /* RiderNameText.swift */; };
+		60F6EAC26E2F85B96A764D8E /* CxRiderDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD64EC384800F037456B93BF /* CxRiderDetailView.swift */; };
 		6370196F5C67453BFA1AFCA6 /* TransfersLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5226BF87D70D9670F0D46D21 /* TransfersLogic.swift */; };
 		63D5D259611DB259B1552B8E /* WidgetDataSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92F2CBAFCAF3B3F34636D515 /* WidgetDataSource.swift */; };
 		65402F16E90FDF1408C07006 /* SupabaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90B092494268057641ED882D /* SupabaseService.swift */; };
@@ -167,6 +168,7 @@
 		D5D04507A64E6366C9D6ECE7 /* UciResultsLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02A51405DE542C58C527923A /* UciResultsLogicTests.swift */; };
 		D6ACCA1B427720C8932C7D84 /* NotificationViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5F29C561FF360C3738AC9B1 /* NotificationViewController.swift */; };
 		D7DB33653E4F0B7341EB978B /* CalendarioCiclismoWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DB1B170ACC9D3F708726F967 /* CalendarioCiclismoWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D8F842A708BFE271244FE07B /* CxRiderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30418641227F81931CBA692D /* CxRiderStore.swift */; };
 		D9A5EDE755603D0F92B16ED6 /* TodayViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD84B47D334A4D70AF77EDA2 /* TodayViewModel.swift */; };
 		DA911034A7999507F8AF9756 /* CronometroSans-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8108C3DFF912565DD8761526 /* CronometroSans-Regular.ttf */; };
 		DAE065EAF9E2782551CC9E31 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 0336EA81D15ADA7B2C343ADF /* GoogleService-Info.plist */; };
@@ -288,6 +290,7 @@
 		2DA357FBE0F960823BC0EB19 /* TodayHighlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayHighlight.swift; sourceTree = "<group>"; };
 		2EA342C89A12FC55180449AD /* RaceCardIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceCardIdentity.swift; sourceTree = "<group>"; };
 		2EB830637ACFE8917D59C8E7 /* CyclocrossRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyclocrossRepository.swift; sourceTree = "<group>"; };
+		30418641227F81931CBA692D /* CxRiderStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CxRiderStore.swift; sourceTree = "<group>"; };
 		33EBE13A16CA79590D76F05D /* CategoryBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryBadge.swift; sourceTree = "<group>"; };
 		33F707763849CE075EE394A2 /* DateBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateBarView.swift; sourceTree = "<group>"; };
 		354EC95B971E9572BBE3B6DB /* RiderTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderTransfer.swift; sourceTree = "<group>"; };
@@ -402,6 +405,7 @@
 		BC572EA9623AC82543357E70 /* ProfileDestinationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileDestinationView.swift; sourceTree = "<group>"; };
 		BC7AD8A779D5FD8D0AB05FEA /* DayData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayData.swift; sourceTree = "<group>"; };
 		BCA53E83B4EC195716011709 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		BD64EC384800F037456B93BF /* CxRiderDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CxRiderDetailView.swift; sourceTree = "<group>"; };
 		BD84B47D334A4D70AF77EDA2 /* TodayViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayViewModel.swift; sourceTree = "<group>"; };
 		BD8EEA3B7813E79152698898 /* NotificationContentExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = NotificationContentExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD984740158A331D289F46E1 /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationManager.swift; sourceTree = "<group>"; };
@@ -582,6 +586,8 @@
 		22E31DB5B92BEB777703054A /* Teams */ = {
 			isa = PBXGroup;
 			children = (
+				BD64EC384800F037456B93BF /* CxRiderDetailView.swift */,
+				30418641227F81931CBA692D /* CxRiderStore.swift */,
 				5CA0754CB4B36FD6AE09D6DF /* RiderDetailView.swift */,
 				FE931E5F622418372821A5AF /* RiderResultRows.swift */,
 				C7D016E60703F944DD7E5CFF /* TeamDetailView.swift */,
@@ -1299,6 +1305,8 @@
 				490809882B75F134850C169F /* CountryFlag.swift in Sources */,
 				3B654C7A8A56522E6C260516 /* CxMapView.swift in Sources */,
 				30917CFA58703AEAFA66FBD7 /* CxRaceDetailView.swift in Sources */,
+				60F6EAC26E2F85B96A764D8E /* CxRiderDetailView.swift in Sources */,
+				D8F842A708BFE271244FE07B /* CxRiderStore.swift in Sources */,
 				8C5600615396FB120D57CC09 /* Cyclocross.swift in Sources */,
 				7220AC9F4A75673C4B845736 /* CyclocrossAgendaModel.swift in Sources */,
 				99D82402505E85F18A2B1E17 /* CyclocrossLogic.swift in Sources */,
@@ -1487,7 +1495,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1797;
+				CURRENT_PROJECT_VERSION = 1835;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -1506,7 +1514,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 6.1.1;
+				MARKETING_VERSION = 6.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -1575,7 +1583,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1797;
+				CURRENT_PROJECT_VERSION = 1835;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1588,7 +1596,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 6.1.1;
+				MARKETING_VERSION = 6.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1650,7 +1658,7 @@
 				CODE_SIGN_ENTITLEMENTS = CalendarioCiclismo/CalendarioCiclismo.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1797;
+				CURRENT_PROJECT_VERSION = 1835;
 				DEVELOPMENT_TEAM = 67VKJ7LF55;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				INFOPLIST_FILE = CalendarioCiclismo/Info.plist;
@@ -1659,7 +1667,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 6.1.1;
+				MARKETING_VERSION = 6.2;
 				PRODUCT_BUNDLE_IDENTIFIER = app.calendariociclismo;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -1701,7 +1709,7 @@
 				CODE_SIGN_ENTITLEMENTS = CalendarioCiclismo/CalendarioCiclismo.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1797;
+				CURRENT_PROJECT_VERSION = 1835;
 				DEVELOPMENT_TEAM = 67VKJ7LF55;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				INFOPLIST_FILE = CalendarioCiclismo/Info.plist;
@@ -1710,7 +1718,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 6.1.1;
+				MARKETING_VERSION = 6.2;
 				PRODUCT_BUNDLE_IDENTIFIER = app.calendariociclismo;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

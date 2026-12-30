@@ -17,16 +17,28 @@ enum AppTheme {
     /// ~3,7:1 sobre el tinte del 15 %; #1560BD pasa 4,5:1. En oscuro, el lima.
     static let accentText = Color(light: "1560bd", dark: "b7f34a")
 
-    /// Selección inversa (día elegido de Hoy): relleno claro con texto oscuro en
-    /// oscuro; gris casi negro (el color del texto) con texto blanco en claro (`--selected-bg` y
-    /// `--selected-text` de la web).
-    static let selectedFill = Color(light: "1f1f1f", dark: "f2f3f5")
-    static let onSelected = Color(light: "ffffff", dark: "0b0c0f")
+    /// Relleno de acento suave unificado para todos los estados activos
+    /// (`--brand-soft` de la web: lima al 12 % en oscuro, azul al 10 % en claro).
+    static let brandSoft = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(Color(hex: "b7f34a")).withAlphaComponent(0.12)
+            : UIColor(Color(hex: "1769e0")).withAlphaComponent(0.10)
+    })
 
-    /// Color de marca para el arranque y la bienvenida: azul (#1A73E8) en claro
-    /// y lima (#B7F34A) en oscuro — espejo del `--brand` de la web y del
-    /// `primary` de Android.
-    static let brandAccent = Color(light: "1a73e8", dark: "b7f34a")
+    /// Versión opaca de `brandSoft` sobre superficie de tarjeta (`#3A4530` oscuro / `#DFEBFC` claro).
+    static let brandSoftSolid = Color(light: "dfebfc", dark: "3a4530")
+
+    /// Superficie neutra tintada (`--bg-tint`: `#2E3036` oscuro / `#F3F5F8` claro),
+    /// usada en cabeceras de equipo de Inscritos y superficies elevadas neutras.
+    static let surfaceTint = Color(light: "f3f5f8", dark: "2e3036")
+
+    /// Alias unificados de estado activo (retirada la selección inversa negra/blanca).
+    static let selectedFill = brandSoft
+    static let onSelected = accentText
+
+    /// Color de marca para el logo y el arranque: azul (#1769E0) en claro
+    /// y lima (#B7F34A) en oscuro — espejo del `--brand` de la web y de Android.
+    static let brandAccent = Color(light: "1769e0", dark: "b7f34a")
 
     /// Colores semánticos que se adaptan al modo claro/oscuro. En oscuro, la
     /// paleta Grafito de la web (`css/tokens.css`): superficies casi sin croma.
@@ -49,9 +61,9 @@ enum AppTheme {
     /// Texto secundario con `--text-muted` de la web: `secondaryLabel` se queda
     /// en 3,4:1 en claro sobre las tarjetas y no llega a AA.
     static let textMuted = Color(light: "5f6368", dark: "a9adb5")
-    /// Texto atenuado legible (`--text-dim` de la web): `tertiaryLabel` no llega
-    /// a 4,5:1 sobre las tarjetas y queda para iconos de apoyo.
-    static let textDim = Color(light: "63686d", dark: "8f949d")
+    /// Texto atenuado legible (`--text-dim` de la web): `#959AA3` en oscuro
+    /// garantiza ≥ 4,5:1 (4,66:1) también sobre `surfaceTint` (`#2E3036`).
+    static let textDim = Color(light: "63686d", dark: "959aa3")
 
     /// Superficie neutra de etiquetas y estado único de pulsación: texto al
     /// 8 %, como `--badge-neutral-bg` y `--hover-bg` de la web.
@@ -76,15 +88,14 @@ enum AppTheme {
         static let surface: CGFloat = 8
     }
 
-    /// Escala tipográfica de siete tamaños (`--fs-1` a `--fs-7`). Cada tamaño
+    /// Escala tipográfica solo de pares (`--fs-1`, `--fs-3`..`--fs-7`). Cada tamaño
     /// escala con Dynamic Type según el estilo de texto más próximo.
     enum TextSize: CGFloat, CaseIterable {
-        case s12 = 12, s13 = 13, s14 = 14, s16 = 16, s20 = 20, s28 = 28, s36 = 36
+        case s12 = 12, s14 = 14, s16 = 16, s20 = 20, s28 = 28, s36 = 36
 
         var textStyle: Font.TextStyle {
             switch self {
             case .s12: return .caption
-            case .s13: return .footnote
             case .s14: return .subheadline
             case .s16: return .callout
             case .s20: return .title3
@@ -205,9 +216,10 @@ enum AppTheme {
 
 // MARK: - Grandes Vueltas
 
-/// Color de Tour, Giro o Vuelta y el texto que va sobre él, igual en claro y en
-/// oscuro (web: `--race-accent` de `css/app.css`). Lo llevan la etapa actual y la
-/// pestaña activa de sus clasificaciones.
+/// Color propio de las tres Grandes Vueltas (masculino y femenino) en claro y
+/// oscuro (web: `--race-accent` de `css/app.css`). Lo llevan la etapa actual y
+/// la pestaña activa de Clasificaciones; en el resto de carreras cae a
+/// `AppTheme.brandSoft` + `AppTheme.accentText`.
 struct RaceAccent {
     let fill: Color
     let ink: Color
@@ -225,7 +237,7 @@ struct RaceAccent {
 
     static func forSlug(_ slug: String?) -> RaceAccent? {
         guard let slug else { return nil }
-        return slugs.first { entry in entry.bases.contains { slug.hasPrefix($0 + "-2") } }?.accent
+        return slugs.first { $0.bases.contains { slug.hasPrefix("\($0)-2") } }?.accent
     }
 }
 
@@ -273,17 +285,13 @@ extension Font {
     static func cc(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
         let size: CGFloat
         switch style {
-        case .largeTitle: size = 34
+        case .largeTitle: size = 36
         case .title: size = 28
-        case .title2: size = 22
-        case .title3: size = 20
-        case .headline, .body: size = 17
-        case .callout: size = 16
-        case .subheadline: size = 15
-        case .footnote: size = 13
-        case .caption: size = 12
-        case .caption2: size = 11
-        @unknown default: size = 17
+        case .title2, .title3: size = 20
+        case .headline, .body, .callout: size = 16
+        case .subheadline: size = 14
+        case .footnote, .caption, .caption2: size = 12
+        @unknown default: size = 16
         }
         return .custom(CCTypeface.postScriptName(style == .headline && weight == .regular ? .semibold : weight), size: size, relativeTo: style)
     }
@@ -306,7 +314,7 @@ private struct CCFontModifier: ViewModifier {
 }
 
 extension View {
-    /// Fuente de la escala común (12, 13, 14, 16, 20, 28 y 36 pt).
+    /// Fuente de la escala común solo de pares (12, 14, 16, 20, 28 y 36 pt).
     func ccFont(_ size: AppTheme.TextSize, weight: Font.Weight = .regular) -> some View {
         modifier(CCFontModifier(size: size, weight: weight))
     }
@@ -344,7 +352,8 @@ enum MetaSeparator {
     static var text: Text {
         // Con la letra del sistema: el símbolo toma de ella el peso ultrafino,
         // que Google Sans no tiene. Tamaño de `footnote`, el de las líneas de datos.
-        (Text(verbatim: " ") + Text(Image(ccSymbol: "poweron")) + Text(verbatim: " "))
+        // Etiqueta de pausa natural para VoiceOver (evita leer «power on»).
+        (Text(verbatim: " ") + Text(Image(ccSymbol: "poweron")).accessibilityLabel(Text(verbatim: ", ")) + Text(verbatim: " "))
             .font(.system(.footnote, weight: .ultraLight))
             .foregroundStyle(AppTheme.textDim)
     }

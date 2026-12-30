@@ -8,7 +8,7 @@ import { initPhTooltip } from './ph-tooltip.js';
 import { bindMenuButtons } from './components/menu-button.js';
 import { bindFilterMenu } from './components/filter-menu.js';
 import { patchHtml as patchFilterMenu } from './dom-patch.js';
-import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, sharedRoadFilters, setSharedRoadFilters, filterLabels } from './race-filters.js';
+import { ROAD_FILTER_GROUPS, ROAD_FILTERS_KEY, sharedRoadFilters, setSharedRoadFilters, roadFiltersActive, filterLabels } from './race-filters.js';
 import { S, _getFilteredData, tCountryName, temporadaCountries, temporadaListHtml } from './temporada-html.js';
 import { t, initI18n, getLang } from './i18n.js';
 import { readCalendarMonth } from './calendario-query.js';
@@ -83,12 +83,20 @@ async function init() {
   // Fila de meses: deja solo el mes elegido, como en la app («Todos», el año
   // entero), y vuelve al principio de la lista.
   // Conserva el mes que ya marcó la isla del publicador antes de cargar este código.
-  _activeMonth = document.querySelector('#filterMonth .cal-month-chip--active')?.dataset.month || '';
-  document.getElementById('filterMonth').addEventListener('click', event => {
+  const monthWrap = document.getElementById('filterMonth');
+  _activeMonth = monthWrap.querySelector('.cal-month-chip--active')?.dataset.month || '';
+  const syncMonthAria = () => {
+    monthWrap.querySelectorAll('.cal-month-chip').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.classList.contains('cal-month-chip--active')));
+    });
+  };
+  syncMonthAria();
+  monthWrap.addEventListener('click', event => {
     const chip = event.target.closest('.cal-month-chip');
     if (!chip) return;
     _activeMonth = chip.dataset.month;
-    chip.parentElement.querySelectorAll('.cal-month-chip').forEach(other => other.classList.toggle('cal-month-chip--active', other === chip));
+    monthWrap.querySelectorAll('.cal-month-chip').forEach(other => other.classList.toggle('cal-month-chip--active', other === chip));
+    syncMonthAria();
     applyMonthFilter();
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
@@ -219,7 +227,24 @@ async function loadYear() {
 // y no repite el desplazamiento inicial ni la analítica.
 // Mes elegido en la fila de meses ('' = todos) y su aplicación sobre la lista.
 let _activeMonth = '';
+function syncTemporadaIntro() {
+  const intro = document.getElementById('temporadaIntro');
+  if (!intro) return;
+  const isEn = getLang() === 'en';
+  const titleEl = document.getElementById('temporadaTitle') || intro.querySelector('.temporada-intro__title');
+  if (titleEl) {
+    titleEl.textContent = isEn ? `Cycling calendar ${S.activeYear}` : `Calendario de ciclismo ${S.activeYear}`;
+  }
+  const hitos = document.getElementById('temporadaHitos') || intro.querySelector('.temporada-hitos');
+  if (hitos) {
+    const sameYear = Number(S.activeYear) === Number(intro.dataset.anioIntro);
+    const isGlobal = sameYear && !S.activeCountry && !_activeMonth && !roadFiltersActive(S.filters);
+    hitos.hidden = !isGlobal;
+  }
+}
+
 function applyMonthFilter() {
+  syncTemporadaIntro();
   const content = document.getElementById('temporadaContent');
   const target = _activeMonth ? `mes-${S.activeYear}-${_activeMonth}` : null;
   let visible = 0;
@@ -240,6 +265,7 @@ function render({ refresh = false } = {}) {
 
   // Poblar selector de país con las carreras del año (antes del filtro de país)
   updateTemporadaCountrySelector(S.allRaces.filter(r => (r.year || 0) === S.activeYear && !isOnChampionshipsPage(r)));
+  syncTemporadaIntro();
 
   const { standaloneRaces, challengeGroups } = _getFilteredData();
 
@@ -344,15 +370,21 @@ function updateSeoTemporada(year) {
   const BASE_KW = 'calendario ciclismo, ciclismo donde echan, ciclismo por TV, ciclismo streaming, Danibici, Dani Sánchez, calendario ciclismo app, calendario ciclista, horarios carrera ciclismo';
 
   const isEn        = getLang() === 'en';
-  const title       = `${isEn ? 'Season' : 'Temporada'} ${year} - ${t('seo.siteName')}`;
+  const title       = isEn
+    ? `Cycling Calendar ${year}: UCI WorldTour dates, Grand Tours & TV - ${t('seo.siteName')}`
+    : `Calendario ciclismo ${year}: fechas UCI WorldTour, Grandes Vueltas y TV - ${t('seo.siteName')}`;
   const description = isEn
-    ? `All races of the ${year} season, with their routes, schedules, dates and how to watch on TV.`
-    : `Listado con todas las carreras de la temporada ${year}, con acceso a la información sobre sus recorridos, horarios, fechas y cómo ver por TV.`;
-  const keywords    = [BASE_KW, `temporada ${year}`, `ciclismo ${year}`, `carreras ciclismo ${year}`, String(year)].join(', ');
+    ? `Complete ${year} professional cycling calendar, men's and women's: all UCI WorldTour dates, Giro d'Italia, Tour de France, Worlds, Vuelta a España, Monuments, routes, schedules and how to watch on TV.`
+    : `Calendario de ciclismo ${year} completo, masculino y femenino: todas las fechas del UCI WorldTour, Giro de Italia, Tour de Francia, Mundial, Vuelta a España, Monumentos, recorridos, horarios y cómo ver por TV.`;
+  const keywords    = [BASE_KW, `calendario ciclismo ${year}`, `temporada ${year}`, `ciclismo ${year}`, `carreras ciclismo ${year}`, `worldtour ${year}`, String(year)].join(', ');
+
+  syncTemporadaIntro();
 
   document.title = title;
   setMeta('description', description);
   setMeta('keywords', keywords);
+  setMeta('twitter:title', title);
+  setMeta('twitter:description', description);
   setMetaProperty('og:title', title);
   setMetaProperty('og:description', description);
 }

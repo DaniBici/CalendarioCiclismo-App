@@ -83,9 +83,10 @@ struct CalendarTabView: View {
 struct CalendarDateButton: View {
     let dateKey: String
     var minimumScaleFactor: CGFloat = 1
+    var showWeekday: Bool = false
 
     var body: some View {
-        let date = DateFormatting.formatDayMonth(dateKey)
+        let date = showWeekday ? DateFormatting.formatDateLabel(dateKey) : DateFormatting.formatDayMonth(dateKey)
         NavigationLink(value: CalendarRoute(month: CalendarMonth(dateKey: dateKey))) {
             HStack(spacing: 6) {
                 Image(ccSymbol: "calendar")
@@ -137,10 +138,10 @@ struct CalendarFilterChipLabel: View {
 
     var body: some View {
         Text(label)
-            .ccFont(.s13, weight: isActive ? .semibold : .medium)
+            .ccFont(.s14, weight: isActive ? .semibold : .medium)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(isActive ? Color.accentColor.opacity(0.15) : AppTheme.cardBackground)
+            .background(isActive ? AppTheme.brandSoft : AppTheme.cardBackground)
             .foregroundStyle(isActive ? AppTheme.accentText : AppTheme.textMuted)
             .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
     }
@@ -157,7 +158,7 @@ struct CalendarMonthChipLabel: View {
             .ccFont(.s14, weight: isSelected ? .semibold : .medium)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(isSelected ? Color.accentColor.opacity(0.15) : Color.clear)
+            .background(isSelected ? AppTheme.brandSoft : Color.clear)
             .foregroundStyle(isSelected ? AppTheme.accentText : AppTheme.textPrimary)
             .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))
     }
@@ -175,7 +176,7 @@ struct CalendarSelectorLabel: View {
             Text(label)
                 .lineLimit(1)
         }
-        .ccFont(.s13, weight: .semibold)
+        .ccFont(.s14, weight: .semibold)
         .foregroundStyle(AppTheme.textPrimary)
         .padding(.horizontal, 10)
         .padding(.vertical, 7)

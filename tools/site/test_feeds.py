@@ -71,6 +71,7 @@ class FeedsTest(unittest.TestCase):
                 self.assertFalse(Path("feed/event/rest.ics").exists())
                 self.assertFalse(Path("en/feed/event/cancel.ics").exists())
                 self.assertEqual(Path("en/feed/2026.ics").read_text().count("BEGIN:VEVENT"), 1005)
+                self.assertIn("URL:https://calendariociclismo.app/jornada/etapa-0/", Path("feed/2026.ics").read_text())
                 self.assertNotIn("BEGIN:VEVENT", Path("en/feed/2027.ics").read_text())
             finally:
                 os.chdir(cwd)

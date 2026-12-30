@@ -8,7 +8,7 @@
 // que ha cambiado (ResultadosCorredores).
 import { existsSync, readFileSync } from 'node:fs';
 import { leerPorFilas } from './datos.mjs';
-import { DIVISIONES_EQUIPOS, RUTA_ALCANCE, TEMPORADA_EQUIPOS, teamSlugMaps } from '../../js/equipos-alcance.js';
+import { DIVISIONES_EQUIPOS, RUTA_ALCANCE, TEMPORADA_EQUIPOS, teamSeasonSlug, teamSlugMaps } from '../../js/equipos-alcance.js';
 
 export { TEMPORADA_EQUIPOS };
 /** Ruta del índice de alcance en el árbol publicado (RUTA_ALCANCE sin la barra inicial). */
@@ -18,7 +18,7 @@ export const ANIOS_EQUIPOS = [TEMPORADA_EQUIPOS, TEMPORADA_EQUIPOS - 1];
 const TANDA = 20;
 
 const FICHA = `id, "firstName", "lastName", nationality, "birthDate"::text as "birthDate", "birthPlace", "birthPlaceCountry",
-  "heightCm", "weightKg", "photoUrl", "photoThumbUrl"`;
+  "heightCm", "weightKg", "photoUrl", "photoThumbUrl", "profileSource"`;
 
 const agrupar = (filas, clave) => {
   const mapa = new Map();
@@ -50,11 +50,19 @@ export async function enLectura(cliente, leer) {
  */
 export async function leerBaseEquipos(cliente) {
   const mercado = await leerPorFilas(cliente, '../site/prerender-fichajes.sql', { claves: ['seasons', 'prevSeasons', 'teamCountries'] });
-  const { teamIdToSlug } = teamSlugMaps(mercado.seasons);
+  const { teamIdToSlug, repeatedFemaleTeamIds } = teamSlugMaps(mercado.seasons);
   return enLectura(cliente, async () => {
     const { rows: temporada } = await cliente.query('select * from season_teams($1)', [TEMPORADA_EQUIPOS]);
     const equipos = temporada.filter(fila => DIVISIONES_EQUIPOS.includes(fila.category) && teamIdToSlug.has(fila.teamId))
-      .map(fila => ({ ...fila, slug: teamIdToSlug.get(fila.teamId) }));
+      .map(fila => {
+        const marketSlug = teamIdToSlug.get(fila.teamId);
+        return {
+          ...fila,
+          marketSlug,
+          slug: teamSeasonSlug(marketSlug, TEMPORADA_EQUIPOS),
+          femeninoRepetido: repeatedFemaleTeamIds.has(fila.teamId),
+        };
+      });
     const ids = equipos.map(equipo => equipo.teamId);
     const { rows: afiliaciones } = await cliente.query(`select "teamId", "riderId", "riderGender", "firstName", "lastName", nationality,
         "birthDate"::text as "birthDate", "photoThumbUrl", "uciRank" from season_team_riders($1) where "teamId" = any($2::text[]) order by "teamId", "riderId"`,
@@ -86,22 +94,93 @@ export async function leerBaseEquipos(cliente) {
     const corredores = [...equipoDe.keys()].filter(id => fichas.has(id));
     const { rows: proximasCorredor } = await cliente.query(`select c.id as "riderId", x.* from unnest($1::text[]) with ordinality c(id, n),
         lateral rider_upcoming_races(c.id) x order by c.n`, [corredores]);
-    // Sin ficha publicada (hasDays = false) pero con lista de inscritos, Calendario previsto enlaza a la lista.
+    // Sin ficha publicada (hasDays = false) pero con lista de inscritos, Calendario previsto enlaza a la lista;
+    // en pruebas de un día con ficha publicada enlaza a su jornada.
     const proximasIds = [...new Set([...proximasEquipo, ...proximasCorredor].map(fila => fila.raceId).filter(Boolean))];
     const metaProximas = new Map();
     if (proximasIds.length) {
-      const { rows } = await cliente.query(`select r.id, r."startlistImportedAt", r."isCancelled",
-          exists (select 1 from race_days d where d."raceId" = r.id and d."isRestDay" is not true) as "hasDays"
-          from races r where r.id = any($1::text[])`, [proximasIds]);
+      const { rows } = await cliente.query(`select r.id, r."startlistImportedAt", r."isCancelled", r."raceFormat",
+          d.id as "firstDayId", d.slug as "firstDaySlug", d."slugEn" as "firstDaySlugEn"
+          from races r
+          left join lateral (
+            select id, slug, "slugEn"
+              from race_days
+             where "raceId" = r.id and "isRestDay" is not true
+             order by "dateKey", "stageNumber" nulls first
+             limit 1
+          ) d on true
+          where r.id = any($1::text[])`, [proximasIds]);
       for (const fila of rows) metaProximas.set(fila.id, fila);
     }
     const enriquecerProxima = fila => {
       const meta = metaProximas.get(fila.raceId);
-      return meta ? { ...fila, hasDays: Boolean(meta.hasDays), startlistImportedAt: meta.startlistImportedAt || null, isCancelled: Boolean(meta.isCancelled) } : fila;
+      if (!meta) return fila;
+      const firstDay = meta.firstDayId ? { id: meta.firstDayId, slug: meta.firstDaySlug || null, slugEn: meta.firstDaySlugEn || null } : null;
+      return { ...fila, hasDays: Boolean(meta.firstDayId), raceFormat: meta.raceFormat || null, firstDay, startlistImportedAt: meta.startlistImportedAt || null, isCancelled: Boolean(meta.isCancelled) };
     };
     const { rows: [{ trayectorias }] } = await cliente.query('select season_rider_careers($1) as trayectorias', [TEMPORADA_EQUIPOS]);
     const { rows: victorias } = await cliente.query('select * from season_wins($1) where "teamId" = any($2::text[]) or "riderId" = any($3::text[])', [TEMPORADA_EQUIPOS, ids, corredores]);
     const { rows: disenos } = await cliente.query('select key, spec from champion_jersey_designs order by key');
+
+    // Fichas de corredor de ciclocross (Opción B, temporada vigente con carreras publicadas).
+    const { rows: [cxTemporadaRow] } = await cliente.query(
+      `select max("seasonKey") as sk from cx_races where "editorialStatus" = 'published'`
+    );
+    const cxTemporada = cxTemporadaRow?.sk || '2026-27';
+    const { rows: cxFichasLista } = await cliente.query(
+      `select r."riderId" as id, r.gender, r."firstName", r."lastName", r.nationality,
+              r."birthDate"::text as "birthDate", r."birthDatePrecision",
+              r."birthPlace", r."birthPlaceCountry", r."heightCm", r."weightKg",
+              r."photoUrl", r."photoThumbUrl", r."photoSeason", r."photoCredit",
+              r."teamId", r."teamName", r."teamCategory", r."roadRiderId", r."hasRoadPage",
+              t."badgeTorsoSides", t."badgeTorsoCenter", t."badgeShorts"
+         from cx_season_riders($1) r
+         left join cx_teams t on t.id = r."teamId"`,
+      [cxTemporada]
+    );
+    const cxFichas = new Map(cxFichasLista.map(fila => [fila.id, fila]));
+    const cxCorredores = cxFichasLista.map(fila => fila.id);
+    const cxPorRoadId = new Map();
+    for (const fila of cxFichasLista) {
+      if (fila.roadRiderId && fila.hasRoadPage) cxPorRoadId.set(fila.roadRiderId, fila.id);
+    }
+    let cxResultados = new Map();
+    let cxProximas = new Map();
+    let cxGenerales = new Map();
+    if (cxCorredores.length) {
+      const { rows: rCx } = await cliente.query(
+        `select c.id as "riderId", x."raceId", x.slug, x."slugEn", x.name, x."nameEn",
+                x."dateKey"::text as "dateKey", x."endDateKey"::text as "endDateKey",
+                x.class, x.category, x."countryCode", x."logoUrl", x."colorHex",
+                x."tournamentId", x."tournamentName", x."tournamentNameEn", x."tournamentSlug",
+                x.rank, x."rankText", x."rankTie", x.irm, x."timeText", x."gapText",
+                x."timeSeconds", x.points, x."bonusPoints", x."bonusSeconds", x."teamName", x."resultsStatus"
+           from unnest($1::text[]) with ordinality c(id, n),
+           lateral cx_rider_season_results(c.id, $2) x
+           order by c.n, x."dateKey" desc, x.name`,
+        [cxCorredores, cxTemporada]
+      );
+      const { rows: pCx } = await cliente.query(
+        `select c.id as "riderId", x."raceId", x.slug, x."slugEn", x.name, x."nameEn",
+                x."dateKey"::text as "dateKey", x."endDateKey"::text as "endDateKey",
+                x.class, x.category, x."countryCode", x."logoUrl", x."colorHex",
+                x."tournamentId", x."tournamentName", x."tournamentNameEn", x."tournamentSlug", x.bib
+           from unnest($1::text[]) with ordinality c(id, n),
+           lateral cx_rider_upcoming_races(c.id) x
+           order by c.n, x."dateKey" asc, x.name`,
+        [cxCorredores]
+      );
+      const { rows: gCx } = await cliente.query(
+        `select c.id as "riderId", x.*
+           from unnest($1::text[]) with ordinality c(id, n),
+           lateral cx_rider_tournament_standings(c.id, $2) x
+           order by c.n`,
+        [cxCorredores, cxTemporada]
+      );
+      cxResultados = agrupar(rCx, 'riderId');
+      cxProximas = agrupar(pCx, 'riderId');
+      cxGenerales = agrupar(gCx, 'riderId');
+    }
 
     return {
       mercado, equipos, plantillas, fichas, equipoDe, corredores,
@@ -112,6 +191,7 @@ export async function leerBaseEquipos(cliente) {
       victoriasEquipo: agrupar(victorias, 'teamId'),
       victoriasCorredor: agrupar(victorias, 'riderId'),
       disenos,
+      cxTemporada, cxFichas, cxCorredores, cxPorRoadId, cxResultados, cxProximas, cxGenerales,
     };
   });
 }
@@ -169,6 +249,8 @@ export function indiceAlcance(base) {
     season: TEMPORADA_EQUIPOS,
     teams: base.equipos.map(({ teamId, slug, name, category, gender }) => ({ teamId, slug, name, category, gender })),
     riders: [...base.corredores].sort(),
+    cxSeason: base.cxTemporada || null,
+    cxRiders: [...(base.cxCorredores || [])].sort(),
   };
 }
 
@@ -192,7 +274,10 @@ export function entradasEquipos(base, resultados, { solo = null } = {}) {
     salida.push({
       familia: 'equipos', slug: `equipo/${equipo.slug}`, tipo: 'equipo', equipo,
       plantilla: (base.plantillas.get(equipo.teamId) || []).map(fila => ({ ...fila, ficha: conFicha.has(fila.riderId) })),
-      proximas: sinClave(base.proximasEquipo.get(equipo.teamId) || [], 'teamId'),
+      proximas: sinClave(base.proximasEquipo.get(equipo.teamId) || [], 'teamId').map(fila => ({
+        ...fila,
+        riders: Array.isArray(fila.riders) ? fila.riders.map(r => ({ ...r, ficha: Boolean(r.riderId && conFicha.has(r.riderId)) })) : [],
+      })),
       victorias: base.victoriasEquipo.get(equipo.teamId) || [],
       disputadas: Object.fromEntries(ANIOS_EQUIPOS.map(anio => [anio, sinClave(base.disputadas[anio].get(equipo.teamId) || [], 'teamId')])),
     });
@@ -222,6 +307,22 @@ export function entradasEquipos(base, resultados, { solo = null } = {}) {
       trayectoria: (base.trayectorias[id] || []).map(({ teamName, yearFrom, yearTo = null, isTrainee = false, teamId }) => ({ teamName, yearFrom, yearTo, isTrainee, slug: equipos.get(teamId)?.slug || null })),
       victorias: base.victoriasCorredor.get(id) || [],
       disenos: [...usados].filter(clave => claves.has(clave)).map(clave => claves.get(clave)),
+      cxRiderId: base.cxPorRoadId?.get(id) || null,
+    });
+  }
+  for (const id of base.cxCorredores || []) {
+    if (solo && !solo.cxCorredores?.has(id)) continue;
+    const ficha = base.cxFichas?.get(id);
+    if (!ficha) continue;
+    salida.push({
+      familia: 'equipos',
+      slug: `cx-corredor/${id}`,
+      tipo: 'corredor-cx',
+      seasonKey: base.cxTemporada,
+      ficha,
+      resultados: sinClave(base.cxResultados?.get(id) || [], 'riderId'),
+      proximas: sinClave(base.cxProximas?.get(id) || [], 'riderId'),
+      generales: sinClave(base.cxGenerales?.get(id) || [], 'riderId'),
     });
   }
   return salida;

@@ -110,7 +110,8 @@ struct StartlistView: View {
                                         ridersOut: viewModel.ridersOut,
                                         jerseys: viewModel.jerseys,
                                         isOneDay: viewModel.race?.raceFormat == "one_day",
-                                        isFemale: viewModel.race?.isFemale == true
+                                        isFemale: viewModel.race?.isFemale == true,
+                                        showsBibs: hasBibs
                                     )
                                 }
                             }
@@ -171,7 +172,7 @@ struct StartlistView: View {
                         }
                     }
                     .disabled(isExportingPDF)
-                    .accessibilityLabel(LocaleService.t("Descargar PDF", "Download PDF"))
+                    .accessibilityLabel(LocaleService.t("Lista PDF", "PDF list"))
                 }
             }
         }
@@ -230,8 +231,8 @@ struct StartlistView: View {
                 countryCode: day?.countryCode ?? race.countryCode,
                 hideFlag: race.hideFlag == true && day?.countryCode == nil,
                 detail: AnyView(VStack(alignment: .leading, spacing: 4) {
-                    if let day { Text(DateFormatting.formatDateLongContent(day.dateKey)).ccFont(.s13) }
-                    counts.text.ccFont(.s13).padding(.top, StartlistCounts.topSpacing)
+                    if let day { Text(DateFormatting.formatDateLongContent(day.dateKey)).ccFont(.s12) }
+                    counts.text.ccFont(.s12).padding(.top, StartlistCounts.topSpacing)
                 }),
                 showFemale: RaceLogic.shouldShowFemaleIndicator(race),
                 logoPlaceholder: race.uciCategory != "CN")
@@ -491,7 +492,7 @@ struct StartlistLevelBadge: View {
         .accessibilityAddTraits(.isButton)
         .popover(isPresented: $showsHelp) {
             Text(help)
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 280)
                 .padding(12)
@@ -510,24 +511,26 @@ struct StartlistDisclaimerView: View {
     let type: DisclaimerType
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             if !title.isEmpty {
                 HStack(spacing: 8) {
                     Image(ccSymbol: "info.circle")
+                        .font(.cc(16))
                         .foregroundStyle(AppTheme.textMuted)
                         .accessibilityHidden(true)
 
-                    // Aviso de lista provisional: título en acento, como la web.
+                    // Aviso de lista provisional: título 14 SemiBold en acento y
+                    // cuerpo 12 atenuado sobre tarjeta Grafito, como web y Android.
                     Text(title)
                         .ccFont(.s14, weight: .semibold)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(AppTheme.accentText)
 
                     Spacer()
                 }
             }
 
             Text(message)
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .foregroundStyle(AppTheme.textMuted)
         }
         .padding(12)
@@ -564,6 +567,8 @@ struct StartlistTeamCard: View {
     var jerseys: [String: JerseyMark] = [:]
     var isOneDay: Bool = false
     var isFemale: Bool = false
+    /// Muestra la columna de dorsales; se oculta cuando ningún corredor de la lista tiene dorsal.
+    var showsBibs: Bool = true
 
     var body: some View {
         // Tarjeta de equipo: cabecera con los colores editoriales del equipo y
@@ -583,7 +588,8 @@ struct StartlistTeamCard: View {
                         isOneDay: isOneDay,
                         showsMarks: true,
                         jersey: rider.globalRiderId.flatMap { jerseys[$0] },
-                        isFemale: isFemale
+                        isFemale: isFemale,
+                        showsBibs: showsBibs
                     )
                 }
             }
@@ -653,6 +659,8 @@ struct StartlistRiderRowView: View {
     /// Maillot de líder o de campeón, detrás del nombre (solo en la lista de inscritos).
     var jersey: JerseyMark? = nil
     var isFemale: Bool = false
+    /// Columna de dorsales: se oculta cuando ningún corredor de la lista tiene dorsal (como el PDF).
+    var showsBibs: Bool = true
     /// Columna del dorsal: crece con la letra para no cortar tres cifras.
     @ScaledMetric(relativeTo: .footnote) private var bibWidth: CGFloat = 28
 
@@ -688,20 +696,23 @@ struct StartlistRiderRowView: View {
         let isOut = out != nil
         // Fuera de carrera → fila atenuada (opacidad, no color → dark-mode safe).
         return HStack(spacing: 10) {
-            // Dorsal en recuadro gris (radio de control), como la web.
-            if let dorsal = rider.dorsal, dorsal > 0 {
-                Text("\(dorsal)")
-                    .ccFont(.s13, weight: .semibold)
-                    .monospacedDigit()
-                    .frame(width: bibWidth, alignment: .center)
-                    .padding(.vertical, 1)
-                    .padding(.horizontal, 4)
-                    .background(AppTheme.neutralFill, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control))
-                    .foregroundStyle(AppTheme.textMuted)
-                    .accessibilityLabel(LocaleService.t("Dorsal \(dorsal)", "Bib \(dorsal)"))
-            } else {
-                Color.clear
-                    .frame(width: bibWidth, height: 20)
+            // Dorsal en recuadro gris (radio de control), como la web. Sin
+            // dorsales en la lista, la columna desaparece igual que en el PDF.
+            if showsBibs {
+                if let dorsal = rider.dorsal, dorsal > 0 {
+                    Text("\(dorsal)")
+                        .ccFont(.s12, weight: .semibold)
+                        .monospacedDigit()
+                        .frame(width: bibWidth, alignment: .center)
+                        .padding(.vertical, 1)
+                        .padding(.horizontal, 4)
+                        .background(AppTheme.neutralFill, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control))
+                        .foregroundStyle(AppTheme.textMuted)
+                        .accessibilityLabel(LocaleService.t("Dorsal \(dorsal)", "Bib \(dorsal)"))
+                } else {
+                    Color.clear
+                        .frame(width: bibWidth + 8, height: 20)
+                }
             }
 
             // Flag (solo si existe countryCode)
@@ -860,7 +871,7 @@ struct RiderMarkView: View {
         .accessibilityLabel(label)
         .popover(isPresented: $showsLabel) {
             Text(label)
-                .ccFont(.s13)
+                .ccFont(.s12)
                 .padding(12)
                 .presentationCompactAdaptation(.popover)
         }

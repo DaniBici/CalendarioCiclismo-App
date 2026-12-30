@@ -213,6 +213,41 @@ MAIN_BLOCKS_EN = {
     <h2 style="font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin-top:2rem;margin-bottom:0.75rem">12. Changes and contact</h2>
     <p style="font-size:0.95rem;line-height:1.8;margin-bottom:1.25rem">We will update this policy when the service, its providers or the law changes. The date above identifies the current version. For any question, write to <a href="mailto:hola@danisanchez.info" style="color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px">hola@danisanchez.info</a>.</p>
   </main>""",
+    "suscripcion/index.html": """\
+  <main class="sus-main">
+    <h1>Subscribe to the calendar</h1>
+
+    <section class="sus-howto">
+      <h2>How to subscribe</h2>
+      <div class="sus-howto__item">
+        <svg class="sus-howto__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        <div class="sus-howto__body">
+          <strong>iPhone, iPad or Mac with Safari:</strong> tap the calendar you want. Safari will show the <strong>Subscribe</strong> prompt and add the calendar to the <strong>Calendar</strong> app.
+        </div>
+      </div>
+      <div class="sus-howto__item">
+        <svg class="sus-howto__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <div class="sus-howto__body">
+          <strong>Mac with Chrome or other browsers:</strong> click the copy icon next to the calendar, then in the <strong>Calendar</strong> app go to <em>File → New Calendar Subscription</em> and paste the URL.
+        </div>
+      </div>
+      <div class="sus-howto__item">
+        <svg class="sus-howto__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <div class="sus-howto__body">
+          <strong>Android and Google Calendar:</strong> copy the link and paste it into <a href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noopener">calendar.google.com → Add calendar → From URL</a>. It will appear in Google Calendar across all your devices.
+        </div>
+      </div>
+      <div class="sus-howto__item">
+        <svg class="sus-howto__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></svg>
+        <div class="sus-howto__body">
+          <strong>Windows (Outlook and Calendar):</strong> copy the link and add it at <a href="https://outlook.live.com/calendar/0/addfromweb" target="_blank" rel="noopener">outlook.live.com → Add calendar → Subscribe from web</a>. It will also sync with the Windows <strong>Calendar</strong> app if you use a Microsoft account. In Thunderbird: <em>File → New → Calendar → On the Network</em>.
+        </div>
+      </div>
+    </section>
+
+    <h2 class="sus-feeds-title">Choose your calendar</h2>
+    <div class="sus-feeds" id="susFeeds"></div>
+  </main>""",
 }
 
 def translate_agenda_filters(html: str) -> str:
@@ -291,30 +326,31 @@ def apply_translations(html: str) -> str:
 HOME_DESC_EN = "Upcoming cyclocross and road cycling races: schedules, routes, profiles, results, teams, riders and how to watch on TV and streaming."
 PAGE_SEO_EN = {
     "index.html": {
-        "title": "Upcoming Cycling Races: Schedule, TV and Streaming - Calendario Ciclismo App",
+        "title": "Upcoming Cycling Races: Schedule, TV and Streaming - Calendario Ciclismo",
         "description": HOME_DESC_EN,
         "keywords": "cycling calendar, cycling on TV, cycling streaming, Tour de France, Giro d'Italia, "
                     "Vuelta a España, Paris-Roubaix, Tour of Flanders, Calendario Ciclismo, Dani Sánchez",
         "jsonld": [("Todas las carreras ciclistas profesionales, con horario, recorrido, perfil, resultados, equipos, corredores y cómo verlas por TV y online streaming.",
-                    HOME_DESC_EN)],
+                    HOME_DESC_EN),
+                   ('"inLanguage": "es"', '"inLanguage": "en"')],
     },
     "ciclocross.html": {
-        "description": "UCI cyclocross calendar 2026-27: schedules by category, startlists, results and standings "
-                       "of the World Cup, Superprestige, X2O and Copa de España.",
+        "title": "Cyclocross Today: Schedule, TV and Results - Calendario Ciclismo",
+        "description": "Cyclocross today and upcoming 2026-27 UCI races: schedule by category, how to watch on TV, startlists and results for World Cup, Superprestige and X2O.",
     },
     "privacidad.html": {
-        "title": "Privacy Policy - Calendario Ciclismo App",
+        "title": "Privacy Policy - Calendario Ciclismo",
         "description": "Privacy policy of Calendario Ciclismo: processing of personal data, user rights and use of cookies.",
         "twitter_description": "Privacy policy of Calendario Ciclismo: processing of personal data and user rights.",
         "keywords": "privacy policy, privacy, data protection, GDPR, calendario ciclismo",
     },
     "terminos.html": {
-        "title": "Terms of Service - Calendario Ciclismo App",
+        "title": "Terms of Service - Calendario Ciclismo",
         "description": "Terms of Service of Calendario Ciclismo: conditions of use of the website and apps, voluntary purchases, liability and governing law.",
         "keywords": "terms of service, terms of use, calendario ciclismo",
     },
     "404.html": {
-        "title": "Page not found - Calendario Ciclismo App",
+        "title": "Page not found - Calendario Ciclismo",
     },
     "suscripcion/index.html": {
         "title": "Subscribe to the calendar - Calendario Ciclismo",
@@ -361,7 +397,7 @@ PRERENDER_EN = {
       <ul>
         <li><a href="/en/">Today</a>: today's races with schedules and where to watch them.</li>
         <li><a href="/en/calendar/?view=month">Monthly calendar</a>: every race of the month.</li>
-        <li><a href="/en/calendar/?view=season">Season calendar</a>: every race of the year, filterable by category and country.</li>
+        <li><a href="/en/calendar/">Cycling calendar 2027</a>: every race of the 2027 season, filterable by category and country.</li>
         <li><a href="/en/results/">Latest results</a>: full stage and classic results, with winners, general classification, points, mountains and youth, and the UCI team ranking.</li>
         <li><a href="/en/subscription/">Calendar subscription</a>: iCal feeds for Apple, Google and Outlook.</li>
         <li><a href="/en/about/">About</a>: the project, created and edited by Dani Sánchez.</li>
@@ -482,6 +518,35 @@ def patch_hrefs(html: str) -> str:
     html = html.replace('href="/en/privacy/">Privacidad<', 'href="/en/privacy/">Privacy<')
     html = html.replace('href="/en/terms/">T&eacute;rminos<', 'href="/en/terms/">Terms<')
     html = html.replace('Ideado y editado por', 'Created and edited by')
+    html = html.replace('Rediseño gráfico por', 'Graphic redesign by')
+    html = html.replace('aria-label="Calendario Ciclismo - Inicio"', 'aria-label="Calendario Ciclismo - Home"')
+    html = html.replace(
+        'Toda la info de las carreras ciclistas profesionales: horarios, recorridos, resultados, dorsales y cómo ver por TV y online. Disponible en iOS, Android y web.',
+        'All the info on professional cycling races: schedules, routes, results, startlists and how to watch on TV and online. Available on iOS, Android and the web.',
+    )
+    html = html.replace('aria-label="Secciones"', 'aria-label="Sections"')
+    html = html.replace('>Secciones<', '>Sections<')
+    html = html.replace('href="/resultados/"', 'href="/en/results/"')
+    html = html.replace('href="/videos/"', 'href="/en/videos/"')
+    html = html.replace('href="/fichajes/"', 'href="/en/transfers/"')
+    for es_lbl, en_lbl in (
+        ('<span>Hoy</span>', '<span>Home</span>'),
+        ('<span>Resultados</span>', '<span>Results</span>'),
+        ('<span>Vídeos</span>', '<span>Videos</span>'),
+        ('<span>Fichajes</span>', '<span>Transfers</span>'),
+        ('<span>Calendario 2027</span>', '<span>Calendar 2027</span>'),
+        ('<span>Calendario</span>', '<span>Calendar</span>'),
+        ('>Más<', '>More<'),
+        ('<span>Acerca de mí</span>', '<span>About me</span>'),
+        ('<span>Datos abiertos</span>', '<span>Open Data</span>'),
+        ('<span>Calendario iCal</span>', '<span>iCal calendar</span>'),
+        ('<span>Apoyar</span>', '<span>Support</span>'),
+        ('<span>Privacidad</span>', '<span>Privacy</span>'),
+        ('<span>Términos</span>', '<span>Terms</span>'),
+    ):
+        if '<footer' in html:
+            pre, foot = html.split('<footer', 1)
+            html = pre + '<footer' + foot.replace(es_lbl, en_lbl)
     html = html.replace("aria-label=\"Menú\"", 'aria-label="Menu"')
     html = html.replace('aria-label="Ordenar carreras"', 'aria-label="Sort races"')
     html = html.replace('aria-label="Filtros y orden"', 'aria-label="Filters and sort"')

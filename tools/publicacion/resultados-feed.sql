@@ -9,7 +9,7 @@ with carreras as (
 ), clasificaciones as (
   select u.* from race_uci_stages u join carreras c on c.id = u."raceId" where u."keepForWeb" and u."rowCount" > 0
 ), ganadores as (
-  select x."stageRef", x."raceId", x.bib, x."globalRiderId", x."teamId", x."riderDisplay", x.irm, x.rank
+  select x."stageRef", x."raceId", x.bib, x."globalRiderId", x."teamId", x."sourceTeamName", x."riderDisplay", x.irm, x.rank
     from race_uci_results x join clasificaciones u on u.id = x."stageRef" where x.rank = 1
 ), jornadas as (
   select d.* from race_days d join carreras c on c.id = d."raceId" where d."editorialStatus" = 'published'

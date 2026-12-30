@@ -45,6 +45,7 @@ function discipline(todayKey) {
 
 async function main() {
   await i18nReady;
+  root.classList.add('prox');
   const lang=getLang(),todayKey=today(),kind=discipline(todayKey);
   const {groups,storageKey,load,matches:rowMatches}=proximasFiltros(kind,lang);
   const menu=PROXIMAS_FILTER_MENU;

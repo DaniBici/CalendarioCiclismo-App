@@ -817,16 +817,12 @@ final class SupabaseService {
         async let broadcastsResult = broadcasts(byPublishedDate: dateKey)
         async let assetsResult = assets(byPublishedDate: dateKey)
         async let elevResult = raceDaysElevation(byDate: dateKey)
-        // Destacados y vídeos son complementos: un fallo puntual suyo no debe
-        // tirar el día entero ni mostrar «Sin conexión».
-        async let featuredResult = (try? featuredRaces(for: [dateKey])) ?? []
         // Vídeos: sin ellos la tarjeta conserva Revive (tabla nueva en la 5.2).
         async let videosResult = (try? raceDayVideos(byPublishedDate: dateKey)) ?? []
 
         var (raceDays, fetchedRaces, fetchedBroadcasts, fetchedAssets, fetchedElev) = try await (
             daysResult, racesResult, broadcastsResult, assetsResult, elevResult
         )
-        let featured = await featuredResult
         let fetchedVideos = await videosResult
 
         // Una jornada publicada entre consultas podría referir una carrera que
@@ -861,7 +857,7 @@ final class SupabaseService {
         return DayData(
             raceDays: enriched,
             raceMap: raceMap,
-            featuredRaceIds: Set(featured.filter { $0.dateKey == dateKey }.map(\.raceId))
+            featuredRaceIds: []
         )
     }
 

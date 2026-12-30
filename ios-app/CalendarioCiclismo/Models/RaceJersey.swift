@@ -81,6 +81,14 @@ struct JerseyBand: Decodable, Hashable {
         color = (try? c.decode(String.self, forKey: .color)) ?? ""
         fullWidth = (try? c.decode(String.self, forKey: .region)) == "all"
     }
+
+    init(vertical: Bool = false, from: Double, to: Double, color: String, fullWidth: Bool = false) {
+        self.vertical = vertical
+        self.from = from
+        self.to = to
+        self.color = color
+        self.fullWidth = fullWidth
+    }
 }
 
 /// Forma suelta en fracciones del cuerpo: esquina (rect) o centro (ellipse).
@@ -142,10 +150,10 @@ struct JerseySpec: Decodable, Hashable {
         cuffs = Array(((try? c.decode([String].self, forKey: .cuffs)) ?? []).prefix(5))
     }
 
-    private init(base: String, layers: [JerseyLayer]) {
+    private init(base: String, bands: [JerseyBand] = [], layers: [JerseyLayer] = []) {
         self.base = base
         sleeves = base
-        bands = []
+        self.bands = bands
         shapes = []
         self.layers = layers
         cuffs = []
@@ -175,6 +183,17 @@ struct JerseySpec: Decodable, Hashable {
             row += 1
         }
         return JerseySpec(base: "#FFFFFF", layers: [JerseyLayer(fill: fill, polys: polys)])
+    }
+
+    /// Maillot de líder con rayas horizontales (designKey «leader:<clase>:stripes»):
+    /// blanco con dos rayas horizontales de su color en el cuerpo y mangas
+    /// blancas, como los de la Volta a Catalunya. Mismas medidas que stripesSpec
+    /// (js/jerseys.js) y Android.
+    static func stripes(_ fill: String) -> JerseySpec {
+        let bands = [(0.26, 0.43), (0.57, 0.74)].map {
+            JerseyBand(from: $0.0, to: $0.1, color: fill)
+        }
+        return JerseySpec(base: "#FFFFFF", bands: bands)
     }
 }
 
@@ -243,8 +262,8 @@ struct RaceJerseys {
         return out
     }
 
-    /// Líder sin color → sin icono; líder con lunares → blanco con lunares;
-    /// campeón nacional sin diseño → bandera.
+    /// Líder sin color → sin icono; líder con lunares o rayas → blanco con el
+    /// motivo de su color; campeón nacional sin diseño → bandera.
     func mark(_ row: RaceJerseyRow) -> JerseyMark? {
         let extras = row.extraLeaders.compactMap { single(RaceJerseyRow(extra: $0, of: row)) }
         guard let first = single(row) else {
@@ -259,7 +278,13 @@ struct RaceJerseys {
         let fill: JerseyFill
         if row.jerseyKind == "leader" {
             guard let hex = row.colorHex, Self.isHex(hex) else { return nil }
-            fill = row.designKey?.hasSuffix(":dots") == true ? .spec(.dots(hex)) : .color(hex)
+            if row.designKey?.hasSuffix(":dots") == true {
+                fill = .spec(.dots(hex))
+            } else if row.designKey?.hasSuffix(":stripes") == true {
+                fill = .spec(.stripes(hex))
+            } else {
+                fill = .color(hex)
+            }
         } else if let key = row.designKey, let spec = design(key) {
             fill = .spec(spec)
         } else if let key = row.designKey, key.hasPrefix("national:"), key.count == 11 {

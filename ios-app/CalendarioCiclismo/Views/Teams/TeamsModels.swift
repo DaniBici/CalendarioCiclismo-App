@@ -165,6 +165,35 @@ struct TeamsRider: Hashable, Identifiable, Sendable {
 }
 
 /// Carrera de las lecturas de equipo y corredor (prevista o disputada).
+/// Corredor previsto de un equipo en una prueba de `team_upcoming_races`.
+struct TeamsUpcomingRider: Decodable, Hashable, Sendable, Identifiable {
+    let riderId: String?
+    let firstName: String
+    let lastName: String
+    let countryCode: String?
+    let dorsal: Int?
+    let photoThumbUrl: String?
+
+    var id: String { riderId ?? "\(firstName)-\(lastName)-\(dorsal ?? 0)" }
+    var nombre: String { [firstName, lastName].filter { !$0.isEmpty }.joined(separator: " ") }
+    var pais: String? { countryCode.flatMap { $0.isEmpty ? nil : $0.lowercased() } }
+
+    private enum CodingKeys: String, CodingKey {
+        case riderId, firstName, lastName, countryCode, dorsal, photoThumbUrl
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        riderId = try c.decodeIfPresent(String.self, forKey: .riderId)
+        firstName = (try c.decodeIfPresent(String.self, forKey: .firstName)) ?? ""
+        lastName = (try c.decodeIfPresent(String.self, forKey: .lastName)) ?? ""
+        countryCode = try c.decodeIfPresent(String.self, forKey: .countryCode)
+        let rawDorsal = try? c.decodeIfPresent(Int.self, forKey: .dorsal)
+        dorsal = (rawDorsal ?? 0) > 0 ? rawDorsal : nil
+        photoThumbUrl = try c.decodeIfPresent(String.self, forKey: .photoThumbUrl)
+    }
+}
+
 struct TeamsRace: Decodable, Hashable, Sendable {
     let raceId: String
     let slug: String?
@@ -181,10 +210,17 @@ struct TeamsRace: Decodable, Hashable, Sendable {
     let hideFlag: Bool
     let logo: String?
     let color: String?
+    let isProvisional: Bool
+    let isConfirmed: Bool
+    let riders: [TeamsUpcomingRider]
+
+    /// Alineación confirmada del equipo (anuncio oficial o lista definitiva).
+    var isLineupConfirmed: Bool { isConfirmed || (!isProvisional && !riders.isEmpty) }
 
     private enum CodingKeys: String, CodingKey {
         case raceId, slug, slugEn, name, nameEn, inicio = "startDate", fin = "endDate"
         case formato = "raceFormat", gender, cat = "uciCategory", countryCode, hideFlag, logo = "logoUrl", color = "colorHex"
+        case isProvisional, isConfirmed, riders
     }
 
     init(from decoder: Decoder) throws {
@@ -203,6 +239,9 @@ struct TeamsRace: Decodable, Hashable, Sendable {
         hideFlag = (try? c.decodeIfPresent(Bool.self, forKey: .hideFlag)) ?? false
         logo = try c.decodeIfPresent(String.self, forKey: .logo)
         color = try c.decodeIfPresent(String.self, forKey: .color)
+        isProvisional = (try? c.decodeIfPresent(Bool.self, forKey: .isProvisional)) ?? false
+        isConfirmed = (try? c.decodeIfPresent(Bool.self, forKey: .isConfirmed)) ?? false
+        riders = (try? c.decodeIfPresent([TeamsUpcomingRider].self, forKey: .riders)) ?? []
     }
 
     var nombre: String {

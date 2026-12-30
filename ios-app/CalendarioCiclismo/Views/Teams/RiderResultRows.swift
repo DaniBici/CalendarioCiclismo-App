@@ -28,18 +28,21 @@ struct RiderResultsColumns: View {
     var body: some View {
         // Con letra muy grande las filas no van en columnas: sin rótulos.
         if !typeSize.stacksTeamsRows {
+            let isWide = sizeClass == .regular
             let dateWidth = TeamsLineMetrics.column(
-                RiderResultMetrics.dateWidth(isWide: sizeClass == .regular), scale: textScale)
+                RiderResultMetrics.dateWidth(isWide: isWide), scale: textScale)
             HStack(spacing: 8) {
                 Text(LocaleService.t("Fecha", "Date"))
                     .frame(width: dateWidth, alignment: .leading)
                 Text("Pos.")
                     .frame(width: TeamsLineMetrics.column(RiderResultMetrics.position, scale: textScale), alignment: .trailing)
                 Text(LocaleService.t("Carrera", "Race"))
-                    .padding(.leading, 2)
+                    .padding(.leading, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("UCI")
-                    .frame(width: TeamsLineMetrics.column(RiderResultMetrics.points, scale: textScale), alignment: .trailing)
+                if isWide {
+                    Text("UCI")
+                        .frame(width: TeamsLineMetrics.column(RiderResultMetrics.points, scale: textScale), alignment: .trailing)
+                }
             }
             .ccFont(.s12)
             .foregroundStyle(AppTheme.textMuted)
@@ -100,6 +103,7 @@ struct RiderResultBlock: View {
             points: result.pts, pointsDetail: nil,
             minHeight: 42,
             showsSlot: race.showsLogo,
+            background: race.isStageRace ? AppTheme.surfaceTint : .clear,
             open: { open(target) }
         ) {
             if race.showsLogo {
@@ -123,7 +127,10 @@ struct RiderResultBlock: View {
                 }
             }
         }
-        .accessibilityLabel(accessibilityText(displayName, position: result.puesto, irm: displayedIrm, points: result.pts))
+        .accessibilityLabel(accessibilityText(
+            displayName, position: result.puesto, irm: displayedIrm, points: result.pts,
+            jersey: jerseyLabel(result.maillot, irm: result.irm)
+        ))
     }
 
     @ViewBuilder private func raceName(_ displayName: String) -> some View {
@@ -134,7 +141,8 @@ struct RiderResultBlock: View {
             .ccFont(.s14, weight: .semibold)
     }
 
-    /// Contrarreloj, maillot y categoría.
+    /// Contrarreloj, maillot y categoría (la categoría solo en iPad o en modo apilado,
+    /// como la web móvil, para ceder ancho al nombre de la carrera en iPhone).
     @ViewBuilder private var raceMarks: some View {
         if let type = TeamsLogic.chronoType(result.crono) {
             StageTypeText(primaryType: type.primary, secondaryType: type.secondary)
@@ -142,8 +150,10 @@ struct RiderResultBlock: View {
         }
         jersey(result.maillot, irm: result.irm)
         if !stacked { Spacer(minLength: 0) }
-        CategoryBadge(category: result.race.cat)
-            .fixedSize()
+        if isWide || stacked {
+            CategoryBadge(category: result.race.cat)
+                .fixedSize()
+        }
     }
 
     /// Clasificación final complementaria (Puntos, Montaña, Jóvenes) con su maillot.
@@ -155,67 +165,81 @@ struct RiderResultBlock: View {
             position: row.puesto, irm: row.irm, emphasized: false, feminine: cleanFeminine,
             points: row.pts, pointsDetail: nil,
             minHeight: 34,
+            showsSlot: false,
             open: { open(target) }
         ) {
             Color.clear
         } content: {
             HStack(spacing: 6) {
                 Text(name)
-                    .ccFont(.s13)
+                    .ccFont(.s12)
                     .lineLimit(1)
                 jersey(row.maillot, irm: row.irm)
                 Spacer(minLength: 0)
             }
         }
-        .accessibilityLabel(accessibilityText(name, position: row.puesto, irm: row.irm, points: row.pts))
+        .accessibilityLabel(accessibilityText(
+            name, position: row.puesto, irm: row.irm, points: row.pts,
+            jersey: jerseyLabel(row.maillot, irm: row.irm)
+        ))
     }
 
-    /// Etapa: fecha, puesto, general tras la etapa en el hueco del logo,
-    /// «Etapa N», contrarreloj, maillot, «salida > meta» y puntos UCI.
+    /// Etapa (6.2): columna única `Pos.` a la izquierda, `Et. N` / `St. N` en
+    /// 1.ª línea, y recorrido + `CG N.º`/`GC Nth` + maillot de líder en el borde
+    /// derecho de la 2.ª línea.
     private func stageRow(_ row: TeamsResultSubrow) -> some View {
         let n = row.n ?? 0
-        let title = n == 0 ? LocaleService.t("Prólogo", "Prologue") : LocaleService.t("Etapa \(n)", "Stage \(n)")
+        let title = n == 0 ? LocaleService.t("Prólogo", "Prologue") : LocaleService.t("Et. \(n)", "St. \(n)")
+        let spokenTitle = n == 0 ? LocaleService.t("Prólogo", "Prologue") : LocaleService.t("Etapa \(n)", "Stage \(n)")
         let target = TeamsLogic.stageTarget(race, stage: n)
+        let route = row.ruta?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let hasSecondLine = !route.isEmpty || row.general != nil || ((row.irm ?? "").isEmpty && row.maillot != nil && row.maillot?.jerseyKind != "champion")
         return RiderResultRow(
             date: row.fecha.map(TeamsLogic.dayMonth) ?? "",
             position: row.puesto, irm: row.irm, emphasized: false, feminine: cleanFeminine,
             points: row.pts, pointsDetail: TeamsLogic.stagePointsDetail(row),
             minHeight: 44,
+            showsSlot: false,
             open: { open(target) }
         ) {
-            if let general = row.general {
-                GeneralAfterStage(position: general, feminine: cleanFeminine) {
-                    open(TeamsLogic.stageTarget(race, stage: n, general: true))
-                }
-            } else {
-                Color.clear
-            }
+            Color.clear
         } content: {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(title)
-                        .ccFont(.s13, weight: row.puesto == 1 && (row.irm ?? "").isEmpty ? .semibold : .medium)
+                        .ccFont(.s14, weight: row.puesto == 1 && (row.irm ?? "").isEmpty ? .bold : .medium)
                         .lineLimit(1)
                     if let type = TeamsLogic.chronoType(row.crono) {
                         StageTypeText(primaryType: type.primary, secondaryType: type.secondary)
                             .fixedSize()
                     }
-                    jersey(row.maillot, irm: row.irm)
                 }
-                if let route = row.ruta, !route.isEmpty {
-                    Text(route)
-                        .ccFont(.s12)
-                        .foregroundStyle(AppTheme.textMuted)
-                        .lineLimit(stacked ? nil : 1)
-                        .fixedSize(horizontal: false, vertical: stacked)
+                if hasSecondLine {
+                    HStack(spacing: 6) {
+                        if !route.isEmpty {
+                            Text(route)
+                                .ccFont(.s12)
+                                .foregroundStyle(AppTheme.textMuted)
+                                .lineLimit(stacked ? nil : 1)
+                                .fixedSize(horizontal: false, vertical: stacked)
+                        }
+                        Spacer(minLength: 4)
+                        if let general = row.general {
+                            GeneralAfterStage(position: general, feminine: cleanFeminine) {
+                                open(TeamsLogic.stageTarget(race, stage: n, general: true))
+                            }
+                        }
+                        jersey(row.maillot, irm: row.irm)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityLabel(accessibilityText(
-            [title, row.ruta].compactMap { $0 }.joined(separator: ", "),
+            [spokenTitle, route.isEmpty ? nil : route].compactMap { $0 }.joined(separator: ", "),
             position: row.puesto, irm: row.irm, points: row.pts,
-            general: row.general
+            general: row.general,
+            jersey: jerseyLabel(row.maillot, irm: row.irm)
         ))
         .modifier(StageGeneralAccessibilityAction(hasGeneral: row.general != nil) {
             open(TeamsLogic.stageTarget(race, stage: n, general: true))
@@ -231,7 +255,14 @@ struct RiderResultBlock: View {
         }
     }
 
-    private func accessibilityText(_ name: String, position: Int?, irm: String?, points: Double?, general: Int? = nil) -> String {
+    private func jerseyLabel(_ row: RaceJerseyRow?, irm: String?) -> String? {
+        guard (irm ?? "").isEmpty, let row, row.jerseyKind != "champion", let mark = jerseys.mark(row), !mark.label.isEmpty else {
+            return nil
+        }
+        return mark.label
+    }
+
+    private func accessibilityText(_ name: String, position: Int?, irm: String?, points: Double?, general: Int? = nil, jersey: String? = nil) -> String {
         let posText: String
         if let irm, !irm.isEmpty {
             posText = UciResultsLogic.irmLabel(irm, isEn: LocaleService.isEnglish)
@@ -242,6 +273,7 @@ struct RiderResultBlock: View {
         }
         var parts = [name, posText]
         if let general { parts.append(LocaleService.t("general tras la etapa: \(TeamsLogic.ordinal(general, feminine: cleanFeminine))", "GC after the stage: \(TeamsLogic.ordinal(general, feminine: cleanFeminine))")) }
+        if let jersey { parts.append(jersey) }
         let pts = TeamsLogic.points(points)
         if !pts.isEmpty { parts.append(LocaleService.t("\(pts) puntos UCI", "\(pts) UCI points")) }
         return parts.joined(separator: ", ")
@@ -274,6 +306,7 @@ private struct RiderResultRow<Slot: View, Content: View>: View {
     let pointsDetail: String?
     let minHeight: CGFloat
     var showsSlot = true
+    var background: Color = .clear
     let open: () -> Void
     @ViewBuilder let slot: () -> Slot
     @ViewBuilder let content: () -> Content
@@ -288,6 +321,7 @@ private struct RiderResultRow<Slot: View, Content: View>: View {
         .padding(.horizontal, RiderResultMetrics.inset)
         .padding(.vertical, 4)
         .frame(minHeight: minHeight)
+        .background(background)
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
         .accessibilityElement(children: .ignore)
@@ -299,7 +333,7 @@ private struct RiderResultRow<Slot: View, Content: View>: View {
 
     private var dateText: some View {
         Text(date)
-            .ccFont(isMultilineDate ? .s12 : .s13)
+            .ccFont(isMultilineDate ? .s12 : .s12)
             .monospacedDigit()
             .foregroundStyle(AppTheme.textMuted)
             .lineLimit(isMultilineDate ? 2 : 1)
@@ -312,10 +346,11 @@ private struct RiderResultRow<Slot: View, Content: View>: View {
     }
 
     private var columnsRow: some View {
-        HStack(spacing: 8) {
+        let isWide = sizeClass == .regular
+        return HStack(spacing: 8) {
             dateText
                 .frame(width: TeamsLineMetrics.column(
-                    RiderResultMetrics.dateWidth(isWide: sizeClass == .regular), scale: textScale), alignment: .leading)
+                    RiderResultMetrics.dateWidth(isWide: isWide), scale: textScale), alignment: .leading)
             positionText
                 .frame(width: TeamsLineMetrics.column(RiderResultMetrics.position, scale: textScale), alignment: .trailing)
             HStack(spacing: 6) {
@@ -325,10 +360,12 @@ private struct RiderResultRow<Slot: View, Content: View>: View {
                 }
                 content()
             }
-            .padding(.leading, 2)
+            .padding(.leading, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            RiderPointsCell(points: points, detail: pointsDetail)
-                .frame(width: TeamsLineMetrics.column(RiderResultMetrics.points, scale: textScale), alignment: .trailing)
+            if isWide {
+                RiderPointsCell(points: points, detail: pointsDetail)
+                    .frame(width: TeamsLineMetrics.column(RiderResultMetrics.points, scale: textScale), alignment: .trailing)
+            }
         }
     }
 
@@ -376,10 +413,9 @@ private struct RiderPositionText: View {
         let hasIrm = !(irm ?? "").isEmpty
         let isWin = !hasIrm && position == 1
         Text(TeamsLogic.positionText(position, irm: irm, feminine: feminine))
-            .ccFont(hasIrm ? .s12 : (emphasized || isWin ? .s14 : .s13), weight: hasIrm ? .semibold : .bold)
+            .ccFont(hasIrm ? .s12 : (emphasized || isWin ? .s14 : .s12), weight: hasIrm ? .semibold : .bold)
             .monospacedDigit()
-            .foregroundStyle(hasIrm ? AnyShapeStyle(AppTheme.textMuted)
-                             : isWin ? AnyShapeStyle(AppTheme.accentText) : AnyShapeStyle(.primary))
+            .foregroundStyle(hasIrm ? AnyShapeStyle(AppTheme.textMuted) : AnyShapeStyle(.primary))
             .lineLimit(1)
     }
 }
@@ -394,14 +430,12 @@ private struct GeneralAfterStage: View {
 
     var body: some View {
         Button(action: open) {
-            Text(TeamsLogic.ordinal(position, feminine: feminine))
-                .ccFont(.s12, weight: position == 1 ? .bold : .medium)
+            Text(LocaleService.t("CG ", "GC ") + TeamsLogic.ordinal(position, feminine: feminine))
+                .ccFont(.s12, weight: position == 1 ? .bold : .semibold)
                 .monospacedDigit()
-                .foregroundStyle(AppTheme.accentText)
+                .foregroundStyle(position == 1 ? AppTheme.textPrimary : AppTheme.textMuted)
                 .lineLimit(1)
-                .minimumScaleFactor(0.6) // «141.º» cabe sin «…»
-                .fixedSize(horizontal: typeSize.stacksTeamsRows, vertical: false)
-                .frame(width: typeSize.stacksTeamsRows ? nil : RiderResultMetrics.slot, height: typeSize.stacksTeamsRows ? nil : 28)
+                .fixedSize()
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -437,7 +471,7 @@ private struct RiderPointsCell: View {
             .help(detail)
             .popover(isPresented: $showsDetail) {
                 Text(detail)
-                    .ccFont(.s13)
+                    .ccFont(.s12)
                     .padding(12)
                     .presentationCompactAdaptation(.popover)
             }

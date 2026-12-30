@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { fileURLToPath } from 'node:url';
 import { createCxDataRideClient, fetchCxCompetition } from './cx-dataride-results.mjs';
-import { acnCategories, acnVersionMs, acnViewerUrl, buildAcnCxDocument, fetchAcnTable, fetchAcnTables, fetchAcnTree } from './acn-cx-fetch.mjs';
+import { acnCategories, acnLiveFinishRows, acnVersionMs, acnViewerUrl, buildAcnCxDocument, fetchAcnTable, fetchAcnTables, fetchAcnTree } from './acn-cx-fetch.mjs';
 import { chronoraceBonusMap, chronoraceContext, chronoraceReportKeys, chronoraceTableUrl, parseChronoraceBonuses } from './chronorace-cx-bonuses.mjs';
 import { fetchWiclaxXml, parseWiclaxCx } from './wiclax-cx-fetch.mjs';
 import { buildKbwbCxDocument, fetchKbwbRaces } from './kbwb-cx-fetch.mjs';
@@ -96,12 +96,16 @@ async function recordTimingAttempts(client,link,categories) {
 
 /**
  * Recogida desde ACN Timing (cronometraje del organizador). Publica solo
- * `provisional`: ACN no es la UCI, y la clasificación solo se importa cuando
- * lleva sin cambios ACN_STABLE_REACHED_MS (el ganador alcanza ACN_MIN_DURATION_RATIO
+ * `provisional`: ACN no es la UCI. La tabla completa se importa cuando lleva
+ * sin cambios ACN_STABLE_REACHED_MS (el ganador alcanza ACN_MIN_DURATION_RATIO
  * de `durationMinutes`) o ACN_STABLE_MS (categoría sin duración acreditada) y el
- * ganador tiene tiempo. Con duración acreditada y ganador por debajo del umbral
- * no se publica. Nunca sustituye
- * una categoría oficial (DataRide o promovida por fecha) ni una protegida.
+ * ganador tiene tiempo. Mientras sigue actualizándose con `durationMinutes`
+ * acreditado y el líder en su última vuelta (`acnLiveFinishRows`), publica en
+ * modo live de meta (`provisional`, `evidence.partial=true`, sin bloqueo) solo
+ * las llegadas completas consecutivas (`timeSeconds != null && irm == null`),
+ * sin `-n LAP` transitorios ni `DNF`/`DNS` prematuros. Con duración acreditada
+ * y ganador por debajo del umbral no se publica. Nunca sustituye una categoría
+ * oficial (DataRide o promovida por fecha) ni una protegida.
  */
 export async function collectCxAcnRace(client,raceId,{now=new Date(),manual=false,category=null,categories=null,fetchTables=fetchAcnTables,context:preloaded=null}={}) {
   let originalLink;let attemptedCategories=[];let attemptsRecorded=false;
@@ -118,7 +122,7 @@ export async function collectCxAcnRace(client,raceId,{now=new Date(),manual=fals
       sourceUrl:acnViewerUrl(originalLink),source:'acn'});
     const reviews=attemptedCategories.filter(value=>!document.categories.some(c=>c.category===value)).map(value=>({category:value,
       reason:document.skipped.find(item=>item.category===value)?.reason||'Clasificación no disponible en ACN Timing'}));
-    const publishable=[];const providerOfficial=[];
+    const publishable=[];const providerOfficial=[];const pending=[];
     for(const manga of document.categories){
       if(!attemptedCategories.includes(manga.category))continue;
       const own=context.categories.find(c=>c.category===manga.category);
@@ -129,7 +133,15 @@ export async function collectCxAcnRace(client,raceId,{now=new Date(),manual=fals
       const winnerSeconds=winner?.timeSeconds==null?null:Number(winner.timeSeconds);
       const planned=Number(own?.durationMinutes);const hasPlanned=Number.isFinite(planned)&&planned>0;
       const reached=hasPlanned&&winnerSeconds!=null&&winnerSeconds>=planned*60*ACN_MIN_DURATION_RATIO;
-      if(!Number.isFinite(updatedAt)||new Date(now).getTime()-updatedAt<(reached?ACN_STABLE_REACHED_MS:ACN_STABLE_MS)){
+      const stable=Number.isFinite(updatedAt)&&new Date(now).getTime()-updatedAt>=(reached?ACN_STABLE_REACHED_MS:ACN_STABLE_MS);
+      if(!stable){
+        const liveRows=reached&&Number.isFinite(updatedAt)&&winner?.timeSeconds!=null&&BigInt(winner.timeSeconds)>0n
+          ?acnLiveFinishRows(manga,planned):null;
+        if(liveRows){
+          publishable.push({...manga,rows:liveRows,evidence:{...manga.evidence,partial:true,lockAutomatic:false}});
+          pending.push({category:manga.category,reason:'ACN Timing en llegada (live de meta provisional); la clasificación completa se importará al estabilizarse'});
+          continue;
+        }
         reviews.push({category:manga.category,reason:'ACN Timing aún actualiza la clasificación; se reintenta en la siguiente pasada'});continue;
       }
       if(winner?.timeSeconds==null||BigInt(winner.timeSeconds)<=0n){reviews.push({category:manga.category,reason:'Meta sin tiempo de ganador en ACN Timing; revisar antes de importar'});continue;}
@@ -143,22 +155,31 @@ export async function collectCxAcnRace(client,raceId,{now=new Date(),manual=fals
     const stillDue=unchangedLink
       ?decisions({...fresh,link:{...fresh.timingLink,disciplineId:3}},{now,manual,category,categories}).filter(item=>item.due).map(item=>item.category):[];
     if(!unchangedLink)reviews.push({category:null,reason:'El enlace ACN cambió durante la consulta; se descarta la respuesta anterior'});
-    for(const manga of publishable.filter(c=>!stillDue.includes(c.category)))reviews.push({category:manga.category,reason:'La manga dejó de estar disponible para la recogida durante la consulta'});
+    const eligible=[];
+    for(const manga of publishable){
+      if(!stillDue.includes(manga.category)){reviews.push({category:manga.category,reason:'La manga dejó de estar disponible para la recogida durante la consulta'});continue;}
+      const freshOwn=fresh.categories.find(c=>c.category===manga.category);
+      if(freshOwn?.resultsStatus==='official'){providerOfficial.push({category:manga.category,reason:freshOwn.resultsProvider==='dataride'
+        ?'Resultados oficiales de DataRide; ACN no los sustituye':'Resultados ya oficiales; ACN no los sustituye'});continue;}
+      eligible.push(manga);
+    }
     await recordTimingAttempts(client,originalLink,attemptedCategories);attemptsRecorded=true;
     const processed=await processCxCategoryDocuments({
-      document,
-      categories:publishable.filter(value=>stillDue.includes(value.category)).map(value=>value.category),
+      document:{...document,categories:eligible},
+      categories:eligible.map(value=>value.category),
       prepareCategory:source=>prepareCxResults({...document,categories:[source]},fresh,{status:'provisional'}),
       applyCategory:prepared=>applyCxResults(client,prepared),
     });
     reviews.push(...processed.reviews);
-    const rowsFound=document.categories.filter(c=>attemptedCategories.includes(c.category)).reduce((sum,c)=>sum+c.rows.length,0);
+    const publishedByCategory=new Map(publishable.map(c=>[c.category,c]));
+    const rowsFound=document.categories.filter(c=>attemptedCategories.includes(c.category))
+      .reduce((sum,c)=>sum+(publishedByCategory.get(c.category)||c).rows.length,0);
     const rowsChanged=processed.applied.filter(value=>!value.unchanged).reduce((sum,value)=>sum+value.rows,0);
     const status=reviews.length||processed.skipped.length||processed.warnings.length?'partial':'ok';
     await recordTimingLink(client,originalLink,status,status==='partial'?JSON.stringify({reviews,skipped:processed.skipped,warnings:processed.warnings.slice(0,10)}).slice(0,4000):null);
     return {raceId,provider:'acn',status,rowsFound,rowsMatched:processed.rowsMatched,rowsChanged,
       imported:processed.applied.map(value=>({category:value.category,rows:value.rows,status:value.status,unchanged:!!value.unchanged})),
-      reviews,skipped:[...processed.skipped,...providerOfficial,...(ignored||[])],warnings:processed.warnings.slice(0,10),warningCount:processed.warnings.length};
+      reviews,pending,skipped:[...processed.skipped,...providerOfficial,...(ignored||[])],warnings:processed.warnings.slice(0,10),warningCount:processed.warnings.length};
   }catch(error){
     if(originalLink&&attemptedCategories.length&&!attemptsRecorded)await recordTimingAttempts(client,originalLink,attemptedCategories).catch(()=>{});
     if(originalLink)await recordTimingLink(client,originalLink,'error',error.message.slice(0,4000)).catch(()=>{});
@@ -419,12 +440,14 @@ async function recordChronoraceXcoAttempts(client,link,categories) {
 }
 
 /**
- * Recogida desde el visor UCI «xco» de Chronorace (Campeonatos de Europa UEC). El enlace
- * guarda el contexto (`20261107_uec`); cada manga es la clave ME…WJ del árbol. Chronorace es
- * el cronometraje oficial del campeonato: la manga se importa como `official` cuando la marca
- * terminada (`Status=Finished` y `AllPassed`), con su fecha civil en la zona de la carrera.
- * Nunca sustituye una categoría oficial de otra fuente ni una protegida; una corrección
- * posterior del directo (descalificación) se reimporta sobre su propia clasificación oficial.
+ * Recogida desde el visor UCI «xco» de Chronorace (Copa del Mundo y Campeonatos de Europa UEC).
+ * El enlace guarda el contexto (`20261107_uec`, `20261226_cro`); cada manga es la clave ME…WJ
+ * del árbol. Chronorace es el cronometraje oficial: la manga se importa como `official` cuando
+ * la marca terminada (`Status=Finished` y `AllPassed`), con su fecha civil en la zona de la
+ * carrera. Mientras no está cerrada, si el líder ya cruzó `MaxLaps`, publica en modo live de
+ * meta (`provisional`, `evidence.partial=true`, sin bloqueo) solo las filas `OK` que ya hayan
+ * cruzado `MaxLaps`. Nunca degrada una categoría ya oficial ni una protegida; una corrección
+ * posterior del directo cerrado (descalificación) se reimporta sobre su propia clasificación oficial.
  */
 export async function collectCxChronoraceXcoRace(client,raceId,{now=new Date(),manual=false,category=null,categories=null,fetchJson=undefined,context:preloaded=null}={}) {
   let originalLink;let attemptedCategories=[];let attemptsRecorded=false;
@@ -441,7 +464,7 @@ export async function collectCxChronoraceXcoRace(client,raceId,{now=new Date(),m
       .map(value=>({category:value,reason:'Resultados oficiales de otra fuente; Chronorace no los sustituye'}));
     const wanted=attemptedCategories.filter(value=>!providerOfficial.some(item=>item.category===value));
     const document=wanted.length?await fetchChronoraceXcoCx({url:originalLink.ctx,raceId,seasonKey:context.race.seasonKey,timezone:context.race.timezone,
-      only:wanted,source:'chronorace_xco',...(fetchJson?{fetchJson}:{})})
+      only:wanted,source:'chronorace_xco',allowLive:true,...(fetchJson?{fetchJson}:{})})
       :{schemaVersion:1,source:'chronorace_xco',disciplineId:3,raceId,seasonKey:context.race.seasonKey,evidence:{},categories:[],skipped:[]};
     const pending=(document.skipped||[]).filter(item=>item.category).map(item=>({category:item.category,reason:`${item.reason}; se reintenta en la siguiente pasada`}));
     const reviews=wanted.filter(value=>!document.categories.some(c=>c.category===value)&&!pending.some(item=>item.category===value))
@@ -459,12 +482,24 @@ export async function collectCxChronoraceXcoRace(client,raceId,{now=new Date(),m
     const stillDue=unchangedLink
       ?decisions({...fresh,link:{...fresh.timingLink,disciplineId:3}},{now,manual,category,categories}).filter(item=>item.due).map(item=>item.category):[];
     if(!unchangedLink)reviews.push({category:null,reason:'El enlace Chronorace cambió durante la consulta; se descarta la respuesta anterior'});
-    for(const manga of document.categories.filter(c=>!stillDue.includes(c.category)))reviews.push({category:manga.category,reason:'La manga dejó de estar disponible para la recogida durante la consulta'});
+    const eligible=[];
+    for(const manga of document.categories){
+      if(!stillDue.includes(manga.category)){reviews.push({category:manga.category,reason:'La manga dejó de estar disponible para la recogida durante la consulta'});continue;}
+      const freshOwn=fresh.categories.find(c=>c.category===manga.category);
+      if(manga.live&&freshOwn?.resultsStatus==='official'){
+        providerOfficial.push({category:manga.category,reason:'Resultados ya oficiales; una lectura live de Chronorace no los degrada'});continue;
+      }
+      if(!manga.live&&freshOwn?.resultsStatus==='official'&&freshOwn.resultsProvider!=='chronorace_xco'){
+        providerOfficial.push({category:manga.category,reason:'Resultados oficiales de otra fuente; Chronorace no los sustituye'});continue;
+      }
+      if(manga.live)pending.push({category:manga.category,reason:'Clasificación live de meta provisional en Chronorace; se cerrará al terminar todos los corredores'});
+      eligible.push(manga);
+    }
     await recordChronoraceXcoAttempts(client,originalLink,attemptedCategories);attemptsRecorded=true;
     const processed=await processCxCategoryDocuments({
-      document,
-      categories:document.categories.filter(value=>stillDue.includes(value.category)).map(value=>value.category),
-      prepareCategory:source=>prepareCxResults({...document,categories:[source]},fresh,{status:'official'}),
+      document:{...document,categories:eligible},
+      categories:eligible.map(value=>value.category),
+      prepareCategory:source=>prepareCxResults({...document,categories:[source]},fresh,{status:source.live?'provisional':'official'}),
       applyCategory:prepared=>applyCxResults(client,prepared),
     });
     reviews.push(...processed.reviews);
@@ -1123,16 +1158,23 @@ export async function collectCxRace(client,raceId,{now=new Date(),manual=false,c
     if(category&&!context.categories.some(c=>c.category===category))throw new Error('Categoría solicitada ausente en el calendario propio');
     const evaluated=decisions(context,{now,manual,category,categories});attemptedCategories=evaluated.filter(item=>item.due).map(item=>item.category);
     if(!attemptedCategories.length)return {raceId,status:'skipped',decisions:evaluated,rowsFound:0,rowsMatched:0,rowsChanged:0};
+    // Chronorace xco es el cronometraje oficial de Copa del Mundo y Europeos UEC:
+    // publica `official` completo con `-n LAP` y equipos; DataRide omite LAP y no debe pisarlo.
+    const providerOfficial=attemptedCategories.filter(value=>{const own=context.categories.find(c=>c.category===value);
+      return own?.resultsStatus==='official'&&own.resultsProvider==='chronorace_xco';})
+      .map(value=>({category:value,reason:'Resultados oficiales de Chronorace; DataRide no los sustituye'}));
+    const wanted=attemptedCategories.filter(value=>!providerOfficial.some(item=>item.category===value));
     // ID UCI por fila desde el directorio solo para las mangas que la pasada puede importar: el worker no reimporta una oficial.
-    const document=await fetchCompetition({competitionId:originalLink.competitionId,seasonId:originalLink.seasonId,
-      uciRaceId:originalLink.uciRaceId>0?originalLink.uciRaceId:null,categories:attemptedCategories,client:dataRideClient,
+    const document=wanted.length?await fetchCompetition({competitionId:originalLink.competitionId,seasonId:originalLink.seasonId,
+      uciRaceId:originalLink.uciRaceId>0?originalLink.uciRaceId:null,categories:wanted,client:dataRideClient,
       uciCalendarId:context.race.uciCalendarId??null,
-      uciLicenseCategories:attemptedCategories.filter(value=>context.categories.find(c=>c.category===value)?.resultsStatus!=='official')});
-    const reviews=attemptedCategories.filter(value=>!document.categories.some(c=>c.category===value)).map(category=>({category,reason:'Clasificación de meta no disponible en DataRide'}));
+      uciLicenseCategories:wanted.filter(value=>context.categories.find(c=>c.category===value)?.resultsStatus!=='official')})
+      :{schemaVersion:1,source:'dataride',disciplineId:3,competitionId:originalLink.competitionId,seasonId:originalLink.seasonId,categories:[],exclusions:[]};
+    const reviews=wanted.filter(value=>!document.categories.some(c=>c.category===value)).map(category=>({category,reason:'Clasificación de meta no disponible en DataRide'}));
     const publishable=[];
     for(const manga of document.categories){
       const winner=manga.rows.find(row=>row.rank===1&&!row.irm);
-      if(!attemptedCategories.includes(manga.category))continue;
+      if(!wanted.includes(manga.category))continue;
       if(manga.publicationHint==='not_published'||winner?.timeSeconds==null||BigInt(winner.timeSeconds)<=0n){
         reviews.push({category:manga.category,reason:'Meta sin tiempo de ganador; revisar la publicación antes de importar'});continue;
       }
@@ -1144,22 +1186,30 @@ export async function collectCxRace(client,raceId,{now=new Date(),manual=false,c
     const stillDue=sameLink(originalLink,fresh.link)
       ?decisions(fresh,{now,manual,category,categories}).filter(item=>item.due).map(item=>item.category):[];
     if(!sameLink(originalLink,fresh.link))reviews.push({category:null,reason:'El enlace DataRide cambió durante la consulta; se descarta la respuesta anterior'});
-    for(const manga of publishable.filter(c=>!stillDue.includes(c.category)))reviews.push({category:manga.category,reason:'La manga dejó de estar disponible para la recogida durante la consulta'});
+    const eligible=[];
+    for(const manga of publishable){
+      if(!stillDue.includes(manga.category)){reviews.push({category:manga.category,reason:'La manga dejó de estar disponible para la recogida durante la consulta'});continue;}
+      const freshOwn=fresh.categories.find(c=>c.category===manga.category);
+      if(freshOwn?.resultsStatus==='official'&&freshOwn.resultsProvider==='chronorace_xco'){
+        providerOfficial.push({category:manga.category,reason:'Resultados oficiales de Chronorace; DataRide no los sustituye'});continue;
+      }
+      eligible.push(manga);
+    }
     await recordCategoryAttempts(client,originalLink,attemptedCategories);attemptsRecorded=true;
     const processed=await processCxCategoryDocuments({
       document,
-      categories:publishable.filter(value=>stillDue.includes(value.category)).map(value=>value.category),
+      categories:eligible.map(value=>value.category),
       prepareCategory:source=>prepareCxResults({...document,categories:[source]},fresh,{status:'official',officialUciResults:true}),
       applyCategory:prepared=>applyCxResults(client,prepared),
     });
     reviews.push(...processed.reviews);
-    const rowsFound=document.categories.filter(c=>attemptedCategories.includes(c.category)).reduce((sum,c)=>sum+c.rows.length,0);
+    const rowsFound=document.categories.filter(c=>wanted.includes(c.category)).reduce((sum,c)=>sum+c.rows.length,0);
     const rowsChanged=processed.applied.filter(value=>!value.unchanged).reduce((sum,value)=>sum+value.rows,0);
     const status=reviews.length||processed.skipped.length||processed.warnings.length?'partial':'ok';
     await recordLink(client,originalLink,status,status==='partial'?JSON.stringify({reviews,skipped:processed.skipped,warnings:processed.warnings.slice(0,10)}).slice(0,4000):null);
     return {raceId,status,rowsFound,rowsMatched:processed.rowsMatched,rowsChanged,
       imported:processed.applied.map(value=>({category:value.category,rows:value.rows,status:value.status,unchanged:!!value.unchanged})),
-      reviews,skipped:processed.skipped,warnings:processed.warnings.slice(0,10),warningCount:processed.warnings.length,uciDirectory:document.uciDirectory??null};
+      reviews,skipped:[...processed.skipped,...providerOfficial],warnings:processed.warnings.slice(0,10),warningCount:processed.warnings.length,uciDirectory:document.uciDirectory??null};
   }catch(error){
     if(originalLink&&attemptedCategories.length&&!attemptsRecorded)await recordCategoryAttempts(client,originalLink,attemptedCategories).catch(()=>{});
     if(originalLink)await recordLink(client,originalLink,'error',error.message.slice(0,4000));

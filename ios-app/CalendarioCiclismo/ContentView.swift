@@ -26,13 +26,18 @@ struct CxTournamentDestination: Hashable {
     let name: String
     let nameEn: String?
     let logoUrl: String?
+    var initialSection: CxTournamentSection = .races
+    var initialCategory: String? = nil
 
-    init(tournamentId: String, season: String, name: String, nameEn: String?, logoUrl: String?) {
+    init(tournamentId: String, season: String, name: String, nameEn: String?, logoUrl: String?,
+         initialSection: CxTournamentSection = .races, initialCategory: String? = nil) {
         self.tournamentId = tournamentId
         self.season = season
         self.name = name
         self.nameEn = nameEn
         self.logoUrl = logoUrl
+        self.initialSection = initialSection
+        self.initialCategory = initialCategory
     }
 
     init(_ tournament: CxTournament, season: String) {
@@ -119,6 +124,8 @@ struct ContentView: View {
     @State private var disciplineStore = HomeDisciplineStore.shared
     /// Fecha concreta al abrir Hoy desde la línea de pruebas agrupadas de Próximas.
     @State private var pendingTodayDateKey: String? = nil
+    /// Sección concreta al abrir Resultados desde «Todos los resultados» en Próximas.
+    @State private var pendingResultsSection: ResultsSectionRequest? = nil
     @State private var selectedTab: Int
     @State private var navigationPath = NavigationPath()
     @State private var cxNavigationPath = NavigationPath()
@@ -273,7 +280,7 @@ struct ContentView: View {
                 // columnas, como la web en tableta.
                 // Con ruta propia: el buscador abre aquí sus resultados.
                 NavigationStack(path: $resultsNavigationPath) {
-                    ResultsFeedView()
+                    ResultsFeedView(pendingSection: $pendingResultsSection)
                         .navigationDestination(for: DeepLinkDestination.self) { DeepLinkDestinationView(destination: $0) }
                         .teamsDestinations()
                 }
@@ -342,7 +349,8 @@ struct ContentView: View {
                 CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
             }
             .navigationDestination(for: CxTournamentDestination.self) { destination in
-                CyclocrossView(tournament: destination.tournament, season: destination.season)
+                CyclocrossView(tournament: destination.tournament, season: destination.season,
+                               initialSection: destination.initialSection, initialCategory: destination.initialCategory)
             }
             .navigationDestination(for: DeepLinkDestination.self) { DeepLinkDestinationView(destination: $0) }
             .navigationDestination(for: StageVideosRoute.self) { route in
@@ -403,7 +411,11 @@ struct ContentView: View {
                 onOpenCalendar: {
                     upcomingNavigationPath.append(CalendarRoute())
                 },
-                onOpenResults: {
+                onOpenResults: { targetDiscipline in
+                    pendingResultsSection = ResultsSectionRequest(
+                        section: targetDiscipline == .cyclocross ? .cyclocross : .road
+                    )
+                    resultsNavigationPath = NavigationPath()
                     selectedTab = RoadTodayAvailability.resultsTab
                 },
                 onNavigateCx: { destination in
@@ -444,6 +456,7 @@ struct ContentView: View {
         let teamsRoute: TeamsRoute?
         switch link {
         case .rider(let id): teamsRoute = .rider(id)
+        case .cxRider(let id): teamsRoute = .cxRider(id)
         case .team(let id) where TeamsStore.shared.directory?.hasTeam(id) == true: teamsRoute = .team(id)
         default: teamsRoute = nil
         }
@@ -678,15 +691,22 @@ struct ContentView: View {
             openTeams(.teams)
         case .rider(let riderId):
             openTeams(.rider(riderId))
+        case .cxRider(let riderId):
+            selectedTab = RoadTodayAvailability.cyclocrossTab
+            resetCxStack()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                guard deepLinkRevision == revision else { return }
+                cxNavigationPath.append(TeamsRoute.cxRider(riderId))
+            }
         case .teamSlug(let slug):
-            // Acepta tanto un teamId directo (push `teams/<teamId>`) como el slug
-            // web del mercado (`/equipos/<slug>/`). Sin resolución, la portada.
+            // Acepta un teamId directo (push `teams/<teamId>`) o el slug web
+            // (`/equipos/<slug>-2027/`, sin año o con `-me`). Sin resolución, la portada.
             Task {
                 await TeamsStore.shared.load()
                 guard deepLinkRevision == revision else { return }
                 if TeamsStore.shared.directory?.hasTeam(slug) == true {
                     openTeams(.team(slug))
-                } else if let id = TeamsStore.shared.directory?.teamIdBySlug[slug] {
+                } else if let id = TeamsStore.shared.directory?.teamId(forSlug: slug) {
                     openTeams(.team(id))
                 } else {
                     openTeams(.teams)

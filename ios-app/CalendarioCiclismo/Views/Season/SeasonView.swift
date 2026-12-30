@@ -104,6 +104,7 @@ struct SeasonView: View {
                         .ccFont(.s14, weight: .medium)
                     }
                     .buttonStyle(.bordered)
+                    .tint(.primary)
                     .accessibilityHint(localeService.t("Intenta cargar los datos de nuevo", "Try loading data again"))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -279,7 +280,7 @@ struct SeasonView: View {
     @ViewBuilder
     private func monthSection(month: Int, races: [Race]) -> some View {
         Text(DateFormatting.formatMonthYear(year: viewModel.year, month: month - 1))
-            .ccFont(.s13, weight: .semibold)
+            .ccFont(.s12, weight: .semibold)
             .foregroundStyle(AppTheme.textMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 16)
@@ -608,40 +609,82 @@ private struct SeasonRowLayout<Logo: View, Name: View, Trailing: View>: View {
     let dates: String
     let category: String?
     @ViewBuilder var trailing: () -> Trailing
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .caption) private var scaledDateWidth: CGFloat = 66
 
     var body: some View {
-        HStack(spacing: 10) {
-            if showFlag {
-                CountryFlag(countryCode: countryCode)
-            }
-
-            // Hueco fijo del logo aunque la carrera no tenga: misma altura y
-            // mismo arranque del nombre en todas las filas, salvo las CN.
-            if showLogo {
-                Color.clear
-                    .frame(width: 28, height: 28)
-                    .overlay { logo() }
-            }
-
-            // Una sola línea por fila: el nombre se recorta antes que partir la
-            // fila en dos.
-            name()
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            HStack(spacing: 6) {
-                if !dates.isEmpty {
-                    Text(dates)
-                        .ccFont(.s13, weight: .semibold)
-                        .foregroundStyle(AppTheme.textMuted)
-                        .lineLimit(1)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        if !dates.isEmpty {
+                            Text(dates)
+                                .ccFont(.s12, weight: .semibold)
+                                .monospacedDigit()
+                                .foregroundStyle(AppTheme.textMuted)
+                        }
+                        Spacer(minLength: 4)
+                        CategoryBadge(category: category, height: 22)
+                            .fixedSize(horizontal: true, vertical: false)
+                        trailing()
+                    }
+                    HStack(alignment: .top, spacing: 8) {
+                        if showLogo {
+                            Color.clear
+                                .frame(width: 28, height: 28)
+                                .overlay { logo() }
+                        }
+                        if showFlag {
+                            CountryFlag(countryCode: countryCode, width: 16, outlined: true)
+                                .fixedSize()
+                                .accessibilityHidden(true)
+                        }
+                        name()
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
-                CategoryBadge(category: category)
-            }
-            .fixedSize(horizontal: true, vertical: false)
+            } else {
+                HStack(spacing: 10) {
+                    // Fecha tabular fija a la izquierda (lámina 07); escala con Dynamic Type.
+                    if !dates.isEmpty {
+                        Text(dates)
+                            .ccFont(.s12, weight: .semibold)
+                            .monospacedDigit()
+                            .foregroundStyle(AppTheme.textMuted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .frame(width: min(scaledDateWidth, 92), alignment: .leading)
+                    }
 
-            trailing()
+                    // Hueco fijo del logo aunque la carrera no tenga: misma altura y
+                    // mismo arranque del nombre en todas las filas, salvo las CN.
+                    if showLogo {
+                        Color.clear
+                            .frame(width: 28, height: 28)
+                            .overlay { logo() }
+                    }
+
+                    if showFlag {
+                        CountryFlag(countryCode: countryCode, width: 16, outlined: true)
+                            .fixedSize()
+                            .accessibilityHidden(true)
+                    }
+
+                    // Una sola línea por fila: el nombre se recorta antes que partir la
+                    // fila en dos.
+                    name()
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    CategoryBadge(category: category, height: 20)
+                        .fixedSize(horizontal: true, vertical: false)
+
+                    trailing()
+                }
+            }
         }
         .frame(minHeight: 28)
         .padding(.vertical, 9)
@@ -662,11 +705,18 @@ private struct SeasonRowChevron: View {
     }
 }
 
-/// Nombre de carrera con el símbolo femenino a continuación.
+/// Nombre de carrera con el distintivo femenino unificado a continuación.
 @MainActor private func seasonRowName(_ name: String, showFemale: Bool, cancelled: Bool = false) -> some View {
-    let title = Text(name).strikethrough(cancelled)
-    let female = Text(showFemale ? " ♀" : "").foregroundStyle(AppTheme.green)
-    return Text("\(title)\(female)").ccFont(.s14, weight: .medium)
+    HStack(spacing: 6) {
+        Text(name)
+            .strikethrough(cancelled)
+            .ccFont(.s14, weight: .medium)
+            .lineLimit(1)
+            .truncationMode(.tail)
+        if showFemale {
+            FemaleBadge()
+        }
+    }
 }
 
 /// Fila de carrera en la vista de temporada.

@@ -211,7 +211,7 @@ function raceRowHtml(rd, refId) {
       : logoPlaceholderHtml('cal-race__logo cal-race__logo--empty');
 
   const nameStyle = cancelled ? ' style="text-decoration:line-through;opacity:0.5"' : '';
-  const inner = `${logo}<div class="cal-race__main"><div class="cal-race__l1"><span class="cal-race__flag">${flag}</span><span class="cal-race__name"${nameStyle}>${name}</span>${isFemale ? femaleMark({ cls: 'cal-race__female' }) : ''}${l1Extra}</div>${l2}</div><span class="cal-race__chev">›</span>`;
+  const inner = `${logo}<div class="cal-race__main"><div class="cal-race__l1"><span class="cal-race__flag">${flag}</span><span class="cal-race__name"${nameStyle}>${name}</span>${isFemale ? femaleMark() : ''}${l1Extra}</div>${l2}</div><span class="cal-race__chev">›</span>`;
 
   // Destino del clic: misma lógica que la rejilla retirada.
   const isNoClickable = race.isNoClickable === true;
@@ -426,7 +426,9 @@ function updateChips() {
   const chips = document.getElementById('mesChips');
   if (!chips) return;
   chips.querySelectorAll('.cal-month-chip').forEach((b, i) => {
-    b.classList.toggle('cal-month-chip--active', i === viewMonth);
+    const active = i === viewMonth;
+    b.classList.toggle('cal-month-chip--active', active);
+    b.setAttribute('aria-pressed', String(active));
   });
   // Centrar el chip activo SIN scrollIntoView (movería también la página);
   // se desplaza solo el contenedor horizontal, instantáneo en el primer render.
@@ -446,7 +448,7 @@ function buildBar() {
   const temporadaChips = [...document.querySelectorAll('#filterMonth [data-month]:not([data-month=""])')];
   const MESES_SHORT = temporadaChips.length === 12 ? temporadaChips.map(b => b.textContent) : t('months.short');
   chips.innerHTML = MESES_SHORT.map((m, i) =>
-    `<button class="cal-month-chip" data-month="${i}">${m}</button>`).join('');
+    `<button type="button" class="cal-month-chip" data-month="${i}" aria-pressed="${i === viewMonth}">${m}</button>`).join('');
   chips.addEventListener('click', e => {
     if (chips.dataset.dragged === 'true') {
       delete chips.dataset.dragged;

@@ -50,22 +50,31 @@ struct WinsRankingView: View {
     private var genderPicker: some View { RankingGenderPicker(gender: $store.rankingGender) }
 
     private var entityPicker: some View {
-        Picker(localeService.t("Corredores o equipos", "Riders or teams"), selection: $store.winsEntity) {
-            Text(store.rankingGender == .female ? localeService.t("Corredoras", "Riders") : localeService.t("Corredores", "Riders")).tag("rider")
-            Text(localeService.t("Equipos", "Teams")).tag("team")
-        }
-        .pickerStyle(.segmented)
-        .fixedSize()
-        .onChange(of: store.winsEntity) { _, _ in Haptics.play(.selection) }
+        CCSegmentedControl(
+            title: localeService.t("Corredores o equipos", "Riders or teams"),
+            options: [
+                CCSegmentOption(value: "rider", label: store.rankingGender == .female ? localeService.t("Corredoras", "Riders") : localeService.t("Corredores", "Riders")),
+                CCSegmentOption(value: "team", label: localeService.t("Equipos", "Teams")),
+            ],
+            selection: $store.winsEntity,
+            fillWidth: false,
+            fontScale: .s12,
+            horizontalPadding: 8
+        )
     }
 
     private var seasonPicker: some View {
-        Picker(localeService.t("Temporada", "Season"), selection: $store.winsSeason) {
-            ForEach(SeasonWinRankingLogic.seasons, id: \.self) { Text(String($0)).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .fixedSize()
-        .onChange(of: store.winsSeason) { _, _ in Haptics.play(.selection) }
+        CCSegmentedControl(
+            title: localeService.t("Temporada", "Season"),
+            options: SeasonWinRankingLogic.seasons.map { CCSegmentOption(value: $0, label: String($0)) },
+            selection: Binding(
+                get: { store.winsSeason },
+                set: { store.selectWinsSeason($0) }
+            ),
+            fillWidth: false,
+            fontScale: .s12,
+            horizontalPadding: 8
+        )
     }
 
     // MARK: - Tabla
@@ -111,7 +120,7 @@ struct WinsRankingView: View {
         let isTeam = store.winsEntity == "team"
         return HStack(spacing: WinsRankingColumns.spacing) {
             ResultsHeaderCell(text: "#").frame(width: WinsRankingColumns.rank)
-            Color.clear.frame(width: WinsRankingColumns.flag, height: 1)
+            Color.clear.frame(width: WinsRankingColumns.flag + WinsRankingColumns.flagTrailing, height: 1)
             ResultsHeaderCell(text: isTeam
                 ? localeService.t("Equipo", "Team")
                 : localeService.t(store.rankingGender == .female ? "Corredora" : "Corredor", "Rider"))
@@ -135,6 +144,7 @@ private enum WinsRankingColumns {
     static let spacing: CGFloat = 4
     static let rank: CGFloat = 26
     static let flag: CGFloat = 20
+    static let flagTrailing: CGFloat = 6
     static func count(_ wide: Bool) -> CGFloat { wide ? 64 : 30 }
     static func total(_ wide: Bool) -> CGFloat { wide ? 64 : 34 }
 }
@@ -170,6 +180,7 @@ private struct WinsRankingRowView: View {
                     .frame(width: WinsRankingColumns.rank)
                 CountryFlag(countryCode: row.countryCode, width: 18)
                     .frame(width: WinsRankingColumns.flag)
+                    .padding(.trailing, WinsRankingColumns.flagTrailing)
                 if splitLinks {
                     link(mainRoute) { nameText }.frame(maxWidth: .infinity, alignment: .leading)
                     link(teamRoute) { teamText }.frame(maxWidth: .infinity, alignment: .leading)

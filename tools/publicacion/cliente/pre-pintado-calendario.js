@@ -5,6 +5,7 @@ import { upgradeRoadFilters } from '../../../js/road-filters-key.js';
 import { readCalendarMonth, readCalendarView } from '../../../js/calendario-query.js';
 
 const lista = document.getElementById('temporadaContent');
+const intro = document.getElementById('temporadaIntro');
 const filtros = document.getElementById('temporadaFilters');
 const parametros = new URLSearchParams(location.search);
 const leer = (almacen, clave) => { try { return almacen.getItem(clave); } catch { return null; } };
@@ -20,6 +21,26 @@ if (leer(localStorage, lista.dataset.filtrosClave)) {
   for (const id of ['temporadaFilterBtn', 'mesFilterBtn']) document.getElementById(id)?.classList.add('tcat-btn--active');
 }
 document.documentElement.style.setProperty('--temporada-filters-h', `${filtros.offsetHeight}px`);
+
+if (intro) {
+  if (vista === 'mes') {
+    intro.hidden = true;
+  } else {
+    const yearParam = parametros.get('year');
+    if (yearParam && /^\d{4}$/.test(yearParam)) {
+      const titleEl = document.getElementById('temporadaTitle');
+      if (titleEl) {
+        titleEl.textContent = document.documentElement.lang === 'en'
+          ? `Cycling calendar ${yearParam}`
+          : `Calendario de ciclismo ${yearParam}`;
+      }
+    }
+    const hitos = document.getElementById('temporadaHitos');
+    if (hitos && ((yearParam && yearParam !== intro.dataset.anioIntro) || filtrado || readCalendarMonth(parametros))) {
+      hitos.hidden = true;
+    }
+  }
+}
 
 if (pendiente) {
   lista.dataset.pendiente = '';

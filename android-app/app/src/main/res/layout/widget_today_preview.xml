@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Vista previa del selector de widgets (Android 12+) y layout inicial.
-     Reproduce el tamaño 4x2 del widget con datos de muestra. -->
+     Reproduce el tamaño 4x2 del widget en paleta Grafito y escala par (12/14 sp). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -40,8 +40,8 @@
                     android:layout_height="wrap_content"
                     android:maxLines="1"
                     android:text="@string/widget_preview_race_1"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp"
+                    android:textColor="@color/widget_preview_primary"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -50,8 +50,8 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="@string/widget_preview_stage"
-                android:textColor="#BDFFFFFF"
-                android:textSize="11sp" />
+                android:textColor="@color/widget_preview_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <TextView
@@ -59,17 +59,17 @@
             android:layout_height="wrap_content"
             android:drawablePadding="3dp"
             android:drawableStart="@drawable/ic_widget_tv_small"
-            android:drawableTint="#BDFFFFFF"
+            android:drawableTint="@color/widget_preview_secondary"
             android:gravity="center_vertical"
             android:text="14:05"
-            android:textColor="#BDFFFFFF"
+            android:textColor="@color/widget_preview_secondary"
             android:textSize="12sp" />
     </LinearLayout>
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#2EFFFFFF" />
+        android:background="@color/widget_preview_divider" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -102,8 +102,8 @@
                     android:layout_height="wrap_content"
                     android:maxLines="1"
                     android:text="Il Lombardia"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp"
+                    android:textColor="@color/widget_preview_primary"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -112,8 +112,8 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="@string/widget_preview_type"
-                android:textColor="#BDFFFFFF"
-                android:textSize="11sp" />
+                android:textColor="@color/widget_preview_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <ImageView
@@ -122,7 +122,7 @@
             android:contentDescription="@null"
             android:scaleType="center"
             android:src="@drawable/ic_widget_trophy_action"
-            android:tint="#BDFFFFFF" />
+            android:tint="@color/widget_preview_secondary" />
 
         <ImageView
             android:layout_width="32dp"
@@ -130,13 +130,13 @@
             android:contentDescription="@null"
             android:scaleType="center"
             android:src="@drawable/ic_widget_tv_action"
-            android:tint="#BDFFFFFF" />
+            android:tint="@color/widget_preview_secondary" />
     </LinearLayout>
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#2EFFFFFF" />
+        android:background="@color/widget_preview_divider" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -169,18 +169,18 @@
                     android:layout_height="wrap_content"
                     android:maxLines="1"
                     android:text="Koppenbergcross"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp"
+                    android:textColor="@color/widget_preview_primary"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
                     android:background="@drawable/widget_preview_chip"
-                    android:paddingHorizontal="3dp"
+                    android:paddingHorizontal="4dp"
                     android:text="CX"
-                    android:textColor="#BDFFFFFF"
-                    android:textSize="8sp"
+                    android:textColor="@color/widget_preview_secondary"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -188,9 +188,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:maxLines="1"
-                android:text="WE 13:30 · ME 15:00"
-                android:textColor="#BDFFFFFF"
-                android:textSize="11sp" />
+                android:text="WE 13:30 | ME 15:00"
+                android:textColor="@color/widget_preview_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <TextView
@@ -198,10 +198,10 @@
             android:layout_height="wrap_content"
             android:drawablePadding="3dp"
             android:drawableStart="@drawable/ic_widget_live_text_small"
-            android:drawableTint="#6DD58C"
+            android:drawableTint="@color/widget_preview_live"
             android:gravity="center_vertical"
             android:text="@string/widget_live_text"
-            android:textColor="#6DD58C"
+            android:textColor="@color/widget_preview_live"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -218,7 +218,7 @@
             android:contentDescription="@null"
             android:scaleType="fitStart"
             android:src="@drawable/ic_cc_header"
-            android:tint="#FFFFFF" />
+            android:tint="@color/widget_preview_brand" />
 
         <FrameLayout
             android:layout_width="0dp"
@@ -229,7 +229,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/widget_preview_more"
-            android:textColor="#BDFFFFFF"
-            android:textSize="11sp" />
+            android:textColor="@color/widget_preview_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

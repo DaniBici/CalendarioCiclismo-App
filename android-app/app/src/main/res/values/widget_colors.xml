@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paleta Grafito oficial (modo claro) para vista previa del widget -->
+    <color name="widget_preview_bg">#FFFFFF</color>
+    <color name="widget_preview_border">#D8DEE8</color>
+    <color name="widget_preview_primary">#1F1F1F</color>
+    <color name="widget_preview_secondary">#5F6368</color>
+    <color name="widget_preview_divider">#D8DEE8</color>
+    <color name="widget_preview_badge">#F3F5F8</color>
+    <color name="widget_preview_brand">#1769E0</color>
+    <color name="widget_preview_live">#137333</color>
+</resources>

@@ -48,7 +48,7 @@ MANIFEST = "manifest.json"
 CX_SELECT = ("id,name,nameEn,slug,slugEn,seasonKey,dateKey,endDateKey,class,countryCode,venue,venueEn,"
              "websiteUrl,logoUrl,isCancelled,createdAt,updatedAt,"
              "cx_tournaments(id,name,nameEn,slug,seasonKey,logoUrl,updatedAt),"
-             "cx_race_categories(category,dateKey,startTimeUtc,isCancelled,resultsStatus),cx_videos(id,url)")
+             "cx_race_categories(category,dateKey,startTimeUtc,isCancelled,resultsStatus,startlistImportedAt),cx_videos(id,url)")
 
 # Tabla -> (consulta, filtros que el volcado garantiza). Una consulta local
 # sobre la tabla debe incluir esos filtros: el volcado no contiene más filas.
@@ -116,7 +116,7 @@ RESULTADOS_BASE = {
 }
 # Columnas de TEAM_COLUMNS y TEAM_SEASON_COLUMNS de js/team-appearance.js.
 TEAM_COLUMNS = ("id,name,category,nameAliases,badgeTorsoCenter,badgeTorsoSides,badgeShorts,badgeInnerCircle,"
-                "teamKind,selectionScope,countryCode,selectionCode")
+                "teamKind,selectionScope,countryCode,selectionCode,jerseyUrl,parentTeamId")
 SEASON_COLUMNS = ("teamId,name,category,headerBg,headerText,badgeTorsoCenter,badgeTorsoSides,"
                   "badgeInnerCircle,badgeShorts")
 RESULTADOS_RIDERS = ("resultados_riders", "startlist_riders_resolved?select=raceId,dorsal,firstName,lastName,"
@@ -550,8 +550,9 @@ def fetch(directory, key, transport=None, workers=WORKERS):
         jersey_ids = orden_jersey_race_ids(rows_of("race_days"), madrid_today())
         name, path = ORDEN_JERSEYS
         add(name, [path.format(array_param(chunk)) for chunk in chunked(jersey_ids, RESULTADOS_JERSEYS_CHUNK)])
+        all_orden_ids = [race_id for _, ids in sorted(by_year.items(), key=lambda item: (item[0] is None, item[0] or 0)) for race_id in ids]
         name, path = ORDEN_RIDER_IDS
-        add(name, [path.format(in_filter("raceId", chunk)) for chunk in chunked(jersey_ids, IN_CHUNK)])
+        add(name, [path.format(in_filter("raceId", chunk)) for chunk in chunked(all_orden_ids, IN_CHUNK)])
         name, path = ORDEN_DESIGNS
         add(name, [path])
         orden.update({"days": len(day_ids), "races": sum(len(ids) for ids in by_year.values()),

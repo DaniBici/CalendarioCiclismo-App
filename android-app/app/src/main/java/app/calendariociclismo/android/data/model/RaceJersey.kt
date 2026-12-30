@@ -115,6 +115,21 @@ data class JerseySpec(
             return JerseySpec("#FFFFFF", "#FFFFFF", emptyList(), emptyList(), layers = listOf(JerseyLayer(fill, polys)))
         }
 
+        /**
+         * Maillot de líder con rayas horizontales (designKey «leader:<clase>:stripes»):
+         * blanco con dos rayas horizontales de su color en el cuerpo y mangas
+         * blancas, como los de la Volta a Catalunya. Mismas medidas que stripesSpec
+         * (js/jerseys.js) y de iOS.
+         */
+        fun stripes(fill: String): JerseySpec = stripesCache.getOrPut(fill) {
+            val bands = listOf(0.26f to 0.43f, 0.57f to 0.74f).map { (from, to) ->
+                JerseyBand(vertical = false, from = from, to = to, color = fill, fullWidth = false)
+            }
+            JerseySpec("#FFFFFF", "#FFFFFF", bands, emptyList())
+        }
+
+        private val stripesCache = java.util.concurrent.ConcurrentHashMap<String, JerseySpec>()
+
         private fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
         fun parse(element: JsonElement?): JerseySpec? {
@@ -186,7 +201,7 @@ class RaceJerseys(
     fun marks(stageRef: String): Map<String, JerseyMark> =
         byStage[stageRef].orEmpty().mapNotNull { (rider, row) -> mark(row)?.let { rider to it } }.toMap()
 
-    /** Líder sin color → sin icono; líder con lunares → blanco con lunares; campeón nacional sin diseño → bandera. */
+    /** Líder sin color → sin icono; líder con lunares o rayas → blanco con el motivo de su color; campeón nacional sin diseño → bandera. */
     fun mark(row: RaceJerseyRow): JerseyMark? {
         val extras = row.extraLeaders.orEmpty().mapNotNull { extra ->
             single(row.copy(jerseyKind = "leader", classKind = extra.classKind, designKey = extra.designKey,
@@ -200,7 +215,11 @@ class RaceJerseys(
         val key = row.designKey.orEmpty()
         val fill: JerseyFill = when {
             row.jerseyKind == "leader" -> row.colorHex?.takeIf(::isHex)?.let {
-                if (key.endsWith(":dots")) JerseyFill.Design(JerseySpec.dots(it)) else JerseyFill.Solid(it)
+                when {
+                    key.endsWith(":dots") -> JerseyFill.Design(JerseySpec.dots(it))
+                    key.endsWith(":stripes") -> JerseyFill.Design(JerseySpec.stripes(it))
+                    else -> JerseyFill.Solid(it)
+                }
             } ?: return null
             design(key) != null -> JerseyFill.Design(design(key)!!)
             key.startsWith("national:") && key.length == 11 -> JerseyFill.Flag(key.takeLast(2).lowercase())

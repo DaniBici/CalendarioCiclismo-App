@@ -195,13 +195,14 @@ struct TVBadge: View {
     @ViewBuilder
     private func badgeShape(text: String, iconName: String, colors: AppTheme.BadgeColor, accessibilityLabel: String) -> some View {
         HStack(spacing: 4) {
-            // El mismo recuadro de 12 que el icono de dorsales de la etiqueta vecina.
+            // El mismo recuadro de 13 que el icono de dorsales de la etiqueta vecina.
             ActionIcon(name: iconName)
             Text(text)
         }
         .ccFont(.s12, weight: .semibold)
         .padding(.horizontal, 8)
-        .padding(.vertical, 3)
+        .padding(.vertical, 4)
+        .frame(minHeight: 26)
         .background(colors.background)
         .foregroundStyle(colors.foreground)
         .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control))

@@ -126,7 +126,7 @@ export function buildActionButtons({ race, rd = {}, view, assets = [], hasStartl
     `<a class="asset-btn asset-btn--race-sheet" href="${href}">${_ACT_SVGS.cursor}<span class="asset-btn__label">${t('stage.raceSheet')}</span></a>`;
   const goBtn = (href, label) =>
     `<a class="asset-btn" href="${href}">${_ACT_SVGS.cursor}<span class="asset-btn__label">${label}</span></a>`;
-  if (view === 'competicion' || (isJornada && isOneDay)) {
+  if (view === 'competicion' || view === 'modal' || (isJornada && isOneDay)) {
     raceBtn = '';
   } else if (view === 'inscritos' && !racePage) {
     // Inscritos de una carrera sin jornadas publicadas: no hay competición ni

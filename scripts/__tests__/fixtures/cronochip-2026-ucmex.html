@@ -1,0 +1,345 @@
+<html xmlns='http://www.w3.org/1999/xhtml' >
+<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Resultados | 6ta Fecha Serial Nacional UCMEX MTB (13/Sep/2026)</title>
+<script src='../../../js/jquery-1.8.3.min.js' type='text/javascript'></script>            
+<script type='text/javascript' src='../../../js/picnet.table.filter.min.js'></script>    
+<script type='text/javascript'>
+        $(document).ready(function() {
+            //  Randomly Create Data Rows
+
+          // Initialise Plugin
+            var options1 = {
+//                additionalFilterTriggers: [$('#masculino'), $('#femenino'), $('#quickfind')],//IMPORTANTE OPCIONES DE CHECKBOX
+                clearFiltersControls: [$('#cleanfilters')],
+                matchingRow: function(state, tr, textTokens) {
+                  if (!state || !state.id) {
+                    return true;
+                  }
+                  var child = tr.children('td:eq(1)');
+                  if (!child) return true;
+                  var val = child.text();
+                  switch (state.id) {
+//                  case 'masculino':
+//                    return state.value !== true || val === 'Masculino';
+//                  case 'femenino':
+//                    return state.value !== true || val === 'Femenino';
+                  default:
+                    return true;
+                  }
+                }
+            };
+
+            $('#divTabla').tableFilter(options1);
+      
+           var grid2 = $('#demotable2');
+           var options2 = {                
+        
+           filteringRows: function(filterStates) {
+                grid2.addClass('filtering');
+              },
+              filteredRows: function(filterStates) {
+                grid2.removeClass('filtering');
+                setRowCountOnGrid2();
+              }
+            };      
+     
+            function setRowCountOnGrid2() {
+              var rowcount = grid2.find('tbody tr:not(:hidden)').length;
+              $('#rowcount').text('(Rows ' + rowcount + ')');
+            }
+         
+        });
+    </script>
+<style type='text/css'>
+body {
+	background:#FFFFFF;
+}
+
+p {
+	font-size:12px;
+	font-family:Segoe, "Segoe UI", "DejaVu Sans", "Trebuchet MS", Verdana, sans-serif;
+	text-align:center;
+	color:#000000;
+}
+
+h1 {
+	font-size:30px;
+	font-family:Arial, Helvetica, sans-serif;
+	text-align:center;
+	color:#D63044;
+}
+
+h2 {
+	font-size:24px;
+	font-family:Arial, Helvetica, sans-serif;
+	text-align:center;
+	color:#40509B;
+}
+
+.wrapper {
+	width:100%;
+	margin:0 auto;
+}
+
+.header {
+	width:100%;
+	margin-bottom:10px;
+	padding-bottom:10px;
+	border-bottom:1px solid #ddd;
+}
+
+.content {
+	font-size:14pt;
+	font-family:Arial, Helvetica, sans-serif;
+	color:#000000;
+	clear:both;
+}
+
+.instructions, .column1 {
+	display:inline;
+	position:relative;
+	float:left;
+}
+
+table {
+	border:none;
+	color:#111111;
+	padding:2px;
+	font-family:Arial, Helvetica, sans-serif;
+	font-size:9pt;
+	text-align:center;
+	border-collapse:collapse;
+}
+
+
+.column1 {
+	width:100%;
+}
+
+table#demotable2 {
+	width:100px;
+}
+
+th {
+	background-color:#40509B;
+	color:#FFFFFF;
+	font-size:14px;
+	border:1px solid #111111;
+}
+
+a {
+	color:#FA9E0D;
+	text-decoration:none;
+	font-weight:bold;
+}  
+
+a:hover {
+	color:#000000;
+	text-decoration:underline;
+	font-weight:bold;
+	font-size:10pt;
+}
+
+.filtering {
+	background-color:light-gray
+}
+
+#jqtf_filters {
+	list-style:none;  
+}
+
+#jqtf_filters li {
+	display:inline-block; 
+	position:relative; 
+	float:left;
+	margin-bottom:20px
+}
+
+#quickfind {
+	width:0px;
+	border:1px solid #ccc;
+}
+
+.clear {
+	clear:both
+}
+
+#cleanfilters {
+	margin-left:20px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+
+<table align="center">
+	<tr><td width="200"><img src="res1_ucmex.jpg" alt=""/></td><td width="450"><p align="center">
+	<h2>Resultados</h2>
+	<h1>6ta Fecha Serial Nacional UCMEX MTB</h1>
+	<h2>13 / septiembre / 2026</p></h2></td><td width="200"><img src="res1_ucmex.jpg" alt=""/></td></tr>
+</table>
+
+<div class='wrapper'>
+    <div class='content'>
+<!--    	<input type='checkbox' id='masculino' hidden />
+        <input type='checkbox' id='femenino' hidden /> -->
+        <center><br>Utiliza las casillas de color blanco para filtar o buscar informaci&oacute;n de los resultados.
+        <input hidden type='text' id='quickfind' />
+        <input type="button" value="Ver todos los registros" onClick="cleanfilters" id='cleanfilters' /> 
+        <div class='clear'>
+        </div></center>
+        <br/>
+        		<div class='column1'>  
+		  <table cellpadding="2" cellspacing="0" id="divTabla" align="center">
+				<thead>
+				<tr><th width="80">Lugar en<br>categor&iacute;a</th><th width="350">Nombre</th><th width="60">Vuelta<br>1</th><th width="60">Vuelta<br>2</th><th width="60">Vuelta<br>3</th><th width="60">Vuelta<br>4</th><th width="60">Vuelta<br>5</th><th width="60">Vuelta<br>6</th><th width="100">Tiempo<br>Oficial</th><th width="200" filter-type='ddl'>Categor&iacute;a</th><th width="60">N&uacute;mero</th><th width="80">Certificado</th></tr>
+				</thead>
+				<tr height=30 bgcolor=#eeeeee><td>1</td><td>ADAIR GUTIERREZ PRIETO</td><td>    13:28.3</td><td>    12:58.3</td><td>    13:22.4</td><td>    13:26.2</td><td>    13:34.0</td><td>    13:34.8</td><td><strong>  1:20:24.2</strong></td><td>ÈLITE VARONIL</td><td>199</td><td><a href='certificado.php?valor=199'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>ESTEBAN HERRERA OCHOA</td><td>    13:32.8</td><td>    13:28.2</td><td>    13:41.4</td><td>    13:25.0</td><td>    13:36.9</td><td>    13:35.7</td><td><strong>  1:21:20.2</strong></td><td>ÈLITE VARONIL</td><td>165</td><td><a href='certificado.php?valor=165'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>JAIME MIRANDA</td><td>    13:37.8</td><td>    13:26.9</td><td>    13:50.7</td><td>    14:05.1</td><td>    14:33.6</td><td>    14:31.8</td><td><strong>  1:24:06.2</strong></td><td>ÈLITE VARONIL</td><td>133</td><td><a href='certificado.php?valor=133'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>ANGEL MANUEL BARRÓN LÓPEZ</td><td>    13:28.8</td><td>    13:59.4</td><td>    14:03.4</td><td>    14:03.8</td><td>    14:23.7</td><td>    14:21.8</td><td><strong>  1:24:21.2</strong></td><td>ÈLITE VARONIL</td><td>194</td><td><a href='certificado.php?valor=194'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>CARLOS EUGENIO MIRANDA JAIME</td><td>    13:38.2</td><td>    14:07.7</td><td>    14:13.1</td><td>    14:21.0</td><td>    14:16.3</td><td>    13:56.2</td><td><strong>  1:24:32.7</strong></td><td>ÈLITE VARONIL</td><td>96</td><td><a href='certificado.php?valor=96'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>DANIEL CASTILLO NOYOLA</td><td>    14:14.6</td><td>    15:01.2</td><td>    14:38.7</td><td>    14:40.8</td><td>    14:55.6</td><td>    14:57.1</td><td><strong>  1:28:28.2</strong></td><td>ÈLITE VARONIL</td><td>136</td><td><a href='certificado.php?valor=136'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>CARLOS ALBERTO GARCÍA ORTIZ</td><td>    13:29.3</td><td>    13:18.4</td><td>    13:34.6</td><td>    13:45.6</td><td>    13:57.8</td><td>    14:05.1</td><td><strong>  1:22:10.9</strong></td><td>SUB23 VARONIL</td><td>110</td><td><a href='certificado.php?valor=110'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>JAHEL JOSHUA SÁNCHEZ RUBALCABA</td><td>    14:14.1</td><td>    14:33.2</td><td>    14:31.3</td><td>    14:49.7</td><td>    14:39.0</td><td>    14:24.9</td><td><strong>  1:27:12.4</strong></td><td>SUB23 VARONIL</td><td>106</td><td><a href='certificado.php?valor=106'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>JOSE MARIA CRUZ GARCIA</td><td>    14:14.8</td><td>    14:33.7</td><td>    14:30.3</td><td>    14:49.7</td><td>    14:38.9</td><td>    14:40.0</td><td><strong>  1:27:27.7</strong></td><td>SUB23 VARONIL</td><td>91</td><td><a href='certificado.php?valor=91'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>CARLOS DANIEL MARTÍNEZ RODRÍGUEZ</td><td>    14:48.6</td><td>    15:03.9</td><td>    15:03.0</td><td>    15:03.1</td><td>    15:14.7</td><td>    14:48.2</td><td><strong>  1:30:01.7</strong></td><td>SUB23 VARONIL</td><td>117</td><td><a href='certificado.php?valor=117'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>BRAYAN MISAEL ESPARZA PALACIO</td><td>    15:13.1</td><td>    15:23.4</td><td>    15:39.8</td><td>    16:13.1</td><td>    16:08.2</td><td>    16:54.7</td><td><strong>  1:35:32.4</strong></td><td>SUB23 VARONIL</td><td>122</td><td><a href='certificado.php?valor=122'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>CRISTIAN AARON MARCELEÑO ESCAREÑO</td><td>    15:42.7</td><td>    16:11.1</td><td>    16:41.3</td><td>    17:26.3</td><td>    17:22.7</td><td>    16:44.0</td><td><strong>  1:40:08.4</strong></td><td>SUB23 VARONIL</td><td>88</td><td><a href='certificado.php?valor=88'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>7</td><td>ERICK SANTIAGO RAMÍREZ GONZÁLEZ</td><td>    15:40.5</td><td>    15:58.0</td><td>    16:57.2</td><td>    17:26.6</td><td>    17:19.0</td><td>    16:55.0</td><td><strong>  1:40:16.5</strong></td><td>SUB23 VARONIL</td><td>116</td><td><a href='certificado.php?valor=116'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>8</td><td>GILBERTO ALMENDAREZ HERNANDEZ</td><td>    24:04.9</td><td>    19:27.8</td><td>    15:23.8</td><td>    15:39.7</td><td>    15:26.2</td><td>    15:56.9</td><td><strong>  1:45:59.4</strong></td><td>SUB23 VARONIL</td><td>166</td><td><a href='certificado.php?valor=166'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>AXEL OSWALDO MORFIN MENDO</td><td>    14:46.3</td><td>    14:49.7</td><td>    14:42.5</td><td>    15:02.0</td><td>    14:32.6</td><td></td><td><strong>  1:13:53.3</strong></td><td>JUNIOR VARONIL</td><td>80</td><td><a href='certificado.php?valor=80'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>EDUARDO GARCIA G.</td><td>    14:46.1</td><td>    14:49.6</td><td>    14:42.7</td><td>    15:02.9</td><td>    14:36.1</td><td></td><td><strong>  1:13:57.7</strong></td><td>JUNIOR VARONIL</td><td>104</td><td><a href='certificado.php?valor=104'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>ALBERTO JARQUIN SOTO</td><td>    14:48.5</td><td>    14:45.9</td><td>    14:44.6</td><td>    15:02.3</td><td>    15:00.7</td><td></td><td><strong>  1:14:22.2</strong></td><td>JUNIOR VARONIL</td><td>17</td><td><a href='certificado.php?valor=17'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>ELÍAS JUÁREZ SEGURA</td><td>    14:46.8</td><td>    15:00.6</td><td>    15:10.0</td><td>    14:58.2</td><td>    15:06.9</td><td></td><td><strong>  1:15:02.7</strong></td><td>JUNIOR VARONIL</td><td>114</td><td><a href='certificado.php?valor=114'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>RODRIGO CASTRO</td><td>    14:44.8</td><td>    14:50.6</td><td>    14:52.4</td><td>    15:12.6</td><td>    16:03.9</td><td></td><td><strong>  1:15:44.5</strong></td><td>JUNIOR VARONIL</td><td>42</td><td><a href='certificado.php?valor=42'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>EMILIANO J. GARCÍA G.</td><td>    14:47.3</td><td>    15:30.7</td><td>    15:35.2</td><td>    15:35.2</td><td>    15:56.1</td><td></td><td><strong>  1:17:24.7</strong></td><td>JUNIOR VARONIL</td><td>93</td><td><a href='certificado.php?valor=93'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>7</td><td>FRANCO EMANUEL DEBLAS MOR</td><td>    14:50.2</td><td>    15:25.5</td><td>    15:59.5</td><td>    15:52.8</td><td>    16:00.4</td><td></td><td><strong>  1:18:08.7</strong></td><td>JUNIOR VARONIL</td><td>183</td><td><a href='certificado.php?valor=183'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>8</td><td>IAN EMMANUEL SÁNCHEZ GARC</td><td>    15:03.9</td><td>    15:54.9</td><td>    15:42.9</td><td>    15:48.7</td><td>    16:26.7</td><td></td><td><strong>  1:18:57.2</strong></td><td>JUNIOR VARONIL</td><td>134</td><td><a href='certificado.php?valor=134'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>9</td><td>JOSÉ FRANCISCO PÉREZ HERN</td><td>    14:52.3</td><td>    15:38.1</td><td>    16:11.3</td><td>    16:34.5</td><td>    16:31.1</td><td></td><td><strong>  1:19:47.5</strong></td><td>JUNIOR VARONIL</td><td>53</td><td><a href='certificado.php?valor=53'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>10</td><td>BRUNO EMILIO PORTILLA H.</td><td>    16:02.6</td><td>    16:27.2</td><td>    16:11.7</td><td>    16:22.7</td><td>    16:21.7</td><td></td><td><strong>  1:21:26.2</strong></td><td>JUNIOR VARONIL</td><td>3</td><td><a href='certificado.php?valor=3'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>11</td><td>ELÍAS MIGUEL PALACIOS REY</td><td>    15:45.8</td><td>    16:32.4</td><td>    16:22.3</td><td>    16:32.7</td><td>    16:17.7</td><td></td><td><strong>  1:21:31.1</strong></td><td>JUNIOR VARONIL</td><td>55</td><td><a href='certificado.php?valor=55'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>12</td><td>GUSTAVO AARON CUELLAR M.</td><td>    16:10.7</td><td>    16:36.5</td><td>    16:39.9</td><td>    16:47.3</td><td>    17:48.5</td><td></td><td><strong>  1:24:03.2</strong></td><td>JUNIOR VARONIL</td><td>63</td><td><a href='certificado.php?valor=63'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>13</td><td>DIDIER SANDOVAL R.</td><td>    16:10.7</td><td>    16:23.0</td><td>    16:53.9</td><td>    17:04.1</td><td>    18:51.5</td><td></td><td><strong>  1:25:23.4</strong></td><td>JUNIOR VARONIL</td><td>100</td><td><a href='certificado.php?valor=100'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>14</td><td>GABRIEL DARÍO MÉNDEZ RAMÍ</td><td>    16:23.3</td><td>    17:05.7</td><td>    17:19.3</td><td>    17:40.3</td><td>    18:13.6</td><td></td><td><strong>  1:26:42.4</strong></td><td>JUNIOR VARONIL</td><td>12</td><td><a href='certificado.php?valor=12'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>15</td><td>OSCAR PLASCENCIA C.</td><td>    17:00.4</td><td>    17:12.6</td><td>    19:28.1</td><td>    19:50.5</td><td>    19:43.7</td><td></td><td><strong>  1:33:15.4</strong></td><td>JUNIOR VARONIL</td><td>14</td><td><a href='certificado.php?valor=14'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>DNF</td><td>MATEO HERREJON V.</td><td>DNF</td><td></td><td></td><td></td><td></td><td></td><td><strong>DNF</strong></td><td>JUNIOR VARONIL</td><td>200</td><td><a href='certificado.php?valor=200'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>FABIOLA CORONA OCHOA</td><td>    16:34.5</td><td>    16:34.5</td><td>    17:19.5</td><td>    16:54.6</td><td>    17:06.4</td><td></td><td><strong>  1:24:29.7</strong></td><td>ÈLITE FEMENIL</td><td>192</td><td><a href='certificado.php?valor=192'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>DNF</td><td>LETICIA ORTIZ MARQUEZ</td><td>DNF</td><td></td><td></td><td></td><td></td><td></td><td><strong>DNF</strong></td><td>ÈLITE FEMENIL</td><td>155</td><td><a href='certificado.php?valor=155'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>CITLALI Y. CASTILLO R.</td><td>    16:55.6</td><td>    17:33.1</td><td>    18:05.5</td><td>    19:02.0</td><td>    19:16.3</td><td></td><td><strong>  1:30:52.7</strong></td><td>SUB23 FEMENIL</td><td>38</td><td><a href='certificado.php?valor=38'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>SAMANTHA G. ALARCON G.</td><td>    18:42.5</td><td>    18:40.6</td><td>    19:26.6</td><td>    20:20.9</td><td>    19:51.2</td><td></td><td><strong>  1:37:01.9</strong></td><td>SUB23 FEMENIL</td><td>185</td><td><a href='certificado.php?valor=185'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>ILDA GUADALUPE PÉREZ PONC</td><td>    18:34.3</td><td>    19:28.9</td><td>    20:06.6</td><td>    19:51.5</td><td>    19:46.0</td><td></td><td><strong>  1:37:47.4</strong></td><td>SUB23 FEMENIL</td><td>39</td><td><a href='certificado.php?valor=39'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>    1</td><td>ARUMY CARRIÓN H.</td><td>    16:35.3</td><td>    17:18.3</td><td>    17:30.6</td><td>    17:38.1</td><td></td><td></td><td><strong>  1:09:02.4</strong></td><td>JUNIOR FEMENIL</td><td>129</td><td><a href='certificado.php?valor=129'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>    2</td><td>MARÍA BELÉN ROBLES GONZAG</td><td>    19:13.5</td><td>    20:21.3</td><td>    21:10.0</td><td>    22:00.6</td><td></td><td></td><td><strong>  1:22:45.5</strong></td><td>JUNIOR FEMENIL</td><td>111</td><td><a href='certificado.php?valor=111'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>JEHOSUA ESTRADA RODRIGUEZ</td><td>    15:32.7</td><td>    14:58.9</td><td>    15:04.5</td><td></td><td></td><td></td><td><strong>    45:36.2</strong></td><td>INTERMEDIOS VARONIL</td><td>60</td><td><a href='certificado.php?valor=60'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>DANIEL MAXIMILIANO PONCE REYNA</td><td>    15:18.4</td><td>    15:15.3</td><td>    15:06.4</td><td></td><td></td><td></td><td><strong>    45:40.2</strong></td><td>INTERMEDIOS VARONIL</td><td>90</td><td><a href='certificado.php?valor=90'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>DAVID GARCÍA VARGAS</td><td>    16:23.1</td><td>    17:06.5</td><td>    16:57.1</td><td></td><td></td><td></td><td><strong>    50:26.8</strong></td><td>INTERMEDIOS VARONIL</td><td>103</td><td><a href='certificado.php?valor=103'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>EDUARDO RIVAS AMARO</td><td>    16:47.2</td><td>    16:57.0</td><td>    17:08.1</td><td></td><td></td><td></td><td><strong>    50:52.4</strong></td><td>INTERMEDIOS VARONIL</td><td>68</td><td><a href='certificado.php?valor=68'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>IVAN ALBERTO SANDOVAL HERNANDEZ</td><td>    16:37.1</td><td>    17:07.7</td><td>    17:24.7</td><td></td><td></td><td></td><td><strong>    51:09.6</strong></td><td>INTERMEDIOS VARONIL</td><td>119</td><td><a href='certificado.php?valor=119'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>RAFAEL OLVERA GARCIA</td><td>    18:28.9</td><td>    19:08.8</td><td>    20:50.4</td><td></td><td></td><td></td><td><strong>    58:28.1</strong></td><td>INTERMEDIOS VARONIL</td><td>180</td><td><a href='certificado.php?valor=180'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>7</td><td>ALEXIS HANIEL CERVANTES MUÑOZ</td><td>    18:23.2</td><td>    20:05.2</td><td>    21:09.6</td><td></td><td></td><td></td><td><strong>    59:38.1</strong></td><td>INTERMEDIOS VARONIL</td><td>51</td><td><a href='certificado.php?valor=51'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>8</td><td>JOSE ANTONIO GUTIERREZ LABARTHE</td><td>    19:45.3</td><td>    20:55.8</td><td>    20:28.6</td><td></td><td></td><td></td><td><strong>  1:01:09.8</strong></td><td>INTERMEDIOS VARONIL</td><td>59</td><td><a href='certificado.php?valor=59'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>9</td><td>ERICK GORDIANO</td><td>    19:00.9</td><td>    23:58.0</td><td>    20:05.2</td><td></td><td></td><td></td><td><strong>  1:03:04.2</strong></td><td>INTERMEDIOS VARONIL</td><td>149</td><td><a href='certificado.php?valor=149'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>10</td><td>RODRIGO OLVERA GARCIA</td><td>    20:42.3</td><td>    22:40.7</td><td>    23:19.8</td><td></td><td></td><td></td><td><strong>  1:06:42.9</strong></td><td>INTERMEDIOS VARONIL</td><td>190</td><td><a href='certificado.php?valor=190'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>11</td><td>RODRIGO VILLASUSO</td><td>    21:17.7</td><td>    22:50.3</td><td>    23:21.8</td><td></td><td></td><td></td><td><strong>  1:07:29.8</strong></td><td>INTERMEDIOS VARONIL</td><td>191</td><td><a href='certificado.php?valor=191'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>DANIEL ORTIZ AMAYA</td><td>    17:20.4</td><td>    17:55.2</td><td></td><td></td><td></td><td></td><td><strong>    35:15.6</strong></td><td>PRINCIPIANTES VARONIL</td><td>32</td><td><a href='certificado.php?valor=32'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>JUAN FRANCISCO LOPEZ RANGEL</td><td>    17:39.4</td><td>    17:53.6</td><td></td><td></td><td></td><td></td><td><strong>    35:33.1</strong></td><td>PRINCIPIANTES VARONIL</td><td>65</td><td><a href='certificado.php?valor=65'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>ALEXIS DANIEL RODRIGUEZ SEGURA</td><td>    18:41.9</td><td>    19:01.1</td><td></td><td></td><td></td><td></td><td><strong>    37:43.1</strong></td><td>PRINCIPIANTES VARONIL</td><td>182</td><td><a href='certificado.php?valor=182'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>FERNANDO MARTINEZ LOMELI</td><td>    20:47.4</td><td>    21:32.3</td><td></td><td></td><td></td><td></td><td><strong>    42:19.8</strong></td><td>PRINCIPIANTES VARONIL</td><td>43</td><td><a href='certificado.php?valor=43'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>JAVIER MENDOZA CASTAÑEDA</td><td>    22:10.8</td><td>    23:24.6</td><td></td><td></td><td></td><td></td><td><strong>    45:35.5</strong></td><td>PRINCIPIANTES VARONIL</td><td>130</td><td><a href='certificado.php?valor=130'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>IRVING ALAN BRISEÑO TOBIAS</td><td>    23:45.6</td><td>    27:12.8</td><td></td><td></td><td></td><td></td><td><strong>    50:58.4</strong></td><td>PRINCIPIANTES VARONIL</td><td>24</td><td><a href='certificado.php?valor=24'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>7</td><td>EMILIO SEBASTIÁN MÉNDEZ MARTÍNEZ</td><td>    24:26.2</td><td>    28:33.8</td><td></td><td></td><td></td><td></td><td><strong>    53:00.1</strong></td><td>PRINCIPIANTES VARONIL</td><td>16</td><td><a href='certificado.php?valor=16'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>ARANTXA GONZÁLEZ AGUILAR</td><td>    19:32.2</td><td>    20:56.4</td><td>    20:58.8</td><td></td><td></td><td></td><td><strong>  1:01:27.5</strong></td><td>MASTER 30 FEMENIL</td><td>54</td><td><a href='certificado.php?valor=54'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>JENNY MOCTEZUMA</td><td>    21:56.9</td><td>    20:50.7</td><td>    22:40.9</td><td></td><td></td><td></td><td><strong>  1:05:28.6</strong></td><td>MASTER 30 FEMENIL</td><td>159</td><td><a href='certificado.php?valor=159'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>FRANCISCO JAVIER DIAZ MONDRAGÓN</td><td>    17:24.4</td><td>    17:03.2</td><td></td><td></td><td></td><td></td><td><strong>    34:27.7</strong></td><td>MASTER 60 VARONIL</td><td>11</td><td><a href='certificado.php?valor=11'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>J JESUS RODRIGUEZ MENDIOLA</td><td>    17:18.2</td><td>    17:24.4</td><td></td><td></td><td></td><td></td><td><strong>    34:42.7</strong></td><td>MASTER 60 VARONIL</td><td>83</td><td><a href='certificado.php?valor=83'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>OSCAR PLASCENCIA IBARRA</td><td>    19:54.7</td><td>    19:16.1</td><td></td><td></td><td></td><td></td><td><strong>    39:10.8</strong></td><td>MASTER 60 VARONIL</td><td>7</td><td><a href='certificado.php?valor=7'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>LAURA GABRIELA GONZÁLEZ GÓMEZ</td><td>    20:12.9</td><td>    20:28.2</td><td></td><td></td><td></td><td></td><td><strong>    40:41.2</strong></td><td>MASTER 40 FEMENIL</td><td>131</td><td><a href='certificado.php?valor=131'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>LINA SARAHI CASTILLO RENTERIA</td><td>    18:54.6</td><td>    19:33.4</td><td></td><td></td><td></td><td></td><td><strong>    38:28.1</strong></td><td>INTERMEDIOS FEMENIL</td><td>41</td><td><a href='certificado.php?valor=41'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>DULCE ANALY RODRÍGUEZ GARCIA</td><td>    23:09.9</td><td></td><td></td><td></td><td></td><td></td><td><strong>    23:09.9</strong></td><td>PRINCIPIANTES FEMENIL</td><td>112</td><td><a href='certificado.php?valor=112'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>DANIEL CASTILLO RODRÍGUEZ</td><td>    14:11.5</td><td>    14:20.2</td><td>    14:25.0</td><td>    14:26.7</td><td></td><td></td><td><strong>    57:23.5</strong></td><td>MASTER 30 VARONIL</td><td>2</td><td><a href='certificado.php?valor=2'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>VALENTÍN HERRERA GUERRERO</td><td>    14:16.9</td><td>    14:36.4</td><td>    14:36.4</td><td>    14:53.2</td><td></td><td></td><td><strong>    58:23.1</strong></td><td>MASTER 30 VARONIL</td><td>44</td><td><a href='certificado.php?valor=44'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>MARIO ANTONIO MUÑOZ FERNANDEZ</td><td>    15:49.6</td><td>    16:07.0</td><td>    16:20.2</td><td>    16:33.5</td><td></td><td></td><td><strong>  1:04:50.4</strong></td><td>MASTER 30 VARONIL</td><td>168</td><td><a href='certificado.php?valor=168'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>CRISTIAN YAKSSEL ÁNGELES ALCANTARA</td><td>    15:52.9</td><td>    16:46.6</td><td>    16:31.2</td><td>    16:16.8</td><td></td><td></td><td><strong>  1:05:27.7</strong></td><td>MASTER 30 VARONIL</td><td>23</td><td><a href='certificado.php?valor=23'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>CRUZ ALEJANDRO MEDINA SAUCEDO</td><td>    16:27.9</td><td>    16:49.2</td><td>    16:57.4</td><td>    17:01.8</td><td></td><td></td><td><strong>  1:07:16.4</strong></td><td>MASTER 30 VARONIL</td><td>124</td><td><a href='certificado.php?valor=124'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>JUAN CARLOS MIER SALDAÑA</td><td>DNF</td><td></td><td></td><td></td><td></td><td></td><td><strong>DNF</strong></td><td>MASTER 30 VARONIL</td><td>69</td><td><a href='certificado.php?valor=69'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>ANTHONY NAIM BAUTISTA VARGAS</td><td>    14:49.1</td><td>    15:01.5</td><td>    15:18.8</td><td>    15:12.8</td><td></td><td></td><td><strong>  1:00:22.0</strong></td><td>CADETES VARONIL</td><td>108</td><td><a href='certificado.php?valor=108'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>ERIK EMMANUEL MARTÍNEZ MEDINA</td><td>    15:03.1</td><td>    15:06.8</td><td>    14:59.8</td><td>    15:12.6</td><td></td><td></td><td><strong>  1:00:22.4</strong></td><td>CADETES VARONIL</td><td>67</td><td><a href='certificado.php?valor=67'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>SANTIAGO TINAJERO MARQUEZ</td><td>    14:51.2</td><td>    15:18.5</td><td>    15:18.9</td><td>    15:12.5</td><td></td><td></td><td><strong>  1:00:41.2</strong></td><td>CADETES VARONIL</td><td>81</td><td><a href='certificado.php?valor=81'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>JAHEL JOSEF ALMAZAN MACIAS</td><td>    15:04.5</td><td>    15:27.1</td><td>    15:12.6</td><td>    15:34.5</td><td></td><td></td><td><strong>  1:01:18.7</strong></td><td>CADETES VARONIL</td><td>157</td><td><a href='certificado.php?valor=157'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>PATRICIO PRIETO IBARRA</td><td>    14:56.4</td><td>    15:18.4</td><td>    15:31.6</td><td>    15:45.6</td><td></td><td></td><td><strong>  1:01:32.1</strong></td><td>CADETES VARONIL</td><td>19</td><td><a href='certificado.php?valor=19'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>CARLOS GAEL RODRIGUEZ FLORES</td><td>    15:14.2</td><td>    15:28.3</td><td>    15:28.5</td><td>    15:52.3</td><td></td><td></td><td><strong>  1:02:03.4</strong></td><td>CADETES VARONIL</td><td>84</td><td><a href='certificado.php?valor=84'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>7</td><td>YAHEL VLADIMIR AGUILAR DOMÍNGUEZ</td><td>    15:05.9</td><td>    15:32.3</td><td>    15:33.1</td><td>    15:53.3</td><td></td><td></td><td><strong>  1:02:04.7</strong></td><td>CADETES VARONIL</td><td>10</td><td><a href='certificado.php?valor=10'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>8</td><td>EMILIANO ORTIZ MARQUEZ</td><td>    15:10.8</td><td>    15:24.0</td><td>    15:34.2</td><td>    16:52.3</td><td></td><td></td><td><strong>  1:03:01.5</strong></td><td>CADETES VARONIL</td><td>132</td><td><a href='certificado.php?valor=132'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>9</td><td>LARRY ELIOT BARBOSA PONCE</td><td>    15:17.1</td><td>    15:33.6</td><td>    15:55.7</td><td>    16:31.0</td><td></td><td></td><td><strong>  1:03:17.5</strong></td><td>CADETES VARONIL</td><td>5</td><td><a href='certificado.php?valor=5'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>10</td><td>MIGUEL ÁNGEL DÍAZ RODRÍGUEZ</td><td>    15:08.4</td><td>    15:59.3</td><td>    16:13.3</td><td>    16:09.2</td><td></td><td></td><td><strong>  1:03:30.3</strong></td><td>CADETES VARONIL</td><td>118</td><td><a href='certificado.php?valor=118'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>11</td><td>ADÁN JARED GARCÍA HERNÁNDEZ</td><td>    15:25.6</td><td>    16:37.0</td><td>    16:32.7</td><td>    15:52.4</td><td></td><td></td><td><strong>  1:04:27.9</strong></td><td>CADETES VARONIL</td><td>18</td><td><a href='certificado.php?valor=18'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>12</td><td>YAHEL ALEXANDER CASTILLO RICO</td><td>    15:50.9</td><td>    16:02.7</td><td>    16:16.5</td><td>    16:17.6</td><td></td><td></td><td><strong>  1:04:27.9</strong></td><td>CADETES VARONIL</td><td>135</td><td><a href='certificado.php?valor=135'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>13</td><td>RICARDO TOLEDO ENRÍQUEZ</td><td>    16:35.4</td><td>    16:45.0</td><td>    16:29.8</td><td>    16:35.4</td><td></td><td></td><td><strong>  1:06:25.7</strong></td><td>CADETES VARONIL</td><td>46</td><td><a href='certificado.php?valor=46'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>14</td><td>DIEGO ARTURO PEDRAZA MERIDA</td><td>    15:58.6</td><td>    16:37.1</td><td>    17:16.1</td><td>    18:03.9</td><td></td><td></td><td><strong>  1:07:55.8</strong></td><td>CADETES VARONIL</td><td>162</td><td><a href='certificado.php?valor=162'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>15</td><td>MÁXIMO GERARDO RODRÍGUEZ GARCIA</td><td>    15:59.7</td><td>    18:12.6</td><td>    18:02.1</td><td>    17:32.8</td><td></td><td></td><td><strong>  1:09:47.4</strong></td><td>CADETES VARONIL</td><td>113</td><td><a href='certificado.php?valor=113'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>16</td><td>IKER  RODRIGUEZ BARRERA</td><td>    17:32.8</td><td>    18:02.7</td><td>    18:15.1</td><td>    18:57.0</td><td></td><td></td><td><strong>  1:12:47.7</strong></td><td>CADETES VARONIL</td><td>156</td><td><a href='certificado.php?valor=156'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>17</td><td>GUILLERMO SEBASTIÁN DE LA CRUZ ZACARÍAS</td><td>    18:27.0</td><td>    18:17.1</td><td>    18:16.0</td><td>    18:27.7</td><td></td><td></td><td><strong>  1:13:27.9</strong></td><td>CADETES VARONIL</td><td>98</td><td><a href='certificado.php?valor=98'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>18</td><td>OMAR GARCIA FLORES</td><td>    18:06.9</td><td>    18:31.4</td><td>    18:56.8</td><td>    18:56.5</td><td></td><td></td><td><strong>  1:14:31.7</strong></td><td>CADETES VARONIL</td><td>160</td><td><a href='certificado.php?valor=160'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>19</td><td>EMILIO SAID GÓMEZ TORRES</td><td>    17:33.7</td><td>    18:56.0</td><td>    18:31.7</td><td>    19:47.7</td><td></td><td></td><td><strong>  1:14:49.2</strong></td><td>CADETES VARONIL</td><td>33</td><td><a href='certificado.php?valor=33'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>20</td><td>LEONARDO GALLEGOS CARDENAS</td><td>DNF</td><td></td><td></td><td></td><td></td><td></td><td><strong>DNF</strong></td><td>CADETES VARONIL</td><td>150</td><td><a href='certificado.php?valor=150'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>VÍCTOR GERARDO MÉNDEZ GUERRERO</td><td>    15:20.1</td><td>    15:07.6</td><td>    15:22.2</td><td></td><td></td><td></td><td><strong>    45:50.1</strong></td><td>MASTER 40 VARONIL</td><td>102</td><td><a href='certificado.php?valor=102'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>LEONARDO DANIEL ROGEL GONZALEZ</td><td>    15:24.2</td><td>    15:25.9</td><td>    15:13.8</td><td></td><td></td><td></td><td><strong>    46:03.9</strong></td><td>MASTER 40 VARONIL</td><td>172</td><td><a href='certificado.php?valor=172'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>GONZALO ASCENSIO MUNGUÍA</td><td>    15:20.5</td><td>    15:28.9</td><td>    15:30.2</td><td></td><td></td><td></td><td><strong>    46:19.7</strong></td><td>MASTER 40 VARONIL</td><td>70</td><td><a href='certificado.php?valor=70'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>GERARDO RAFAEL CASTRO DE LA MAZA GERLING</td><td>    15:22.2</td><td>    16:23.3</td><td>    16:27.0</td><td></td><td></td><td></td><td><strong>    48:12.5</strong></td><td>MASTER 40 VARONIL</td><td>71</td><td><a href='certificado.php?valor=71'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>JAIME EDUARDO VALDES ZIRATE</td><td>    15:51.8</td><td>    16:06.6</td><td>    16:33.1</td><td></td><td></td><td></td><td><strong>    48:31.6</strong></td><td>MASTER 40 VARONIL</td><td>109</td><td><a href='certificado.php?valor=109'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>GIOVANNI CRUZ DURAN</td><td>    16:00.7</td><td>    16:24.5</td><td>    16:23.1</td><td></td><td></td><td></td><td><strong>    48:48.5</strong></td><td>MASTER 40 VARONIL</td><td>57</td><td><a href='certificado.php?valor=57'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>7</td><td>ESTEBAN DANIEL PONCE TENORIO</td><td>    16:45.9</td><td>    17:14.8</td><td>    17:25.6</td><td></td><td></td><td></td><td><strong>    51:26.4</strong></td><td>MASTER 40 VARONIL</td><td>92</td><td><a href='certificado.php?valor=92'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>8</td><td>RAFAEL EMILIANO JUAREZ GALLEGOS</td><td>    17:04.4</td><td>    16:27.4</td><td>    18:21.3</td><td></td><td></td><td></td><td><strong>    51:53.2</strong></td><td>MASTER 40 VARONIL</td><td>154</td><td><a href='certificado.php?valor=154'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>9</td><td>REY BALTAZAR ESCALANTE</td><td>    17:28.2</td><td>    18:10.4</td><td>    17:47.7</td><td></td><td></td><td></td><td><strong>    53:26.4</strong></td><td>MASTER 40 VARONIL</td><td>152</td><td><a href='certificado.php?valor=152'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>10</td><td>ARMANDO BERLANGA GONZALEZ</td><td>    17:59.2</td><td>    18:42.9</td><td>    18:35.0</td><td></td><td></td><td></td><td><strong>    55:17.1</strong></td><td>MASTER 40 VARONIL</td><td>45</td><td><a href='certificado.php?valor=45'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>11</td><td>IVAN DE JESUS TOVAR ROSALES</td><td>    18:18.7</td><td>    18:52.2</td><td>    19:53.7</td><td></td><td></td><td></td><td><strong>    57:04.7</strong></td><td>MASTER 40 VARONIL</td><td>86</td><td><a href='certificado.php?valor=86'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>12</td><td>BERNARDO DEL CASTILLO</td><td>    21:11.2</td><td>    19:24.5</td><td>    19:17.9</td><td></td><td></td><td></td><td><strong>    59:53.6</strong></td><td>MASTER 40 VARONIL</td><td>195</td><td><a href='certificado.php?valor=195'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>13</td><td>SAID ROMO MUSTRE</td><td>    23:11.7</td><td>    23:48.4</td><td>    23:45.1</td><td></td><td></td><td></td><td><strong>  1:10:45.3</strong></td><td>MASTER 40 VARONIL</td><td>76</td><td><a href='certificado.php?valor=76'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>BRAIAN RUIZ PLATA</td><td>    15:36.6</td><td>    15:00.9</td><td>    15:10.8</td><td></td><td></td><td></td><td><strong>    45:48.5</strong></td><td>PRECADETES VARONIL</td><td>105</td><td><a href='certificado.php?valor=105'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>URI SAMUEL RODRIGUEZ REYNAGA</td><td>    15:35.7</td><td>    14:57.2</td><td>    15:34.9</td><td></td><td></td><td></td><td><strong>    46:07.9</strong></td><td>PRECADETES VARONIL</td><td>36</td><td><a href='certificado.php?valor=36'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>JOSUE CASTILLEJO  ARCIGA</td><td>    15:44.7</td><td>    15:43.0</td><td>    15:48.6</td><td></td><td></td><td></td><td><strong>    47:16.4</strong></td><td>PRECADETES VARONIL</td><td>79</td><td><a href='certificado.php?valor=79'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>BRAULIO ENRIQUE LEYVA BERNAL</td><td>    15:45.2</td><td>    15:52.6</td><td>    15:40.3</td><td></td><td></td><td></td><td><strong>    47:18.2</strong></td><td>PRECADETES VARONIL</td><td>8</td><td><a href='certificado.php?valor=8'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>JUAN CARLOS LUNA CERVANTES</td><td>    16:03.8</td><td>    16:11.8</td><td>    16:19.7</td><td></td><td></td><td></td><td><strong>    48:35.5</strong></td><td>PRECADETES VARONIL</td><td>78</td><td><a href='certificado.php?valor=78'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>LEONARDO ROGEL MENDEZ</td><td>    16:06.7</td><td>    16:24.5</td><td>    16:04.8</td><td></td><td></td><td></td><td><strong>    48:36.1</strong></td><td>PRECADETES VARONIL</td><td>171</td><td><a href='certificado.php?valor=171'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>7</td><td>ANGEL TADEO VASQUES</td><td>    15:44.7</td><td>    16:36.1</td><td>    17:22.2</td><td></td><td></td><td></td><td><strong>    49:43.1</strong></td><td>PRECADETES VARONIL</td><td>126</td><td><a href='certificado.php?valor=126'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>8</td><td>ANDRES OLVERA FELIX</td><td>    16:35.2</td><td>    16:55.3</td><td>    17:42.1</td><td></td><td></td><td></td><td><strong>    51:12.7</strong></td><td>PRECADETES VARONIL</td><td>188</td><td><a href='certificado.php?valor=188'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>9</td><td>JUAN PABLO TORRES GÓMEZ</td><td>    17:17.7</td><td>    17:01.8</td><td>    17:22.9</td><td></td><td></td><td></td><td><strong>    51:42.4</strong></td><td>PRECADETES VARONIL</td><td>137</td><td><a href='certificado.php?valor=137'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>10</td><td>JUAN RAFAEL LOPEZ GUTIERREZ</td><td>    17:32.7</td><td>    18:12.5</td><td>    16:44.9</td><td></td><td></td><td></td><td><strong>    52:30.1</strong></td><td>PRECADETES VARONIL</td><td>66</td><td><a href='certificado.php?valor=66'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>11</td><td>ENRIQUE JADDIER VEGA MOCTEZUMA</td><td>    17:27.2</td><td>    17:33.2</td><td>    18:07.0</td><td></td><td></td><td></td><td><strong>    53:07.5</strong></td><td>PRECADETES VARONIL</td><td>40</td><td><a href='certificado.php?valor=40'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>12</td><td>JUAN EMILIANO FERRER AVALOS</td><td>    17:22.1</td><td>    17:58.3</td><td>    17:57.6</td><td></td><td></td><td></td><td><strong>    53:18.1</strong></td><td>PRECADETES VARONIL</td><td>187</td><td><a href='certificado.php?valor=187'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>13</td><td>JORGE ANTONIO DE LA CRUZ ZACARÍAS</td><td>    18:58.7</td><td>    19:36.6</td><td>    19:09.0</td><td></td><td></td><td></td><td><strong>    57:44.5</strong></td><td>PRECADETES VARONIL</td><td>99</td><td><a href='certificado.php?valor=99'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>14</td><td>DIEGO YAEL GARCIA ROSAS</td><td>    19:01.2</td><td>    19:32.5</td><td>    19:21.7</td><td></td><td></td><td></td><td><strong>    57:55.4</strong></td><td>PRECADETES VARONIL</td><td>56</td><td><a href='certificado.php?valor=56'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>15</td><td>ABEL JOAB GARCÍA GARCÍA</td><td>    20:59.7</td><td>    21:38.5</td><td>    24:32.0</td><td></td><td></td><td></td><td><strong>  1:07:10.3</strong></td><td>PRECADETES VARONIL</td><td>50</td><td><a href='certificado.php?valor=50'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>DQ</td><td>PABLO EMILIO MARTÍNEZ NORIEGA</td><td>DQ</td><td></td><td></td><td></td><td></td><td></td><td><strong>DQ</strong></td><td>PRECADETES VARONIL</td><td>163</td><td><a href='certificado.php?valor=163'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>ARMANDO ZACARIAS</td><td>    15:42.7</td><td>    15:47.7</td><td>    15:55.3</td><td></td><td></td><td></td><td><strong>    47:25.7</strong></td><td>MASTER 50 VARONIL</td><td>193</td><td><a href='certificado.php?valor=193'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>OMAR GARCIA FRAGA</td><td>    16:45.5</td><td>    17:00.9</td><td>    17:02.4</td><td></td><td></td><td></td><td><strong>    50:48.8</strong></td><td>MASTER 50 VARONIL</td><td>161</td><td><a href='certificado.php?valor=161'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>LUIS FELIPE ALEMAN ESPINOZA</td><td>    16:48.1</td><td>    17:03.3</td><td>    17:14.0</td><td></td><td></td><td></td><td><strong>    51:05.5</strong></td><td>MASTER 50 VARONIL</td><td>198</td><td><a href='certificado.php?valor=198'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>ARMANDO GARCÍA ÁLVAREZ</td><td>    17:19.5</td><td>    17:06.6</td><td>    17:05.8</td><td></td><td></td><td></td><td><strong>    51:32.1</strong></td><td>MASTER 50 VARONIL</td><td>47</td><td><a href='certificado.php?valor=47'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>MARCO ANTONIO ESTRADA ANGELES</td><td>    17:36.3</td><td>    17:07.0</td><td>    17:12.2</td><td></td><td></td><td></td><td><strong>    51:55.6</strong></td><td>MASTER 50 VARONIL</td><td>61</td><td><a href='certificado.php?valor=61'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>IVANNOVITCH PALMA PATIÑO</td><td>    17:43.1</td><td>    17:27.3</td><td>    17:06.7</td><td></td><td></td><td></td><td><strong>    52:17.2</strong></td><td>MASTER 50 VARONIL</td><td>21</td><td><a href='certificado.php?valor=21'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>7</td><td>PABLO MARTINEZ PEREZ</td><td>    17:18.3</td><td>    17:53.6</td><td>    18:23.2</td><td></td><td></td><td></td><td><strong>    53:35.2</strong></td><td>MASTER 50 VARONIL</td><td>164</td><td><a href='certificado.php?valor=164'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>8</td><td>AARON  SANCHEZ GARCIA</td><td>    18:06.8</td><td>    18:04.7</td><td>    17:55.0</td><td></td><td></td><td></td><td><strong>    54:06.6</strong></td><td>MASTER 50 VARONIL</td><td>158</td><td><a href='certificado.php?valor=158'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>9</td><td>FELIPE CARDENAS LOZANO</td><td>    19:01.7</td><td>    19:30.9</td><td>    19:11.5</td><td></td><td></td><td></td><td><strong>    57:44.2</strong></td><td>MASTER 50 VARONIL</td><td>181</td><td><a href='certificado.php?valor=181'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>10</td><td>GONZALO CANSECO CASTRO</td><td>    20:30.2</td><td>    22:43.1</td><td>    22:53.1</td><td></td><td></td><td></td><td><strong>  1:06:06.4</strong></td><td>MASTER 50 VARONIL</td><td>48</td><td><a href='certificado.php?valor=48'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>ALMA EMILY ALARCON GONZALEZ</td><td>    18:18.6</td><td>    18:36.8</td><td>    18:35.7</td><td></td><td></td><td></td><td><strong>    55:31.2</strong></td><td>CADETES FEMENIL</td><td>184</td><td><a href='certificado.php?valor=184'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>JIMENA SOFÍA NAVEJA VACA</td><td>    17:55.9</td><td>    18:54.5</td><td>    19:35.3</td><td></td><td></td><td></td><td><strong>    56:25.7</strong></td><td>CADETES FEMENIL</td><td>120</td><td><a href='certificado.php?valor=120'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>EMILY YEYETZIN SILVA RIOS</td><td>    11:58.3</td><td>    27:33.2</td><td>    20:19.8</td><td></td><td></td><td></td><td><strong>    59:51.3</strong></td><td>CADETES FEMENIL</td><td>4</td><td><a href='certificado.php?valor=4'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>PAULINA BELEN REYES CORTES</td><td>    19:59.7</td><td>    20:49.9</td><td>    20:45.8</td><td></td><td></td><td></td><td><strong>  1:01:35.5</strong></td><td>CADETES FEMENIL</td><td>72</td><td><a href='certificado.php?valor=72'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>ROSA XIMENA AVALOS GUTIERREZ</td><td>    20:08.4</td><td>    20:45.7</td><td>    21:23.0</td><td></td><td></td><td></td><td><strong>  1:02:17.2</strong></td><td>CADETES FEMENIL</td><td>153</td><td><a href='certificado.php?valor=153'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>MELANIE OROZCO CASTELLANOS</td><td>    20:50.7</td><td>    20:46.0</td><td>    21:36.9</td><td></td><td></td><td></td><td><strong>  1:03:13.6</strong></td><td>CADETES FEMENIL</td><td>27</td><td><a href='certificado.php?valor=27'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>7</td><td>JESSICA JACQUELINE ROGEL MENDEZ</td><td>    17:07.3</td><td>    29:49.4</td><td>    18:50.6</td><td></td><td></td><td></td><td><strong>  1:05:47.4</strong></td><td>CADETES FEMENIL</td><td>170</td><td><a href='certificado.php?valor=170'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>1</td><td>AITANA YETZALY TORRES CHAVEZ</td><td>    16:53.9</td><td>    17:35.3</td><td></td><td></td><td></td><td></td><td><strong>    34:29.2</strong></td><td>PRECADETES FEMENIL</td><td>37</td><td><a href='certificado.php?valor=37'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>2</td><td>DULCE ABRIL CHÁVEZ REYES</td><td>    18:03.1</td><td>    17:44.6</td><td></td><td></td><td></td><td></td><td><strong>    35:47.7</strong></td><td>PRECADETES FEMENIL</td><td>73</td><td><a href='certificado.php?valor=73'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>3</td><td>FABIANA BASTIDA PADILLA</td><td>    18:33.9</td><td>    19:42.3</td><td></td><td></td><td></td><td></td><td><strong>    38:16.3</strong></td><td>PRECADETES FEMENIL</td><td>82</td><td><a href='certificado.php?valor=82'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>4</td><td>EMILY MARTÍNEZ MEDINA</td><td>    19:05.7</td><td>    19:19.0</td><td></td><td></td><td></td><td></td><td><strong>    38:24.7</strong></td><td>PRECADETES FEMENIL</td><td>115</td><td><a href='certificado.php?valor=115'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>5</td><td>HANNA MICHELLE DELGADILLO REDONDO</td><td>    19:13.7</td><td>    19:42.5</td><td></td><td></td><td></td><td></td><td><strong>    38:56.2</strong></td><td>PRECADETES FEMENIL</td><td>97</td><td><a href='certificado.php?valor=97'>Clic Aqu&iacute;</a></td></tr> 
+<tr height=30 bgcolor=#eeeeee><td>6</td><td>SAHIRA REGINA PONCE RODRIGUEZ</td><td>    19:21.4</td><td>    21:18.2</td><td></td><td></td><td></td><td></td><td><strong>    40:39.7</strong></td><td>PRECADETES FEMENIL</td><td>28</td><td><a href='certificado.php?valor=28'>Clic Aqu&iacute;</a></td></tr> 
+			</table>
+		</div>
+</div>
+</body>
+</html>

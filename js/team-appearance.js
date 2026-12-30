@@ -43,7 +43,7 @@ export function teamHeaderColors(team) {
   return background && text ? { background, text: readableTeamHeaderText(background, text) } : { background: 'var(--bg-card)', text: 'var(--text)' };
 }
 
-export const TEAM_COLUMNS = 'id,name,category,nameAliases,badgeTorsoCenter,badgeTorsoSides,badgeShorts,badgeInnerCircle,teamKind,selectionScope,countryCode,selectionCode,jerseyUrl';
+export const TEAM_COLUMNS = 'id,name,category,nameAliases,badgeTorsoCenter,badgeTorsoSides,badgeShorts,badgeInnerCircle,teamKind,selectionScope,countryCode,selectionCode,jerseyUrl,parentTeamId';
 export const TEAM_SEASON_COLUMNS = 'teamId,name,category,headerBg,headerText,badgeTorsoCenter,badgeTorsoSides,badgeInnerCircle,badgeShorts,jerseyUrl';
 
 // Superpone a cada equipo los valores no nulos de su temporada, en el orden de
@@ -115,21 +115,57 @@ export function isWorldTourCategory(uciCategory) {
   return typeof uciCategory === 'string' && /(?:^|\.)(?:UWT|WWT)$/.test(uciCategory.trim());
 }
 
+// Relación fija del molde de maillot (797 × 1024).
+export const TEAM_JERSEY_ASPECT = 797 / 1024;
+
+// Tamaños canónicos del maillot mini (px): 16 móvil/subtítulos, 20 escritorio/Inscritos.
+export const TEAM_MARK_SIZE = Object.freeze({ sm: 16, md: 20 });
+
 // Miniatura de 256 px del maillot dibujado del equipo, si existe.
 export function teamJerseyThumbUrl(team) {
   const url = team?.jerseyUrl;
   return typeof url === 'string' && url ? url.replace(/-1024\.webp$/, '-256.webp') : null;
 }
 
-// Marca visual de un equipo en clasificaciones: en carreras WT/WWT usa el
-// maillot dibujado si existe (incluidas ediciones especiales y selecciones
-// nacionales con maillot); sin maillot o en otras categorías, las tres franjas.
-export function resultTeamMark(team, mixed = false, useJersey = false) {
-  if (useJersey) {
-    const thumb = teamJerseyThumbUrl(team);
-    if (thumb) return `<img class="res-team-jersey" src="${thumb.replace(/"/g, '&quot;')}" alt="" loading="lazy">`;
+/**
+ * Helper único de marca visual de equipo (global, sin restricción WorldTour):
+ * - Si `jerseyUrl != null` → solo maillot mini (`-256.webp`, `797:1024`, `loading="lazy"`),
+ *   nunca `.team-stripes` a la vez.
+ * - Si `jerseyUrl == null` → respaldo `.team-stripes` respetando la regla de
+ *   selecciones nacionales (`mixed`).
+ *
+ * @param {object | null | undefined} team
+ * @param {{ mixed?: boolean, size?: 'sm' | 'md' | number, className?: string }} [options]
+ */
+export function teamMarkHtml(team, options = {}) {
+  const { mixed = false, size = 'md', className = '' } = options || {};
+  const thumb = teamJerseyThumbUrl(team);
+  if (thumb) {
+    const isSm = size === 'sm' || size === 16;
+    const isMd = size === 'md' || size === 20;
+    const heightPx = isSm ? TEAM_MARK_SIZE.sm : isMd ? TEAM_MARK_SIZE.md : (typeof size === 'number' && size > 0 ? size : TEAM_MARK_SIZE.md);
+    const widthPx = Math.round(heightPx * TEAM_JERSEY_ASPECT * 100) / 100;
+    const sizeClass = isSm ? ' team-mark-jersey--sm' : isMd ? ' team-mark-jersey--md' : '';
+    const extraClass = className ? ` ${className}` : '';
+    const styleAttr = !isSm && !isMd ? ` style="height:${heightPx}px;width:${widthPx}px"` : '';
+    return `<img class="team-mark-jersey${sizeClass}${extraClass}" src="${thumb.replace(/"/g, '&quot;')}" width="${widthPx}" height="${heightPx}"${styleAttr} alt="" loading="lazy" decoding="async">`;
   }
   return resultTeamStripes(team, mixed);
+}
+
+/**
+ * Marca visual de un equipo en clasificaciones, orden de salida, inscritos,
+ * fichajes y equipos: sin restricción exclusiva `isWorldTour`; usa siempre
+ * maillot mini `-256.webp` cuando `jerseyUrl != null` y `.team-stripes` solo
+ * como respaldo cuando `jerseyUrl == null`.
+ *
+ * @param {object | null | undefined} team
+ * @param {boolean} [mixed]
+ * @param {'sm' | 'md' | number | boolean} [sizeOrLegacy]
+ */
+export function resultTeamMark(team, mixed = false, sizeOrLegacy = 'md') {
+  const size = typeof sizeOrLegacy === 'boolean' ? 'md' : sizeOrLegacy;
+  return teamMarkHtml(team, { mixed, size, className: 'res-team-jersey' });
 }
 
 // La prueba mezcla selecciones nacionales con equipos que no lo son.

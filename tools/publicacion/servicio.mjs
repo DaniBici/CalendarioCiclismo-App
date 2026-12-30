@@ -61,7 +61,7 @@ const TABLAS_MAILLOT_ORDEN = new Set(['race_uci_stages', 'race_uci_results', 'ra
 // y pruebas disputadas de cada equipo se releen enteras con cada pasada (unos 4 s); los resultados por corredor,
 // solo los de los corredores de las carreras con resultados nuevos, y todos una vez al día y al arrancar.
 // Plantillas, fichas e inscritos salen en un minuto; resultados y fechas o nombres de carreras, en cinco.
-const TABLAS_EQUIPOS = new Set([...TABLAS_MERCADO, 'startlist_teams', 'startlist_riders', 'champion_jersey_designs', 'uci_team_seasons', 'rider_uci_seasons']);
+const TABLAS_EQUIPOS = new Set([...TABLAS_MERCADO, 'startlist_teams', 'startlist_riders', 'champion_jersey_designs', 'uci_team_seasons', 'rider_uci_seasons', 'cx_riders_men', 'cx_riders_women', 'cx_teams', 'cx_results', 'cx_startlist_riders', 'cx_tournament_standings']);
 const TABLAS_EQUIPOS_LENTAS = new Set(['races', 'race_days']);
 const TABLAS_RESULTADOS_CORREDOR = new Set(['race_uci_stages', 'race_uci_results', 'race_classifications', 'race_result_relegations']);
 // Corredores por tanda al leer sus resultados (unos 3 s por tanda y temporada).
@@ -835,13 +835,23 @@ async function principal() {
         pendiente.equipos.todos = true;
         pendiente.videos = true;
         ultimo.videos = 0;
-        // Si cambia la disciplina inicial (octubre / primer lunes de enero) o
+        // Si cambia la disciplina inicial (octubre / primer lunes de enero),
         // Ciclocross entra o sale de Hoy, Resultados y Vídeos (primer lunes de
-        // marzo / tercer lunes de agosto), se regenera también el sitio base.
+        // marzo / tercer lunes de agosto) o cambia el año civil (feeds iCal en
+        // alias_previous_years y copyright del pie), se regenera también el sitio base.
+        const cambioAnio = diaProceso.slice(0, 4) !== diaAhora.slice(0, 4);
         if (cyclocrossHome(diaProceso) !== cyclocrossHome(diaAhora)
-          || cyclocrossAvailable(diaProceso) !== cyclocrossAvailable(diaAhora)) {
+          || cyclocrossAvailable(diaProceso) !== cyclocrossAvailable(diaAhora)
+          || cambioAnio) {
           pendiente.base = true;
           ultimo.base = 0;
+        }
+        if (cambioAnio) {
+          pendiente.temporada = true;
+          ultimo.temporada = 0;
+          pendiente.mercado = true;
+          ultimo.mercado = 0;
+          encolar({ familias: ['jornadas', 'etapa', 'carrera'] });
         }
       } else {
         await publicarHoy(publicador, hoyDatos, portada, { solo: alrededorDeHoy() });

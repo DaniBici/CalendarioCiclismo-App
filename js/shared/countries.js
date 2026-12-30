@@ -16,7 +16,7 @@ export function countryFlag(code, { lazy = true, outline = false, alt = '' } = {
   // Sin país asignado (vacío o un marcador como «--» de DataRide), sin bandera.
   const c = String(code || '').toLowerCase();
   if (!/^[a-z]{2}(-[a-z0-9]+)?$/.test(c)) return '';
-  return `<img src="${flagIconUrl(c)}" alt="${esc(alt)}"${outline ? ' class="flag-img--outlined"' : ''}${lazy ? ' loading="lazy" decoding="async"' : ''} style="width:1.2em;height:0.9em;object-fit:cover;border-radius:2px;vertical-align:-0.05em;display:inline-block">`;
+  return `<img src="${flagIconUrl(c)}" width="20" height="15" alt="${esc(alt)}"${outline ? ' class="flag-img--outlined"' : ''}${lazy ? ' loading="lazy" decoding="async"' : ''} style="width:1.2em;height:0.9em;object-fit:cover;border-radius:2px;vertical-align:-0.05em;display:inline-block">`;
 }
 
 // ── País efectivo (override de jornada > carrera) ────────────────

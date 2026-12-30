@@ -1,6 +1,8 @@
 package app.calendariociclismo.android.ui.teams
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +48,6 @@ import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.JerseyIcon
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.theme.CCText
-import app.calendariociclismo.android.ui.theme.accentText
 import app.calendariociclismo.android.ui.theme.scaledByFont
 import app.calendariociclismo.android.ui.theme.stageTypeBadgeColor
 import app.calendariociclismo.android.util.TeamsLogic
@@ -56,9 +57,11 @@ import kotlinx.coroutines.launch
 /*
  * Tabla de resultados del corredor, de lo último a lo primero. Columnas: fecha,
  * puesto, carrera (logo y bandera, o el hueco del logo con la general tras la
- * etapa), categoría y puntos UCI. En una vuelta, la fila de la carrera lleva la
- * general final; debajo, las clasificaciones finales con su maillot y cada
- * etapa con su recorrido. Cada fila abre su clasificación en Resultados.
+ * etapa) y, en pantallas anchas, categoría y puntos UCI (en móvil compacto se
+ * omiten como en la web para dar sitio al nombre de la carrera y al recorrido).
+ * En una vuelta, la fila de la carrera lleva la general final; debajo, las
+ * clasificaciones finales con su maillot y cada etapa con su recorrido. Cada
+ * fila abre su clasificación en Resultados.
  */
 
 private val RowGap = 6.dp
@@ -92,13 +95,13 @@ internal fun RiderResultsTable(
         results.forEachIndexed { index, result ->
             val newSeason = seasonSummaries != null && result.season != season
             if (newSeason) {
-                if (index > 0) TeamsRowDivider(strong = true)
+                if (index > 0) TeamsRowDivider()
                 TeamsYearLabel(result.season, horizontalPadding = 10.dp) {
                     seasonSummaries?.get(result.season)?.let { SeasonSummaryText(it) }
                 }
                 season = result.season
             } else if (index > 0) {
-                TeamsRowDivider(strong = results[index - 1].rows.isNotEmpty() || result.rows.isNotEmpty())
+                TeamsRowDivider()
             }
             val jerseys = jerseysByGender.getOrPut(result.gender) { RaceJerseys(designs = jerseyDesigns, gender = result.gender) }
             if (stacked) {
@@ -112,8 +115,8 @@ internal fun RiderResultsTable(
                 RaceResultRow(result, jerseys, wide = wide, dateWidth = dateWidth, cleanFeminine = cleanFeminine, onOpen = onOpen)
                 result.rows.forEach { row ->
                     TeamsRowDivider()
-                    if (row.isStage) StageResultRow(result, row, jerseys, dateWidth = dateWidth, gcClickable = wide, cleanFeminine = cleanFeminine, onOpen = onOpen)
-                    else ClassificationResultRow(result, row, jerseys, dateWidth = dateWidth, cleanFeminine = cleanFeminine, onOpen = onOpen)
+                    if (row.isStage) StageResultRow(result, row, jerseys, wide = wide, dateWidth = dateWidth, gcClickable = wide, cleanFeminine = cleanFeminine, onOpen = onOpen)
+                    else ClassificationResultRow(result, row, jerseys, wide = wide, dateWidth = dateWidth, cleanFeminine = cleanFeminine, onOpen = onOpen)
                 }
             }
         }
@@ -125,7 +128,7 @@ internal fun RiderResultsTable(
 private fun StackedPointsText(pointsText: String, emphasis: Boolean) {
     Text(
         text = "$pointsText UCI",
-        style = CCText.S13,
+        style = CCText.S12,
         fontWeight = if (emphasis) FontWeight.Medium else FontWeight.Normal,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.End,
@@ -149,6 +152,7 @@ private fun StackedRaceResultRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(if (result.isStageRace) MaterialTheme.colorScheme.surfaceTint else Color.Transparent)
             .clickable { onOpen(TeamsLogic.raceTarget(result.raceId, result.isStageRace)) }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -226,7 +230,7 @@ private fun StackedClassificationResultRow(
         PositionText(row.position, row.irm, cleanFeminine)
         Text(
             text = TeamsLogic.classificationLabel(row.classKind),
-            style = CCText.S13,
+            style = CCText.S12,
             fontWeight = if (isWin) FontWeight.Bold else FontWeight.Normal,
             color = if (isWin) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -282,39 +286,46 @@ private fun StackedStageResultRow(
                     )
                 }
                 PositionText(row.position, row.irm, cleanFeminine)
-                row.gcAfter?.let { gc ->
-                    Text(
-                        text = TeamsLogic.ordinal(gc, cleanFeminine),
-                        style = CCText.S12,
-                        fontWeight = if (gc == 1) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.accentText,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
                 Text(
                     text = TeamsLogic.stageLabel(row.stage),
-                    style = CCText.S13,
+                    style = CCText.S12,
                     fontWeight = if (isWin) FontWeight.Bold else FontWeight.Normal,
                     color = if (isWin) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false,
                 )
                 TeamsLogic.chronoLabel(row.timeTrial)?.let { ChronoMark(it) }
-                if (!isIrm) Jersey(row.jersey, jerseys)
             }
             if (pointsText.isNotEmpty()) {
                 StackedPointsText(pointsText, emphasis = isWin)
             }
         }
-        row.route?.takeIf { it.isNotBlank() }?.let { route ->
-            Text(
-                text = route,
-                style = CCText.S12,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RowGap),
+        ) {
+            row.route?.takeIf { it.isNotBlank() }?.let { route ->
+                Text(
+                    text = route,
+                    style = CCText.S12,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            } ?: Spacer(Modifier.weight(1f))
+            row.gcAfter?.let { gc ->
+                Text(
+                    text = gcAfterBadgeText(gc, cleanFeminine),
+                    style = CCText.S12.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            if (!isIrm) Jersey(row.jersey, jerseys)
         }
     }
 }
@@ -328,11 +339,13 @@ private fun ResultRow(
     dateWidth: Dp,
     position: @Composable () -> Unit,
     minHeight: Dp,
+    backgroundColor: Color = Color.Transparent,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(backgroundColor)
             .heightIn(min = minHeight)
             .clickable { onOpen(target) }
             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -348,7 +361,7 @@ private fun ResultRow(
             softWrap = isMultilineDate,
             modifier = Modifier.width(dateWidth),
         )
-        Box(Modifier.width(positionColumnWidth()), contentAlignment = Alignment.CenterEnd) { position() }
+        Box(Modifier.width(positionColumnWidth() + 6.dp).padding(end = 6.dp), contentAlignment = Alignment.CenterEnd) { position() }
         content()
     }
 }
@@ -375,6 +388,7 @@ private fun RaceResultRow(
         dateWidth = dateWidth,
         position = { PositionText(result.position, result.irm, cleanFeminine) },
         minHeight = 40.dp,
+        backgroundColor = if (result.isStageRace) MaterialTheme.colorScheme.surfaceTint else Color.Transparent,
     ) {
         Row(
             modifier = Modifier.weight(1f),
@@ -397,10 +411,12 @@ private fun RaceResultRow(
             TeamsLogic.chronoLabel(result.timeTrial)?.let { ChronoMark(it) }
             if (!isIrm) Jersey(result.jersey, jerseys)
         }
-        Box(Modifier.width(categoryColumnWidth()), contentAlignment = Alignment.CenterStart) {
-            CategoryBadge(result.category, height = 20.dp)
+        if (wide) {
+            Box(Modifier.width(categoryColumnWidth()), contentAlignment = Alignment.CenterStart) {
+                CategoryBadge(result.category, height = 20.dp)
+            }
+            PointsCell(result.points, detail = null, emphasis = true)
         }
-        PointsCell(result.points, detail = null, emphasis = true)
     }
 }
 
@@ -409,6 +425,7 @@ private fun ClassificationResultRow(
     result: TeamsRiderResult,
     row: TeamsRiderResultRow,
     jerseys: RaceJerseys,
+    wide: Boolean,
     dateWidth: Dp,
     cleanFeminine: Boolean,
     onOpen: (TeamsLogic.ResultsTarget) -> Unit,
@@ -428,10 +445,9 @@ private fun ClassificationResultRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RowGap),
         ) {
-            Box(Modifier.width(LogoSlot))
             Text(
                 text = TeamsLogic.classificationLabel(row.classKind),
-                style = CCText.S13,
+                style = CCText.S12,
                 fontWeight = if (isWin) FontWeight.Bold else FontWeight.Normal,
                 color = if (isWin) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -440,8 +456,10 @@ private fun ClassificationResultRow(
             )
             if (!isIrm) Jersey(row.jersey, jerseys)
         }
-        Box(Modifier.width(categoryColumnWidth()))
-        PointsCell(row.points, detail = null, emphasis = isWin)
+        if (wide) {
+            Box(Modifier.width(categoryColumnWidth()))
+            PointsCell(row.points, detail = null, emphasis = isWin)
+        }
     }
 }
 
@@ -450,6 +468,7 @@ private fun StageResultRow(
     result: TeamsRiderResult,
     row: TeamsRiderResultRow,
     jerseys: RaceJerseys,
+    wide: Boolean,
     dateWidth: Dp,
     gcClickable: Boolean,
     cleanFeminine: Boolean,
@@ -465,26 +484,22 @@ private fun StageResultRow(
         position = { PositionText(row.position, row.irm, cleanFeminine) },
         minHeight = 32.dp,
     ) {
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(RowGap)) {
-            GcAfterStage(
-                position = row.gcAfter,
-                feminine = cleanFeminine,
-                target = TeamsLogic.stageTarget(result.raceId, row.stage, gc = true),
-                clickable = gcClickable,
-                onOpen = onOpen,
-            )
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RowGap)) {
-                    Text(
-                        text = TeamsLogic.stageLabel(row.stage),
-                        style = CCText.S13,
-                        fontWeight = if (isWin) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isWin) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    TeamsLogic.chronoLabel(row.timeTrial)?.let { ChronoMark(it) }
-                    if (!isIrm) Jersey(row.jersey, jerseys)
-                }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RowGap)) {
+                Text(
+                    text = TeamsLogic.stageLabel(row.stage),
+                    style = CCText.S12,
+                    fontWeight = if (isWin) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isWin) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                TeamsLogic.chronoLabel(row.timeTrial)?.let { ChronoMark(it) }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RowGap),
+            ) {
                 row.route?.takeIf { it.isNotBlank() }?.let { route ->
                     Text(
                         text = route,
@@ -492,16 +507,29 @@ private fun StageResultRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                } ?: Spacer(Modifier.weight(1f))
+                row.gcAfter?.let { gc ->
+                    GcAfterStage(
+                        position = gc,
+                        feminine = cleanFeminine,
+                        target = TeamsLogic.stageTarget(result.raceId, row.stage, gc = true),
+                        clickable = gcClickable,
+                        onOpen = onOpen,
                     )
                 }
+                if (!isIrm) Jersey(row.jersey, jerseys)
             }
         }
-        Box(Modifier.width(categoryColumnWidth()))
-        PointsCell(
-            row.points,
-            detail = TeamsLogic.stagePointsDetail(row.stagePoints, row.leaderPoints),
-            emphasis = isWin,
-        )
+        if (wide) {
+            Box(Modifier.width(categoryColumnWidth()))
+            PointsCell(
+                row.points,
+                detail = TeamsLogic.stagePointsDetail(row.stagePoints, row.leaderPoints),
+                emphasis = isWin,
+            )
+        }
     }
 }
 
@@ -519,12 +547,17 @@ private fun GcAfterStage(
     clickable: Boolean,
     onOpen: (TeamsLogic.ResultsTarget) -> Unit,
 ) {
-    Box(
+    if (position == null) return
+    Text(
+        text = gcAfterBadgeText(position, feminine),
+        style = CCText.S12.copy(fontFeatureSettings = "tnum"),
+        fontWeight = if (position == 1) FontWeight.Bold else FontWeight.SemiBold,
+        color = if (position == 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
         modifier = Modifier
-            .width(LogoSlot)
-            .padding(top = 2.dp)
             .then(
-                if (position != null && clickable) {
+                if (clickable) {
                     Modifier
                         .clickable(onClickLabel = TeamsLogic.ordinal(position, feminine)) { onOpen(target) }
                         .semantics { contentDescription = gcAfterLabel(position, feminine) }
@@ -532,22 +565,24 @@ private fun GcAfterStage(
                     Modifier
                 },
             ),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        if (position != null) {
-            Text(
-                text = TeamsLogic.ordinal(position, feminine),
-                style = CCText.S12.copy(fontSize = CCText.S12.fontSize * 0.92f),
-                fontWeight = if (position == 1) FontWeight.ExtraBold else FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.accentText,
-                maxLines = 1,
-                softWrap = false,
-                // Una general de tres cifras desborda el hueco del logo hacia
-                // los márgenes en vez de recortarse o descuadrar la columna.
-                modifier = Modifier.wrapContentWidth(unbounded = true),
-            )
-        }
+    )
+}
+
+private fun gcAfterBadgeText(position: Int, feminine: Boolean): String {
+    val isEn = app.calendariociclismo.android.util.LocaleHolder.shouldShowEnglishContent
+    return if (isEn) "GC ${englishOrdinal(position)}" else "CG $position.º"
+}
+
+private fun englishOrdinal(n: Int): String {
+    val mod100 = n % 100
+    val suffix = when {
+        mod100 in 11..13 -> "th"
+        n % 10 == 1 -> "st"
+        n % 10 == 2 -> "nd"
+        n % 10 == 3 -> "rd"
+        else -> "th"
     }
+    return "$n$suffix"
 }
 
 private fun gcAfterLabel(position: Int, feminine: Boolean): String =
@@ -588,7 +623,7 @@ private fun PointsCell(points: Double?, detail: String?, emphasis: Boolean = fal
     val label = @Composable { m: Modifier ->
         Text(
             text = text,
-            style = CCText.S13,
+            style = CCText.S12,
             fontWeight = if (emphasis) FontWeight.Medium else FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,

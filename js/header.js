@@ -21,8 +21,9 @@
 // Overlay de carga a pantalla completa: importarlo aquí lo activa en TODAS
 // las páginas (también las generadas). Se auto-inicializa al cargarse.
 import './page-loading.js';
-import { STRINGS, PRIMARY_ICONS, headerHtml, FOOTER_SECTION_ITEMS, footerBrandHtml, designCreditHtml } from './header-html.js';
+import { STRINGS, PRIMARY_ICONS, headerHtml, FOOTER_SECTION_ITEMS, footerBrandHtml, designCreditHtml, footerCalendarYear } from './header-html.js';
 import { headerBack } from './header-back.js';
+import { isCxAgendaPath } from './shared/road-back.js';
 import { bindSearch } from './header-search.js';
 
 function detectLang() {
@@ -71,19 +72,21 @@ function ensureSkipTarget() {
 // js/cookie-consent.js añade antes o después). Se antepone un bloque al
 // contenido del pie, sin vaciarlo: lo que una página añada como hijo directo
 // de .site-footer se conserva.
-// El botón «Apps» del pie abre el modal de apps (window.openAppsModal, que deja
-// apps-modal.js); se consulta al pulsar, porque el script puede cargar después.
+// El enlace «Apps» del pie lleva a /apps/ o /en/apps/ (el modal rápido sigue en #navAppsBtn).
 function bindFooterApps(root) {
-  root.querySelector('.footer-link--apps')?.addEventListener('click', () => {
-    if (typeof window.openAppsModal === 'function') window.openAppsModal();
-  });
+  const el = root.querySelector('button.footer-link--apps');
+  if (el) {
+    el.addEventListener('click', () => {
+      if (typeof window.openAppsModal === 'function') window.openAppsModal();
+    });
+  }
 }
 
 // El año del © de las páginas ya publicadas se pone al día en el navegador.
 function refreshCopyrightYear(footer) {
   const line = footer.querySelector('.site-footer__legal') || footer.querySelector(':scope > p');
   const text = line && line.firstChild && line.firstChild.nodeType === 3 ? line.firstChild : null;
-  if (text) text.textContent = text.textContent.replace(/\b20\d{2}\b/, String(new Date().getFullYear()));
+  if (text) text.textContent = text.textContent.replace(/(©\s*)\d{4}/, `$1${new Date().getFullYear()}`);
 }
 
 // Las páginas generadas con un pie anterior no traen la firma del rediseño gráfico.
@@ -113,13 +116,16 @@ function buildFooterNav(s) {
     `<a class="footer-link footer-link--icon" href="${s.openHref}">${PRIMARY_ICONS.open}<span>${s.openText}</span></a>` +
     `<a class="footer-link footer-link--icon" href="${s.icalHref}">${PRIMARY_ICONS.ical}<span>${s.icalText}</span></a>` +
     `<a class="footer-link footer-link--icon" href="${s.supportHref}" target="_blank" rel="noopener">${PRIMARY_ICONS.support}<span>${s.supportText}</span></a>` +
-    `<button class="footer-link footer-link--icon footer-link--apps" type="button">${PRIMARY_ICONS.apps}<span>${s.appsText}</span></button>` +
+    `<a class="footer-link footer-link--icon footer-link--apps" href="${s.appsHref}">${PRIMARY_ICONS.apps}<span>${s.appsText}</span></a>` +
     `<a class="footer-link footer-link--icon" href="${s.privacyHref}">${PRIMARY_ICONS.privacy}<span>${s.privacyText}</span></a>` +
     `<a class="footer-link footer-link--icon" href="${s.termsHref}">${PRIMARY_ICONS.terms}<span>${s.termsText}</span></a>`);
   bindFooterApps(actions);
 
-  const sections = FOOTER_SECTION_ITEMS.map(key =>
-    `<li><a class="footer-link footer-link--icon" href="${s[key].href}">${PRIMARY_ICONS[key]}<span>${s[key].text}</span></a></li>`).join('');
+  const calAnio = footerCalendarYear();
+  const sections = FOOTER_SECTION_ITEMS.map(key => {
+    const label = key === 'calendar' ? `${s[key].text} ${calAnio}` : s[key].text;
+    return `<li><a class="footer-link footer-link--icon" href="${s[key].href}">${PRIMARY_ICONS[key]}<span>${label}</span></a></li>`;
+  }).join('');
   const top = document.createElement('div');
   top.className = 'site-footer__top';
   top.innerHTML = footerBrandHtml(s) +
@@ -148,11 +154,11 @@ function buildHeader(el) {
 
   // Página generada en el build con la cabecera ya escrita: se conserva.
   if (!el.querySelector('.site-header__inner')) el.innerHTML = headerHtml({ lang, hasBack, active });
-  // Flecha solo de móvil (Calendario, Fichajes y Equipos): vuelve a la página de la que se vino.
+  // Flecha solo de móvil (Calendario y Fichajes): vuelve a la página de la que se vino si no es CX.
   const movilBack = el.querySelector('#backBtn.back-btn--movil');
   try {
     const from = document.referrer && new URL(document.referrer);
-    if (movilBack && from && from.origin === location.origin && from.pathname !== location.pathname) movilBack.href = from.href;
+    if (movilBack && from && from.origin === location.origin && from.pathname !== location.pathname && !isCxAgendaPath(from.pathname)) movilBack.href = from.href;
   } catch (_) {}
   // Las barras fijas de cada página se colocan bajo la cabecera solo cuando
   // esta es fija (escritorio y tableta); en móvil se desplaza con la página.

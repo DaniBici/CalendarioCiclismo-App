@@ -7,6 +7,7 @@
     "recent": "Recent",
     "today": "Today",
     "tomorrow": "Tomorrow",
+    "dayAfterTomorrow": "In 2 days",
     "inDays": "In {n} days",
     "inDay": "In 1 day",
     "underway": "Underway",
@@ -17,6 +18,8 @@
     "category": "1 category",
     "nationalMore": "{n} more national races",
     "nationalOne": "1 more national race",
+    "champMore": "{n} more championships",
+    "champOne": "1 more championship",
     "seeDayInToday": "See all in Today",
     "calendar": "Calendar",
     "fullCalendar": "Full calendar",
@@ -31,8 +34,8 @@
   },
   "cx": {
     "title": "Cyclocross",
-    "metaTitle": "Cyclocross - Calendario Ciclismo",
-    "metaDescription": "UCI cyclocross calendar 2026-27: category schedules, startlists, results and standings for the World Cup, Superprestige, X2O and Spanish Cup.",
+    "metaTitle": "Cyclocross Today: Schedule, TV and Results - Calendario Ciclismo",
+    "metaDescription": "Cyclocross today and upcoming 2026-27 UCI races: schedule by category, how to watch on TV, startlists and results for World Cup, Superprestige and X2O.",
     "season": "Season",
     "filter": { "big": "Big", "uci": "UCI", "national": "National" },
     "noRaces": "No races scheduled",
@@ -363,7 +366,7 @@
     "bibFullList": "Full startlist",
     "bibNumber": "Bib number",
     "bibError": "The bib numbers could not be loaded.",
-    "downloadPdf": "Download PDF",
+    "downloadPdf": "PDF list",
     "generatingPdf": "Generating…",
     "levelTooltip": "Race level based on the UCI ranking of the entered riders",
     "levelTooltipFemale": "Race level based on the UCI ranking of the entered riders",
@@ -454,7 +457,7 @@
   },
   "seo": {
     "siteName": "Calendario Ciclismo",
-    "defaultTitle": "Calendario Ciclismo App",
+    "defaultTitle": "Calendario Ciclismo",
     "defaultDesc": "All professional cycling races with schedule, route, profile and how to watch on TV and streaming."
   },
   "locale": {

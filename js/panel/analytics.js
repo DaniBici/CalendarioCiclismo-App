@@ -77,8 +77,8 @@ function platformTipValue(bucket, key) {
 // estimados sobre los medidos, en el color de la web aclarado.
 const GA_SEGMENT_ORDER  = ['web', 'webExtra', 'ios', 'android'];
 const GA_SEGMENT_COLORS = {
-  web: 'var(--accent)',
-  webExtra: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+  web: 'var(--blue)',
+  webExtra: 'color-mix(in srgb, var(--blue) 35%, transparent)',
   ios: 'var(--orange)',
   android: 'var(--green)',
 };
@@ -273,7 +273,7 @@ async function loadAllAnalytics(force = false) {
       : (useDaily
         ? { key: 'daily_pageviews', containerId: 'gaPeakHour', render: renderDailyPageviews, needsPlatformTotals: true }
         : { key: 'peak_hour',       containerId: 'gaPeakHour', render: renderPeakHour }),
-    { key: 'top_pages',       containerId: 'gaTopPages',       render: renderTopPages },
+    { key: 'web_content',     containerId: 'gaTopPages',       render: renderWebContent },
     { key: 'traffic_sources', containerId: 'gaTrafficSources', render: renderTrafficSources },
     { key: 'top_countries',   containerId: 'gaCountries',      render: renderCountries },
     { key: 'app_content',     containerId: 'gaAppContent',     render: renderAppContent },
@@ -388,14 +388,6 @@ function formatNumber(n) {
   return formatCount(n);
 }
 
-function formatDuration(seconds) {
-  const s = Math.round(Number(seconds));
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  const sec = s % 60;
-  return `${m}m ${sec}s`;
-}
-
 // ── Render KPI overview ──────────────────────────────────────────
 function renderOverviewKpis(data, platformTotals) {
   const row = data?.rows?.[0];
@@ -450,9 +442,9 @@ function renderPlatforms(data) {
     const label    = platformLabels[key] || platform;
     const color    = platformColors[key] || 'var(--accent)';
     const text     = pct >= 8 ? `<span class="ga-stacked-label">${esc(label)} ${fullPct.toFixed(1)}%</span>` : '';
-    html += `<div class="ga-stacked-segment${pct > 0 ? ' ga-stacked-segment--filled' : ''}" data-platform="${key}" style="--ga-size:${pct}%;--ga-color:${color}" data-tip="${esc(label)} · ${fullPct.toFixed(1)}%">${text}</div>`;
+    html += `<div class="ga-stacked-segment${pct > 0 ? ' ga-stacked-segment--filled' : ''}" data-platform="${key}" style="--ga-size:${pct}%;--ga-color:${color}" data-tip="${esc(label)} | ${fullPct.toFixed(1)}%">${text}</div>`;
     if (rowExtra > 0) {
-      html += `<div class="ga-stacked-segment ga-stacked-segment--filled" data-platform="web-extra" style="--ga-size:${share(rowExtra)}%;--ga-color:${platformColors.webExtra}" data-tip="${esc(label)} · ${fullPct.toFixed(1)}%"></div>`;
+      html += `<div class="ga-stacked-segment ga-stacked-segment--filled" data-platform="web-extra" style="--ga-size:${share(rowExtra)}%;--ga-color:${platformColors.webExtra}" data-tip="${esc(label)} | ${fullPct.toFixed(1)}%"></div>`;
     }
   }
   html += '</div>';
@@ -491,8 +483,8 @@ function initChartDetail(chart, summary) {
   chart.addEventListener('mouseover', e => {
     const bar = e.target.closest('[data-tip]');
     if (!bar) return;
-    const [title, ...values] = (bar.dataset.tip || '').split(' · ');
-    summary.innerHTML = [`<strong>${esc(title)}</strong>`, ...values.map(esc)].join(' · ');
+    const [title, ...values] = (bar.dataset.tip || '').split(' | ');
+    summary.innerHTML = [`<strong>${esc(title)}</strong>`, ...values.map(esc)].join('<span class="sep" aria-hidden="true">|</span>');
   });
   chart.addEventListener('mouseleave', () => { summary.innerHTML = resting; });
 }
@@ -563,7 +555,7 @@ function renderPeakHour(data) {
     for (const key of PLATFORM_ORDER) {
       if (bucket[key] > 0) tipParts.push(`${PLATFORM_LABELS[key]} ${platformTipValue(bucket, key)}`);
     }
-    const tip = tipParts.join(' · ');
+    const tip = tipParts.join(' | ');
 
     // Segmentos apilados de abajo arriba: web → ios → android.
     let segments = '';
@@ -659,7 +651,7 @@ function renderDailyPageviews(data, platformTotals) {
   // Densidad de etiquetas: máx 12 visibles.
   const labelStep = Math.max(1, Math.ceil(days.length / 12));
 
-  let html = `<div class="ga-peak-summary">Media diaria: <strong>${formatNumber(avg)}</strong> · Pico: <strong>${fmtDay(peak.iso)}</strong> (${formatNumber(peak.total)})</div>`;
+  let html = `<div class="ga-peak-summary">Media diaria: <strong>${formatNumber(avg)}</strong><span class="sep" aria-hidden="true">|</span>Pico: <strong>${fmtDay(peak.iso)}</strong> (${formatNumber(peak.total)})</div>`;
 
   // Leyenda
   html += '<div class="ga-day-legend">';
@@ -677,7 +669,7 @@ function renderDailyPageviews(data, platformTotals) {
     for (const key of PLATFORM_ORDER) {
       if (day[key] > 0) tipParts.push(`${PLATFORM_LABELS[key]} ${platformTipValue(day, key)}`);
     }
-    const tip = tipParts.join(' · ');
+    const tip = tipParts.join(' | ');
 
     // Segmentos apilados de abajo arriba: web → ios → android.
     // Posicionados con `bottom` absoluto dentro del stack, donde el stack
@@ -815,7 +807,7 @@ function renderWeeklyPageviews(data, platformTotals) {
   // Densidad de etiquetas: máx 14 visibles.
   const labelStep = Math.max(1, Math.ceil(weeks.length / 14));
 
-  let html = `<div class="ga-peak-summary">Media semanal: <strong>${formatNumber(avg)}</strong> · Pico: <strong>${fmtWeek(peak)}</strong> (${formatNumber(peak.total)})</div>`;
+  let html = `<div class="ga-peak-summary">Media semanal: <strong>${formatNumber(avg)}</strong><span class="sep" aria-hidden="true">|</span>Pico: <strong>${fmtWeek(peak)}</strong> (${formatNumber(peak.total)})</div>`;
 
   // Leyenda
   html += '<div class="ga-day-legend">';
@@ -833,7 +825,7 @@ function renderWeeklyPageviews(data, platformTotals) {
     for (const key of PLATFORM_ORDER) {
       if (week[key] > 0) tipParts.push(`${PLATFORM_LABELS[key]} ${platformTipValue(week, key)}`);
     }
-    const tip = tipParts.join(' · ');
+    const tip = tipParts.join(' | ');
 
     let segments = '';
     let cumulative = 0;
@@ -856,41 +848,14 @@ function renderWeeklyPageviews(data, platformTotals) {
   initChartDetail(container.querySelector('.ga-day-chart'), container.querySelector('.ga-peak-summary'));
 }
 
-// ── Render top pages table ───────────────────────────────────────
-const TOP_PAGES_PATH_RE = /\/(proximas|upcoming|carretera|road|ciclocross|cyclocross|hoy|today|calendario|calendar|videos|jornada|stage|competicion|race|inscritos|startlist|orden-salida|start-order|resultados|results|equipo|teams|corredor|riders|campeonatos|national-championships|modal|perfil|profile|mapa|map|fichajes|transfers)/;
-
-function renderTopPages(data) {
-  const container = document.getElementById('gaTopPages');
-  const allRows = data?.rows || [];
-  const rows = allRows.filter(r => TOP_PAGES_PATH_RE.test(gaDimensionValue(r, 0))).slice(0, 15);
-  if (!rows.length) { container.innerHTML = '<div class="ga-placeholder">Sin datos de páginas</div>'; return; }
-
-  const maxViews = Math.max(...rows.map(r => Number(gaMetricValue(r, 0))));
-  let html = `<table class="ga-table"><thead><tr><th>Página</th><th>Usuarios</th><th>Vistas</th><th>Duración</th></tr></thead><tbody>`;
-  for (const row of rows) {
-    const page     = esc(gaDimensionValue(row, 0));  // pagePath
-    const views    = Number(gaMetricValue(row, 0));
-    const users    = formatNumber(gaMetricValue(row, 1));
-    const duration = formatDuration(gaMetricValue(row, 2));
-    const pct      = maxViews > 0 ? (views / maxViews * 100) : 0;
-    html += `<tr>
-      <td class="ga-bar-cell"><span class="ga-bar" style="--ga-size:${pct}%"></span><span class="u-relative">${page}</span></td>
-      <td>${users}</td><td>${formatNumber(views)}</td><td>${duration}</td>
-    </tr>`;
-  }
-  html += '</tbody></table>';
-  container.innerHTML = html;
-}
-
-// ── Render contenidos más vistos (apps) ──────────────────────────
-// Un solo ranking. La edge function entrega cada contenido ya agrupado: una
-// prueba de un día con todas sus pantallas; en una vuelta por etapas, cada
-// etapa con sus clasificaciones y pantallas y, aparte, la ficha e inscritos de
-// la carrera; una carrera o un torneo de ciclocross; la ficha de un equipo
-// o de un corredor; o una pestaña global
-// (Hoy de carretera, Hoy de ciclocross, Próximas de carretera y de ciclocross,
-// Resultados, Vídeos de carretera y de ciclocross, Fichajes, Equipos, Calendario).
-// Ver `buildAppContent` en `ga-analytics`.
+// ── Render contenidos más vistos (apps y web) ────────────────────
+// Ambos rankings comparten formato y taxonomía: una prueba de un día con todas
+// sus pantallas o páginas; en una vuelta por etapas, cada etapa con sus
+// clasificaciones y pantallas/páginas y, aparte, la ficha e inscritos; una
+// carrera o un torneo de ciclocross; la ficha de un equipo o de un corredor;
+// o una sección/pestaña global (Hoy de carretera, Hoy de ciclocross, Próximas
+// de carretera y de ciclocross, Resultados, Vídeos, Fichajes, Equipos,
+// Calendario…). Ver `buildAppContent` y `buildWebContent` en `ga-analytics`.
 const GA_CONTENT_KINDS = {
   race: 'Carrera',
   stage: 'Etapa',
@@ -903,23 +868,32 @@ const GA_CONTENT_KINDS = {
   cx_unnamed: 'Ciclocross',
 };
 
-function renderAppContent(data) {
-  const container = document.getElementById('gaAppContent');
+function renderContentRanking(containerId, data, { tabLabel = 'Pestaña', emptyText = 'Sin datos' } = {}) {
+  const container = document.getElementById(containerId);
   const items = (data?.items || []).slice(0, 10);
-  if (!items.length) { container.innerHTML = '<div class="ga-placeholder">Sin datos</div>'; return; }
+  if (!items.length) { container.innerHTML = `<div class="ga-placeholder">${esc(emptyText)}</div>`; return; }
 
   const maxViews = Math.max(...items.map(item => item.views));
   let html = '<table class="ga-table"><thead><tr><th>Contenido</th><th>Tipo</th><th>Usuarios</th><th>Vistas</th></tr></thead><tbody>';
   for (const item of items) {
     const pct = maxViews > 0 ? (item.views / maxViews * 100) : 0;
+    const kindLabel = item.kind === 'tab' ? tabLabel : (GA_CONTENT_KINDS[item.kind] || '');
     html += `<tr>
       <td class="ga-bar-cell u-w-35pc"><span class="ga-bar" style="--ga-size:${pct}%"></span><span class="u-relative">${esc(item.name)}</span></td>
-      <td class="u-w-35pc">${esc(GA_CONTENT_KINDS[item.kind] || '')}</td>
+      <td class="u-w-35pc">${esc(kindLabel)}</td>
       <td>${formatNumber(item.users)}</td><td>${formatNumber(item.views)}</td>
     </tr>`;
   }
   html += '</tbody></table>';
   container.innerHTML = html;
+}
+
+function renderWebContent(data) {
+  renderContentRanking('gaTopPages', data, { tabLabel: 'Sección', emptyText: 'Sin datos de páginas' });
+}
+
+function renderAppContent(data) {
+  renderContentRanking('gaAppContent', data, { tabLabel: 'Pestaña', emptyText: 'Sin datos' });
 }
 
 // ── Render traffic sources ───────────────────────────────────────

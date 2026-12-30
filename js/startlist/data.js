@@ -128,7 +128,7 @@ export function prepareStartlistData(race, { raceDays, teamRows, uciStages, ride
   // Colores de temporada para los equipos presentes en esta lista.
   if (race.year) {
     const VISUAL = ['name','nameAliases','category','gender','headerBg','headerText',
-                    'badgeTorsoCenter','badgeTorsoSides','badgeInnerCircle','badgeShorts'];
+                    'badgeTorsoCenter','badgeTorsoSides','badgeInnerCircle','badgeShorts','jerseyUrl'];
     seasonRows.forEach(s => {
       const base = globalTeamById[s.teamId] || (s.name ? {
         id: s.teamId,

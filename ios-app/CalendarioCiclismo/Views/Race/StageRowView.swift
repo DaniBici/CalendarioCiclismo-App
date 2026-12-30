@@ -130,7 +130,7 @@ struct StageRowView: View {
                         .accessibilityHidden(true)
                 } else {
                     Text(rd.stageLabelShort.isEmpty ? "-" : rd.stageLabelShort)
-                        .ccFont(.s13, weight: .semibold)
+                        .ccFont(.s12, weight: .semibold)
                         .foregroundStyle(AppTheme.textMuted)
                 }
             }
@@ -204,7 +204,7 @@ struct StageRowView: View {
                 .accessibilityLabel(LocaleService.t("Resultados", "Results"))
             }
             FinishedVideoAction(onShowVideos: onShowVideos, onRevive: onRevive,
-                                font: .body, size: CGSize(width: 40, height: 40))
+                                font: .cc(.body), size: CGSize(width: 40, height: 40))
         }
     }
 
@@ -220,6 +220,7 @@ struct StageRowView: View {
             summits: rd.profileSummits ?? [],
             waypoints: rd.profileWaypoints ?? [],
             tint: miniProfileTint,
+            theme: .of(race: race, raceDay: rd),
             height: miniProfileBandHeight,
             primaryType: rd.primaryType
         )

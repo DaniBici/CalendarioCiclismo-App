@@ -117,7 +117,7 @@ function profilePathD(prof) {
 // («La Vuelta, Etapa 20: …» → «La Vuelta, Etapa 20»); la portada, la agenda.
 function loadingSubject(en) {
   const title = document.title.split(' - ')[0].split(':')[0].trim();
-  if (!title || title === 'Calendario Ciclismo App') return en ? "Today's races" : 'Carreras de hoy';
+  if (!title || title === 'Calendario Ciclismo' || title === 'Calendario Ciclismo App') return en ? "Today's races" : 'Carreras de hoy';
   return title;
 }
 

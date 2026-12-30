@@ -145,15 +145,17 @@ struct HomeDisciplineSwitch: View {
                 Text(label)
                     .ccFont(.s14, weight: .bold)
                     .foregroundStyle(AppTheme.onSelected)
+                    .accessibilityLabel(name)
+                    .accessibilityAddTraits([.isButton, .isSelected])
                 Button {
                     Haptics.play(.selection)
                     onToggleRoadPin()
                 } label: {
                     Image(systemName: isRoadPinned ? "pin.fill" : "pin")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AppTheme.onSelected.opacity(isRoadPinned ? 1 : 0.72))
                         .frame(width: 22, height: 28)
-                        .contentShape(Rectangle())
+                        .minimumHitArea(CGSize(width: 22, height: 28))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isRoadPinned
@@ -175,7 +177,7 @@ struct HomeDisciplineSwitch: View {
                         .ccFont(.s14, weight: active ? .bold : .medium)
                     if isRoad && isRoadPinned {
                         Image(systemName: "pin.fill")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .accessibilityHidden(true)
                     }
                 }
@@ -189,5 +191,74 @@ struct HomeDisciplineSwitch: View {
             .accessibilityLabel(name)
             .accessibilityAddTraits(active ? .isSelected : [])
         }
+    }
+}
+// MARK: - Selector segmentado unificado
+
+/// Opción individual de `CCSegmentedControl`.
+struct CCSegmentOption<Value: Hashable>: Identifiable {
+    let value: Value
+    let label: String
+    var systemImage: String? = nil
+    var accessibilityLabel: String? = nil
+
+    var id: Value { value }
+}
+
+/// Selector segmentado unificado (6.2): pista neutra (`AppTheme.neutralFill`),
+/// radio de control (`4 pt`), relleno uniforme de `2 pt` y opción activa en
+/// `AppTheme.selectedFill` (`brandSoft`) + `AppTheme.onSelected` (`accentText`).
+/// Paridad exacta con Android `CCSegmentedRow` / `CCSegment` y web `.discipline-switch`.
+struct CCSegmentedControl<Value: Hashable>: View {
+    let title: String
+    let options: [CCSegmentOption<Value>]
+    @Binding var selection: Value
+    var fillWidth: Bool = true
+    var fontScale: AppTheme.TextSize = .s14
+    var horizontalPadding: CGFloat? = nil
+    var hapticOnChange: Bool = true
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
+    }
+
+    var body: some View {
+        let pad = horizontalPadding ?? (fillWidth ? 6 : 10)
+        HStack(spacing: 2) {
+            ForEach(options) { option in
+                let isSelected = option.value == selection
+                Button {
+                    guard !isSelected else { return }
+                    if hapticOnChange { Haptics.play(.selection) }
+                    selection = option.value
+                } label: {
+                    HStack(spacing: 5) {
+                        if let systemImage = option.systemImage {
+                            Image(systemName: systemImage)
+                                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                        }
+                        Text(option.label)
+                            .ccFont(fontScale, weight: isSelected ? .semibold : .medium)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                    }
+                    .foregroundStyle(isSelected ? AppTheme.onSelected : AppTheme.textMuted)
+                    .padding(.horizontal, pad)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: fillWidth ? .infinity : nil, minHeight: 32)
+                    .background(isSelected ? AppTheme.selectedFill : Color.clear, in: shape)
+                    .contentShape(shape)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(option.accessibilityLabel ?? option.label)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(AppTheme.neutralFill, in: shape)
+        .fixedSize(horizontal: !fillWidth, vertical: true)
+        .animation(.easeInOut(duration: 0.16), value: selection)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
     }
 }

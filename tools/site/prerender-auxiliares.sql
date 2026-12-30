@@ -34,12 +34,12 @@ select
                        'badgeTorsoSides', t."badgeTorsoSides", 'badgeShorts', t."badgeShorts",
                        'badgeInnerCircle', t."badgeInnerCircle", 'teamKind', t."teamKind",
                        'selectionScope', t."selectionScope", 'countryCode', t."countryCode",
-                       'selectionCode', t."selectionCode")
+                       'selectionCode', t."selectionCode", 'jerseyUrl', t."jerseyUrl", 'parentTeamId', t."parentTeamId")
                      || case when r.year is null then '{}'::jsonb else jsonb_build_object('team_seasons', coalesce((
                          select jsonb_agg(jsonb_build_object('teamId', s."teamId", 'name', s.name,
                                   'category', s.category, 'headerBg', s."headerBg", 'headerText', s."headerText",
                                   'badgeTorsoCenter', s."badgeTorsoCenter", 'badgeTorsoSides', s."badgeTorsoSides",
-                                  'badgeInnerCircle', s."badgeInnerCircle", 'badgeShorts', s."badgeShorts")
+                                  'badgeInnerCircle', s."badgeInnerCircle", 'badgeShorts', s."badgeShorts", 'jerseyUrl', s."jerseyUrl")
                                   order by s.id)
                            from team_seasons s where s."teamId" = t.id and s.year = r.year), '[]'::jsonb)) end
                 from visible_teams t where t.id = st."teamId"))
@@ -49,5 +49,8 @@ select
   -- Sin maillots en el volcado local: calcularlos para todas las carreras en
   -- una consulta cargaría la base; el navegador los pinta al abrir la página.
   (select '[]'::json) as orden_jerseys,
-  (select '[]'::json) as orden_rider_ids,
+  (select coalesce(json_agg(json_build_object('id', srr.id, 'raceId', srr."raceId", 'globalRiderId', srr."globalRiderId")
+          order by srr.id), '[]'::json)
+     from startlist_riders_resolved srr
+    where srr."globalRiderId" is not null and srr."raceId" in (select "raceId" from orden_days)) as orden_rider_ids,
   (select '[]'::json) as orden_jersey_designs;
