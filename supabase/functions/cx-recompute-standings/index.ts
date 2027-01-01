@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { recomputeCxStandings } from '../../../js/cx/standings.js';
+import { recomputeCxStandings, recomputeCxRoundStandings } from '../../../js/cx/standings.js';
 
 const headers = {
   'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -29,10 +29,11 @@ Deno.serve(async (req: Request) => {
     });
     if (inputError) return reply({ error: inputError.message }, 422);
     const calculation = recomputeCxStandings(snapshot.input);
-    if (body.dryRun === true) return reply({ digest: snapshot.digest, calculation, published: null });
+    const roundStandings = calculation.status === 'ready' ? recomputeCxRoundStandings(snapshot.input, calculation) : [];
+    if (body.dryRun === true) return reply({ digest: snapshot.digest, calculation, roundStandings, published: null });
     const { data: published, error: publishError } = await client.rpc('cx_publish_standings', {
       p_tournament_id: body.tournamentId, p_category: body.category, p_expected_digest: snapshot.digest,
-      p_calculation: calculation, p_replace_manual: body.replaceManual === true,
+      p_calculation: { ...calculation, roundStandings }, p_replace_manual: body.replaceManual === true,
     });
     if (publishError) return reply({ error: publishError.message, calculation }, publishError.code === '40001' ? 409 : 422);
     return reply({ digest: snapshot.digest, calculation, published });

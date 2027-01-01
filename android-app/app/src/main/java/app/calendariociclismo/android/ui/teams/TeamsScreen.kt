@@ -33,10 +33,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -69,16 +72,29 @@ import app.calendariociclismo.android.util.TeamsLogic
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TeamsScreen(navController: NavController) {
+    val context = LocalContext.current
     val repository = rememberApp().teamsRepository
     val directory by repository.directory.collectAsState()
     var attempt by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(directory == null) }
+    var jerseysReady by remember { mutableStateOf(false) }
+    var viewerTeam by remember { mutableStateOf<TeamsTeam?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(attempt) {
         loading = repository.directory.value == null
         runCatching { repository.loadDirectory() }
         loading = false
+    }
+    val teams = remember(directory) { directory?.let(repository::teams).orEmpty() }
+    LaunchedEffect(teams) {
+        if (teams.isEmpty()) {
+            jerseysReady = false
+            return@LaunchedEffect
+        }
+        val urls = teams.mapNotNull { it.jerseyThumbUrl }
+        preloadTeamJerseys(context, urls)
+        jerseysReady = true
     }
     val onRefresh: () -> Unit = {
         if (!isRefreshing) {
@@ -92,7 +108,17 @@ fun TeamsScreen(navController: NavController) {
             }
         }
     }
-    val teams = remember(directory) { directory?.let(repository::teams).orEmpty() }
+    viewerTeam?.let { team ->
+        val front = team.jerseyUrl ?: team.jerseyThumbUrl
+        if (!front.isNullOrBlank()) {
+            TeamJerseyViewerDialog(
+                teamName = team.name,
+                frontUrl = front,
+                backUrl = team.jerseyBackUrl,
+                onDismiss = { viewerTeam = null },
+            )
+        }
+    }
     Scaffold(
         // Pestaña de la barra (6.0): marca, título y buscador, como Resultados y Vídeos.
         topBar = {
@@ -102,7 +128,7 @@ fun TeamsScreen(navController: NavController) {
         },
     ) { padding ->
         when {
-            teams.isNotEmpty() -> PullToRefreshBox(
+            teams.isNotEmpty() && jerseysReady -> PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize().padding(padding),
@@ -110,17 +136,23 @@ fun TeamsScreen(navController: NavController) {
                 TeamsContent(
                     teams = teams,
                     onOpenTeam = { teamId -> navController.navigate(Routes.team(teamId)) },
+                    onEnlargeJersey = { team -> viewerTeam = team },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            loading -> TeamsLoading(Modifier.padding(padding))
+            loading || teams.isNotEmpty() -> TeamsLoading(Modifier.padding(padding))
             else -> TeamsUnavailable(onRetry = { attempt++ }, modifier = Modifier.padding(padding))
         }
     }
 }
 
 @Composable
-private fun TeamsContent(teams: List<TeamsTeam>, onOpenTeam: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun TeamsContent(
+    teams: List<TeamsTeam>,
+    onOpenTeam: (String) -> Unit,
+    onEnlargeJersey: (TeamsTeam) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var division by rememberSaveable { mutableStateOf(TeamsLogic.DIVISIONS.first()) }
     val adaptiveInfo = rememberAdaptiveLayoutInfo()
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -154,7 +186,7 @@ private fun TeamsContent(teams: List<TeamsTeam>, onOpenTeam: (String) -> Unit, m
                         DivisionHeader(div, divTeams.size, topPadding = if (index == 0) 4.dp else 18.dp)
                     }
                     items(divTeams, key = { it.id }) { team ->
-                        TeamTile(team, onOpenTeam)
+                        TeamTile(team, onOpenTeam, onEnlargeJersey)
                     }
                 }
             } else {
@@ -170,7 +202,7 @@ private fun TeamsContent(teams: List<TeamsTeam>, onOpenTeam: (String) -> Unit, m
                     DivisionHeader(division, visible.size, topPadding = 4.dp)
                 }
                 items(visible, key = { it.id }) { team ->
-                    TeamTile(team, onOpenTeam)
+                    TeamTile(team, onOpenTeam, onEnlargeJersey)
                 }
             }
         }
@@ -190,10 +222,15 @@ private fun DivisionHeader(division: String, count: Int, topPadding: Dp) {
     )
 }
 
-/** Cuadro del equipo en sus colores: con maillot, banda neutra a la izquierda para no perder contraste sobre `headerBg`. */
+/** Cuadro del equipo en sus colores: con maillot, banda neutra pulsable para abrirlo en grande. */
 @Composable
-private fun TeamTile(team: TeamsTeam, onOpenTeam: (String) -> Unit) {
+private fun TeamTile(
+    team: TeamsTeam,
+    onOpenTeam: (String) -> Unit,
+    onEnlargeJersey: (TeamsTeam) -> Unit,
+) {
     val thumb = team.jerseyThumbUrl
+    val openLabel = LocaleHolder.t("Ver en grande el maillot de ${team.name}", "Enlarge ${team.name} jersey")
     TeamColorTile(
         name = team.name,
         colors = team.headerColors(),
@@ -201,7 +238,10 @@ private fun TeamTile(team: TeamsTeam, onOpenTeam: (String) -> Unit) {
         leading = thumb?.let { url ->
             {
                 Box(
-                    modifier = Modifier.width(48.dp).padding(horizontal = 5.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .width(48.dp)
+                        .clickable(role = Role.Button, onClickLabel = openLabel) { onEnlargeJersey(team) }
+                        .padding(horizontal = 5.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     TeamJerseyImage(url = url, height = 46.dp)

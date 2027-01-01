@@ -132,6 +132,7 @@ struct ContentView: View {
     /// Identidad de la pila de Hoy: un enlace profundo la rehace (`resetCxStack`).
     @State private var cxStackGeneration = 0
     @State private var resultsNavigationPath = NavigationPath()
+    @State private var videosNavigationPath = NavigationPath()
     @State private var upcomingNavigationPath = NavigationPath()
     @State private var teamsNavigationPath = NavigationPath()
     /// Identidad de la pila de Equipos: un enlace profundo la rehace.
@@ -262,10 +263,11 @@ struct ContentView: View {
                     if horizontalSizeClass == .regular {
                         VideosSplitView()
                     } else {
-                        NavigationStack {
+                        NavigationStack(path: $videosNavigationPath) {
                             VideosFeedView()
                                 .teamsDestinations()
                         }
+                        .environment(\.stackNavigate, StackNavigate { videosNavigationPath.append($0) })
                     }
                 }
                 .windowSizeClass(horizontalSizeClass)
@@ -284,6 +286,7 @@ struct ContentView: View {
                         .navigationDestination(for: DeepLinkDestination.self) { DeepLinkDestinationView(destination: $0) }
                         .teamsDestinations()
                 }
+                .environment(\.stackNavigate, StackNavigate { resultsNavigationPath.append($0) })
                 .windowSizeClass(horizontalSizeClass)
                 .environment(\.isTabSelected, selectedTab == value)
             }

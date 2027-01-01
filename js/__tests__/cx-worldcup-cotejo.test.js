@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {worldCupCotejo,worldCupCotejoInput} from '../../scripts/cx/cx-worldcup-cotejo.mjs';
-import {recomputeCxStandings} from '../cx/standings.js';
+import {recomputeCxStandings,recomputeCxRoundStandings} from '../cx/standings.js';
 
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/cx-cotejos/worldcup-2025-26-mj.json',import.meta.url)));
 const derivedFixture=JSON.parse(readFileSync(new URL('./fixtures/cx-cotejos/worldcup-2025-26-wu.json',import.meta.url)));
@@ -38,5 +38,14 @@ describe('cotejo offline WU derivada de WE, Copa del Mundo 2025–26',()=>{
     const bentveld=calculation.breakdown.find(r=>r.globalRiderId===calculation.rows[0].globalRiderId);
     expect(bentveld.rounds[0]).toMatchObject({sourceRank:4,points:'22'});
     expect(derivedFixture.rounds.reduce((n,r)=>n+r.lapStatesFromPdfMissingInDataRide,0)).toBe(127);
+
+    const byRound=recomputeCxRoundStandings(input,calculation);
+    expect(byRound).toHaveLength(12);
+    expect(byRound[0].raceId).toBe(calculation.roundIds[0]);
+    expect(byRound[0].roundIds).toEqual([calculation.roundIds[0]]);
+    expect(byRound[0].rows[0]).toMatchObject({rank:1,riderDisplay:'BENTVELD Leonie',points:'22'});
+    expect(byRound[0].breakdown.every(entry=>entry.rounds.length===1)).toBe(true);
+    expect(byRound[11].roundIds).toEqual(calculation.roundIds);
+    expect(byRound[11].rows).toEqual(calculation.rows);
   });
 });

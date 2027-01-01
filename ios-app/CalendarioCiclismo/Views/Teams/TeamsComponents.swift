@@ -78,81 +78,144 @@ private struct JerseyCard: View, @MainActor Animatable {
     }
 }
 
-/// Maillot giratorio (frente ↔ espalda) para la cabecera de la ficha de equipo.
-/// Precarga la espalda sin retrasar el frente; si no existe o falla, queda
-/// estático y sin señal de giro.
-struct FlippableTeamJersey: View {
+/// Datos para abrir el visor ampliado de un maillot de equipo.
+struct TeamJerseyViewerItem: Identifiable {
+    let id: String
+    let teamName: String
     let frontUrl: String
     let backUrl: String?
-    let teamName: String
-    let height: CGFloat
 
+    init(team: TeamsTeam) {
+        self.id = team.id
+        self.teamName = team.nombre
+        self.frontUrl = team.jerseyUrl ?? team.jerseyThumbUrl ?? ""
+        self.backUrl = team.jerseyBackUrl
+    }
+}
+
+/// Visor modal ampliado del maillot de equipo. El giro 3D frente ↔ espalda
+/// solo existe aquí y solo se habilita si la espalda existe y carga.
+struct TeamJerseyViewer: View {
+    let item: TeamJerseyViewerItem
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var frontState = CachedImageState()
     @State private var backState = CachedImageState()
     @State private var showingBack = false
     @State private var angle: Double = 0
 
-    private var width: CGFloat { height * (797.0 / 1024.0) }
     private var canFlip: Bool { backState.image != nil }
 
     var body: some View {
         let revision = ImageRefresh.shared.revision
-        let frontRequest = ImageRequest(url: URL(string: frontUrl), revision: revision)
-        let backRequest = ImageRequest(url: backUrl.flatMap(URL.init(string:)), revision: revision)
+        let frontRequest = ImageRequest(url: URL(string: item.frontUrl), revision: revision)
+        let backRequest = ImageRequest(url: item.backUrl.flatMap(URL.init(string:)), revision: revision)
 
         ZStack {
-            if let frontImage = frontState.image {
-                JerseyCard(front: frontImage, back: backState.image, angle: angle, turns: !reduceMotion)
-            } else {
-                Color.clear
-            }
-        }
-        .frame(width: width, height: height)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .frame(minWidth: 44, minHeight: 44)
-        .frame(maxHeight: .infinity)
-        .background(AppTheme.cardBackground)
-        .overlay(alignment: .bottomTrailing) {
-            if canFlip {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AppTheme.textMuted)
-                    .padding(4)
-                    .accessibilityHidden(true)
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard canFlip else { return }
-            flip(direction: 1)
-        }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 20)
-                .onEnded { value in
-                    guard canFlip else { return }
-                    let dx = value.translation.width
-                    let dy = value.translation.height
-                    if abs(dx) >= 24, abs(dx) > abs(dy) * 1.4 {
-                        flip(direction: dx >= 0 ? 1 : -1)
+            Color.black.opacity(0.72)
+                .ignoresSafeArea()
+                .onTapGesture { dismiss() }
+                .accessibilityHidden(true)
+
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Text(item.teamName)
+                        .ccFont(.s16, weight: .semibold)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(AppTheme.textMuted)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .minimumHitArea(CGSize(width: 44, height: 44))
+                    .accessibilityLabel(LocaleService.t("Cerrar", "Close"))
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
+                .padding(.vertical, 10)
+                Divider()
+
+                ZStack {
+                    if let frontImage = frontState.image {
+                        JerseyCard(front: frontImage, back: backState.image, angle: angle, turns: !reduceMotion)
+                    } else if frontState.failed {
+                        Image(systemName: "tshirt")
+                            .font(.system(size: 40))
+                            .foregroundStyle(AppTheme.textMuted)
+                    } else {
+                        ProgressView()
                     }
                 }
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityHidden(!canFlip)
-        .accessibilityAddTraits(canFlip ? .isButton : [])
-        .accessibilityLabel(faceDescription)
-        .accessibilityHint(
-            showingBack
-                ? LocaleService.t("Muestra el frente", "Shows the front")
-                : LocaleService.t("Muestra la espalda", "Shows the back")
-        )
-        .accessibilityAction {
-            guard canFlip else { return }
-            flip(direction: 1)
-            AccessibilityAnnouncement.announce(faceDescription)
+                .aspectRatio(797.0 / 1024.0, contentMode: .fit)
+                .frame(maxWidth: 340, maxHeight: 440)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard canFlip else { return }
+                    flip(direction: 1)
+                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 20)
+                        .onEnded { value in
+                            guard canFlip else { return }
+                            let dx = value.translation.width
+                            let dy = value.translation.height
+                            if abs(dx) >= 24, abs(dx) > abs(dy) * 1.4 {
+                                flip(direction: dx >= 0 ? 1 : -1)
+                            }
+                        }
+                )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(faceDescription)
+
+                if canFlip {
+                    Divider()
+                    Button {
+                        flip(direction: 1)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 14, weight: .semibold))
+                                .accessibilityHidden(true)
+                            Text(showingBack
+                                 ? LocaleService.t("Ver frente", "Show front")
+                                 : LocaleService.t("Ver espalda", "Show back"))
+                                .ccFont(.s14, weight: .semibold)
+                        }
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 40)
+                        .background(AppTheme.surfaceTint, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
+                                .strokeBorder(AppTheme.border, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, 14)
+                    .accessibilityLabel(faceDescription)
+                }
+            }
+            .frame(maxWidth: 420)
+            .background(AppTheme.cardBackground, in: RoundedRectangle(cornerRadius: AppTheme.Radius.surface, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppTheme.Radius.surface, style: .continuous)
+                    .strokeBorder(AppTheme.border, lineWidth: 1)
+            )
+            .padding(.horizontal, 16)
+            .accessibilityAddTraits(.isModal)
         }
+        .presentationBackground(.clear)
         .task(id: frontRequest) { await frontState.load(frontRequest) }
         .task(id: backRequest) {
             guard backRequest.url != nil else { return }
@@ -162,8 +225,8 @@ struct FlippableTeamJersey: View {
 
     private var faceDescription: String {
         showingBack
-            ? LocaleService.t("Maillot de \(teamName), vista trasera", "\(teamName) jersey, back view")
-            : LocaleService.t("Maillot de \(teamName), vista delantera", "\(teamName) jersey, front view")
+            ? LocaleService.t("Maillot de \(item.teamName), vista trasera", "\(item.teamName) jersey, back view")
+            : LocaleService.t("Maillot de \(item.teamName), vista delantera", "\(item.teamName) jersey, front view")
     }
 
     private func flip(direction: Double) {
@@ -176,6 +239,211 @@ struct FlippableTeamJersey: View {
                 angle += direction >= 0 ? 180 : -180
             }
         }
+        AccessibilityAnnouncement.announce(faceDescription)
+    }
+}
+
+/// Precarga una o varias URLs de maillot en la caché compartida con un tope
+/// temporal para evitar que un fallo de red bloquee la pantalla.
+@MainActor
+enum TeamJerseyPreloader {
+    static func wait(urls: [String], timeoutSeconds: Double = 2.5) async {
+        let valid = Array(Set(urls.compactMap { raw -> URL? in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : URL(string: trimmed)
+        }))
+        guard !valid.isEmpty else { return }
+        let revision = ImageRefresh.shared.revision
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await withTaskGroup(of: Void.self) { inner in
+                    for url in valid {
+                        inner.addTask {
+                            _ = try? await ImageLoader.shared.image(for: url, revision: revision)
+                        }
+                    }
+                    await inner.waitForAll()
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(timeoutSeconds))
+            }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+}
+
+/// Maillot estático de la cabecera de la ficha de equipo: al pulsarlo abre el
+/// visor ampliado (donde vive el giro frente ↔ espalda).
+struct FlippableTeamJersey: View {
+    let frontUrl: String
+    let backUrl: String?
+    let teamName: String
+    let height: CGFloat
+    var onTap: (() -> Void)? = nil
+
+    private var width: CGFloat { height * (797.0 / 1024.0) }
+
+    var body: some View {
+        Button {
+            Haptics.play(.selection)
+            onTap?()
+        } label: {
+            TeamJerseyImage(urlString: frontUrl, height: height)
+                .frame(width: width, height: height)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(minWidth: 44, minHeight: 44)
+                .frame(maxHeight: .infinity)
+                .background(AppTheme.cardBackground)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(LocaleService.t("Ver en grande el maillot de \(teamName)", "Enlarge \(teamName) jersey"))
+    }
+}
+
+// MARK: - Enlaces sociales y web del equipo
+
+struct TeamSocialLinksRow: View {
+    let links: [TeamsTeam.SocialLink]
+    let teamName: String
+    let tintColor: Color
+    let circleSize: CGFloat
+    let hitSize: CGFloat
+    let iconSize: CGFloat
+    let spacing: CGFloat
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            ForEach(links) { link in
+                Button {
+                    Haptics.play(.selection)
+                    openURL(link.url)
+                } label: {
+                    TeamSocialIcon(kind: link.kind, size: iconSize, color: tintColor)
+                        .frame(width: circleSize, height: circleSize)
+                        .background(tintColor.opacity(0.10), in: Circle())
+                        .overlay(
+                            Circle()
+                                .strokeBorder(tintColor.opacity(0.22), lineWidth: 1)
+                        )
+                        .frame(width: hitSize, height: hitSize)
+                        .contentShape(Rectangle())
+                        .minimumHitArea(CGSize(width: 44, height: 44))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(accessibilityLabel(for: link.kind))
+            }
+        }
+    }
+
+    private func accessibilityLabel(for kind: TeamsTeam.SocialKind) -> String {
+        switch kind {
+        case .website: LocaleService.t("Web oficial de \(teamName)", "\(teamName) official website")
+        case .instagram: LocaleService.t("Instagram de \(teamName)", "\(teamName) on Instagram")
+        case .x: LocaleService.t("X de \(teamName)", "\(teamName) on X")
+        case .tiktok: LocaleService.t("TikTok de \(teamName)", "\(teamName) on TikTok")
+        }
+    }
+}
+
+private struct TeamSocialIcon: View {
+    let kind: TeamsTeam.SocialKind
+    let size: CGFloat
+    let color: Color
+
+    var body: some View {
+        Canvas { context, canvasSize in
+            let scale = min(canvasSize.width, canvasSize.height) / 24.0
+            let stroke = StrokeStyle(lineWidth: 2.0 * scale, lineCap: .round, lineJoin: .round)
+            switch kind {
+            case .website:
+                let circle = Path(ellipseIn: CGRect(x: 2 * scale, y: 2 * scale, width: 20 * scale, height: 20 * scale))
+                context.stroke(circle, with: .color(color), style: stroke)
+                var equator = Path()
+                equator.move(to: CGPoint(x: 2 * scale, y: 12 * scale))
+                equator.addLine(to: CGPoint(x: 22 * scale, y: 12 * scale))
+                context.stroke(equator, with: .color(color), style: stroke)
+                let meridian = Path(ellipseIn: CGRect(x: 8 * scale, y: 2 * scale, width: 8 * scale, height: 20 * scale))
+                context.stroke(meridian, with: .color(color), style: stroke)
+            case .instagram:
+                let box = Path(roundedRect: CGRect(x: 2 * scale, y: 2 * scale, width: 20 * scale, height: 20 * scale), cornerRadius: 5 * scale)
+                context.stroke(box, with: .color(color), style: stroke)
+                let lens = Path(ellipseIn: CGRect(x: 8 * scale, y: 8 * scale, width: 8 * scale, height: 8 * scale))
+                context.stroke(lens, with: .color(color), style: stroke)
+                let dot = Path(ellipseIn: CGRect(x: 16.5 * scale, y: 5.5 * scale, width: 2 * scale, height: 2 * scale))
+                context.fill(dot, with: .color(color))
+            case .x:
+                var xMark = Path()
+                xMark.move(to: CGPoint(x: 18.244 * scale, y: 2.25 * scale))
+                xMark.addLine(to: CGPoint(x: 21.552 * scale, y: 2.25 * scale))
+                xMark.addLine(to: CGPoint(x: 14.325 * scale, y: 10.51 * scale))
+                xMark.addLine(to: CGPoint(x: 22.827 * scale, y: 21.75 * scale))
+                xMark.addLine(to: CGPoint(x: 16.17 * scale, y: 21.75 * scale))
+                xMark.addLine(to: CGPoint(x: 10.956 * scale, y: 14.933 * scale))
+                xMark.addLine(to: CGPoint(x: 4.99 * scale, y: 21.75 * scale))
+                xMark.addLine(to: CGPoint(x: 1.68 * scale, y: 21.75 * scale))
+                xMark.addLine(to: CGPoint(x: 9.41 * scale, y: 12.915 * scale))
+                xMark.addLine(to: CGPoint(x: 1.254 * scale, y: 2.25 * scale))
+                xMark.addLine(to: CGPoint(x: 8.08 * scale, y: 2.25 * scale))
+                xMark.addLine(to: CGPoint(x: 12.793 * scale, y: 8.481 * scale))
+                xMark.closeSubpath()
+                xMark.move(to: CGPoint(x: 17.083 * scale, y: 19.77 * scale))
+                xMark.addLine(to: CGPoint(x: 18.916 * scale, y: 19.77 * scale))
+                xMark.addLine(to: CGPoint(x: 7.084 * scale, y: 4.126 * scale))
+                xMark.addLine(to: CGPoint(x: 5.117 * scale, y: 4.126 * scale))
+                xMark.closeSubpath()
+                context.fill(xMark, with: .color(color), style: FillStyle(eoFill: true))
+            case .tiktok:
+                var note = Path()
+                note.move(to: CGPoint(x: 19.59 * scale, y: 6.69 * scale))
+                note.addCurve(
+                    to: CGPoint(x: 15.82 * scale, y: 2.44 * scale),
+                    control1: CGPoint(x: 17.85 * scale, y: 6.08 * scale),
+                    control2: CGPoint(x: 16.40 * scale, y: 4.44 * scale)
+                )
+                note.addLine(to: CGPoint(x: 15.82 * scale, y: 2.0 * scale))
+                note.addLine(to: CGPoint(x: 12.37 * scale, y: 2.0 * scale))
+                note.addLine(to: CGPoint(x: 12.37 * scale, y: 15.67 * scale))
+                note.addCurve(
+                    to: CGPoint(x: 7.17 * scale, y: 17.41 * scale),
+                    control1: CGPoint(x: 12.37 * scale, y: 17.75 * scale),
+                    control2: CGPoint(x: 9.85 * scale, y: 19.01 * scale)
+                )
+                note.addCurve(
+                    to: CGPoint(x: 9.48 * scale, y: 12.77 * scale),
+                    control1: CGPoint(x: 5.45 * scale, y: 16.18 * scale),
+                    control2: CGPoint(x: 6.95 * scale, y: 12.77 * scale)
+                )
+                note.addLine(to: CGPoint(x: 10.36 * scale, y: 12.90 * scale))
+                note.addLine(to: CGPoint(x: 10.36 * scale, y: 9.40 * scale))
+                note.addCurve(
+                    to: CGPoint(x: 5.0 * scale, y: 20.10 * scale),
+                    control1: CGPoint(x: 5.45 * scale, y: 9.20 * scale),
+                    control2: CGPoint(x: 3.10 * scale, y: 15.20 * scale)
+                )
+                note.addCurve(
+                    to: CGPoint(x: 15.86 * scale, y: 15.67 * scale),
+                    control1: CGPoint(x: 7.90 * scale, y: 24.40 * scale),
+                    control2: CGPoint(x: 15.86 * scale, y: 22.10 * scale)
+                )
+                note.addLine(to: CGPoint(x: 15.86 * scale, y: 8.67 * scale))
+                note.addCurve(
+                    to: CGPoint(x: 20.63 * scale, y: 10.19 * scale),
+                    control1: CGPoint(x: 17.25 * scale, y: 9.65 * scale),
+                    control2: CGPoint(x: 18.88 * scale, y: 10.19 * scale)
+                )
+                note.addLine(to: CGPoint(x: 20.63 * scale, y: 6.79 * scale))
+                note.addLine(to: CGPoint(x: 19.59 * scale, y: 6.69 * scale))
+                note.closeSubpath()
+                context.fill(note, with: .color(color))
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -188,25 +456,58 @@ struct RiderFace: View {
     let initials: String
     let colors: (background: Color, text: Color)?
     var size: CGFloat = 56
+    var accessibilityLabel: String? = nil
+    var onTap: (() -> Void)? = nil
+    var onFallbackTap: (() -> Void)? = nil
+
+    @State private var state = CachedImageState()
 
     var body: some View {
-        Group {
-            if let photo, let url = URL(string: photo) {
-                CachedAsyncImage(url: url) { failed in
-                    if failed {
-                        initialsSquare
-                    } else {
-                        AppTheme.neutralFill
-                    }
-                }
-                .scaledToFill()
-            } else {
+        let url = photo.flatMap(URL.init(string:))
+        let request = ImageRequest(url: url, revision: ImageRefresh.shared.revision)
+        let loadedImage = url != nil ? state.image : nil
+        let box = Group {
+            if let loadedImage {
+                Image(uiImage: loadedImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size, alignment: .top)
+            } else if url == nil || state.failed {
                 initialsSquare
+            } else {
+                AppTheme.neutralFill
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous))
-        .accessibilityHidden(true)
+
+        Group {
+            if let onTap, loadedImage != nil {
+                Button {
+                    Haptics.play(.selection)
+                    onTap()
+                } label: {
+                    box.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(accessibilityLabel ?? LocaleService.t("Ampliar foto", "Enlarge photo"))
+            } else if let onFallbackTap {
+                Button {
+                    Haptics.play(.navigation)
+                    onFallbackTap()
+                } label: {
+                    box.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+            } else {
+                box.accessibilityHidden(true)
+            }
+        }
+        .task(id: request) {
+            guard request.url != nil else { return }
+            await state.load(request)
+        }
     }
 
     private var initialsSquare: some View {
@@ -221,13 +522,362 @@ struct RiderFace: View {
 
 extension RiderFace {
     /// Cara de la plantilla: miniatura en tamaños pequeños, foto en grandes.
-    init(rider: TeamsRider, team: TeamsTeam?, size: CGFloat) {
+    init(
+        rider: TeamsRider,
+        team: TeamsTeam?,
+        size: CGFloat,
+        accessibilityLabel: String? = nil,
+        onTap: (() -> Void)? = nil,
+        onFallbackTap: (() -> Void)? = nil
+    ) {
         self.init(
             photo: size > 32 ? (rider.foto ?? rider.miniatura) : (rider.miniatura ?? rider.foto),
             initials: TeamsLogic.initials(firstName: rider.nombreCorto, lastName: rider.apellido),
             colors: team?.palette,
-            size: size
+            size: size,
+            accessibilityLabel: accessibilityLabel,
+            onTap: onTap,
+            onFallbackTap: onFallbackTap
         )
+    }
+}
+
+// MARK: - Visor ampliado del retrato de corredor (Propuesta A)
+
+struct RiderPhotoViewerItem: Identifiable {
+    struct FactRow: Identifiable {
+        let id = UUID()
+        let label: String
+        let value: String
+        let boldValue: Bool
+        let teamJerseyThumbUrl: String?
+        let teamFallback: Team?
+        let placeFlagCode: String?
+        let spoken: String?
+    }
+
+    let id: String
+    let name: String
+    let nationalityCode: String?
+    let photoUrl: String
+    let facts: [FactRow]
+
+    @MainActor
+    init?(rider: TeamsRider, name: String, team: TeamsTeam?) {
+        guard let rawPhoto = rider.foto ?? rider.miniatura, !rawPhoto.isEmpty else { return nil }
+        self.id = rider.id
+        self.name = name
+        self.nationalityCode = rider.pais
+        self.photoUrl = rawPhoto
+        var rows: [FactRow] = []
+        if let team {
+            rows.append(FactRow(
+                label: LocaleService.t("Equipo", "Team"),
+                value: team.nombre,
+                boldValue: true,
+                teamJerseyThumbUrl: team.jerseyThumbUrl,
+                teamFallback: team.stripesTeam,
+                placeFlagCode: nil,
+                spoken: nil
+            ))
+        }
+        if let date = rider.nacimiento {
+            let age = rider.edad.map { LocaleService.t(" (\($0) años)", " (age \($0))") } ?? ""
+            rows.append(FactRow(
+                label: LocaleService.t("Fecha", "Date"),
+                value: TeamsLogic.shortDate(date) + age,
+                boldValue: false,
+                teamJerseyThumbUrl: nil,
+                teamFallback: nil,
+                placeFlagCode: nil,
+                spoken: TeamsLogic.birthSpoken(date, age: rider.edad)
+            ))
+        }
+        if let lugar = rider.lugar {
+            let abroad = TeamsLogic.bornAbroad(nationality: rider.pais, birthCountry: rider.lugarPais)
+            rows.append(FactRow(
+                label: LocaleService.t("Lugar", "Place"),
+                value: lugar,
+                boldValue: false,
+                teamJerseyThumbUrl: nil,
+                teamFallback: nil,
+                placeFlagCode: abroad ? rider.lugarPais : nil,
+                spoken: TeamsLogic.placeSpoken(lugar, country: rider.lugarPais)
+            ))
+        }
+        if let height = TeamsLogic.height(rider.altura) {
+            rows.append(FactRow(
+                label: LocaleService.t("Altura", "Height"),
+                value: height,
+                boldValue: true,
+                teamJerseyThumbUrl: nil,
+                teamFallback: nil,
+                placeFlagCode: nil,
+                spoken: nil
+            ))
+        }
+        if let weight = TeamsLogic.weight(rider.peso) {
+            rows.append(FactRow(
+                label: LocaleService.t("Peso", "Weight"),
+                value: weight,
+                boldValue: true,
+                teamJerseyThumbUrl: nil,
+                teamFallback: nil,
+                placeFlagCode: nil,
+                spoken: nil
+            ))
+        }
+        self.facts = rows
+    }
+
+    @MainActor
+    init?(cxRider: CxRiderProfileRow) {
+        guard let rawPhoto = cxRider.photo, !rawPhoto.isEmpty else { return nil }
+        self.id = cxRider.riderId
+        self.name = cxRider.fullName
+        self.nationalityCode = cxRider.nationality
+        self.photoUrl = rawPhoto
+        var rows: [FactRow] = []
+        if let teamName = cxRider.teamName, !teamName.isEmpty {
+            rows.append(FactRow(
+                label: LocaleService.t("Equipo", "Team"),
+                value: teamName,
+                boldValue: true,
+                teamJerseyThumbUrl: nil,
+                teamFallback: cxRider.stripesTeam,
+                placeFlagCode: nil,
+                spoken: nil
+            ))
+        }
+        if let date = cxRider.birthDate, !date.isEmpty {
+            let formatted: String
+            if cxRider.birthDatePrecision == "year" {
+                formatted = String(date.prefix(4))
+            } else if let age = TeamsLogic.age(date) {
+                formatted = "\(TeamsLogic.shortDate(date)) (\(LocaleService.t("\(age) años", "age \(age)")))"
+            } else {
+                formatted = TeamsLogic.shortDate(date)
+            }
+            rows.append(FactRow(
+                label: LocaleService.t("Fecha", "Date"),
+                value: formatted,
+                boldValue: false,
+                teamJerseyThumbUrl: nil,
+                teamFallback: nil,
+                placeFlagCode: nil,
+                spoken: nil
+            ))
+        }
+        if let city = cxRider.birthPlace, !city.isEmpty {
+            let abroad = TeamsLogic.bornAbroad(nationality: cxRider.nationality, birthCountry: cxRider.birthPlaceCountry)
+            rows.append(FactRow(
+                label: LocaleService.t("Lugar", "Place"),
+                value: city,
+                boldValue: false,
+                teamJerseyThumbUrl: nil,
+                teamFallback: nil,
+                placeFlagCode: abroad ? cxRider.birthPlaceCountry : nil,
+                spoken: TeamsLogic.placeSpoken(city, country: cxRider.birthPlaceCountry)
+            ))
+        }
+        if let height = TeamsLogic.height(cxRider.heightCm.map(Double.init)) {
+            rows.append(FactRow(
+                label: LocaleService.t("Altura", "Height"),
+                value: height,
+                boldValue: true,
+                teamJerseyThumbUrl: nil,
+                teamFallback: nil,
+                placeFlagCode: nil,
+                spoken: nil
+            ))
+        }
+        if let weight = TeamsLogic.weight(cxRider.weightKg.map(Double.init)) {
+            rows.append(FactRow(
+                label: LocaleService.t("Peso", "Weight"),
+                value: weight,
+                boldValue: true,
+                teamJerseyThumbUrl: nil,
+                teamFallback: nil,
+                placeFlagCode: nil,
+                spoken: nil
+            ))
+        }
+        self.facts = rows
+    }
+}
+
+struct RiderPhotoViewer: View {
+    let item: RiderPhotoViewerItem
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var photoState = CachedImageState()
+
+    private var isWide: Bool { sizeClass == .regular }
+
+    var body: some View {
+        let request = ImageRequest(url: URL(string: item.photoUrl), revision: ImageRefresh.shared.revision)
+
+        ZStack {
+            Color.black.opacity(0.72)
+                .ignoresSafeArea()
+                .onTapGesture { dismiss() }
+                .accessibilityHidden(true)
+
+            Group {
+                if isWide {
+                    HStack(alignment: .top, spacing: 20) {
+                        portrait(size: 180)
+                        infoColumn(showsCloseButton: true)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 520)
+                } else {
+                    ZStack(alignment: .topTrailing) {
+                        VStack(spacing: 14) {
+                            portrait(size: 160)
+                            infoColumn(showsCloseButton: false)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 18)
+                        .padding(.bottom, 14)
+
+                        closeButton
+                            .padding(.top, 6)
+                            .padding(.trailing, 6)
+                    }
+                    .frame(maxWidth: 380)
+                }
+            }
+            .background(AppTheme.cardBackground, in: RoundedRectangle(cornerRadius: AppTheme.Radius.surface, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppTheme.Radius.surface, style: .continuous)
+                    .strokeBorder(AppTheme.border, lineWidth: 1)
+            )
+            .padding(.horizontal, 16)
+            .accessibilityAddTraits(.isModal)
+        }
+        .presentationBackground(.clear)
+        .task(id: request) { await photoState.load(request) }
+    }
+
+    private func portrait(size: CGFloat) -> some View {
+        ZStack {
+            if let image = photoState.image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size, alignment: .top)
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(width: size, height: size)
+        .background(AppTheme.neutralFill)
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
+                .strokeBorder(AppTheme.border, lineWidth: 1)
+        )
+        .accessibilityHidden(true)
+    }
+
+    private var closeButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(AppTheme.textMuted)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .minimumHitArea(CGSize(width: 44, height: 44))
+        .accessibilityLabel(LocaleService.t("Cerrar", "Close"))
+    }
+
+    private func infoColumn(showsCloseButton: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let code = item.nationalityCode, !code.isEmpty {
+                        CountryFlag(countryCode: code, width: 20, outlined: true)
+                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                            .fixedSize()
+                            .accessibilityHidden(true)
+                    }
+                    Text(item.name)
+                        .ccFont(.s20, weight: .bold)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if showsCloseButton {
+                    closeButton
+                        .padding(.top, -4)
+                        .padding(.trailing, -4)
+                }
+            }
+            .padding(.bottom, isWide ? 12 : 10)
+
+            if !item.facts.isEmpty {
+                Divider()
+                VStack(spacing: 0) {
+                    ForEach(Array(item.facts.enumerated()), id: \.element.id) { index, row in
+                        if index > 0 { Divider() }
+                        HStack(alignment: .center, spacing: 12) {
+                            Text(row.label)
+                                .ccFont(.s14)
+                                .foregroundStyle(AppTheme.textMuted)
+                                .fixedSize()
+                            Spacer(minLength: 8)
+                            factValue(row)
+                        }
+                        .padding(.vertical, 8)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func factValue(_ row: RiderPhotoViewerItem.FactRow) -> some View {
+        if row.teamJerseyThumbUrl != nil || row.teamFallback != nil {
+            HStack(spacing: 6) {
+                ResultTeamMark(
+                    jerseyThumbUrl: row.teamJerseyThumbUrl,
+                    fallbackTeam: row.teamFallback,
+                    size: .regular
+                )
+                Text(row.value)
+                    .ccFont(.s14, weight: .bold)
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(2)
+            }
+        } else if let flagCode = row.placeFlagCode {
+            HStack(spacing: 6) {
+                CountryFlag(countryCode: flagCode, width: TeamsLineMetrics.flag, outlined: true)
+                    .fixedSize()
+                Text(row.value)
+                    .ccFont(.s14, weight: .medium)
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(2)
+            }
+            .accessibilityLabel(row.spoken ?? row.value)
+        } else {
+            Text(row.value)
+                .ccFont(.s14, weight: row.boldValue ? .bold : .medium)
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(2)
+                .accessibilityLabel(row.spoken ?? row.value)
+        }
     }
 }
 
@@ -297,6 +947,7 @@ struct TeamsMoreButton: View {
 }
 
 /// «64 días de carrera | 2.811 puntos UCI», en negrita y gris, como Android.
+/// Omite los puntos UCI si son cero.
 struct TeamsYearSummary: View {
     let results: [TeamsRiderResult]
     var strong = true
@@ -304,18 +955,21 @@ struct TeamsYearSummary: View {
 
     var body: some View {
         let parts = TeamsLogic.summary(results)
+        let hasPoints = TeamsLogic.uciPoints(results) > 0
         Group {
             if typeSize.isAccessibilitySize {
                 // En una línea ensancharía la página entera.
                 VStack(alignment: .leading, spacing: 2) {
                     Text(parts.days)
-                    Text(parts.points)
+                    if hasPoints { Text(parts.points) }
                 }
             } else {
                 HStack(spacing: 8) {
                     Text(parts.days)
-                    MetaSeparatorView()
-                    Text(parts.points)
+                    if hasPoints {
+                        MetaSeparatorView()
+                        Text(parts.points)
+                    }
                 }
                 .lineLimit(1)
                 .fixedSize()
@@ -860,7 +1514,7 @@ struct TeamsCareerList: View {
 
 /// Destino nativo de una carrera del Calendario previsto (jornada en clásicas,
 /// competición en vueltas o lista de inscritos directa cuando es placeholder con lista).
-enum TeamsUpcomingDestination: Hashable, Identifiable {
+enum TeamsUpcomingDestination: Hashable, Identifiable, Sendable {
     case race(String)
     case stage(raceDayId: String, raceId: String, title: String)
     case startlist(String)
@@ -921,67 +1575,68 @@ extension TeamsUpcomingDestination {
     }
 }
 
-/// Puesto final con «.º» («.ª» en femenino); el acento para la victoria.
-/// Tarjeta de 3 cifras tabulares de temporada (Ruta: Días | Puntos UCI | Victorias;
+/// Tarjeta de 1 a 3 cifras tabulares de temporada (Ruta: Días | Puntos UCI | Victorias;
 /// CX: Carreras | Podios | Victorias) en neutro tabular (cero lima).
 struct RiderSeasonKpiCard: View {
     let metrics: [(value: String, label: String)]
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Group {
-            if typeSize.isAccessibilitySize {
-                VStack(spacing: 0) {
-                    ForEach(Array(metrics.enumerated()), id: \.offset) { index, item in
-                        if index > 0 { Divider() }
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(item.label)
-                                .ccFont(.s14)
-                                .foregroundStyle(AppTheme.textMuted)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 8)
-                            Text(item.value)
-                                .ccFont(.s20, weight: .bold)
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                                .fixedSize()
+        if !metrics.isEmpty {
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(spacing: 0) {
+                        ForEach(Array(metrics.enumerated()), id: \.offset) { index, item in
+                            if index > 0 { Divider() }
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(item.label)
+                                    .ccFont(.s14)
+                                    .foregroundStyle(AppTheme.textMuted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 8)
+                                Text(item.value)
+                                    .ccFont(.s20, weight: .bold)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.primary)
+                                    .fixedSize()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .accessibilityElement(children: .combine)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .accessibilityElement(children: .combine)
                     }
-                }
-            } else {
-                HStack(spacing: 0) {
-                    ForEach(Array(metrics.enumerated()), id: \.offset) { index, item in
-                        if index > 0 {
-                            Rectangle()
-                                .fill(AppTheme.border)
-                                .frame(width: 1, height: 32)
-                                .accessibilityHidden(true)
+                } else {
+                    HStack(spacing: 0) {
+                        ForEach(Array(metrics.enumerated()), id: \.offset) { index, item in
+                            if index > 0 {
+                                Rectangle()
+                                    .fill(AppTheme.border)
+                                    .frame(width: 1, height: 32)
+                                    .accessibilityHidden(true)
+                            }
+                            VStack(spacing: 2) {
+                                Text(item.value)
+                                    .ccFont(.s20, weight: .bold)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                Text(item.label)
+                                    .ccFont(.s12)
+                                    .foregroundStyle(AppTheme.textMuted)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, 6)
+                            .accessibilityElement(children: .combine)
                         }
-                        VStack(spacing: 2) {
-                            Text(item.value)
-                                .ccFont(.s20, weight: .bold)
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            Text(item.label)
-                                .ccFont(.s12)
-                                .foregroundStyle(AppTheme.textMuted)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 6)
-                        .accessibilityElement(children: .combine)
                     }
                 }
             }
+            .ccCardSurface()
         }
-        .ccCardSurface()
     }
 }
 

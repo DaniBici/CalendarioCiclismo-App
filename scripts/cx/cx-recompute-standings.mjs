@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { recomputeCxStandings } from '../../js/cx/standings.js';
+import { recomputeCxStandings, recomputeCxRoundStandings } from '../../js/cx/standings.js';
 import { databaseUrl, postgresSsl } from '../db/env.mjs';
 
 export async function computeAndPublish(client, tournamentId, category, { dryRun = false } = {}) {
   const { rows: [{ snapshot }] } = await client.query('SELECT public.cx_standings_snapshot($1,$2) AS snapshot', [tournamentId, category]);
   const calculation = recomputeCxStandings(snapshot.input);
-  if (dryRun) return { digest: snapshot.digest, calculation, published: null };
+  const roundStandings = calculation.status === 'ready' ? recomputeCxRoundStandings(snapshot.input, calculation) : [];
+  if (dryRun) return { digest: snapshot.digest, calculation, roundStandings, published: null };
+  const payload = { ...calculation, roundStandings };
   const { rows: [{ published }] } = await client.query('SELECT public.cx_publish_standings($1,$2,$3,$4::jsonb) AS published',
-    [tournamentId, category, snapshot.digest, JSON.stringify(calculation)]);
+    [tournamentId, category, snapshot.digest, JSON.stringify(payload)]);
   return { digest: snapshot.digest, calculation, published };
 }
 

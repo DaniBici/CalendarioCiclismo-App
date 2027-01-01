@@ -8,6 +8,8 @@ struct TeamsHomeView: View {
     var isTabRoot = false
     @State private var division = TeamsLogic.divisions[0]
     @State private var finished = false
+    @State private var jerseysReady = false
+    @State private var viewerItem: TeamJerseyViewerItem?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -20,9 +22,15 @@ struct TeamsHomeView: View {
 
     var body: some View {
         Group {
-            if store.directory == nil {
-                if finished {
-                    TeamsUnavailableView { finished = false; await store.load(force: true); finished = true }
+            if store.directory == nil || !jerseysReady {
+                if store.directory == nil && finished {
+                    TeamsUnavailableView {
+                        finished = false
+                        jerseysReady = false
+                        await store.load(force: true)
+                        await preloadJerseys()
+                        finished = true
+                    }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -52,8 +60,21 @@ struct TeamsHomeView: View {
             }
         }
         .onChange(of: division) { _, _ in Haptics.play(.selection) }
-        .task { await store.load(); finished = true }
+        .fullScreenCover(item: $viewerItem) { item in
+            TeamJerseyViewer(item: item)
+        }
+        .task {
+            await store.load()
+            await preloadJerseys()
+            finished = true
+        }
         .onAppear { AnalyticsService.shared.logScreenView("teams") }
+    }
+
+    private func preloadJerseys() async {
+        let urls = (store.directory?.teams ?? []).compactMap(\.jerseyThumbUrl)
+        await TeamJerseyPreloader.wait(urls: urls)
+        jerseysReady = true
     }
 
     private var content: some View {
@@ -143,14 +164,22 @@ struct TeamsHomeView: View {
         let colors = team.palette
         let doubt = store.directory?.doubtfulTeamIds.contains(team.id) == true
             ? LocaleService.t("En duda", "TBC") : nil
-        return TeamsLink(route: .team(team.id)) {
-            HStack(spacing: 0) {
-                if let thumb = team.jerseyThumbUrl {
+        return HStack(spacing: 0) {
+            if let thumb = team.jerseyThumbUrl {
+                Button {
+                    Haptics.play(.selection)
+                    viewerItem = TeamJerseyViewerItem(team: team)
+                } label: {
                     TeamJerseyImage(urlString: thumb, height: 46)
                         .frame(width: 48)
                         .frame(maxHeight: .infinity)
                         .background(AppTheme.cardBackground)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(LocaleService.t("Ver en grande el maillot de \(team.nombre)", "Enlarge \(team.nombre) jersey"))
+            }
+            TeamsLink(route: .team(team.id)) {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(team.nombre)
@@ -171,13 +200,13 @@ struct TeamsHomeView: View {
                 .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
+                .contentShape(Rectangle())
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .ccCardSurface(fill: colors?.background ?? AppTheme.cardBackground)
-            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel([team.nombre, doubt].compactMap { $0 }.joined(separator: ", "))
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel([team.nombre, doubt].compactMap { $0 }.joined(separator: ", "))
+        .fixedSize(horizontal: false, vertical: true)
+        .ccCardSurface(fill: colors?.background ?? AppTheme.cardBackground)
     }
 }

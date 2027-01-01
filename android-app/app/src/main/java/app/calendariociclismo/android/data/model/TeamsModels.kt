@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
 
 // ─── Filas de Supabase ───────────────────────────────────────────────
 
+private val HTTP_URL_REGEX = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)
+
 /** Fila de `season_teams(p_season)`: equipo con ficha y colores del mercado. */
 @Serializable
 data class SeasonTeamRow(
@@ -27,6 +29,10 @@ data class SeasonTeamRow(
     val badgeInnerCircle: String? = null,
     val riderCount: Int = 0,
     val jerseyUrl: String? = null,
+    val websiteUrl: String? = null,
+    val instagramUrl: String? = null,
+    val xUrl: String? = null,
+    val tiktokUrl: String? = null,
 )
 
 /** Fila de `season_team_riders(p_season)`: corredor con afiliación regular en un equipo con ficha. */
@@ -328,7 +334,25 @@ data class TeamsTeam(
     val continuityDoubt: Boolean = false,
     /** URL pública en R2 de la ilustración frontal del maillot (1024 px); null sin maillot. */
     val jerseyUrl: String? = null,
+    val websiteUrl: String? = null,
+    val instagramUrl: String? = null,
+    val xUrl: String? = null,
+    val tiktokUrl: String? = null,
 ) {
+    enum class SocialKind { Website, Instagram, X, TikTok }
+
+    data class SocialLink(val kind: SocialKind, val url: String)
+
+    val socialLinks: List<SocialLink>
+        get() = listOf(
+            SocialKind.Website to websiteUrl,
+            SocialKind.Instagram to instagramUrl,
+            SocialKind.X to xUrl,
+            SocialKind.TikTok to tiktokUrl,
+        ).mapNotNull { (kind, raw) ->
+            val trimmed = raw?.trim() ?: return@mapNotNull null
+            if (!HTTP_URL_REGEX.matches(trimmed)) null else SocialLink(kind, trimmed)
+        }
     /** Equipo femenino (género explícito o división WWT/PRW). */
     val isFemale: Boolean
         get() = gender == "female" || division == "WWT" || division == "PRW"

@@ -135,10 +135,11 @@ object TeamsLogic {
         weightText(weightKg),
     ).joinToString(" · ").ifEmpty { null }
 
-    /** Puntos con un decimal como mucho, redondeado, y coma decimal: 25, 12,1; vacío sin puntos. */
+    /** Puntos con un decimal como mucho, redondeado, y coma decimal: 25, 12,1; vacío sin puntos o con 0. */
     fun pointsText(points: Double?): String {
         if (points == null) return ""
         val tenths = (points * 10).roundToLong()
+        if (tenths == 0L) return ""
         val whole = tenths / 10
         val decimal = kotlin.math.abs(tenths % 10)
         return if (decimal == 0L) whole.toString() else "$whole,$decimal"

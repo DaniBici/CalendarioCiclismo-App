@@ -242,6 +242,12 @@ private fun RiderContent(
     val mode = remember(profile.results) { TeamsLogic.resultsMode(profile.results) }
     var resultsExpanded by rememberSaveable { mutableStateOf(false) }
     var season by rememberSaveable(mode) { mutableStateOf((mode as? TeamsLogic.ResultsMode.Tabs)?.seasons?.first()) }
+    var showPhotoViewer by remember(profile.rider.id) { mutableStateOf(false) }
+    if (showPhotoViewer) {
+        RiderPhotoViewerData.fromRoad(profile)?.let { viewerData ->
+            RiderPhotoViewerDialog(data = viewerData, onDismiss = { showPhotoViewer = false })
+        }
+    }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val adaptiveInfo = rememberAdaptiveLayoutInfo()
         val isDesktop = AdaptiveLayoutPolicy.usesLandscapeDesktopLayout(
@@ -266,6 +272,7 @@ private fun RiderContent(
                             profile = profile,
                             isFemale = isFemaleRider,
                             onOpenTeam = onOpenTeam,
+                            onPhotoTap = { showPhotoViewer = true },
                         )
                     }
                 }
@@ -420,7 +427,12 @@ private fun RiderContent(
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     Column(Modifier.width(320.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-                        RiderDesktopCard(profile = profile, isFemale = isFemaleRider, onOpenTeam = onOpenTeam)
+                        RiderDesktopCard(
+                            profile = profile,
+                            isFemale = isFemaleRider,
+                            onOpenTeam = onOpenTeam,
+                            onPhotoTap = { showPhotoViewer = true },
+                        )
                     }
                     PullToRefreshBox(
                         isRefreshing = isRefreshing,
@@ -458,6 +470,7 @@ private fun RiderCompactHeader(
     profile: TeamsRiderProfile,
     isFemale: Boolean,
     onOpenTeam: (String) -> Unit,
+    onPhotoTap: () -> Unit,
 ) {
     val rider = profile.rider
     val team = profile.team
@@ -497,6 +510,8 @@ private fun RiderCompactHeader(
                         teamColors?.second?.copy(alpha = 0.22f) ?: MaterialTheme.colorScheme.outlineVariant,
                         RoundedCornerShape(CCRadius.Control),
                     ),
+                    onClick = onPhotoTap,
+                    clickLabel = LocaleHolder.t("Ampliar foto de ${rider.name}", "Enlarge photo of ${rider.name}"),
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (extraLargeFont) 6.dp else 2.dp)) {
                     // Línea 1: bandera + nombre (crece en alto con letra grande).
@@ -710,6 +725,7 @@ private fun RiderDesktopCard(
     profile: TeamsRiderProfile,
     isFemale: Boolean,
     onOpenTeam: (String) -> Unit,
+    onPhotoTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val rider = profile.rider
@@ -736,6 +752,8 @@ private fun RiderDesktopCard(
                     colors = teamColors,
                     size = 96.dp,
                     modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(CCRadius.Control)),
+                    onClick = onPhotoTap,
+                    clickLabel = LocaleHolder.t("Ampliar foto de ${rider.name}", "Enlarge photo of ${rider.name}"),
                 )
                 Row(
                     modifier = Modifier.weight(1f),
@@ -973,7 +991,7 @@ private fun SeasonTabs(
     }
 }
 
-/** Tarjeta «Temporada YYYY» con tres métricas neutras tabulares (Días de carrera | Puntos UCI | Victorias). */
+/** Tarjeta «Temporada YYYY» con de 1 a 3 métricas neutras tabulares (Días de carrera | Puntos UCI | Victorias). */
 @Composable
 private fun RiderSeasonStatsCard(
     season: Int,
@@ -994,10 +1012,18 @@ private fun RiderSeasonStatsCard(
             raceWin + rowWins
         }
     }
-    val pointsVal = remember(summary) {
-        val raw = summary.pointsText.substringBefore(' ').ifBlank { "0" }
-        raw
+    val metrics = buildList {
+        add(daysCount.toString() to LocaleHolder.t("Días de carrera", "Race days"))
+        if (summary.points > 0L) {
+            val ptsText = TeamsLogic.groupedInteger(summary.points, english = LocaleHolder.shouldShowEnglishContent)
+            add(ptsText to LocaleHolder.t("Puntos UCI", "UCI points"))
+        }
+        if (winsCount > 0) {
+            val winsLabel = if (winsCount == 1) LocaleHolder.t("Victoria", "Win") else LocaleHolder.t("Victorias", "Wins")
+            add(winsCount.toString() to winsLabel)
+        }
     }
+    if (metrics.isEmpty()) return
     Column(modifier = Modifier.fillMaxWidth().padding(top = topPadding)) {
         Text(
             text = LocaleHolder.t("Temporada $season", "$season Season"),
@@ -1005,22 +1031,17 @@ private fun RiderSeasonStatsCard(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
         )
-        SeasonStatsTripleCard(
-            items = listOf(
-                daysCount.toString() to LocaleHolder.t("Días de carrera", "Race days"),
-                pointsVal to LocaleHolder.t("Puntos UCI", "UCI points"),
-                winsCount.toString() to LocaleHolder.t("Victorias", "Wins"),
-            ),
-        )
+        SeasonStatsTripleCard(items = metrics)
     }
 }
 
-/** Superficie neutra compartida de 3 métricas tabulares (usada por Ruta y CX). */
+/** Superficie neutra compartida de 1 a 3 métricas tabulares (usada por Ruta y CX). */
 @Composable
 internal fun SeasonStatsTripleCard(
     items: List<Pair<String, String>>,
     modifier: Modifier = Modifier,
 ) {
+    if (items.isEmpty()) return
     CCCard(
         modifier = modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -1067,7 +1088,7 @@ internal fun SeasonStatsTripleCard(
     }
 }
 
-/** «N días de carrera | X puntos UCI», en negrita. */
+/** «N días de carrera | X puntos UCI», en negrita (omite los puntos UCI si son 0). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SeasonSummaryText(summary: TeamsLogic.SeasonSummary, modifier: Modifier = Modifier) {
@@ -1078,7 +1099,9 @@ internal fun SeasonSummaryText(summary: TeamsLogic.SeasonSummary, modifier: Modi
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(summary.daysText, style = CCText.S12, fontWeight = FontWeight.Bold, color = muted, maxLines = 1)
-        MetaSeparator(modifier = Modifier.padding(horizontal = MetaSeparatorGap), style = CCText.S12)
-        Text(summary.pointsText, style = CCText.S12, fontWeight = FontWeight.Bold, color = muted, maxLines = 1)
+        if (summary.points > 0L) {
+            MetaSeparator(modifier = Modifier.padding(horizontal = MetaSeparatorGap), style = CCText.S12)
+            Text(summary.pointsText, style = CCText.S12, fontWeight = FontWeight.Bold, color = muted, maxLines = 1)
+        }
     }
 }

@@ -71,6 +71,19 @@ export function cxGeneralCategories(race,standings,results,states=[]) {
     return published.includes(source)&&official.has(source)&&['ready','manual'].includes(state?.status)&&(state.roundIds||[]).includes(race.id);
   });
 }
+// Desempaqueta las instantáneas por prueba (`cx_race_standings`) en la forma
+// `{ states, standings }` esperada por `cxRaceModel` y `cxStandingsTableHtml`.
+export function cxUnpackRaceStandings(raceStandings=[]) {
+  const states=[],standings=[];
+  for(const entry of raceStandings) {
+    states.push({tournamentId:entry.tournamentId,seasonKey:entry.seasonKey,category:entry.category,
+      status:entry.status,roundIds:entry.roundIds||[],breakdown:entry.breakdown||[]});
+    for(const row of entry.rows||[]) {
+      standings.push({...row,tournamentId:entry.tournamentId,seasonKey:entry.seasonKey,category:entry.category});
+    }
+  }
+  return {states,standings};
+}
 // General de la página de torneo: sin la condición de ronda de la ficha de
 // carrera; solo filas publicadas con un estado utilizable.
 export function cxTournamentGeneralCategories(standings,states=[]) {

@@ -1203,6 +1203,7 @@ private fun FeedEntryRow(
                     rd.primaryType,
                     if (rd.primaryType == "itt" && (rd.secondaryType == "chrono_climb" || rd.secondaryType == "summit_finish")) rd.secondaryType else null,
                     race.countryCode,
+                    race.localizedName,
                 )
             } else null
             val subtitle = feedSubtitle(entry, type)
@@ -1220,6 +1221,15 @@ private fun FeedEntryRow(
 
         // Ganador (solo in-house con ganador resuelto/crudo).
         if (entry.kind == ResultsFeedLogic.Kind.INHOUSE && entry.winner.isNotEmpty()) {
+            val dim = MaterialTheme.colorScheme.onSurfaceVariant
+            val riderText = buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(entry.winner) }
+                if (entry.winnerTie != null) {
+                    withStyle(SpanStyle(color = dim, fontWeight = FontWeight.Normal)) {
+                        append(" " + UciResultsLogic.tieFeedLabel(entry.winnerTie, LocaleHolder.shouldShowEnglishContent))
+                    }
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1227,19 +1237,37 @@ private fun FeedEntryRow(
                 Icon(
                     imageVector = CCIcons.Trophy,
                     contentDescription = stringResource(R.string.results_feed_winner_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = dim,
                     modifier = Modifier.size(14.dp),
                 )
-                // Equipo entre paréntesis y en peso normal tras el nombre
-                // (`.feed-row__team` web).
-                Text(
-                    text = feedTeamLine(
-                        entry.winner, entry.winnerTeam, MaterialTheme.colorScheme.onSurfaceVariant, tie = entry.winnerTie,
-                    ),
-                    style = CCText.S14,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // Ganador y equipo separados por filete vertical fino (`.feed-row__team` web y CX).
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = riderText,
+                        style = CCText.S14,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!entry.winnerTeam.isNullOrBlank()) {
+                        Box(
+                            Modifier
+                                .width(1.dp)
+                                .height(12.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant),
+                        )
+                        Text(
+                            text = entry.winnerTeam,
+                            style = CCText.S14,
+                            color = dim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
             }
         }
 
@@ -1363,14 +1391,20 @@ internal fun FeedComplementaryLine(label: String, value: AnnotatedString, colorH
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (value.isNotEmpty()) {
-            Text(value, style = CCText.S12, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                value,
+                inlineContent = metaSeparatorContent(color = MaterialTheme.colorScheme.outlineVariant),
+                style = CCText.S12,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
 /**
- * Ganador o líder con su equipo entre paréntesis, en peso normal y color
- * atenuado: espejo de `.feed-row__winner` y `.feed-row__team` web.
+ * Ganador o líder con su equipo detrás sin paréntesis, separado por filete
+ * vertical fino: espejo de `.feed-row__winner` y `.feed-row__team` web.
  */
 internal fun feedTeamLine(
     name: String,
@@ -1392,12 +1426,11 @@ internal fun feedTeamLine(
                 else -> append(name)
             }
         }
-        if (bold) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { appendName() } else appendName()
+        if (bold) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { appendName() } else appendName()
         if (!team.isNullOrBlank()) {
+            appendMetaSeparator()
             withStyle(SpanStyle(color = dim, fontWeight = FontWeight.Normal)) {
-                append(" (")
                 appendTeamLink(links, teamId, team)
-                append(")")
             }
         }
         // Empate en la primera plaza: rótulo gris tras los nombres.

@@ -162,10 +162,12 @@ h1, h2, h3, h4, h5, h6 { text-wrap-style: balance; }
 p { text-wrap-style: pretty; }
 /* Transiciones entre páginas: fundido del contenido al navegar dentro del
    sitio. Sin transición con movimiento reducido ni en navegadores sin
-   soporte. La cabecera y la barra de vistas no se mueven ni se funden:
-   js/header.js las monta después del primer pintado, cuando la página nueva
-   ya se ha capturado, así que durante el fundido se ve la captura de la
-   página anterior y al terminar, la real (con la vista activa nueva). */
+   soporte. Cuando la cabecera llega ya pintada en el HTML (páginas publicadas
+   y cambios de vista en la misma página con js/view-fade.js), la cabecera y
+   la barra de vistas se funden a la vez que el contenido y el logotipo
+   (≥ 601 px) se desliza en el mismo acto si entra o sale la flecha de volver;
+   en shells estáticos sin cabecera pre-renderizada, se conserva la captura
+   anterior hasta que js/header.js la monta. */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
 }
@@ -173,19 +175,30 @@ p { text-wrap-style: pretty; }
 ::view-transition-new(root) { animation-duration: var(--dur); }
 .site-header { view-transition-name: site-header; }
 .primary-nav { view-transition-name: primary-nav; }
+@media (min-width: 601px) {
+  .site-logo { view-transition-name: site-logo; }
+}
 ::view-transition-group(site-header),
 ::view-transition-group(primary-nav),
 ::view-transition-old(site-header),
-::view-transition-old(primary-nav) { animation: none; }
+::view-transition-old(primary-nav),
+::view-transition-old(site-logo) { animation: none; }
 ::view-transition-new(site-header),
-::view-transition-new(primary-nav) { animation: none; opacity: 0; }
-/* Cambio de vista dentro de la misma página (js/view-fade.js): la cabecera
-   ya es la definitiva en las dos capturas y se funde con el resto, sin
-   moverse (el botón de volver de Fichajes entra y sale así). */
-html.cc-vt-same::view-transition-old(site-header),
-html.cc-vt-same::view-transition-old(primary-nav) { animation: var(--dur) both cc-vt-out; }
-html.cc-vt-same::view-transition-new(site-header),
-html.cc-vt-same::view-transition-new(primary-nav) { animation: var(--dur) both cc-vt-in; opacity: 1; }
+::view-transition-new(primary-nav),
+::view-transition-new(site-logo) { animation: none; opacity: 0; }
+::view-transition-group(site-logo) { animation-duration: var(--dur); }
+::view-transition-new(site-logo):only-child { animation: var(--dur) both cc-vt-in; opacity: 1; }
+html:is(.cc-vt-same, :has(#siteHeader .site-header__inner))::view-transition-old(site-header),
+html:is(.cc-vt-same, :has(#siteHeader .site-header__inner))::view-transition-old(primary-nav) {
+  animation: var(--dur) both cc-vt-out;
+  mix-blend-mode: plus-lighter;
+}
+html:is(.cc-vt-same, :has(#siteHeader .site-header__inner))::view-transition-new(site-header),
+html:is(.cc-vt-same, :has(#siteHeader .site-header__inner))::view-transition-new(primary-nav) {
+  animation: var(--dur) both cc-vt-in;
+  opacity: 1;
+  mix-blend-mode: plus-lighter;
+}
 @keyframes cc-vt-out { to { opacity: 0; } }
 @keyframes cc-vt-in { from { opacity: 0; } }
 /* Accesibilidad. Suelo de foco global: garantiza un indicador visible en todo control
@@ -841,13 +854,24 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
 }
 
 @media (min-width: 1024px) {
-  /* Cabecera única de 52 px estrictamente en web escritorio (≥ 1024 px). */
+  /* Cabecera única de 52 px estrictamente en web escritorio (≥ 1024 px). El menú
+     va centrado de forma independiente para que la flecha de volver solo mueva el
+     logo, y sin view-transition-name propio (vive dentro de .site-header) para
+     que la transición entre páginas no escale su captura. */
   .site-header { min-height: 53px; }
   .site-header__inner { min-height: 52px; flex-wrap: nowrap; column-gap: 0.5rem; }
   .site-logo { min-height: 52px; font-size: var(--fs-3); font-weight: 700; }
   .site-logo__mark { width: 46px; height: 24px; margin-right: 0.35rem; }
   .back-btn { width: 28px; height: 28px; margin-right: -0.25rem; }
   .back-btn--placeholder, .back-btn--movil { display: none; }
+  .primary-nav {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    view-transition-name: none;
+  }
   .primary-nav__inner a { min-height: 52px; padding: 0 0.5rem; gap: 0.3rem; font-size: var(--fs-1); }
   .primary-nav__icon { width: 14px; height: 14px; }
   .primary-nav a.active::after { right: 0.5rem; left: 0.5rem; }
@@ -883,11 +907,6 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
   .nav-apps-btn, .header-support-link { width: auto; padding: 0 0.55rem; }
 }
 
-@media (min-width: 1440px) {
-  /* Menú centrado en la página solo cuando la mitad libre evita cualquier solape. */
-  .primary-nav { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); }
-}
-
 /* Ancho de tableta en cualquier dispositivo (601–1023 px) y tableta táctil en
    horizontal (1024–1439 px con pointer: coarse): sin doble menú superior ni pie
    de página; barra fija inferior con los seis destinos y cabecera de una fila. */
@@ -910,6 +929,7 @@ body:has(> .page-loading:not(.page-loading--hide)) > :is(#raceList, #cxAgendaCon
     background: var(--bg-header);
     border-top: 1px solid var(--border);
     transform: none;
+    view-transition-name: primary-nav;
   }
   .primary-nav__inner {
     max-width: 840px;
@@ -3370,7 +3390,7 @@ h2.jornada-section__title { margin: 0 0 0.85rem; }
 .stage-key-list { overflow-y: auto; scrollbar-width: thin; min-height: 0; }
 .stage-key-row {
   display: grid;
-  grid-template-columns: 4.75em max-content minmax(0,1fr);
+  grid-template-columns: 5.25em max-content minmax(0,1fr);
   gap: 8px;
   width: 100%;
   align-items: center;
@@ -3453,6 +3473,103 @@ button.stage-key-row { cursor: pointer; }
 @media (min-width: 1024px) {
   .stage-profile-layout--points { grid-template-columns: minmax(0,1fr) 330px; }
   #jornadaContent:has(.stage-profile-layout--points) :is(.tv-panel--single, .stage-text-panel) { width: calc(100% - 330px - 24px); }
+}
+
+/* Vista Perfil (/perfil/): perfil al 100 % de la columna principal y debajo
+   todos los puntos clave (o los tres datos del perfil en etapas llanas) como
+   cuadros sueltos sobre el fondo de página, diferenciándola de Jornada. */
+.stage-profile-layout--wide,
+.stage-profile-layout--wide.stage-profile-layout--points {
+  grid-template-columns: minmax(0, 1fr);
+}
+.stage-profile-layout--wide .stage-profile-graphic:empty { height: clamp(264px, 45cqi, 450px); }
+.stage-profile-layout--wide .stage-side--summary { display: flex; }
+.stage-profile-layout--wide .stage-key-panel {
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+.stage-profile-layout--wide .stage-key-panel > .stage-profile-heading {
+  min-height: 0;
+  padding: 4px 0 10px;
+  border-bottom: 0;
+}
+.stage-profile-layout--wide .stage-key-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  gap: var(--gap-block);
+  overflow: visible;
+}
+.stage-profile-layout--wide .stage-key-row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  grid-template-areas:
+    "mark name chev"
+    "mark meta chev";
+  align-items: center;
+  align-content: center;
+  column-gap: 10px;
+  row-gap: 2px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow);
+  transition: background var(--transition), box-shadow var(--transition);
+}
+.stage-profile-layout--wide .stage-key-row > svg:not(.stage-key-chevron) { grid-area: mark; }
+.stage-profile-layout--wide .stage-key-name {
+  grid-area: name;
+  font: 600 var(--fs-3)/1.3 var(--font-display);
+  color: var(--text);
+}
+.stage-profile-layout--wide .stage-key-meta {
+  grid-area: meta;
+  font: 400 var(--fs-1)/1.35 var(--font-body);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.stage-profile-layout--wide .stage-key-chevron {
+  grid-area: chev;
+  color: var(--text-dim);
+  flex: none;
+}
+@media (hover: hover) {
+  .stage-profile-layout--wide button.stage-key-row:hover {
+    background: var(--card-hover);
+    box-shadow: var(--card-hover-shadow);
+  }
+}
+.stage-profile-layout--wide .stage-key-row[aria-pressed="true"],
+.stage-profile-layout--wide button.stage-key-row[aria-pressed="true"]:hover {
+  background: var(--brand-soft);
+}
+.stage-profile-layout--wide .stage-key-row[aria-pressed="true"] :is(.stage-key-name, .stage-key-chevron) {
+  color: var(--accent-text);
+}
+.stage-profile-layout--wide .stage-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap-block);
+}
+.stage-profile-layout--wide .stage-summary__row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border-bottom: 0;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow);
+}
+.stage-profile-layout--wide .stage-summary dt { font-size: var(--fs-1); }
+.stage-profile-layout--wide .stage-summary dd {
+  font: 600 var(--fs-4)/1.25 var(--font-display);
+  color: var(--text);
+}
+@media (max-width: 600px) {
+  .stage-profile-layout--wide .stage-key-list { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Jornada terminada con vídeos (docs/plans/videos-5-2.md, D9): mampostería de
@@ -6188,13 +6305,15 @@ html[data-videos-vista="cx"] #videosContent:has(#videosFeedPanel[data-view="road
   column-gap: 0.75rem;
   row-gap: 0;
 }
-/* Fecha y, debajo, recorrido y datos en la columna central; los iconos de la
-   derecha, centrados a su lado sin ensanchar la fila de la fecha. */
+/* Fecha y, debajo, recorrido, datos y badges en la columna central (en
+   Competición los badges van bajo los datos de la etapa, no a ras del borde
+   izquierdo como en Hoy); los iconos de la derecha, centrados a su lado sin
+   ensanchar la fila de la fecha. */
 #competicionContent .race-card:has(> .race-card__stage-short) > .race-card__main { display: contents; }
 #competicionContent .race-card:has(> .race-card__stage-short) .race-card__name { grid-column: 2; grid-row: 1; align-self: end; }
 #competicionContent .race-card:has(> .race-card__stage-short) > .race-card__meta { grid-column: 3; grid-row: 1 / span 2; align-self: center; margin: 0; }
 #competicionContent .race-card:has(> .race-card__stage-short) .race-card__sub { grid-column: 2; grid-row: 2; align-self: start; }
-#competicionContent .race-card:has(> .race-card__stage-short) .race-card__badges { grid-column: 1 / -1; grid-row: 3; margin-top: 8px; }
+#competicionContent .race-card:has(> .race-card__stage-short) .race-card__badges { grid-column: 2 / -1; grid-row: 3; margin-top: 8px; }
 #competicionContent .race-card > .race-card__stage-short {
   display: block;
   grid-column: 1;

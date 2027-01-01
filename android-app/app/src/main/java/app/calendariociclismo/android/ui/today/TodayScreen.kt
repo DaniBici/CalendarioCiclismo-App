@@ -838,7 +838,7 @@ private fun RaceCard(
                         }
                     } else {
                         val type = if (showsStageType) {
-                            stageTypeAnnotated(rd.primaryType, rd.secondaryType, rd.countryCode ?: race?.countryCode)
+                            stageTypeAnnotated(rd.primaryType, rd.secondaryType, rd.countryCode ?: race?.countryCode, race?.localizedName)
                         } else null
                         val metrics = buildSubtitle(day, isFinalStage, MaterialTheme.colorScheme.onSurface, type)
                         if (metrics.isNotEmpty()) {

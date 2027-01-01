@@ -88,6 +88,17 @@
       padding: 0.18rem 0.5rem; border-radius: 3px; margin-bottom: 0.8rem;
     }
     .disclaimer { font-size: 0.88rem; line-height: 1.7; color: var(--text-muted); font-style: italic; }
+    .disclaimer-details { margin-top: 0.5rem; }
+    .disclaimer-details summary {
+      font-size: 0.86rem; color: var(--text-muted); cursor: pointer; list-style: none;
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      text-decoration: underline; text-underline-offset: 3px;
+    }
+    .disclaimer-details summary::-webkit-details-marker { display: none; }
+    .disclaimer-details summary::before { content: '▸'; font-size: 0.78rem; transition: transform var(--transition); }
+    .disclaimer-details[open] summary::before { transform: rotate(90deg); }
+    .disclaimer-details summary:hover { color: var(--text); }
+    .disclaimer-details .disclaimer { margin-top: 0.6rem; }
     .seed { font-size: 0.9rem; line-height: 1.7; color: var(--text-muted); }
     /* Botón al repositorio — variante neutra del botón de about.html */
     .license__btn {
@@ -185,50 +196,55 @@
       <h2>The project's accounts</h2>
       <p>
         So this isn't just words, here are the cumulative accounts since the project got going
-        (April–November 2026).
+        (April–December 2026).
       </p>
       <div class="ledger">
         <div>
           <h3>Costs</h3>
           <ul>
-            <li><span>Database (Supabase)</span><span>≈ €186</span></li>
-            <li><span>Repository &amp; CI (GitHub)</span><span>≈ €117</span></li>
-            <li><span>Server (VPS)</span><span>≈ €28</span></li>
+            <li><span>Database (Supabase)</span><span>≈ €220</span></li>
+            <li><span>Repository &amp; CI (GitHub)</span><span>≈ €120</span></li>
+            <li><span>Server (VPS)</span><span>≈ €42</span></li>
             <li><span>Domains</span><span>≈ €24</span></li>
             <li><span>X account subscription</span><span>≈ €9</span></li>
             <li><span>Google Cloud &amp; Firebase</span><span>≈ €3</span></li>
             <li><span>CDN &amp; storage (Cloudflare)</span><span>€0</span></li>
-            <li class="tot"><span>Total</span><span>≈ €367</span></li>
+            <li class="tot"><span>Total</span><span>≈ €418</span></li>
           </ul>
         </div>
         <div>
           <h3>Income</h3>
           <ul>
-            <li><span>App Store subscriptions and contributions (iOS)</span><span>≈ €173</span></li>
+            <li><span>App Store subscriptions and contributions (iOS)</span><span>≈ €176</span></li>
             <li><span>Google Play subscriptions and contributions (Android)</span><span>≈ €59</span></li>
-            <li><span>Contributions from the website (Ko-fi)</span><span>≈ €50</span></li>
+            <li><span>Contributions from the website (Ko-fi)</span><span>≈ €58</span></li>
             <li><span>In-app advertising</span><span>≈ €7</span></li>
-            <li class="tot"><span>Total</span><span>≈ €289</span></li>
+            <li class="tot"><span>Total</span><span>≈ €300</span></li>
           </ul>
         </div>
       </div>
       <p class="disclaimer">
-        Over this period, income covered close to 79% of the costs; Dani covers the difference,
-        about €80, out of his own pocket. It's not a business: it's a project trying to sustain
-        itself. In November alone, costs were ≈ €35 and income ≈ €4, still without November's store
-        sales.
+        Over this period, income covered close to 72% of the costs; Dani covers the difference,
+        about €118, out of his own pocket. It's not a business: it's a project trying to sustain
+        itself. In December alone, recorded costs were ≈ €52 and collected income ≈ €8 (plus ≈ €4
+        from November App Store sales due on 4 January), still without December's store sales or
+        November's Google Play figures.
       </p>
-      <p class="disclaimer">
-        Figures are net and approximate. Costs are the charges recorded in euros, including bank
-        fees on purchases in other currencies; dollar charges with no recorded euro amount were
-        converted at the ECB's monthly average rate. GitHub is shown by charge date; the server is
-        billed in arrears and once a minimum amount is reached, so October and November will enter
-        with the next update. App Store follows Apple's fiscal months and, like Google Play, runs
-        through October because November is paid from December onwards; the App Store figure for
-        October is an estimate pending payment. Google Play is shown excluding VAT and the store
-        fee. Ko-fi is what was received in euros after fees; advertising is AdMob's estimated
-        earnings through August. Last updated: 2 December 2026.
-      </p>
+      <details class="disclaimer-details">
+        <summary>See details and calculation notes (updated: 31 December 2026)</summary>
+        <p class="disclaimer">
+          Figures are net and approximate. Costs are the charges recorded in euros, including bank
+          fees on purchases in other currencies; dollar charges with no recorded euro amount were
+          converted at the ECB's monthly average rate. GitHub is shown by charge date. The server
+          includes Hetzner billed through November (€14.50 charged in December); December's final
+          bill after cancellation (≈ €4 estimated) and the 17 December netcup payment (€31.48,
+          withdrawn and pending refund or credit) will be added once settled. App Store follows
+          Apple's fiscal months: October (€26.98) was paid on 3 December and November (€3.63) is due
+          on 4 January. Google Play is shown excluding VAT and the store fee and runs through
+          October (no payout recorded in December). Ko-fi is what was received in euros after fees;
+          advertising is AdMob's estimated earnings through August. Last updated: 31 December 2026.
+        </p>
+      </details>
     </section>
 
     <section>

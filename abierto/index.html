@@ -91,6 +91,17 @@
       padding: 0.18rem 0.5rem; border-radius: 3px; margin-bottom: 0.8rem;
     }
     .disclaimer { font-size: 0.88rem; line-height: 1.7; color: var(--text-muted); font-style: italic; }
+    .disclaimer-details { margin-top: 0.5rem; }
+    .disclaimer-details summary {
+      font-size: 0.86rem; color: var(--text-muted); cursor: pointer; list-style: none;
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      text-decoration: underline; text-underline-offset: 3px;
+    }
+    .disclaimer-details summary::-webkit-details-marker { display: none; }
+    .disclaimer-details summary::before { content: '▸'; font-size: 0.78rem; transition: transform var(--transition); }
+    .disclaimer-details[open] summary::before { transform: rotate(90deg); }
+    .disclaimer-details summary:hover { color: var(--text); }
+    .disclaimer-details .disclaimer { margin-top: 0.6rem; }
     .seed { font-size: 0.9rem; line-height: 1.7; color: var(--text-muted); }
     /* Botón al repositorio — variante outline del botón de about/ */
     .license__btn {
@@ -190,51 +201,57 @@
       <h2>Cuentas del proyecto</h2>
       <p>
         Para que esto no se quede en palabras, estas son las cuentas acumuladas desde que el
-        proyecto se puso en marcha (abril–noviembre de 2026).
+        proyecto se puso en marcha (abril–diciembre de 2026).
       </p>
       <div class="ledger">
         <div>
           <h3>Gastos</h3>
           <ul>
-            <li><span>Base de datos (Supabase)</span><span>≈ 186 €</span></li>
-            <li><span>Repositorio e integración continua (GitHub)</span><span>≈ 117 €</span></li>
-            <li><span>Servidor (VPS)</span><span>≈ 28 €</span></li>
+            <li><span>Base de datos (Supabase)</span><span>≈ 220 €</span></li>
+            <li><span>Repositorio e integración continua (GitHub)</span><span>≈ 120 €</span></li>
+            <li><span>Servidor (VPS)</span><span>≈ 42 €</span></li>
             <li><span>Dominios</span><span>≈ 24 €</span></li>
             <li><span>Suscripción de la cuenta en X</span><span>≈ 9 €</span></li>
             <li><span>Google Cloud y Firebase</span><span>≈ 3 €</span></li>
             <li><span>CDN y almacenamiento (Cloudflare)</span><span>0 €</span></li>
-            <li class="tot"><span>Total</span><span>≈ 367 €</span></li>
+            <li class="tot"><span>Total</span><span>≈ 418 €</span></li>
           </ul>
         </div>
         <div>
           <h3>Ingresos</h3>
           <ul>
-            <li><span>Suscripciones y aportaciones App Store (iOS)</span><span>≈ 173 €</span></li>
+            <li><span>Suscripciones y aportaciones App Store (iOS)</span><span>≈ 176 €</span></li>
             <li><span>Suscripciones y aportaciones Google Play (Android)</span><span>≈ 59 €</span></li>
-            <li><span>Aportaciones desde la web (Ko-fi)</span><span>≈ 50 €</span></li>
+            <li><span>Aportaciones desde la web (Ko-fi)</span><span>≈ 58 €</span></li>
             <li><span>Publicidad en las apps</span><span>≈ 7 €</span></li>
-            <li class="tot"><span>Total</span><span>≈ 289 €</span></li>
+            <li class="tot"><span>Total</span><span>≈ 300 €</span></li>
           </ul>
         </div>
       </div>
       <p class="disclaimer">
-        En este periodo los ingresos cubrieron cerca del 79 % de los gastos; la diferencia, unos
-        80 €, la asume Dani de su bolsillo. No es un negocio: es un proyecto que se intenta
-        sostener solo. Solo en noviembre, los gastos fueron de ≈ 35 € y los ingresos de ≈ 4 €,
-        todavía sin las ventas de noviembre en las tiendas.
+        En este periodo los ingresos cubrieron cerca del 72 % de los gastos; la diferencia, unos
+        118 €, la asume Dani de su bolsillo. No es un negocio: es un proyecto que se intenta
+        sostener solo. Solo en diciembre, los gastos registrados fueron de ≈ 52 € y los ingresos de
+        ≈ 8 € cobrados (más ≈ 4 € de noviembre en App Store pendientes de pago el 4 de enero),
+        todavía sin las ventas de diciembre en las tiendas ni las de noviembre en Google Play.
       </p>
-      <p class="disclaimer">
-        Importes netos y aproximados. Los gastos son los cargos registrados en euros, con las
-        comisiones bancarias por compras en otra moneda; los cargos en dólares sin importe en
-        euros registrado se han convertido al cambio medio mensual del BCE. GitHub, por fecha de
-        cobro; el servidor se factura a mes vencido y al superar un importe mínimo, así que octubre
-        y noviembre entrarán en la próxima actualización. App Store sigue los meses fiscales de
-        Apple y, como Google Play, llega hasta octubre porque noviembre se cobra a partir de
-        diciembre; el importe de octubre de App Store es una estimación pendiente de pago. Google
-        Play se computa sin IVA ni comisión de la tienda. Ko-fi es lo recibido en euros tras las
-        comisiones; la publicidad son ingresos estimados de AdMob hasta agosto. Última
-        actualización: 2 de diciembre de 2026.
-      </p>
+      <details class="disclaimer-details">
+        <summary>Ver detalle y criterio de cálculo (actualizado: 31 de diciembre de 2026)</summary>
+        <p class="disclaimer">
+          Importes netos y aproximados. Los gastos son los cargos registrados en euros, con las
+          comisiones bancarias por compras en otra moneda; los cargos en dólares sin importe en
+          euros registrado se han convertido al cambio medio mensual del BCE. GitHub, por fecha de
+          cobro. El servidor incluye Hetzner facturado hasta noviembre (14,50 € cobrados en
+          diciembre); la última factura de diciembre tras su baja (≈ 4 € estimados) y el pago de
+          netcup del 17 de diciembre (31,48 €, desistido y pendiente de reembolso o compensación)
+          entrarán cuando se cierren. App Store sigue los meses fiscales de Apple: octubre (26,98 €)
+          ya quedó cobrado el 3 de diciembre y noviembre (3,63 €) está pendiente de pago el 4 de
+          enero. Google Play se computa sin IVA ni comisión de la tienda y llega hasta octubre (sin
+          cobro registrado en diciembre). Ko-fi es lo recibido en euros tras las comisiones; la
+          publicidad son ingresos estimados de AdMob hasta agosto. Última actualización: 31 de
+          diciembre de 2026.
+        </p>
+      </details>
     </section>
 
     <section>

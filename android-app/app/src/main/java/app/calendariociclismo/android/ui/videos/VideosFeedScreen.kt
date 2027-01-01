@@ -19,6 +19,7 @@ import app.calendariociclismo.android.ui.stage.RaceDayHeading
 import app.calendariociclismo.android.ui.stage.RaceDayLocation
 import app.calendariociclismo.android.ui.stage.SectionCard
 import app.calendariociclismo.android.ui.components.StageTypeText
+import app.calendariociclismo.android.ui.components.isRedundantTimeTrialType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -791,13 +792,20 @@ private fun VideoFeedDetail(entry: VideoFeedEntry, onExternal: (String) -> Unit,
                             }
                         }
                     }
-                    if (!entry.primaryType.isNullOrEmpty() || entry.distanceLabel != null) {
+                    val showType = !entry.primaryType.isNullOrEmpty() &&
+                        !isRedundantTimeTrialType(entry.primaryType, null, entry.name)
+                    if (showType || entry.distanceLabel != null) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MetaSeparatorGap)) {
-                            if (!entry.primaryType.isNullOrEmpty()) {
-                                StageTypeText(primaryType = entry.primaryType, secondaryType = null, countryCode = entry.roadRace?.countryCode)
+                            if (showType) {
+                                StageTypeText(
+                                    primaryType = entry.primaryType,
+                                    secondaryType = null,
+                                    countryCode = entry.roadRace?.countryCode,
+                                    raceName = entry.name,
+                                )
                             }
                             entry.distanceLabel?.let { distance ->
-                                if (!entry.primaryType.isNullOrEmpty()) MetaSeparator(style = MaterialTheme.typography.bodyMedium)
+                                if (showType) MetaSeparator(style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     text = distance,
                                     style = MaterialTheme.typography.bodyMedium,

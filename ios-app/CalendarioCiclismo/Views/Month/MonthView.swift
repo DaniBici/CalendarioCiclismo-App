@@ -578,7 +578,7 @@ private struct MonthScheduleRaceRow: View {
         if !raceDay.stageLabelShort.isEmpty {
             parts.append(Text(raceDay.stageLabelShort).fontWeight(.semibold))
         }
-        if let type = StageTypeText.text(primaryType: timeTrialType, secondaryType: nil, highContrast: showButtonShapes) {
+        if let type = StageTypeText.text(primaryType: timeTrialType, secondaryType: nil, raceName: race?.localizedName, highContrast: showButtonShapes) {
             parts.append(type)
         }
         if race?.isOneDay != true, let route = raceDay.routeDescription {

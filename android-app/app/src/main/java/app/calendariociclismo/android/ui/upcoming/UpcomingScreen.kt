@@ -436,6 +436,16 @@ private fun UpcomingCxBody(
     val hasWeek = sections.week.isNotEmpty()
     val hasLater = !sections.later.isEmpty
     val hasRecent = sections.recent.isNotEmpty()
+    val cxFeatureSpan = UpcomingLogic.featureSpan(sections.later.feature.map { UpcomingLogic.cxSpan(it) })
+    val canPairNextAndLater = isWide &&
+        hasWeek &&
+        sections.weekIsNext &&
+        hasLater &&
+        sections.week.size == 1 &&
+        sections.week[0].cards.size == 1 &&
+        sections.week[0].grouped.isEmpty() &&
+        sections.later.feature.isNotEmpty() &&
+        cxFeatureSpan != null
     val context = LocalContext.current
 
     LazyColumn(
@@ -447,7 +457,43 @@ private fun UpcomingCxBody(
             bottom = 28.dp,
         ),
     ) {
-        if (hasWeek) {
+        if (canPairNextAndLater && cxFeatureSpan != null) {
+            val weekDay = sections.week[0]
+            pairedNextAndLaterItem(
+                keyPrefix = "cx",
+                weekDateKey = weekDay.date,
+                featureSpan = cxFeatureSpan,
+                todayKey = todayKey,
+                weekCard = { cardModifier ->
+                    val race = weekDay.cards[0]
+                    CxUpcomingCard(
+                        modifier = cardModifier,
+                        race = race,
+                        round = rounds[race.id],
+                        countdown = UpcomingLogic.underwayText(UpcomingLogic.cxSpan(race).first, todayKey),
+                        underway = UpcomingLogic.isUnderway(UpcomingLogic.cxSpan(race).first, todayKey),
+                        abbreviated = !isWide,
+                        media = media,
+                        onOpenRace = { onOpenCxRace(race, "programme") },
+                        onOpenMaterial = { kind -> openCxMaterial(context, race, kind, onOpenCxRace) },
+                    )
+                },
+                featureCard = { cardModifier ->
+                    val race = sections.later.feature[0]
+                    CxUpcomingCard(
+                        modifier = cardModifier,
+                        race = race,
+                        round = rounds[race.id],
+                        countdown = null,
+                        showSpan = !cxFeatureSpan.range,
+                        abbreviated = !isWide,
+                        media = media,
+                        onOpenRace = { onOpenCxRace(race, "programme") },
+                        onOpenMaterial = { kind -> openCxMaterial(context, race, kind, onOpenCxRace) },
+                    )
+                },
+            )
+        } else if (hasWeek) {
             item(key = "cx_band_week") {
                 BandHeader(
                     title = if (sections.weekIsNext) {
@@ -493,29 +539,70 @@ private fun UpcomingCxBody(
         }
 
         if (hasLater) {
-            item(key = "cx_band_later") {
-                BandHeader(LocaleHolder.t("Más adelante", "Later"), isFirst = !hasWeek)
-            }
-            val cxFeatureSpan = UpcomingLogic.featureSpan(sections.later.feature.map { UpcomingLogic.cxSpan(it) })
-            if (cxFeatureSpan != null) {
-                item(key = "cx_later_feature") {
-                    Column(modifier = Modifier.padding(bottom = if (sections.later.rows.isEmpty()) 0.dp else 12.dp)) {
-                        FeatureHeader(cxFeatureSpan, todayKey)
-                        CardsGrid(
-                            items = sections.later.feature,
-                            isWide = isWide,
-                        ) { race, cardModifier ->
-                            CxUpcomingCard(
-                                modifier = cardModifier,
-                                race = race,
-                                round = rounds[race.id],
-                                countdown = null,
-                                showSpan = !cxFeatureSpan.range,
-                                abbreviated = !isWide,
-                                media = media,
-                                onOpenRace = { onOpenCxRace(race, "programme") },
-                                onOpenMaterial = { kind -> openCxMaterial(context, race, kind, onOpenCxRace) },
-                            )
+            val featureCards = if (canPairNextAndLater) sections.later.feature.drop(1) else sections.later.feature
+            if (!canPairNextAndLater) {
+                item(key = "cx_band_later") {
+                    BandHeader(LocaleHolder.t("Más adelante", "Later"), isFirst = !hasWeek)
+                }
+                if (cxFeatureSpan != null) {
+                    item(key = "cx_later_feature") {
+                        Column(modifier = Modifier.padding(bottom = if (sections.later.rows.isEmpty()) 0.dp else 12.dp)) {
+                            FeatureHeader(cxFeatureSpan, todayKey)
+                            CardsGrid(
+                                items = featureCards,
+                                isWide = isWide,
+                            ) { race, cardModifier ->
+                                CxUpcomingCard(
+                                    modifier = cardModifier,
+                                    race = race,
+                                    round = rounds[race.id],
+                                    countdown = null,
+                                    showSpan = !cxFeatureSpan.range,
+                                    abbreviated = !isWide,
+                                    media = media,
+                                    onOpenRace = { onOpenCxRace(race, "programme") },
+                                    onOpenMaterial = { kind -> openCxMaterial(context, race, kind, onOpenCxRace) },
+                                )
+                            }
+                            if (sections.later.featureGrouped.isNotEmpty()) {
+                                GroupedRacesLine(
+                                    countLabel = UpcomingLogic.cxGroupedLabel(sections.later.featureGrouped),
+                                    items = sections.later.featureGrouped.map { GroupedRaceItem(it.id, cxRaceName(it), UpcomingLogic.cxHasInfo(it)) },
+                                    onTapCount = { onOpenToday(cxFeatureSpan.start) },
+                                    onTapRace = { id ->
+                                        sections.later.featureGrouped.firstOrNull { it.id == id }?.let { onOpenCxRace(it, "programme") }
+                                    },
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (cxFeatureSpan != null && (featureCards.isNotEmpty() || sections.later.featureGrouped.isNotEmpty())) {
+                item(key = "cx_later_feature_rest") {
+                    Column(
+                        modifier = Modifier.padding(
+                            top = 12.dp,
+                            bottom = if (sections.later.rows.isEmpty()) 0.dp else 12.dp,
+                        ),
+                    ) {
+                        if (featureCards.isNotEmpty()) {
+                            CardsGrid(
+                                items = featureCards,
+                                isWide = isWide,
+                            ) { race, cardModifier ->
+                                CxUpcomingCard(
+                                    modifier = cardModifier,
+                                    race = race,
+                                    round = rounds[race.id],
+                                    countdown = null,
+                                    showSpan = !cxFeatureSpan.range,
+                                    abbreviated = !isWide,
+                                    media = media,
+                                    onOpenRace = { onOpenCxRace(race, "programme") },
+                                    onOpenMaterial = { kind -> openCxMaterial(context, race, kind, onOpenCxRace) },
+                                )
+                            }
                         }
                         if (sections.later.featureGrouped.isNotEmpty()) {
                             GroupedRacesLine(
@@ -533,7 +620,11 @@ private fun UpcomingCxBody(
             }
             if (sections.later.rows.isNotEmpty()) {
                 item(key = "cx_later_rows") {
-                    CCCard(modifier = Modifier.fillMaxWidth()) {
+                    CCCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (canPairNextAndLater && featureCards.isEmpty() && sections.later.featureGrouped.isEmpty()) 12.dp else 0.dp),
+                    ) {
                         Column {
                             sections.later.rows.forEachIndexed { idx, race ->
                                 if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -643,6 +734,16 @@ private fun UpcomingRoadBody(
     val hasWeek = sections.week.isNotEmpty()
     val hasLater = !sections.later.isEmpty
     val hasRecent = sections.recent.isNotEmpty()
+    val roadFeatureSpan = UpcomingLogic.featureSpan(sections.later.feature.map { it.startDate to it.endDate })
+    val canPairNextAndLater = isWide &&
+        hasWeek &&
+        sections.weekIsNext &&
+        hasLater &&
+        sections.week.size == 1 &&
+        sections.week[0].cards.size == 1 &&
+        sections.week[0].grouped.isEmpty() &&
+        sections.later.feature.isNotEmpty() &&
+        roadFeatureSpan != null
 
     fun openRoadRace(event: UpcomingRoadEvent) {
         if (!UpcomingLogic.roadHasInfo(event)) {
@@ -731,7 +832,52 @@ private fun UpcomingRoadBody(
             bottom = 28.dp,
         ),
     ) {
-        if (hasWeek) {
+        if (canPairNextAndLater && roadFeatureSpan != null) {
+            val weekDay = sections.week[0]
+            pairedNextAndLaterItem(
+                keyPrefix = "road",
+                weekDateKey = weekDay.date,
+                featureSpan = roadFeatureSpan,
+                todayKey = todayKey,
+                weekCard = { cardModifier ->
+                    val event = weekDay.cards[0]
+                    RoadUpcomingCard(
+                        modifier = cardModifier,
+                        event = event,
+                        todayKey = todayKey,
+                        countdown = null,
+                        underway = UpcomingLogic.isUnderway(event.startDate, todayKey),
+                        dateKey = weekDay.date,
+                        resultRaceIds = resultRaceIds,
+                        resultDayIds = resultDayIds,
+                        media = media,
+                        femaleOnlyFilter = femaleOnlyFilter,
+                        onOpenRace = { openRoadRace(event) },
+                        onOpenMaterial = { kind -> openRoadMaterial(event, kind) },
+                        onOpenMember = ::openRoadRace,
+                        onOpenMemberMaterial = ::openRoadMaterial,
+                    )
+                },
+                featureCard = { cardModifier ->
+                    val event = sections.later.feature[0]
+                    RoadUpcomingCard(
+                        modifier = cardModifier,
+                        event = event,
+                        todayKey = todayKey,
+                        countdown = null,
+                        showSpan = !roadFeatureSpan.range,
+                        resultRaceIds = resultRaceIds,
+                        resultDayIds = resultDayIds,
+                        media = media,
+                        femaleOnlyFilter = femaleOnlyFilter,
+                        onOpenRace = { openRoadRace(event) },
+                        onOpenMaterial = { kind -> openRoadMaterial(event, kind) },
+                        onOpenMember = ::openRoadRace,
+                        onOpenMemberMaterial = ::openRoadMaterial,
+                    )
+                },
+            )
+        } else if (hasWeek) {
             item(key = "road_band_week") {
                 BandHeader(
                     title = if (sections.weekIsNext) {
@@ -783,33 +929,78 @@ private fun UpcomingRoadBody(
         }
 
         if (hasLater) {
-            item(key = "road_band_later") {
-                BandHeader(LocaleHolder.t("Más adelante", "Later"), isFirst = !hasWeek)
-            }
-            val roadFeatureSpan = UpcomingLogic.featureSpan(sections.later.feature.map { it.startDate to it.endDate })
-            if (roadFeatureSpan != null) {
-                item(key = "road_later_feature") {
-                    Column(modifier = Modifier.padding(bottom = if (sections.later.rows.isEmpty()) 0.dp else 12.dp)) {
-                        FeatureHeader(roadFeatureSpan, todayKey)
-                        CardsGrid(
-                            items = sections.later.feature,
-                            isWide = isWide,
-                        ) { event, cardModifier ->
-                            RoadUpcomingCard(
-                                modifier = cardModifier,
-                                event = event,
-                                todayKey = todayKey,
-                                countdown = null,
-                                showSpan = !roadFeatureSpan.range,
-                                resultRaceIds = resultRaceIds,
-                                resultDayIds = resultDayIds,
-                                media = media,
-                                femaleOnlyFilter = femaleOnlyFilter,
-                                onOpenRace = { openRoadRace(event) },
-                                onOpenMaterial = { kind -> openRoadMaterial(event, kind) },
-                                onOpenMember = ::openRoadRace,
-                                onOpenMemberMaterial = ::openRoadMaterial,
-                            )
+            val featureCards = if (canPairNextAndLater) sections.later.feature.drop(1) else sections.later.feature
+            if (!canPairNextAndLater) {
+                item(key = "road_band_later") {
+                    BandHeader(LocaleHolder.t("Más adelante", "Later"), isFirst = !hasWeek)
+                }
+                if (roadFeatureSpan != null) {
+                    item(key = "road_later_feature") {
+                        Column(modifier = Modifier.padding(bottom = if (sections.later.rows.isEmpty()) 0.dp else 12.dp)) {
+                            FeatureHeader(roadFeatureSpan, todayKey)
+                            CardsGrid(
+                                items = featureCards,
+                                isWide = isWide,
+                            ) { event, cardModifier ->
+                                RoadUpcomingCard(
+                                    modifier = cardModifier,
+                                    event = event,
+                                    todayKey = todayKey,
+                                    countdown = null,
+                                    showSpan = !roadFeatureSpan.range,
+                                    resultRaceIds = resultRaceIds,
+                                    resultDayIds = resultDayIds,
+                                    media = media,
+                                    femaleOnlyFilter = femaleOnlyFilter,
+                                    onOpenRace = { openRoadRace(event) },
+                                    onOpenMaterial = { kind -> openRoadMaterial(event, kind) },
+                                    onOpenMember = ::openRoadRace,
+                                    onOpenMemberMaterial = ::openRoadMaterial,
+                                )
+                            }
+                            if (sections.later.featureGrouped.isNotEmpty()) {
+                                GroupedRacesLine(
+                                    countLabel = UpcomingLogic.roadGroupedLabel(sections.later.featureGrouped),
+                                    items = sections.later.featureGrouped.map { GroupedRaceItem(it.id, it.localizedName, it.isGroup || UpcomingLogic.roadHasInfo(it)) },
+                                    onTapCount = { onOpenToday(roadFeatureSpan.start) },
+                                    onTapRace = { id ->
+                                        sections.later.featureGrouped.firstOrNull { it.id == id }?.let { if (it.isGroup) onOpenToday(roadFeatureSpan.start) else openRoadRace(it) }
+                                    },
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (roadFeatureSpan != null && (featureCards.isNotEmpty() || sections.later.featureGrouped.isNotEmpty())) {
+                item(key = "road_later_feature_rest") {
+                    Column(
+                        modifier = Modifier.padding(
+                            top = 12.dp,
+                            bottom = if (sections.later.rows.isEmpty()) 0.dp else 12.dp,
+                        ),
+                    ) {
+                        if (featureCards.isNotEmpty()) {
+                            CardsGrid(
+                                items = featureCards,
+                                isWide = isWide,
+                            ) { event, cardModifier ->
+                                RoadUpcomingCard(
+                                    modifier = cardModifier,
+                                    event = event,
+                                    todayKey = todayKey,
+                                    countdown = null,
+                                    showSpan = !roadFeatureSpan.range,
+                                    resultRaceIds = resultRaceIds,
+                                    resultDayIds = resultDayIds,
+                                    media = media,
+                                    femaleOnlyFilter = femaleOnlyFilter,
+                                    onOpenRace = { openRoadRace(event) },
+                                    onOpenMaterial = { kind -> openRoadMaterial(event, kind) },
+                                    onOpenMember = ::openRoadRace,
+                                    onOpenMemberMaterial = ::openRoadMaterial,
+                                )
+                            }
                         }
                         if (sections.later.featureGrouped.isNotEmpty()) {
                             GroupedRacesLine(
@@ -827,7 +1018,11 @@ private fun UpcomingRoadBody(
             }
             if (sections.later.rows.isNotEmpty()) {
                 item(key = "road_later_rows") {
-                    CCCard(modifier = Modifier.fillMaxWidth()) {
+                    CCCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (canPairNextAndLater && featureCards.isEmpty() && sections.later.featureGrouped.isEmpty()) 12.dp else 0.dp),
+                    ) {
                         Column {
                             sections.later.rows.forEachIndexed { idx, event ->
                                 if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -969,6 +1164,8 @@ private fun FeatureHeader(span: UpcomingLogic.FeatureSpan, todayKey: String) {
             style = CCText.S14,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         MetaSeparator(style = CCText.S14)
         Text(
@@ -976,7 +1173,41 @@ private fun FeatureHeader(span: UpcomingLogic.FeatureSpan, todayKey: String) {
             style = CCText.S14,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * En ancho (`isWide`), si «Próxima cita» ocupa una sola tarjeta y «Más adelante»
+ * tiene destacada, ambas franjas arrancan en la primera fila para evitar el
+ * hueco de la columna derecha.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.pairedNextAndLaterItem(
+    keyPrefix: String,
+    weekDateKey: String,
+    featureSpan: UpcomingLogic.FeatureSpan,
+    todayKey: String,
+    weekCard: @Composable (Modifier) -> Unit,
+    featureCard: @Composable (Modifier) -> Unit,
+) {
+    item(key = "${keyPrefix}_paired_next_later") {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                BandHeader(LocaleHolder.t("Próxima cita", "Next event"), isFirst = true)
+                DayHeader(dateKey = weekDateKey, todayKey = todayKey, isFirstDay = true)
+                weekCard(Modifier.fillMaxWidth().weight(1f))
+            }
+            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                BandHeader(LocaleHolder.t("Más adelante", "Later"), isFirst = true)
+                FeatureHeader(featureSpan, todayKey)
+                featureCard(Modifier.fillMaxWidth().weight(1f))
+            }
+        }
     }
 }
 

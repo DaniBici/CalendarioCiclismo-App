@@ -191,7 +191,7 @@ function raceRowHtml(rd, refId) {
     const cat = race.uciCategory ? categoryBadge(race.uciCategory) : '';
     const stageStr = (rd.stageNumber != null && rd.stageNumber !== '') ? stageLabel(rd.stageNumber, rd._stageSuffix) : '';
     const type = (rd.primaryType === 'itt' || rd.primaryType === 'ttt') && !cancelled
-      ? stageTypesHtml(rd.primaryType, rd.secondaryType, race.countryCode) : '';
+      ? stageTypesHtml(rd.primaryType, rd.secondaryType, race.countryCode, name) : '';
     const route = (race.raceFormat === 'stage_race' && rd.startLocation)
       ? (!rd.finishLocation || rd.startLocation === rd.finishLocation
           ? rdLocation(rd, 'startLocation')

@@ -61,6 +61,18 @@ object CxLenientNumberSerializer : KSerializer<Double?> {
     }
 }
 
+/** Entero largo tolerante: acepta número o texto JSON; lo no numérico queda en null. */
+object CxLenientLongSerializer : KSerializer<Long?> {
+    override val descriptor: SerialDescriptor = JsonPrimitive.serializer().descriptor
+    override fun deserialize(decoder: Decoder): Long? {
+        val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return decoder.decodeLong()
+        return (element as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.trim()?.toLongOrNull()
+    }
+    override fun serialize(encoder: Encoder, value: Long?) {
+        JsonPrimitive.serializer().serialize(encoder, if (value == null) JsonNull else JsonPrimitive(value))
+    }
+}
+
 /** Lista de desglose tolerante: un valor que no sea lista queda vacío y las
  *  entradas mal formadas se descartan sin invalidar el estado. */
 object CxBreakdownListSerializer : KSerializer<List<CxBreakdownEntry>> {
@@ -279,6 +291,54 @@ data class CxStanding(
     val timeSeconds: Long? = null,
     val globalRiderId: String? = null,
 )
+
+/** Fila de una instantánea de general por prueba (`cx_race_standings.rows`). */
+@Serializable
+data class CxRaceStandingRow(
+    val rank: Int,
+    val riderDisplay: String,
+    val teamName: String? = null,
+    val isoCode2: String? = null,
+    @Serializable(with = CxLenientNumberSerializer::class) val points: Double? = null,
+    @Serializable(with = CxLenientLongSerializer::class) val timeSeconds: Long? = null,
+    val globalRiderId: String? = null,
+)
+
+/** Instantánea de la general de un torneo al término de una prueba (`cx_race_standings`). */
+@Serializable
+data class CxRaceStandingSnapshot(
+    val tournamentId: String,
+    val seasonKey: String,
+    val raceId: String,
+    val category: String,
+    val status: String,
+    val roundIds: List<String> = emptyList(),
+    val rows: List<CxRaceStandingRow> = emptyList(),
+    @Serializable(with = CxBreakdownListSerializer::class) val breakdown: List<CxBreakdownEntry> = emptyList(),
+) {
+    fun toState(): CxStandingState = CxStandingState(
+        category = category,
+        status = status,
+        roundIds = roundIds,
+        breakdown = breakdown,
+    )
+
+    fun toStandings(): List<CxStanding> = rows.mapIndexed { index, row ->
+        CxStanding(
+            id = "$tournamentId:$raceId:$category:${row.globalRiderId ?: index}",
+            tournamentId = tournamentId,
+            seasonKey = seasonKey,
+            category = category,
+            rank = row.rank,
+            riderDisplay = row.riderDisplay,
+            teamName = row.teamName,
+            isoCode2 = row.isoCode2,
+            points = row.points,
+            timeSeconds = row.timeSeconds,
+            globalRiderId = row.globalRiderId,
+        )
+    }
+}
 
 @Serializable
 data class CxBroadcast(

@@ -97,7 +97,7 @@ export function roadRowSubHtml(rd, race, { sn, suffix = '', isEn, locale }) {
     ? rd.secondaryType : null;
   const seg = [];
   if (stagePart) seg.push(`<strong>${esc(stagePart)}</strong>`);
-  if (showType) seg.push(stageTypesHtml(rd.primaryType, resultSecondary, race.countryCode));
+  if (showType) seg.push(stageTypesHtml(rd.primaryType, resultSecondary, race.countryCode, getRaceName(race)));
   if (km) seg.push(`<strong>${esc(km)}</strong>`);
   if (elevation) seg.push(esc(elevation));
   return seg.filter(Boolean).join(SEP);

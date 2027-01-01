@@ -496,8 +496,11 @@ export function divButtonsHtml(activeDiv) {
 const jerseyThumbUrl = url => (url ? url.replace(/-1024\.webp$/, '-256.webp') : null);
 const jerseyBackUrl = url => (url && /-frente-1024\.webp$/.test(url) ? url.replace(/-frente-1024\.webp$/, '-espalda-1024.webp') : null);
 const defaultTileLeading = s => {
-  const thumb = jerseyThumbUrl(s.jerseyUrl);
-  return thumb ? `<span class="eq-tile-jersey"><img src="${esc(thumb)}" alt="" loading="lazy" decoding="async"></span>` : '';
+  const full = s.jerseyUrl;
+  const thumb = jerseyThumbUrl(full);
+  if (!thumb) return '';
+  const back = jerseyBackUrl(full);
+  return `<span class="eq-tile-jersey" role="button" tabindex="0" data-jersey-front="${esc(full)}" data-jersey-name="${esc(s.name)}"${back ? ` data-jersey-back="${esc(back)}"` : ''} data-label-front="${esc(t('transfers.jerseyFront', { name: s.name }))}" data-label-back="${esc(t('transfers.jerseyBack', { name: s.name }))}" data-announce-front="${esc(t('transfers.jerseyAnnounceFront', { name: s.name }))}" data-announce-back="${esc(t('transfers.jerseyAnnounceBack', { name: s.name }))}"><img src="${esc(thumb)}" alt="" loading="eager" decoding="sync" data-wait-paint></span>`;
 };
 
 export function teamGridHtml(market, div, { href, leading } = {}) {
@@ -771,7 +774,7 @@ export function teamViewHtml(market, teamId, roster, { rosterError = false, squa
 
   const backUrl = jerseyBackUrl(season.jerseyUrl);
   const jerseyHtml = season.jerseyUrl
-    ? `<div class="eq-team-jersey"${backUrl ? ` data-jersey-back="${esc(backUrl)}" data-label-front="${esc(t('transfers.jerseyFront', { name: season.name }))}" data-label-back="${esc(t('transfers.jerseyBack', { name: season.name }))}" data-announce-front="${esc(t('transfers.jerseyAnnounceFront', { name: season.name }))}" data-announce-back="${esc(t('transfers.jerseyAnnounceBack', { name: season.name }))}"` : ''}><img src="${esc(season.jerseyUrl)}" alt="" decoding="async"></div>`
+    ? `<button type="button" class="eq-team-jersey" data-jersey-front="${esc(season.jerseyUrl)}" data-jersey-name="${esc(season.name)}"${backUrl ? ` data-jersey-back="${esc(backUrl)}"` : ''} data-label-front="${esc(t('transfers.jerseyFront', { name: season.name }))}" data-label-back="${esc(t('transfers.jerseyBack', { name: season.name }))}" data-announce-front="${esc(t('transfers.jerseyAnnounceFront', { name: season.name }))}" data-announce-back="${esc(t('transfers.jerseyAnnounceBack', { name: season.name }))}"><img src="${esc(season.jerseyUrl)}" alt="" width="797" height="1024" fetchpriority="high" decoding="sync" data-wait-paint></button>`
     : '';
 
   return `

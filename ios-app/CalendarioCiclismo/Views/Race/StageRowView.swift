@@ -60,7 +60,7 @@ struct StageRowView: View {
         var parts: [Text] = []
         if !showsMiniProfile || rd.primaryType == "itt" || rd.primaryType == "ttt",
            let type = StageTypeText.text(primaryType: rd.primaryType, secondaryType: rd.secondaryType,
-                                         countryCode: rd.countryCode ?? race.countryCode, highContrast: showButtonShapes) {
+                                         countryCode: rd.countryCode ?? race.countryCode, raceName: race.localizedName, highContrast: showButtonShapes) {
             parts.append(type)
         }
         if let dist = rd.distanceFormatted { parts.append(Text(dist)) }

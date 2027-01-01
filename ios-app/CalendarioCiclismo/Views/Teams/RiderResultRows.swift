@@ -21,6 +21,7 @@ enum RiderResultMetrics {
 
 /// Rótulos de las columnas.
 struct RiderResultsColumns: View {
+    var showsPoints = true
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
@@ -39,7 +40,7 @@ struct RiderResultsColumns: View {
                 Text(LocaleService.t("Carrera", "Race"))
                     .padding(.leading, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if isWide {
+                if isWide && showsPoints {
                     Text("UCI")
                         .frame(width: TeamsLineMetrics.column(RiderResultMetrics.points, scale: textScale), alignment: .trailing)
                 }
@@ -59,6 +60,7 @@ struct RiderResultBlock: View {
     /// Diseños de los maillots de campeón; los de líder no los necesitan.
     var jerseys = RaceJerseys()
     var cleanFeminine = false
+    var showsPoints = true
     let open: (TeamsResultsTarget) -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -101,6 +103,7 @@ struct RiderResultBlock: View {
             date: dateText,
             position: result.puesto, irm: displayedIrm, emphasized: true, feminine: cleanFeminine,
             points: result.pts, pointsDetail: nil,
+            showsPoints: showsPoints,
             minHeight: 42,
             showsSlot: race.showsLogo,
             background: race.isStageRace ? AppTheme.surfaceTint : .clear,
@@ -144,7 +147,8 @@ struct RiderResultBlock: View {
     /// Contrarreloj, maillot y categoría (la categoría solo en iPad o en modo apilado,
     /// como la web móvil, para ceder ancho al nombre de la carrera en iPhone).
     @ViewBuilder private var raceMarks: some View {
-        if let type = TeamsLogic.chronoType(result.crono) {
+        if let type = TeamsLogic.chronoType(result.crono),
+           !StageTypeText.isRedundantTimeTrial(primaryType: type.primary, secondaryType: type.secondary, raceName: result.race.nombre) {
             StageTypeText(primaryType: type.primary, secondaryType: type.secondary)
                 .fixedSize()
         }
@@ -164,6 +168,7 @@ struct RiderResultBlock: View {
             date: "",
             position: row.puesto, irm: row.irm, emphasized: false, feminine: cleanFeminine,
             points: row.pts, pointsDetail: nil,
+            showsPoints: showsPoints,
             minHeight: 34,
             showsSlot: false,
             open: { open(target) }
@@ -198,6 +203,7 @@ struct RiderResultBlock: View {
             date: row.fecha.map(TeamsLogic.dayMonth) ?? "",
             position: row.puesto, irm: row.irm, emphasized: false, feminine: cleanFeminine,
             points: row.pts, pointsDetail: TeamsLogic.stagePointsDetail(row),
+            showsPoints: showsPoints,
             minHeight: 44,
             showsSlot: false,
             open: { open(target) }
@@ -304,6 +310,7 @@ private struct RiderResultRow<Slot: View, Content: View>: View {
     let feminine: Bool
     let points: Double?
     let pointsDetail: String?
+    var showsPoints = true
     let minHeight: CGFloat
     var showsSlot = true
     var background: Color = .clear
@@ -362,7 +369,7 @@ private struct RiderResultRow<Slot: View, Content: View>: View {
             }
             .padding(.leading, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if isWide {
+            if isWide && showsPoints {
                 RiderPointsCell(points: points, detail: pointsDetail)
                     .frame(width: TeamsLineMetrics.column(RiderResultMetrics.points, scale: textScale), alignment: .trailing)
             }

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { piezasBase } from './base-html.mjs';
 import { RESERVA_ANDROID } from './reserva-android.mjs';
 import { turnos } from './turnos.mjs';
-import { headerHtml } from '../../js/header-html.js';
+import { headerHtml, renovarPie } from '../../js/header-html.js';
 
 const quitarScripts = html => html.replace(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>\s*/g, '');
 
@@ -30,7 +30,7 @@ export function conIsla(source, { tema, fuente, css, isla, clasicos }) {
     return `${abre}${headerHtml({ lang, hasBack, active: null, backHref })}</header>`;
   });
   return `${partes.head}${source.slice(inicio, cuerpo)}\n${RESERVA_ANDROID}\n${partes.antes}${cabecera}\n${partes.entre}\n${source.slice(abreMain, cierraMain)}\n`
-    + `${quitarScripts(source.slice(cierraMain, fin)).trim()}\n<script defer src="${clasicos}"></script>\n<script type="module" src="${isla}"></script>\n</body>\n</html>\n`;
+    + `${renovarPie(quitarScripts(source.slice(cierraMain, fin)).trim(), source)}\n<script defer src="${clasicos}"></script>\n<script type="module" src="${isla}"></script>\n</body>\n</html>\n`;
 }
 
 /** Rutas con index.html bajo `dir` del sitio base, salvo los subdirectorios `omitir` de primer nivel. */

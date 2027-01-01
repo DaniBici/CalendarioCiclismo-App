@@ -1,6 +1,8 @@
 package app.calendariociclismo.android.ui.teams
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,7 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -61,9 +66,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.key
@@ -75,6 +82,7 @@ import app.calendariociclismo.android.util.Haptics
 import app.calendariociclismo.android.util.rememberHaptics
 import androidx.navigation.NavController
 import app.calendariociclismo.android.data.model.TeamsRider
+import app.calendariociclismo.android.data.model.TeamsRiderProfile
 import app.calendariociclismo.android.data.model.TeamsTeam
 import app.calendariociclismo.android.data.model.TeamsTeamDetail
 import app.calendariociclismo.android.data.model.TeamsTeamResult
@@ -107,10 +115,13 @@ import java.util.Locale
 @Composable
 fun TeamScreen(navController: NavController, teamId: String) {
     val app = rememberApp()
+    val context = LocalContext.current
     val openRace = rememberRaceOpener(navController)
     val repository = app.teamsRepository
     val directory by repository.directory.collectAsState()
     var directoryLoaded by remember { mutableStateOf(directory != null) }
+    var jerseyReady by remember(teamId) { mutableStateOf(false) }
+    var showJerseyViewer by remember(teamId) { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     var isRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -119,6 +130,17 @@ fun TeamScreen(navController: NavController, teamId: String) {
         directoryLoaded = true
     }
     val skeleton = remember(directory, teamId) { directory?.let { repository.teamSkeleton(it, teamId) } }
+    val skeletonJersey = skeleton?.team?.jerseyUrl
+    LaunchedEffect(teamId, skeleton != null, skeletonJersey) {
+        if (skeleton == null) {
+            jerseyReady = false
+            return@LaunchedEffect
+        }
+        if (!skeletonJersey.isNullOrBlank()) {
+            preloadTeamJerseys(context, listOf(skeletonJersey))
+        }
+        jerseyReady = true
+    }
     var races by remember(teamId) { mutableStateOf(repository.cachedTeamRaces(teamId)) }
     var racesFailed by remember(teamId) { mutableStateOf(false) }
     LaunchedEffect(teamId, attempt) {
@@ -159,6 +181,18 @@ fun TeamScreen(navController: NavController, teamId: String) {
             )
         }
     }
+    if (showJerseyViewer) {
+        val t = skeleton?.team
+        val front = t?.jerseyUrl?.takeIf(String::isNotBlank)
+        if (t != null && front != null) {
+            TeamJerseyViewerDialog(
+                teamName = t.name,
+                frontUrl = front,
+                backUrl = t.jerseyBackUrl,
+                onDismiss = { showJerseyViewer = false },
+            )
+        }
+    }
     Scaffold(
         topBar = {
             DetailTopBar(
@@ -169,7 +203,7 @@ fun TeamScreen(navController: NavController, teamId: String) {
         },
     ) { padding ->
         when {
-            skeleton != null -> PullToRefreshBox(
+            skeleton != null && jerseyReady -> PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize().padding(padding),
@@ -193,10 +227,11 @@ fun TeamScreen(navController: NavController, teamId: String) {
                         navController.navigate(Routes.results(target.raceId, target.stage, target.classKind, target.suffix))
                     },
                     onOpenTransfers = { navController.navigate(Routes.transfersTeam(teamId)) },
+                    onEnlargeJersey = { showJerseyViewer = true },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            !directoryLoaded -> TeamsLoading(Modifier.padding(padding))
+            !directoryLoaded || skeleton != null -> TeamsLoading(Modifier.padding(padding))
             else -> TeamsUnavailable(
                 onRetry = if (directory == null) ({ directoryLoaded = false; attempt++ }) else ({ navController.selectTab(Routes.TEAMS) }),
                 message = if (directory == null) {
@@ -224,6 +259,7 @@ private fun TeamContent(
     onOpenStartlist: (String) -> Unit,
     onOpenResults: (TeamsLogic.ResultsTarget) -> Unit,
     onOpenTransfers: () -> Unit,
+    onEnlargeJersey: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var rosterExpanded by rememberSaveable { mutableStateOf(false) }
@@ -245,6 +281,20 @@ private fun TeamContent(
     val isFemaleTeam = team.isFemale
     val colors = team.headerColors()
     val links = LocalTeamsLinks.current
+    var photoViewerRiderId by rememberSaveable(team.id) { mutableStateOf<String?>(null) }
+    val photoViewerData = remember(photoViewerRiderId, detail.roster, team) {
+        val rider = photoViewerRiderId?.let { id -> detail.roster.firstOrNull { it.id == id } } ?: return@remember null
+        RiderPhotoViewerData.fromRoad(
+            TeamsRiderProfile(rider = rider, team = team, upcoming = emptyList(), results = emptyList()),
+        )
+    }
+    photoViewerData?.let { data ->
+        RiderPhotoViewerDialog(data = data, onDismiss = { photoViewerRiderId = null })
+    }
+    val openRiderPhoto: (TeamsRider) -> Unit = { rider ->
+        haptic(Haptics.Event.Selection)
+        photoViewerRiderId = rider.id
+    }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val adaptiveInfo = rememberAdaptiveLayoutInfo()
         val isDesktop = AdaptiveLayoutPolicy.usesLandscapeDesktopLayout(
@@ -259,7 +309,7 @@ private fun TeamContent(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             ) {
                 item(key = "header") {
-                    TeamHeader(team, detail.roster.size, isDesktop = isDesktop)
+                    TeamHeader(team, detail.roster.size, isDesktop = isDesktop, onEnlargeJersey = onEnlargeJersey)
                 }
 
                 if (isDesktop) {
@@ -284,6 +334,7 @@ private fun TeamContent(
                                                 showRank = order == TeamsLogic.RosterOrder.Rank,
                                                 feminine = isFemaleTeam,
                                                 onClick = { onOpenRider(rider.id) },
+                                                onEnlargePhoto = { openRiderPhoto(rider) },
                                             )
                                         }
                                     }
@@ -327,6 +378,7 @@ private fun TeamContent(
                             showRank = order == TeamsLogic.RosterOrder.Rank,
                             feminine = isFemaleTeam,
                             onOpenRider = onOpenRider,
+                            onEnlargePhoto = openRiderPhoto,
                         )
                     }
                 }
@@ -582,103 +634,209 @@ private fun LazyListScope.teamResults(
  *  20 Bold en móvil y línea única de metadatos. «Altas y bajas» vive en RosterHeader. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TeamHeader(team: TeamsTeam, rosterSize: Int, isDesktop: Boolean = false) {
+private fun TeamHeader(
+    team: TeamsTeam,
+    rosterSize: Int,
+    isDesktop: Boolean = false,
+    onEnlargeJersey: () -> Unit = {},
+) {
     val colors = team.headerColors()
+    val ink = colors?.second ?: MaterialTheme.colorScheme.onSurface
     val dim = colors?.second ?: MaterialTheme.colorScheme.onSurfaceVariant
     val jerseyUrl = team.jerseyUrl?.takeIf(String::isNotBlank)
+    val links = team.socialLinks
     val largeFont = LocalDensity.current.fontScale >= 1.3f
     val factsStyle = if (isDesktop) CCText.S14 else CCText.S12
     CCCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = colors?.first ?: MaterialTheme.colorScheme.surface,
-        contentColor = colors?.second ?: MaterialTheme.colorScheme.onSurface,
+        contentColor = ink,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (isDesktop && jerseyUrl != null) {
-                FlippableTeamJersey(
-                    frontUrl = jerseyUrl,
-                    backUrl = team.jerseyBackUrl,
-                    height = 74.dp,
-                    teamName = team.name,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .padding(horizontal = if (isDesktop) 18.dp else 14.dp, vertical = if (isDesktop) 14.dp else 10.dp),
-                verticalArrangement = Arrangement.spacedBy(if (isDesktop) 6.dp else 4.dp),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    team.name,
-                    style = (if (isDesktop && !largeFont) CCText.S28 else CCText.S20).copy(lineBreak = LineBreak.Heading),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = if (largeFont) 3 else if (isDesktop) 1 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().semantics { heading() },
-                )
-                FlowRow(
-                    verticalArrangement = Arrangement.Center,
-                    itemVerticalAlignment = Alignment.CenterVertically,
+                if (isDesktop && jerseyUrl != null) {
+                    FlippableTeamJersey(
+                        frontUrl = jerseyUrl,
+                        backUrl = team.jerseyBackUrl,
+                        height = 74.dp,
+                        teamName = team.name,
+                        onTap = onEnlargeJersey,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .padding(horizontal = if (isDesktop) 18.dp else 14.dp, vertical = if (isDesktop) 14.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isDesktop) 6.dp else 4.dp),
                 ) {
-                    team.countryCode?.let { code ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CountryFlag(countryCode = code, height = if (isDesktop) 13.dp else 11.dp)
-                            Text(countryName(code), style = factsStyle, color = dim, maxLines = 1)
+                    Text(
+                        team.name,
+                        style = (if (isDesktop && !largeFont) CCText.S28 else CCText.S20).copy(lineBreak = LineBreak.Heading),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = if (largeFont) 3 else if (isDesktop) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().semantics { heading() },
+                    )
+                    FlowRow(
+                        verticalArrangement = Arrangement.Center,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        team.countryCode?.let { code ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CountryFlag(countryCode = code, height = if (isDesktop) 13.dp else 11.dp)
+                                Text(countryName(code), style = factsStyle, color = dim, maxLines = 1)
+                            }
+                            MetaSeparator(
+                                modifier = Modifier.padding(horizontal = MetaSeparatorGap),
+                                style = factsStyle,
+                                color = dim,
+                            )
                         }
+                        Text(
+                            team.division,
+                            style = factsStyle,
+                            fontWeight = FontWeight.SemiBold,
+                            color = dim,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.semantics {
+                                contentDescription = TeamsLogic.divisionPluralName(team.division)
+                            },
+                        )
                         MetaSeparator(
                             modifier = Modifier.padding(horizontal = MetaSeparatorGap),
                             style = factsStyle,
                             color = dim,
                         )
+                        Text(
+                            TeamsLogic.SEASON.toString(),
+                            style = factsStyle,
+                            color = dim,
+                            maxLines = 1,
+                        )
+                        MetaSeparator(
+                            modifier = Modifier.padding(horizontal = MetaSeparatorGap),
+                            style = factsStyle,
+                            color = dim,
+                        )
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(rosterSize.toString()) }
+                                append(LocaleHolder.t(" ciclistas", " riders"))
+                            },
+                            style = factsStyle,
+                            color = dim,
+                        )
                     }
-                    Text(
-                        team.division,
-                        style = factsStyle,
-                        fontWeight = FontWeight.SemiBold,
-                        color = dim,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.semantics {
-                            contentDescription = TeamsLogic.divisionPluralName(team.division)
-                        },
+                }
+                if (isDesktop && links.isNotEmpty()) {
+                    TeamSocialLinksRow(
+                        links = links,
+                        teamName = team.name,
+                        tintColor = ink,
+                        circleSize = 36.dp,
+                        hitWidth = 36.dp,
+                        hitHeight = 48.dp,
+                        iconSize = 16.dp,
+                        spacing = 8.dp,
+                        modifier = Modifier.padding(end = 18.dp),
                     )
-                    MetaSeparator(
-                        modifier = Modifier.padding(horizontal = MetaSeparatorGap),
-                        style = factsStyle,
-                        color = dim,
-                    )
-                    Text(
-                        TeamsLogic.SEASON.toString(),
-                        style = factsStyle,
-                        color = dim,
-                        maxLines = 1,
-                    )
-                    MetaSeparator(
-                        modifier = Modifier.padding(horizontal = MetaSeparatorGap),
-                        style = factsStyle,
-                        color = dim,
-                    )
-                    Text(
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(rosterSize.toString()) }
-                            append(LocaleHolder.t(" ciclistas", " riders"))
-                        },
-                        style = factsStyle,
-                        color = dim,
+                }
+                if (!isDesktop && jerseyUrl != null) {
+                    FlippableTeamJersey(
+                        frontUrl = jerseyUrl,
+                        backUrl = team.jerseyBackUrl,
+                        height = 60.dp,
+                        teamName = team.name,
+                        onTap = onEnlargeJersey,
                     )
                 }
             }
-            if (!isDesktop && jerseyUrl != null) {
-                FlippableTeamJersey(
-                    frontUrl = jerseyUrl,
-                    backUrl = team.jerseyBackUrl,
-                    height = 60.dp,
-                    teamName = team.name,
+            if (!isDesktop && links.isNotEmpty()) {
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = ink.copy(alpha = 0.15f),
                 )
+                TeamSocialLinksRow(
+                    links = links,
+                    teamName = team.name,
+                    tintColor = ink,
+                    circleSize = 32.dp,
+                    hitWidth = 44.dp,
+                    hitHeight = 48.dp,
+                    iconSize = 15.dp,
+                    spacing = 0.dp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeamSocialLinksRow(
+    links: List<TeamsTeam.SocialLink>,
+    teamName: String,
+    tintColor: Color,
+    circleSize: androidx.compose.ui.unit.Dp,
+    hitWidth: androidx.compose.ui.unit.Dp,
+    hitHeight: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+    spacing: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+) {
+    val uriHandler = LocalUriHandler.current
+    val haptics = rememberHaptics()
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        links.forEach { link ->
+            val icon = when (link.kind) {
+                TeamsTeam.SocialKind.Website -> CCIcons.Globe
+                TeamsTeam.SocialKind.Instagram -> CCIcons.Instagram
+                TeamsTeam.SocialKind.X -> CCIcons.BrandX
+                TeamsTeam.SocialKind.TikTok -> CCIcons.TikTok
+            }
+            val label = when (link.kind) {
+                TeamsTeam.SocialKind.Website -> LocaleHolder.t("Web oficial de $teamName", "$teamName official website")
+                TeamsTeam.SocialKind.Instagram -> LocaleHolder.t("Instagram de $teamName", "$teamName on Instagram")
+                TeamsTeam.SocialKind.X -> LocaleHolder.t("X de $teamName", "$teamName on X")
+                TeamsTeam.SocialKind.TikTok -> LocaleHolder.t("TikTok de $teamName", "$teamName on TikTok")
+            }
+            Box(
+                modifier = Modifier
+                    .size(width = hitWidth, height = hitHeight)
+                    .clickable(role = Role.Button, onClickLabel = label) {
+                        haptics(Haptics.Event.Selection)
+                        runCatching { uriHandler.openUri(link.url) }
+                    }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = label
+                        role = Role.Button
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(circleSize)
+                        .clip(CircleShape)
+                        .background(tintColor.copy(alpha = 0.10f))
+                        .border(BorderStroke(1.dp, tintColor.copy(alpha = 0.22f)), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tintColor,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
             }
         }
     }
@@ -730,6 +888,7 @@ private fun RosterPairs(
     showRank: Boolean,
     feminine: Boolean,
     onOpenRider: (String) -> Unit,
+    onEnlargePhoto: (TeamsRider) -> Unit,
 ) {
     val columns = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
@@ -745,7 +904,15 @@ private fun RosterPairs(
             ) {
                 line.forEach { rider ->
                     key(rider.id) {
-                        RosterCell(rider, colors, showRank, feminine, onOpen = { onOpenRider(rider.id) }, modifier = Modifier.weight(1f))
+                        RosterCell(
+                            rider = rider,
+                            colors = colors,
+                            showRank = showRank,
+                            feminine = feminine,
+                            onOpen = { onOpenRider(rider.id) },
+                            onEnlargePhoto = { onEnlargePhoto(rider) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
                 repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
@@ -762,6 +929,7 @@ private fun RosterCell(
     showRank: Boolean,
     feminine: Boolean,
     onOpen: () -> Unit,
+    onEnlargePhoto: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -773,12 +941,7 @@ private fun RosterCell(
     } ?: rider.name
     Row(
         modifier = modifier
-            .clickable(onClick = onOpen)
-            .clearAndSetSemantics {
-                contentDescription = label
-                role = Role.Button
-                onClick { onOpen(); true }
-            }
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onOpen)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -788,8 +951,14 @@ private fun RosterCell(
             initials = TeamsLogic.initials(rider),
             colors = colors,
             size = 40.dp,
+            onClick = onEnlargePhoto,
+            clickLabel = LocaleHolder.t("Ampliar foto de ${rider.name}", "Enlarge photo of ${rider.name}"),
         )
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clearAndSetSemantics { contentDescription = label },
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 CountryFlag(countryCode = rider.countryCode, height = 11.dp)
                 Text(
@@ -830,6 +999,7 @@ private fun RosterRow(
     showRank: Boolean,
     feminine: Boolean,
     onClick: () -> Unit,
+    onEnlargePhoto: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -862,6 +1032,8 @@ private fun RosterRow(
             initials = TeamsLogic.initials(rider),
             colors = colors,
             size = 32.dp,
+            onClick = onEnlargePhoto,
+            clickLabel = LocaleHolder.t("Ampliar foto de ${rider.name}", "Enlarge photo of ${rider.name}"),
         )
         CountryFlag(countryCode = rider.countryCode, height = 13.dp)
         Text(

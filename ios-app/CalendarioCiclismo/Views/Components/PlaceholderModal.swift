@@ -7,6 +7,7 @@ import SwiftUI
 struct PlaceholderModalOverlay: ViewModifier {
     @Binding var item: PlaceholderModalItem?
     @Environment(\.openURL) private var openURL
+    @Environment(\.stackNavigate) private var stackNavigate
     @State private var alertItem: PlaceholderModalItem?
     @State private var startlistRaceId: IdentifiableID?
 
@@ -47,7 +48,11 @@ struct PlaceholderModalOverlay: ViewModifier {
                 hasDays = (try? await SupabaseService.shared.raceDayIds(byRaceId: race.id).isEmpty == false) ?? true
             }
             if !hasDays {
-                startlistRaceId = IdentifiableID(id: race.id)
+                if let stackNavigate {
+                    stackNavigate.push(TeamsUpcomingDestination.startlist(race.id))
+                } else {
+                    startlistRaceId = IdentifiableID(id: race.id)
+                }
                 return
             }
         }

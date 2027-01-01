@@ -28,7 +28,7 @@ export function entidadSameAs(entidad) {
     const trimmed = raw.trim();
     if (/^https?:\/\/\S+$/i.test(trimmed) && !urls.includes(trimmed)) urls.push(trimmed);
   };
-  for (const field of ['websiteUrl', 'officialUrl', 'wikidataUrl']) add(entidad[field]);
+  for (const field of ['websiteUrl', 'officialUrl', 'instagramUrl', 'xUrl', 'tiktokUrl', 'wikidataUrl']) add(entidad[field]);
   if (typeof entidad.wikidataId === 'string' && /^Q\d+$/.test(entidad.wikidataId.trim())) {
     add(`https://www.wikidata.org/wiki/${entidad.wikidataId.trim()}`);
   }
@@ -63,8 +63,8 @@ const TEXTOS = {
     sinDisputadas: 'Todavía sin pruebas disputadas.', sinResultados: 'Todavía sin resultados.',
     resultados: 'Resultados', resultadosDe: anio => `Resultados ${anio}`,
     temporadaDe: anio => `Temporada ${anio}`,
-    diasCorto: 'Días de carrera', puntosUciCorto: 'Puntos UCI', victoriasLbl: 'Victorias',
-    carrerasCxLbl: 'Carreras', podiosCxLbl: 'Podios',
+    diasCorto: 'Días de carrera', puntosUciCorto: 'Puntos UCI', victoriasLbl: n => (n === 1 ? 'Victoria' : 'Victorias'),
+    carrerasCxLbl: 'Carreras', podiosCxLbl: n => (n === 1 ? 'Podio' : 'Podios'),
     dias: n => `${n} ${n === 1 ? 'día' : 'días'} de carrera`, puntos: p => `${p} puntos UCI`,
     datosCorredor: 'Datos del corredor', datosCorredora: 'Datos de la corredora',
     equipo: 'Equipo', nacimiento: ['Fecha', ' de nacimiento'], lugar: ['Lugar', ' de nacimiento'], altura: 'Altura', peso: 'Peso',
@@ -75,10 +75,18 @@ const TEXTOS = {
     volverEquipos: 'Volver a Equipos', volverEquipo: 'Volver al equipo',
     verAlineacion: nombre => `Ver corredores de ${nombre}`, ocultarAlineacion: nombre => `Ocultar corredores de ${nombre}`,
     alineacionConfirmada: 'Alineación confirmada', previsionProvisional: 'Previsión provisional', verInscritos: 'Ver inscritos',
-    maillotFrente: nombre => `Maillot de ${nombre}, vista delantera. Pulsar para ver la espalda`,
-    maillotEspalda: nombre => `Maillot de ${nombre}, vista trasera. Pulsar para ver el frente`,
+    maillotAbrir: nombre => `Ver en grande el maillot de ${nombre}`,
+    maillotFrente: nombre => `Maillot de ${nombre}, vista delantera`,
+    maillotEspalda: nombre => `Maillot de ${nombre}, vista trasera`,
     maillotAnuncioFrente: nombre => `Vista delantera del maillot de ${nombre}`,
     maillotAnuncioEspalda: nombre => `Vista trasera del maillot de ${nombre}`,
+    maillotVerEspalda: 'Ver espalda', maillotVerFrente: 'Ver frente', cerrar: 'Cerrar',
+    redWeb: nombre => `Web oficial de ${nombre}`,
+    redInstagram: nombre => `Instagram de ${nombre}`,
+    redX: nombre => `X de ${nombre}`,
+    redTiktok: nombre => `TikTok de ${nombre}`,
+    redesEquipo: nombre => `Enlaces oficiales de ${nombre}`,
+    fotoAmpliar: nombre => `Ampliar foto de ${nombre}`,
     noEncontrado: 'Página no encontrada', noEncontradoTexto: season => `Este corredor o equipo no tiene página en Equipos. Hay una por cada WorldTeam y ProTeam de ${season}, masculino y femenino, y por cada uno de sus corredores.`,
     irEquipos: season => `Ver los equipos de ${season}`,
     ciclocross: 'Ciclocross', ruta: 'Ruta', disciplina: 'Disciplina',
@@ -108,8 +116,8 @@ const TEXTOS = {
     sinDisputadas: 'No races ridden yet.', sinResultados: 'No results yet.',
     resultados: 'Results', resultadosDe: anio => `${anio} results`,
     temporadaDe: anio => `${anio} season`,
-    diasCorto: 'Race days', puntosUciCorto: 'UCI points', victoriasLbl: 'Wins',
-    carrerasCxLbl: 'Races', podiosCxLbl: 'Podiums',
+    diasCorto: 'Race days', puntosUciCorto: 'UCI points', victoriasLbl: n => (n === 1 ? 'Win' : 'Wins'),
+    carrerasCxLbl: 'Races', podiosCxLbl: n => (n === 1 ? 'Podium' : 'Podiums'),
     dias: n => `${n} race ${n === 1 ? 'day' : 'days'}`, puntos: p => `${p} UCI points`,
     datosCorredor: 'Rider details', datosCorredora: 'Rider details',
     equipo: 'Team', nacimiento: ['Date', ' of birth'], lugar: ['Place', ' of birth'], altura: 'Height', peso: 'Weight',
@@ -120,10 +128,18 @@ const TEXTOS = {
     volverEquipos: 'Back to Teams', volverEquipo: 'Back to the team',
     verAlineacion: nombre => `Show riders for ${nombre}`, ocultarAlineacion: nombre => `Hide riders for ${nombre}`,
     alineacionConfirmada: 'Confirmed lineup', previsionProvisional: 'Provisional lineup', verInscritos: 'Startlist',
-    maillotFrente: nombre => `${nombre} jersey, front view. Activate to show back`,
-    maillotEspalda: nombre => `${nombre} jersey, back view. Activate to show front`,
+    maillotAbrir: nombre => `Enlarge ${nombre} jersey`,
+    maillotFrente: nombre => `${nombre} jersey, front view`,
+    maillotEspalda: nombre => `${nombre} jersey, back view`,
     maillotAnuncioFrente: nombre => `Front view of ${nombre} jersey`,
     maillotAnuncioEspalda: nombre => `Back view of ${nombre} jersey`,
+    maillotVerEspalda: 'Show back', maillotVerFrente: 'Show front', cerrar: 'Close',
+    redWeb: nombre => `${nombre} official website`,
+    redInstagram: nombre => `${nombre} on Instagram`,
+    redX: nombre => `${nombre} on X`,
+    redTiktok: nombre => `${nombre} on TikTok`,
+    redesEquipo: nombre => `${nombre} official links`,
+    fotoAmpliar: nombre => `Enlarge photo of ${nombre}`,
     noEncontrado: 'Page not found', noEncontradoTexto: season => `This rider or team has no page in Teams. There is one for every men's and women's WorldTeam and ProTeam of ${season} and for each of their riders.`,
     irEquipos: season => `See the ${season} teams`,
     ciclocross: 'Cyclocross', ruta: 'Road', disciplina: 'Discipline',
@@ -146,6 +162,7 @@ export async function crearFamiliaEquipos({ lang, headerHtml, pie, huella }) {
   const { teamMarkHtml, teamStripes } = await load('js/team-appearance.js');
   const { BACK_ICON } = await load('js/header-html.js');
   const { SEP, categoryBadge, cleanFeminineName, countryFlag, esc, inhouseResultsUrl, mobileTopbarHtml, placeholderStartlistUrl, raceName, raceUrl, regionName, stageLabel, startlistUrl } = await load('js/shared.js');
+  const { isRedundantTimeTrialType } = await load('js/shared/stage-labels.js');
   const { jornadaUrl } = await load('js/shared/urls.js');
   const { designsMap, riderJerseyHtml } = await load('js/jerseys.js');
   const { riderMark } = await load('js/startlist/marks.js');
@@ -227,6 +244,12 @@ export async function crearFamiliaEquipos({ lang, headerHtml, pie, huella }) {
     const colorStyle = c && c.background ? ` style="${estilo(c)}"` : '';
     return `<span class="eq-avatar eq-avatar--${tamano} eq-avatar--ini"${colorStyle} aria-hidden="true">${esc(iniciales(r))}</span>`;
   };
+  const avatarGrande = (r, c) => {
+    const src = r.photoUrl || r.photoThumbUrl;
+    if (!src) return avatar(r, c, 'lg');
+    const nombre = nombreCompleto(r);
+    return `<button type="button" class="eq-avatar-btn" data-rider-photo data-photo-src="${attr(src)}" data-photo-name="${attr(nombre)}" data-close-label="${attr(T.cerrar)}" aria-label="${attr(T.fotoAmpliar(nombre))}">${avatar(r, c, 'lg', src)}</button>`;
+  };
   const masBtn = texto => `<div class="eq-more"><button class="feed-more" type="button">${esc(texto)}</button></div>`;
   // «Más» / «Menos» junto al titular de un bloque.
   const masCabecera = () => `<button type="button" class="eq-head-more" data-proximas-toggle aria-expanded="false" data-mas="${attr(T.mas)}" data-menos="${attr(T.menos)}">${esc(T.mas)}</button>`;
@@ -240,7 +263,8 @@ export async function crearFamiliaEquipos({ lang, headerHtml, pie, huella }) {
   const nombreCarrera = (x, femenina = false) => cleanFeminineName(raceName(carrera(x)), femenina ? 'female' : '');
   const raceCell = (x, femenina = false, detalle = '') => `<span class="eq-line__race">${logoMini(x)}${banderaCarrera(x)}<span class="eq-line__name">${esc(nombreCarrera(x, femenina))}</span>${detalle}</span>`;
   const fechaCelda = (x, desde = x.startDate, hasta = x.endDate) => `<span class="eq-line__date">${rango(desde, hasta)}</span>`;
-  const crono = tt => (tt ? ` <span class="stage-type stage-type--chrono">${esc(t(`types.${tt}`))}</span>` : '');
+  const crono = (tt, nombre = '') => (tt && !isRedundantTimeTrialType(tt, null, nombre)
+    ? ` <span class="stage-type stage-type--chrono">${esc(t(`types.${tt}`))}</span>` : '');
   const badge = (x, femenina = false) => categoryBadge(x.uciCategory, !femenina && x.gender === 'female');
   const resultados = (x, n = null, sufijo = '', clase = '') => {
     const url = inhouseResultsUrl(carrera(x), n, sufijo);
@@ -341,16 +365,18 @@ export async function crearFamiliaEquipos({ lang, headerHtml, pie, huella }) {
   };
 
   // ── Cabecera, pie y documento ────────────────────────────────────
-  function documento({ slug, url, otra, campos, html, titulo, volver = null, clase = '', fondo = null, robots = null, active = 'teams', topbarTrailing = '' }) {
+  function documento({ slug, url, otra, campos, html, titulo, volver = null, clase = '', fondo = null, robots = null, active = 'teams', topbarTrailing = '', preloadImagen = null, preloadJerseys = false }) {
     const clave = `equipos-${lang}/${slug}`;
     const version = huella(html);
     const { equipos: activos } = ACTIVOS;
+    const extraHead = `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"><link rel="modulepreload" fetchpriority="low" href="${activos.isla}">`
+      + (preloadImagen ? `<link rel="preload" as="image" href="${attr(preloadImagen)}" fetchpriority="high">` : '')
+      + ((preloadImagen || preloadJerseys) ? `<script>document.documentElement.classList.add('cc-booting')</script>` : '');
     const head = cabezaPagina(lang, {
       titulo: `${campos.titulo} - ${T.sitio}`, descripcion: campos.descripcion,
       canonica: absoluta(url), alterna: otra ? alterna(url, otra) : null,
       ld: campos.ld || [], ...(campos.imagen ? { imagen: campos.imagen } : {}), ...(robots ? { robots } : {}),
-    }, { tema: ACTIVOS.tema, fuente: ACTIVOS.fuente, css: activos.css, conSupabase: false },
-    `<meta name="cc:clave" content="${attr(clave)}"><meta name="cc:v" content="${version}"><link rel="modulepreload" fetchpriority="low" href="${activos.isla}">`);
+    }, { tema: ACTIVOS.tema, fuente: ACTIVOS.fuente, css: activos.css, conSupabase: false }, extraHead);
     const topbar = volver || topbarTrailing ? mobileTopbarHtml({ title: titulo, trailingHtml: topbarTrailing }) : '';
     let cabecera = headerHtml({ lang, hasBack: Boolean(volver), active, topbar });
     // La portada usa la cabecera principal completa también en móvil (como Resultados y Vídeos).
@@ -373,8 +399,11 @@ export async function crearFamiliaEquipos({ lang, headerHtml, pie, huella }) {
     const maillots = item.maillots || {};
     const href = s => (conPagina.has(s.teamId) ? equipoUrl(market.teamIdToSlug.get(s.teamId)) : portadaUrl);
     const leading = s => {
-      const thumb = maillotThumb(maillots[s.teamId]);
-      return thumb ? `<span class="eq-tile-jersey"><img src="${attr(thumb)}" alt="" loading="lazy" decoding="async"></span>` : '';
+      const full = maillots[s.teamId];
+      const thumb = maillotThumb(full);
+      if (!thumb) return '';
+      const back = maillotEspalda(full);
+      return `<span class="eq-tile-jersey" role="button" tabindex="0" aria-label="${attr(T.maillotAbrir(s.name))}" data-jersey-front="${attr(full)}" data-jersey-name="${attr(s.name)}"${back ? ` data-jersey-back="${attr(back)}"` : ''} data-label-front="${attr(T.maillotFrente(s.name))}" data-label-back="${attr(T.maillotEspalda(s.name))}" data-announce-front="${attr(T.maillotAnuncioFrente(s.name))}" data-announce-back="${attr(T.maillotAnuncioEspalda(s.name))}" data-show-back="${attr(T.maillotVerEspalda)}" data-show-front="${attr(T.maillotVerFrente)}" data-close-label="${attr(T.cerrar)}"><img src="${attr(thumb)}" alt="" loading="eager" decoding="sync" data-wait-paint></span>`;
     };
     const bloques = DIVISIONS.map((div, at) => `<section class="eq-div-block" role="tabpanel" data-div="${div}"${at ? ' hidden' : ''}><h2 class="tr-section-title">${esc(DIVISIONES_PLURAL[div])}</h2><div class="tr-team-grid">${teamGridHtml(market, div, { href, leading })}</div></section>`).join('');
     const titulo = T.portada(SEASON);
@@ -385,7 +414,7 @@ export async function crearFamiliaEquipos({ lang, headerHtml, pie, huella }) {
       ld: [migasPagina(migasBase())],
     };
     const otra = teamsHomeUrl(!en);
-    const paginas = [documento({ slug: 'portada', url: portadaUrl, otra, campos, html, titulo, clase: 'eq-home' })];
+    const paginas = [documento({ slug: 'portada', url: portadaUrl, otra, campos, html, titulo, clase: 'eq-home', preloadJerseys: Object.keys(maillots).length > 0 })];
     // 404 de Equipos y Corredores: con estado 404 (nginx), sin indexar.
     const html404 = `<section class="eq-404"><h1 class="tr-heading">${esc(T.noEncontrado)}</h1><p>${esc(T.noEncontradoTexto(SEASON))}</p><p><a class="feed-more" href="${attr(portadaUrl)}">${esc(T.irEquipos(SEASON))}</a></p></section>`;
     const pagina404 = documento({ slug: '_404', url: `${portadaUrl}_404/`, otra: null, campos: { titulo: T.noEncontrado, descripcion: T.noEncontradoTexto(SEASON) }, html: html404, titulo: T.equipos, clase: 'eq-home', robots: 'noindex, follow', volver: { url: portadaUrl, etiqueta: T.volverEquipos } });
@@ -397,10 +426,33 @@ export async function crearFamiliaEquipos({ lang, headerHtml, pie, huella }) {
   }
 
   // ── Equipo ───────────────────────────────────────────────────────
+  const ICONO_RED_WEB = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>';
+  const ICONO_RED_INSTAGRAM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>';
+  const ICONO_RED_X = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>';
+  const ICONO_RED_TIKTOK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>';
+  const REDES_EQUIPO = [
+    ['websiteUrl', 'redWeb', ICONO_RED_WEB],
+    ['instagramUrl', 'redInstagram', ICONO_RED_INSTAGRAM],
+    ['xUrl', 'redX', ICONO_RED_X],
+    ['tiktokUrl', 'redTiktok', ICONO_RED_TIKTOK],
+  ];
+
+  function enlacesEquipoHtml(equipo) {
+    const enlaces = REDES_EQUIPO.flatMap(([campo, claveTexto, icono]) => {
+      const raw = typeof equipo[campo] === 'string' ? equipo[campo].trim() : '';
+      if (!/^https?:\/\/\S+$/i.test(raw)) return [];
+      const titulo = T[claveTexto](equipo.name);
+      return [`<a class="eq-social-link eq-social-link--${campo}" href="${attr(raw)}" target="_blank" rel="noopener noreferrer" aria-label="${attr(titulo)}" title="${attr(titulo)}">${icono}</a>`];
+    });
+    return enlaces.length
+      ? `<nav class="eq-team-links" aria-label="${attr(T.redesEquipo(equipo.name))}">${enlaces.join('')}</nav>`
+      : '';
+  }
+
   function cabeceraEquipo(equipo, c, n) {
     const espalda = maillotEspalda(equipo.jerseyUrl);
     const maillot = equipo.jerseyUrl
-      ? `<div class="eq-team-jersey"${espalda ? ` data-jersey-back="${attr(espalda)}" data-label-front="${attr(T.maillotFrente(equipo.name))}" data-label-back="${attr(T.maillotEspalda(equipo.name))}" data-announce-front="${attr(T.maillotAnuncioFrente(equipo.name))}" data-announce-back="${attr(T.maillotAnuncioEspalda(equipo.name))}"` : ''}><img src="${attr(equipo.jerseyUrl)}" alt="" decoding="async"></div>`
+      ? `<button type="button" class="eq-team-jersey" aria-label="${attr(T.maillotAbrir(equipo.name))}" data-jersey-front="${attr(equipo.jerseyUrl)}" data-jersey-name="${attr(equipo.name)}"${espalda ? ` data-jersey-back="${attr(espalda)}"` : ''} data-label-front="${attr(T.maillotFrente(equipo.name))}" data-label-back="${attr(T.maillotEspalda(equipo.name))}" data-announce-front="${attr(T.maillotAnuncioFrente(equipo.name))}" data-announce-back="${attr(T.maillotAnuncioEspalda(equipo.name))}" data-show-back="${attr(T.maillotVerEspalda)}" data-show-front="${attr(T.maillotVerFrente)}" data-close-label="${attr(T.cerrar)}"><img src="${attr(equipo.jerseyUrl)}" alt="" width="797" height="1024" fetchpriority="high" decoding="sync" data-wait-paint></button>`
       : '';
     const facts = [
       equipo.countryCode ? `<span class="tr-team-country">${bandera(equipo.countryCode)}<span>${esc(regionName(equipo.countryCode))}</span></span>` : '',
@@ -408,8 +460,9 @@ export async function crearFamiliaEquipos({ lang, headerHtml, pie, huella }) {
       `<span class="tr-team-header__season">${SEASON}</span>`,
       `<span class="tr-team-header__count"><strong>${n}</strong> ${esc(T.ciclistas(n))}</span>`,
     ].filter(Boolean).join(SEP);
-    return `<div class="tr-team-header${maillot ? ' tr-team-header--jersey' : ''}" style="${estilo(c)}">${maillot}<div class="tr-team-header__text"><div class="tr-team-header__top"><h1 class="tr-team-header__name" translate="no">${esc(equipo.name)}</h1></div>`
-      + `<div class="tr-team-header__facts">${facts}</div></div></div>`;
+    const redes = enlacesEquipoHtml(equipo);
+    return `<div class="tr-team-header${maillot ? ' tr-team-header--jersey' : ''}${redes ? ' tr-team-header--links' : ''}" style="${estilo(c)}">${maillot}<div class="tr-team-header__text"><div class="tr-team-header__top"><h1 class="tr-team-header__name" translate="no">${esc(equipo.name)}</h1></div>`
+      + `<div class="tr-team-header__facts">${facts}</div></div>${redes}</div>`;
   }
 
   // Conmutador de orden de la plantilla, en ciclo de tres estados: Alfabético → Ránking UCI → Edad → Alfabético.
@@ -438,19 +491,39 @@ export async function crearFamiliaEquipos({ lang, headerHtml, pie, huella }) {
     const sinFotos = !plantilla.some(r => r.photoThumbUrl);
     const href = r => (r.ficha ? corredorUrl(r.riderId) : null);
     const ordenAttr = r => `data-az="${plantilla.indexOf(r)}" data-uci="${puestoRanking.get(r.riderId)}" data-age="${puestoEdad.get(r.riderId)}"`;
+    const modalId = r => `eq-photo-modal-${String(r.riderId || '').replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+    const modalFotoUrl = r => r.photoUrl || r.photoThumbUrl?.replace(/-64\.webp$/, '-256.webp') || r.photoThumbUrl || null;
+    const avatarPlantilla = (r, tamano, srcThumb) => {
+      if (!srcThumb) return avatar(r, c, tamano);
+      const nombre = nombreCompleto(r);
+      const fullSrc = modalFotoUrl(r) || srcThumb;
+      return `<button type="button" class="eq-avatar-btn eq-avatar-btn--roster" data-rider-photo data-photo-src="${attr(fullSrc)}" data-photo-name="${attr(nombre)}" data-modal-target="${attr(modalId(r))}" data-close-label="${attr(T.cerrar)}" aria-label="${attr(T.fotoAmpliar(nombre))}">${avatar(r, c, tamano, srcThumb)}</button>`;
+    };
+    const etiquetaCorredor = (r, anos) => [
+      nombreCompleto(r),
+      anos != null && T.edadLarga(anos),
+      r.uciRank != null && T.rankingLargo(ord(r.uciRank, femenina)),
+    ].filter(Boolean).join(', ');
     const fila = r => {
-      const cuerpo = `<span class="eq-rank">${posTxt(r.uciRank, null, femenina)}</span>${avatar(r, c, 'sm')}<span class="tr-row__flag">${bandera(r.nationality)}</span><span class="tr-row__body"><strong translate="no">${esc(nombreCompleto(r))}</strong></span><span class="eq-age">${edad(r.birthDate) ?? ''}</span>`;
-      return href(r) ? `<a class="tr-row tr-row--team tr-row--link eq-roster-row" href="${attr(href(r))}" ${ordenAttr(r)}>${cuerpo}</a>` : `<div class="tr-row tr-row--team eq-roster-row" ${ordenAttr(r)}>${cuerpo}</div>`;
+      const anos = edad(r.birthDate);
+      const cuerpo = `<span class="eq-rank">${posTxt(r.uciRank, null, femenina)}</span>${avatarPlantilla(r, 'sm', r.photoThumbUrl)}<span class="tr-row__flag">${bandera(r.nationality)}</span><span class="tr-row__body"><strong translate="no">${esc(nombreCompleto(r))}</strong></span><span class="eq-age">${anos ?? ''}</span>`;
+      return href(r)
+        ? `<div class="tr-row tr-row--team tr-row--link tr-row--stretched eq-roster-row" ${ordenAttr(r)}><a class="tr-row__cover" href="${attr(href(r))}" aria-label="${attr(etiquetaCorredor(r, anos))}"></a>${cuerpo}</div>`
+        : `<div class="tr-row tr-row--team eq-roster-row" ${ordenAttr(r)}>${cuerpo}</div>`;
     };
     // Celda de móvil, con la edad o, en el orden por ránking, el puesto UCI (css/equipos.css): la foto va a 40 px, así que lleva la de 256 (se sube junto a la miniatura, con la misma clave).
     const celda = r => {
       const anos = edad(r.birthDate);
-      const foto = r.photoThumbUrl?.replace(/-64\.webp$/, '-256.webp');
-      const cuerpo = `${avatar(r, c, 'md', foto)}<span class="eq-tile__body"><span class="eq-tile__top">${bandera(r.nationality)}<span class="eq-tile__first" translate="no">${esc(r.firstName || '')}</span><span class="eq-age">${anos ?? ''}</span><span class="eq-tile__rank">${posTxt(r.uciRank, null, femenina)}</span></span><strong class="eq-tile__last" translate="no">${esc(r.lastName || '')}</strong></span>`;
+      const foto = r.photoThumbUrl?.replace(/-64\.webp$/, '-256.webp') || r.photoThumbUrl || null;
+      const cuerpo = `${avatarPlantilla(r, 'md', foto)}<span class="eq-tile__body"><span class="eq-tile__top">${bandera(r.nationality)}<span class="eq-tile__first" translate="no">${esc(r.firstName || '')}</span><span class="eq-age">${anos ?? ''}</span><span class="eq-tile__rank">${posTxt(r.uciRank, null, femenina)}</span></span><strong class="eq-tile__last" translate="no">${esc(r.lastName || '')}</strong></span>`;
       return href(r)
-        ? `<a class="eq-tile" href="${attr(href(r))}" aria-label="${attr([nombreCompleto(r), anos != null && T.edadLarga(anos), r.uciRank != null && T.rankingLargo(ord(r.uciRank, femenina))].filter(Boolean).join(', '))}" ${ordenAttr(r)}>${cuerpo}</a>`
+        ? `<div class="eq-tile eq-tile--link" ${ordenAttr(r)}><a class="tr-row__cover" href="${attr(href(r))}" aria-label="${attr(etiquetaCorredor(r, anos))}"></a>${cuerpo}</div>`
         : `<div class="eq-tile" ${ordenAttr(r)}>${cuerpo}</div>`;
     };
+    const modalesPlantilla = plantilla.filter(r => modalFotoUrl(r)).map(r => {
+      const nombre = nombreCompleto(r);
+      return `<template id="${attr(modalId(r))}"><span class="eq-card__name">${bandera(r.nationality, false, regionName(r.nationality) || '')} <span translate="no">${esc(nombre)}</span></span>${factsFilasCorredor(r, equipo)}</template>`;
+    }).join('');
     const proximas = item.proximas;
     const hayAlineaciones = proximas.some(x => Array.isArray(x.riders) && x.riders.length > 0);
     const disputadas = ANIOS.flatMap(anio => (item.disputadas[anio] || []).map(x => ({ ...x, anio })));
@@ -466,7 +539,7 @@ ${proximas.length ? `<section class="eq-list"><div class="tr-section-head"><h2 c
 ${lineas(proximas, (x, o) => teamRaceLine(x, o, { femenina, coloresEquipo: c, hayAlineaciones }), 10)}${proximas.length > 10 ? masBtn(T.verTodas) : ''}</section>\n` : ''}${bloqueVictorias(item.victorias, { femenina, conCorredor: true })}<section class="eq-list"><div class="tr-section-head"><h2 class="tr-section-title">${esc(T.disputadas)}</h2></div>
 ${disputadas.length ? `${lineas(disputadas, (x, o) => teamResultLine(x, o, femenina), 16, { anios: true })}${disputadas.length > 16 ? masBtn(T.verTodas) : ''}` : vacio(T.sinDisputadas)}</section>
 </div>
-</div></div>`;
+</div>${modalesPlantilla ? `<div class="eq-roster-modals" hidden>${modalesPlantilla}</div>` : ''}</div>`;
     const url = equipoUrl(equipo.slug);
     const division = divisionName(equipo);
     // Equipos femeninos con el mismo nombre que el masculino (Movistar Team, Lidl-Trek…):
@@ -486,6 +559,7 @@ ${disputadas.length ? `${lineas(disputadas, (x, o) => teamResultLine(x, o, femen
       slug: `equipo/${equipo.slug}`, url, otra: teamPathFromSlug(equipo.slug, !en), html, titulo: equipo.name, clase: 'eq-team', fondo: c,
       campos: { titulo: T.equipoTitulo(nombreSeo, SEASON), descripcion: T.equipoDescripcion(nombreSeo, division, SEASON, n), ld },
       volver: { url: portadaUrl, etiqueta: T.volverEquipos },
+      preloadImagen: equipo.jerseyUrl || null,
     });
   }
 
@@ -508,6 +582,26 @@ ${disputadas.length ? `${lineas(disputadas, (x, o) => teamResultLine(x, o, femen
   }
 
   const ICONO_DESPLEGAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  function factsFilasCorredor(r, equipo) {
+    const anos = edad(r.birthDate);
+    const altura = r.heightCm ? `${(r.heightCm / 100).toFixed(2).replace('.', decimal)} m` : '';
+    const peso = r.weightKg ? `${Math.round(r.weightKg)} kg` : '';
+    // Sin repetir la bandera del nombre: con otro país de nacimiento, su bandera delante de la ciudad.
+    const otroPais = r.birthPlaceCountry && String(r.birthPlaceCountry).toUpperCase() !== String(r.nationality || '').toUpperCase();
+    const lugar = r.birthPlace ? (otroPais ? `<span class="eq-place">${bandera(r.birthPlaceCountry)}<span>${esc(r.birthPlace)}</span></span>` : esc(r.birthPlace)) : '';
+    const url = equipoUrl(equipo.slug);
+    const cuadro = marcaEquipo(equipo, 'md');
+    const nacTexto = r.birthDate ? (anos != null ? `${fechaCorta(r.birthDate)} (${T.edadLarga(anos)})` : fechaCorta(r.birthDate)) : '';
+    const filas = [
+      [T.equipo, `<a class="eq-team-link" href="${attr(url)}">${cuadro}<strong translate="no">${esc(equipo.name)}</strong></a>`],
+      nacTexto && [T.nacimiento, nacTexto],
+      lugar && [T.lugar, lugar],
+      altura && [T.altura, `<strong>${altura}</strong>`],
+      peso && [T.peso, `<strong>${peso}</strong>`],
+    ].filter(Boolean);
+    return `<dl class="eq-facts">${filas.map(([k, v]) => `<div class="eq-facts__row"><dt>${Array.isArray(k) ? `${esc(k[0])}<span class="sr-only">${esc(k[1])}</span>` : esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  }
+
   function fichaCorredor(r, equipo, c, trayectoria, switchHtml = '') {
     const anos = edad(r.birthDate);
     const altura = r.heightCm ? `${(r.heightCm / 100).toFixed(2).replace('.', decimal)} m` : '';
@@ -517,13 +611,6 @@ ${disputadas.length ? `${lineas(disputadas, (x, o) => teamResultLine(x, o, femen
     const lugar = r.birthPlace ? (otroPais ? `<span class="eq-place">${bandera(r.birthPlaceCountry)}<span>${esc(r.birthPlace)}</span></span>` : esc(r.birthPlace)) : '';
     const url = equipoUrl(equipo.slug);
     const cuadro = marcaEquipo(equipo, 'md');
-    const filas = [
-      [T.equipo, `<a class="eq-team-link" href="${attr(url)}">${cuadro}<strong translate="no">${esc(equipo.name)}</strong></a>`],
-      r.birthDate && [T.nacimiento, `${fechaCorta(r.birthDate)} (${T.edadLarga(anos)})`],
-      lugar && [T.lugar, lugar],
-      altura && [T.altura, `<strong>${altura}</strong>`],
-      peso && [T.peso, `<strong>${peso}</strong>`],
-    ].filter(Boolean);
     // Cabecera compacta móvil neutra (lámina 03): equipo con maillot 20 px; edad | altura | peso | lugar; Trayectoria ⌄.
     const sepCompacto = '<span class="sep eq-card__sep" aria-hidden="true">·</span>';
     const linea = trozos => {
@@ -541,9 +628,9 @@ ${disputadas.length ? `${lineas(disputadas, (x, o) => teamResultLine(x, o, femen
     const conColor = Boolean(c && c.background && c.background !== 'var(--bg-card)');
     const estiloCard = conColor ? ` style="--eq-bg:${attr(c.background)};--eq-fg:${attr(c.text)}"` : '';
     return `<section class="eq-card${conColor ? ' eq-card--colored' : ''}"${estiloCard} aria-label="${attr(r.gender === 'female' ? T.datosCorredora : T.datosCorredor)}">
-<div class="eq-card__head">${avatar(r, c, 'lg', r.photoUrl || r.photoThumbUrl)}
+<div class="eq-card__head">${avatarGrande(r, c)}
 <div class="eq-card__id"><h1 class="eq-card__name">${bandera(r.nationality, false, regionName(r.nationality) || '')} <span translate="no">${esc(nombreCompleto(r))}</span></h1>${switchHtml}${compacta}</div></div>
-<dl class="eq-facts">${filas.map(([k, v]) => `<div class="eq-facts__row"><dt>${Array.isArray(k) ? `${esc(k[0])}<span class="sr-only">${esc(k[1])}</span>` : esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>${listaTrayectoria(trayectoria, r.gender === 'female')}
+${factsFilasCorredor(r, equipo)}${listaTrayectoria(trayectoria, r.gender === 'female')}
 </section>`;
   }
 
@@ -551,6 +638,10 @@ ${disputadas.length ? `${lineas(disputadas, (x, o) => teamResultLine(x, o, femen
   function tablaResultados(items, max, contexto, { anios = false, todos = items } = {}) {
     const { designs, gender, riderId } = contexto;
     const female = gender === 'female';
+    const conPuntos = items.some(x =>
+      num(x.uciPoints) !== ''
+      || (x.classifications || []).some(cl => num(cl.uciPoints) !== '')
+      || (x.stages || []).some(st => num(st.uciPoints) !== ''));
     let anio = null;
     let uid = 0;
     // Solo maillots de líder: los de campeón (nacional, mundial, europeo) no se repiten en cada resultado.
@@ -558,7 +649,7 @@ ${disputadas.length ? `${lineas(disputadas, (x, o) => teamResultLine(x, o, femen
     const cuerpos = items.map((x, at) => {
       const oculto = at >= max ? ' hidden' : '';
       const cabAnio = anios && x.anio !== anio
-        ? `<tbody class="eq-res__year"${oculto}><tr><td colspan="5"><span class="eq-res__year-n">${(anio = x.anio)}</span>${resumen(todos.filter(y => y.anio === x.anio))}</td></tr></tbody>`
+        ? `<tbody class="eq-res__year"${oculto}><tr><td colspan="${conPuntos ? 5 : 4}"><span class="eq-res__year-n">${(anio = x.anio)}</span>${resumen(todos.filter(y => y.anio === x.anio))}</td></tr></tbody>`
         : '';
       const vuelta = x.raceFormat === 'stage_race';
       const k = `r${uid++}-`;
@@ -567,18 +658,19 @@ ${disputadas.length ? `${lineas(disputadas, (x, o) => teamResultLine(x, o, femen
       const irmDeEtapa = vuelta && x.rank == null && (x.irmStageNumber != null || (x.stages || []).some(st => st.irm && st.irm === x.irm));
       const raceIrm = irmDeEtapa ? null : x.irm;
       const sinPuestoVuelta = vuelta && x.rank == null && !raceIrm;
-      const nombre = `<span class="eq-res__race-cell">${logoMini(x)}${banderaCarrera(x)}${enlace(final, esc(nombreCarrera(x, female)))}${vuelta ? '' : crono(x.timeTrial)}${x.irm ? '' : maillot(x.jersey, k)}</span>`;
+      const nombreTxt = nombreCarrera(x, female);
+      const nombre = `<span class="eq-res__race-cell">${logoMini(x)}${banderaCarrera(x)}${enlace(final, esc(nombreTxt))}${vuelta ? '' : crono(x.timeTrial, nombreTxt)}${x.irm ? '' : maillot(x.jersey, k)}</span>`;
       const tituloPos = posTitulo(raceIrm, female);
       const raceWin = x.rank === 1 && !raceIrm;
       const cab = `<tr class="eq-res__race${vuelta ? ' eq-res__race--stage' : ''}${final ? ' is-link' : ''}${raceWin ? ' is-win' : ''}"${final ? ` data-href="${attr(final)}"` : ''}><td class="eq-res__date">${rango(x.startDate, x.endDate)}</td>`
         + `<td class="eq-res__pos${posCls(x.rank, raceIrm)}">${sinPuestoVuelta ? '' : enlace(final, posTxt(x.rank, raceIrm, female), '', tituloPos)}</td><td class="eq-res__name">${nombre}</td>`
-        + `<td class="eq-res__cat">${badge(x, female)}</td><td class="eq-res__num eq-res__pts">${num(x.uciPoints)}</td></tr>`;
+        + `<td class="eq-res__cat">${badge(x, female)}</td>${conPuntos ? `<td class="eq-res__num eq-res__pts">${num(x.uciPoints)}</td>` : ''}</tr>`;
       const clases = (x.classifications || []).filter(cl => T.clases[cl.classKind] && (cl.rank != null || cl.irm));
       const subClases = clases.map((cl, j) => {
         const url = resultados(x, null, '', cl.classKind);
         const clWin = cl.rank === 1 && !cl.irm;
         return `<tr class="eq-res__sub eq-res__sub--clasif${url ? ' is-link' : ''}${clWin ? ' is-win' : ''}"${url ? ` data-href="${attr(url)}"` : ''}><td class="eq-res__date"></td><td class="eq-res__pos${posCls(cl.rank, cl.irm)}">${enlace(url, posTxt(cl.rank, cl.irm, female), '', posTitulo(cl.irm, female))}</td>`
-          + `<td class="eq-res__name"><span class="eq-res__sub-cell"><span class="eq-res__sub-body"><span class="eq-res__sub-top">${enlace(url, esc(T.clases[cl.classKind]))}${cl.irm ? '' : maillot(cl.jersey, `${k}c${j}-`)}</span></span></span></td><td class="eq-res__cat"></td><td class="eq-res__num eq-res__pts">${num(cl.uciPoints)}</td></tr>`;
+          + `<td class="eq-res__name"><span class="eq-res__sub-cell"><span class="eq-res__sub-body"><span class="eq-res__sub-top">${enlace(url, esc(T.clases[cl.classKind]))}${cl.irm ? '' : maillot(cl.jersey, `${k}c${j}-`)}</span></span></span></td><td class="eq-res__cat"></td>${conPuntos ? `<td class="eq-res__num eq-res__pts">${num(cl.uciPoints)}</td>` : ''}</tr>`;
       }).join('');
       // Dobles sectores: mismo número de etapa, sufijo a/b por fecha.
       const etapas = vuelta ? x.stages || [] : [];
@@ -606,11 +698,11 @@ ${disputadas.length ? `${lineas(disputadas, (x, o) => teamResultLine(x, o, femen
         const stWin = st.rank === 1 && !st.irm;
         return `<tr class="eq-res__sub${urlEtapa ? ' is-link' : ''}${stWin ? ' is-win' : ''}"${urlEtapa ? ` data-href="${attr(urlEtapa)}"` : ''}><td class="eq-res__date">${st.stageDate ? fecha(st.stageDate) : ''}</td><td class="eq-res__pos${posCls(st.rank, st.irm)}">${enlace(urlEtapa, posTxt(st.rank, st.irm, female), '', posTitulo(st.irm, female))}</td>`
           + `<td class="eq-res__name"><span class="eq-res__sub-cell"><span class="eq-res__sub-body"><span class="eq-res__sub-top">${enlace(urlEtapa, esc(etiqueta))}${crono(st.timeTrial)}${topJersey}</span>${recorrido ? `<span class="eq-res__route"><span class="sep" aria-hidden="true">·</span>${esc(recorrido)}</span>` : ''}</span>${gcBadge}</span></td>`
-          + `<td class="eq-res__cat"></td><td class="eq-res__num eq-res__pts"${desglose}>${num(st.uciPoints)}</td></tr>`;
+          + `<td class="eq-res__cat"></td>${conPuntos ? `<td class="eq-res__num eq-res__pts"${desglose}>${num(st.uciPoints)}</td>` : ''}</tr>`;
       }).join('');
       return `${cabAnio}<tbody${oculto}>${cab}${subClases}${subEtapas}</tbody>`;
     }).join('');
-    return `<div class="eq-res-wrap"><table class="eq-res"><thead><tr><th scope="col" class="eq-res__date">${esc(T.fecha)}</th><th scope="col" class="eq-res__pos" abbr="${attr(T.posLargo)}">${esc(T.pos)}</th><th scope="col" class="eq-res__name">${esc(T.carrera)}</th><th scope="col" class="eq-res__cat" abbr="${attr(T.catLargo)}">${esc(T.cat)}</th><th scope="col" class="eq-res__num eq-res__pts" abbr="${attr(T.uciLargo)}">${esc(T.uci)}</th></tr></thead>${cuerpos}</table></div>`;
+    return `<div class="eq-res-wrap"><table class="eq-res"><thead><tr><th scope="col" class="eq-res__date">${esc(T.fecha)}</th><th scope="col" class="eq-res__pos" abbr="${attr(T.posLargo)}">${esc(T.pos)}</th><th scope="col" class="eq-res__name">${esc(T.carrera)}</th><th scope="col" class="eq-res__cat" abbr="${attr(T.catLargo)}">${esc(T.cat)}</th>${conPuntos ? `<th scope="col" class="eq-res__num eq-res__pts" abbr="${attr(T.uciLargo)}">${esc(T.uci)}</th>` : ''}</tr></thead>${cuerpos}</table></div>`;
   }
   const dias = v => v.reduce((n, x) => n + (Number(x.raceDays) || 0), 0);
   const puntos = v => v.reduce((n, x) => n + (Number(x.totalUciPoints) || 0), 0);
@@ -633,19 +725,26 @@ ${disputadas.length ? `${lineas(disputadas, (x, o) => teamResultLine(x, o, femen
     }, 0);
   };
   function resumen(v, extra = '') {
-    return `<span class="eq-years-sum"${extra}><strong>${esc(T.dias(dias(v)))}</strong>${SEP}<strong>${esc(T.puntos(miles(puntos(v))))}</strong></span>`;
+    const pts = Math.round(puntos(v));
+    const partes = [`<strong>${esc(T.dias(dias(v)))}</strong>`];
+    if (pts > 0) partes.push(`<strong>${esc(T.puntos(miles(pts)))}</strong>`);
+    return `<span class="eq-years-sum"${extra}>${partes.join(SEP)}</span>`;
   }
   function tarjetaTemporada(anio, metricas) {
+    if (!metricas.length) return '';
     const cols = metricas.map(([valor, etiqueta]) =>
       `<div class="eq-kpi"><div class="eq-kpi__val">${esc(valor)}</div><div class="eq-kpi__lbl">${esc(etiqueta)}</div></div>`
     ).join('');
     return `<div class="eq-season-block"><h2 class="tr-section-title">${esc(T.temporadaDe(anio))}</h2><div class="eq-season-card">${cols}</div></div>`;
   }
-  const metricasRuta = v => [
-    [String(dias(v)), T.diasCorto],
-    [miles(puntos(v)), T.puntosUciCorto],
-    [String(victoriasAnio(v)), T.victoriasLbl],
-  ];
+  const metricasRuta = v => {
+    const pts = Math.round(puntos(v));
+    const vic = victoriasAnio(v);
+    const cols = [[String(dias(v)), T.diasCorto]];
+    if (pts > 0) cols.push([miles(pts), T.puntosUciCorto]);
+    if (vic > 0) cols.push([String(vic), T.victoriasLbl(vic)]);
+    return cols;
+  };
 
   function bloqueResultados(porAnio, contexto, max = 12) {
     const items = ANIOS.flatMap(anio => (porAnio[anio] || []).map(x => ({ ...x, anio })));
@@ -727,7 +826,7 @@ ${proximas.length ? `<section class="eq-list"><div class="tr-section-head"><h2 c
   }
 
   // ── Corredor de ciclocross ───────────────────────────────────────
-  function fichaCorredorCx(r, switchHtml = '') {
+  function fichaCorredorCx(r, switchHtml = '', isDual = false) {
     const exacto = r.birthDate && r.birthDatePrecision !== 'year';
     const anos = exacto ? edad(r.birthDate) : null;
     const nacTexto = r.birthDate
@@ -761,11 +860,9 @@ ${proximas.length ? `<section class="eq-list"><div class="tr-section-head"><h2 c
     ];
     const compacta = `<div class="eq-card__compact">${linea([r.teamName && `<span class="eq-card__shrink"><span class="eq-card__team">${franjasCx}<strong translate="no">${esc(r.teamName)}</strong></span></span>`])}`
       + `${linea(metaCompacta)}</div>`;
-    const fotoSrc = r.photoUrl || r.photoThumbUrl;
-    const avatarHtml = fotoSrc
-      ? `<img class="eq-avatar eq-avatar--lg" src="${attr(fotoSrc)}" alt="" loading="lazy" decoding="async" data-ini="${attr(iniciales(r))}">`
-      : `<span class="eq-avatar eq-avatar--lg eq-avatar--ini" aria-hidden="true">${esc(iniciales(r))}</span>`;
-    return `<section class="eq-card eq-card--cx" aria-label="${attr(r.gender === 'female' ? T.datosCorredora : T.datosCorredor)}">
+    const avatarHtml = avatarGrande(r, null);
+    const cxCardCls = isDual ? 'eq-card eq-card--cx eq-card--cx-dual' : 'eq-card eq-card--cx eq-card--cx-only';
+    return `<section class="${cxCardCls}" aria-label="${attr(r.gender === 'female' ? T.datosCorredora : T.datosCorredor)}">
 <div class="eq-card__head">${avatarHtml}
 <div class="eq-card__id"><h1 class="eq-card__name">${bandera(r.nationality, false, regionName(r.nationality) || '')} <span translate="no">${esc(nombreCompleto(r))}</span></h1>${switchHtml}${compacta}</div></div>
 <dl class="eq-facts">${filas.map(([k, v]) => `<div class="eq-facts__row"><dt>${Array.isArray(k) ? `${esc(k[0])}<span class="sr-only">${esc(k[1])}</span>` : esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -831,11 +928,10 @@ ${proximas.length ? `<section class="eq-list"><div class="tr-section-head"><h2 c
     const disputadas = items.filter(x => x.irm !== 'DNS').length;
     const victorias = items.filter(x => x.rank === 1 && !x.irm).length;
     const podios = items.filter(x => x.rank != null && x.rank <= 3 && !x.irm).length;
-    const temporadaHtml = tarjetaTemporada(seasonKey, [
-      [String(disputadas), T.carrerasCxLbl],
-      [String(podios), T.podiosCxLbl],
-      [String(victorias), T.victoriasLbl],
-    ]);
+    const metricasCx = [[String(disputadas), T.carrerasCxLbl]];
+    if (podios > 0) metricasCx.push([String(podios), T.podiosCxLbl(podios)]);
+    if (victorias > 0) metricasCx.push([String(victorias), T.victoriasLbl(victorias)]);
+    const temporadaHtml = tarjetaTemporada(seasonKey, metricasCx);
     const cuerpos = items.map((x, at) => {
       const oculto = at >= max ? ' hidden' : '';
       const url = cxRacePageUrl({ slug: x.slug, slugEn: x.slugEn }, lang, 'results', x.category);
@@ -871,7 +967,7 @@ ${proximas.length ? `<section class="eq-list"><div class="tr-section-head"><h2 c
     const switchCard = dualRoadId ? conmutadorDisciplina({ activa: 'cx', cxId: ficha.id, roadId: dualRoadId, card: true }) : '';
     const switchTop = dualRoadId ? conmutadorDisciplina({ activa: 'cx', cxId: ficha.id, roadId: dualRoadId, topbar: true }) : '';
     const html = `<div class="eq-rider">
-<div class="eq-rider__side">${fichaCorredorCx(ficha, switchCard)}</div>
+<div class="eq-rider__side">${fichaCorredorCx(ficha, switchCard, Boolean(dualRoadId))}</div>
 <div class="eq-rider__main">
 ${bloqueGeneralesCx(item.generales || [], seasonKey, femenina)}${bloqueProximasCx(item.proximas || [])}${bloqueResultadosCx(item.resultados || [], seasonKey, femenina)}
 </div>

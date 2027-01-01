@@ -3,6 +3,7 @@ package app.calendariociclismo.android.ui.stage
 import app.calendariociclismo.android.ui.components.CompetitionLinkAction
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCLayout
+import app.calendariociclismo.android.ui.theme.brandSoft
 import app.calendariociclismo.android.ui.components.MetaText
 import app.calendariociclismo.android.data.model.RaceDayVideo
 import app.calendariociclismo.android.util.RaceWeatherDisplay
@@ -125,6 +126,7 @@ import app.calendariociclismo.android.ui.components.MarkdownText
 import app.calendariociclismo.android.ui.components.RaceLogo
 import app.calendariociclismo.android.ui.components.RouteLoadingView
 import app.calendariociclismo.android.ui.components.StageTypeText
+import app.calendariociclismo.android.ui.components.isRedundantTimeTrialType
 import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
 import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
 import app.calendariociclismo.android.ui.components.TVBadge
@@ -1263,7 +1265,8 @@ internal fun StageInfoBlock(
     // Tipo, distancia y desnivel en una sola fila, separados por filetes como
     // en iOS. Si el tipo es muy largo se parte en dos líneas dentro de su
     // hueco; la distancia y el desnivel no se comprimen.
-    val showType = !rd.isRestDay && !rd.isCancelledDay && !rd.primaryType.isNullOrBlank()
+    val showType = !rd.isRestDay && !rd.isCancelledDay && !rd.primaryType.isNullOrBlank() &&
+        !isRedundantTimeTrialType(rd.primaryType, rd.secondaryType, race?.localizedName)
     val hasFigures = rd.distanceFormatted != null || rd.elevationGainFormatted != null
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1275,6 +1278,7 @@ internal fun StageInfoBlock(
                 secondaryType = rd.secondaryType,
                 countryCode = race?.countryCode,
                 modifier = Modifier.weight(1f, fill = false),
+                raceName = race?.localizedName,
             )
         }
         if (showType && hasFigures) {
@@ -1888,19 +1892,23 @@ private fun TimeBlock(time: String, day: String?, label: String, modifier: Modif
 /** Ancho de la columna lateral de Puntos clave en pantallas anchas (330 px en la web). */
 internal val StageSideColumnWidth = 330.dp
 
-/** Filas de Puntos clave: lista completa, resumida y pie de cada cima. */
+/** Filas de Puntos clave: lista completa, resumida, cuadros de Perfil, pie de cada cima y sectores. */
 internal class KeyPointsData(
     val all: List<GuideRow>,
     val initial: List<GuideRow>,
+    val wideRows: List<GuideRow>,
     val passageTimes: Boolean,
     val footBySummitKm: Map<Double, Double>,
+    val sectorLengthByKm: Map<Double, Double>,
 )
 
 /**
  * Filas de Puntos clave, como `js/stage/profile.js`: sin la salida; la lista
  * resumida va sin pies de puerto (si solo hay poblaciones, todas menos los
  * pies; si no, las filas relevantes sin pies ni poblaciones, las seis
- * últimas). Los pies aparecen solo con «Ver todos».
+ * últimas). Los pies aparecen solo con «Ver todos». En la vista Perfil
+ * (`wideRows`), se muestran de entrada todos los puntos reales sin recorte ni
+ * pies de puerto.
  */
 internal fun keyPointsFor(rd: RaceDay): KeyPointsData? {
     if (rd.isCancelledDay) return null
@@ -1921,8 +1929,9 @@ internal fun keyPointsFor(rd: RaceDay): KeyPointsData? {
     val onlyTowns = keyRows.any { it.type == "town" } &&
         keyRows.all { it.type == "town" || it.type == "finish" }
     val relevant = keyRows.filter { it.type != "climb_foot" && it.type != "town" }
+    val wideRows = if (onlyTowns) keyRows.filter { it.type != "climb_foot" } else relevant
     val initial = when {
-        onlyTowns -> keyRows.filter { it.type != "climb_foot" }
+        onlyTowns -> wideRows
         relevant.size > 6 -> relevant.takeLast(6)
         else -> relevant
     }
@@ -1931,7 +1940,12 @@ internal fun keyPointsFor(rd: RaceDay): KeyPointsData? {
         val foot = s.startKm ?: return@mapNotNull null
         if (foot < km) km to foot else null
     }.toMap()
-    return KeyPointsData(keyRows, initial, SimplifiedGuide.hasGuide(guide), footBySummitKm)
+    val sectorLengthByKm = waypoints.mapNotNull { w ->
+        val km = w.km ?: return@mapNotNull null
+        val len = w.lengthKm ?: return@mapNotNull null
+        if ((w.type == "cobblestone" || w.type == "sterrato") && len > 0.0) km to len else null
+    }.toMap()
+    return KeyPointsData(keyRows, initial, wideRows, SimplifiedGuide.hasGuide(guide), footBySummitKm, sectorLengthByKm)
 }
 
 @Composable
@@ -2014,12 +2028,14 @@ internal fun KeyPointsPanel(
     }
 }
 
-/** Columna de distancia a meta de Puntos clave (4,75 em a 14 px en la web). */
-private val KeyPointKmWidth = 64.dp
+/** Columna de distancia a meta de Puntos clave (`5,25 em` a 14 px en la web). */
+private val KeyPointKmWidth = 72.dp
 
 @Composable
 private fun keyPointKmText(row: GuideRow): String =
-    row.kmToGo?.let { "${ProfileSegment.formatKm(maxOf(0.0, it))} km" }.orEmpty()
+    row.kmToGo?.let { km ->
+        if (km <= 0.05) "0 km" else "-${ProfileSegment.formatKm(maxOf(0.0, km))} km"
+    }.orEmpty()
 
 @Composable
 private fun KeyPointRow(
@@ -2035,7 +2051,7 @@ private fun KeyPointRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (marked) Modifier.background(neutralFill) else Modifier)
+            .then(if (marked) Modifier.background(MaterialTheme.colorScheme.brandSoft) else Modifier)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .semantics { selected = marked }
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -2098,7 +2114,7 @@ private fun KeyPointFootRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (marked) Modifier.background(neutralFill) else Modifier)
+            .then(if (marked) Modifier.background(MaterialTheme.colorScheme.brandSoft) else Modifier)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .semantics { selected = marked }
             .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -2123,11 +2139,17 @@ private fun KeyPointFootRow(
 }
 
 @Composable
-private fun keyRowLabel(row: GuideRow, finishLabel: String?): String {
+internal fun keyRowLabel(
+    row: GuideRow,
+    finishLabel: String?,
+    omitSecondaryFinish: Boolean = false,
+): String {
     val primary = if (row.type == "finish") {
         finishLabel ?: guideTypeLabel(row.type, row.label)
     } else guideTypeLabel(row.type, row.label)
-    val secondary = row.secondaryType?.let { guideTypeLabel(it, row.secondaryLabel) }
+    val secondary = row.secondaryType
+        ?.takeUnless { omitSecondaryFinish && it == "finish" }
+        ?.let { guideTypeLabel(it, row.secondaryLabel) }
     return secondary?.takeIf { it != primary }?.let { "$primary · $it" } ?: primary
 }
 
@@ -2174,7 +2196,7 @@ private fun ICalChip(onClick: () -> Unit) {
  * como `mountStageProfile` (`js/stage/profile.js`): desnivel positivo, punto
  * más alto y punto más bajo, omitiendo los ausentes.
  */
-private fun profileSummaryRows(rd: RaceDay): List<Pair<String, String>> {
+internal fun profileSummaryRows(rd: RaceDay): List<Pair<String, String>> {
     if (rd.isCancelledDay) return emptyList()
     val profile = rd.elevationProfile ?: return emptyList()
     fun meters(value: Int, sign: String): String {

@@ -286,15 +286,15 @@ extension SupabaseService: CxRemote {
         let states: [CxStandingState]
         let tournamentRaces: [CxRaceRef]?
         if let tournamentId = race.tournamentId {
-            let filters = ["tournamentId": tournamentId, "seasonKey": race.seasonKey]
-            async let statesReq = cxRows(CxStandingState.self, table: "cx_standings_state", filters: filters, orderColumn: "category")
-            async let rowsReq = cxRows(CxStanding.self, table: "cx_tournament_standings", filters: filters)
+            let filters = ["tournamentId": tournamentId, "raceId": id]
+            async let snapshotsReq = cxRows(CxRaceStandingSnapshot.self, table: "cx_race_standings", filters: filters, orderColumn: "category")
             // Las columnas de ronda solo necesitan nombre y clase: un fallo
             // no impide abrir la ficha. Se piden a la vez y se descartan si
             // el torneo no tiene generales.
             async let racesReq: [CxRaceRef]? = try? await cxTournamentRaces(tournamentId: tournamentId)
-            states = try await statesReq
-            rows = try await rowsReq
+            let snapshots = try await snapshotsReq
+            states = snapshots.map(\.standingState)
+            rows = snapshots.flatMap(\.standings)
             tournamentRaces = rows.isEmpty ? [] : await racesReq
         } else { rows = []; states = []; tournamentRaces = nil }
         let startlist = try await riders

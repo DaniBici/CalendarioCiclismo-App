@@ -220,7 +220,7 @@ function stageCardHtml(rd, { agendaCat, agendaSort, variantes, now }) {
   // emisión. El tipo (solo CRI/CRE: en el resto el perfil ya lo comunica) va
   // como texto tras la etapa.
   const typeHtml = isTimeTrial && !rd.isCancelledDay
-    ? stageTypesHtml(rd.primaryType, rd.secondaryType, race.countryCode) : '';
+    ? stageTypesHtml(rd.primaryType, rd.secondaryType, race.countryCode, name) : '';
   const liveTextUrl = rd._assets?.find(a => a.type === 'live_text')?.url || null;
   const tvOf = (broadcasts, blocked) => (showResults || waiting || rd.isCancelledDay) ? ''
     : tvBadgeHtml(rd.tvStatus, broadcasts, rd.neutralStartTimeUtc, liveTextUrl, blocked, now);

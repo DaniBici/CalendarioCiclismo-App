@@ -2,6 +2,7 @@
 // pestañas de temporada, botones «Ver todas», iniciales si falla una foto y avisos de los maillots.
 import { avisosCorredor, cabeceraFija, volver, vistaDePagina } from './comun.js';
 import { initFlippableJersey } from '../../../js/jersey-flip.js';
+import { initRiderPhotoModal } from '../../../js/rider-photo-modal.js';
 
 cabeceraFija();
 const main = document.querySelector('main[data-clave]');
@@ -67,7 +68,11 @@ main.addEventListener('click', evento => {
     tiles?.classList.add('is-open');
     const primero = tiles?.querySelector('.eq-tile:nth-child(13)');
     plantilla.remove();
-    if (primero) { if (!primero.hasAttribute('href')) primero.tabIndex = -1; primero.focus({ preventScroll: true }); }
+    if (primero) {
+      const enfoque = primero.querySelector('.tr-row__cover') || primero;
+      if (!enfoque.hasAttribute('href')) enfoque.tabIndex = -1;
+      enfoque.focus({ preventScroll: true });
+    }
     return;
   }
   const bloque = caja.previousElementSibling;
@@ -166,7 +171,7 @@ const iniciales = imagen => {
   sustituto.style.background = main.dataset.fondo || '';
   sustituto.style.color = main.dataset.texto || '';
   sustituto.textContent = imagen.dataset.ini || '';
-  imagen.replaceWith(sustituto);
+  (imagen.closest('.eq-avatar-btn') || imagen).replaceWith(sustituto);
 };
 for (const imagen of main.querySelectorAll('img.eq-avatar[data-ini]')) {
   if (imagen.complete && imagen.naturalWidth === 0 && imagen.getAttribute('src')) iniciales(imagen);
@@ -175,6 +180,8 @@ for (const imagen of main.querySelectorAll('img.eq-avatar[data-ini]')) {
 
 // Giro del maillot del equipo (frente ↔ espalda) en la cabecera de la ficha de equipo.
 initFlippableJersey(main);
+// Visor ampliado del retrato de corredor (Ruta y CX).
+initRiderPhotoModal(main);
 
 avisosCorredor(main, '.cc-jersey-mark, .rider-mark');
 vistaDePagina();

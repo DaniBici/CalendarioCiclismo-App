@@ -16,6 +16,16 @@ private func flexibleDouble<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key:
 
 /// Equipo de la temporada (`season_teams`) con sus colores de cabecera.
 struct TeamsTeam: Decodable, Hashable, Identifiable, Sendable {
+    enum SocialKind: String, CaseIterable, Hashable, Sendable {
+        case website, instagram, x, tiktok
+    }
+
+    struct SocialLink: Identifiable, Hashable, Sendable {
+        let kind: SocialKind
+        let url: URL
+        var id: String { kind.rawValue }
+    }
+
     let id: String
     let nombre: String
     let fondo: String?
@@ -32,11 +42,31 @@ struct TeamsTeam: Decodable, Hashable, Identifiable, Sendable {
     let badgeInnerCircle: String?
     /// URL pública en R2 de la ilustración frontal del maillot (1024 px); nil sin maillot.
     let jerseyUrl: String?
+    let websiteUrl: String?
+    let instagramUrl: String?
+    let xUrl: String?
+    let tiktokUrl: String?
 
     private enum CodingKeys: String, CodingKey {
         case id = "teamId", nombre = "name", fondo = "headerBg", texto = "headerText"
         case div = "category", gender, pais = "countryCode", riderCount
         case badgeTorsoSides, badgeTorsoCenter, badgeShorts, badgeInnerCircle, jerseyUrl
+        case websiteUrl, instagramUrl, xUrl, tiktokUrl
+    }
+
+    var socialLinks: [SocialLink] {
+        let raw: [(SocialKind, String?)] = [
+            (.website, websiteUrl),
+            (.instagram, instagramUrl),
+            (.x, xUrl),
+            (.tiktok, tiktokUrl),
+        ]
+        return raw.compactMap { kind, value in
+            guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  trimmed.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil,
+                  let url = URL(string: trimmed) else { return nil }
+            return SocialLink(kind: kind, url: url)
+        }
     }
 
     var isFemale: Bool {

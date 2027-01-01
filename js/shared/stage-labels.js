@@ -39,12 +39,33 @@ function typeText(type) {
 }
 
 /**
+ * True cuando el nombre de la carrera ya indica CRI/ITT (o CRE/TTT), de modo
+ * que repetir el rótulo de tipo resulta redundante (p. ej. Campeonatos CRI).
+ * Conserva «Cronoescalada» / «Uphill TT» porque aporta información distinta.
+ * @param {string|null|undefined} primary
+ * @param {string|null} [secondary]
+ * @param {string|null} [raceName]
+ */
+export function isRedundantTimeTrialType(primary, secondary, raceName) {
+  if (!raceName) return false;
+  if (primary === 'itt' && secondary !== 'chrono_climb' && secondary !== 'summit_finish') {
+    return /\b(?:CRI|ITT)\b/i.test(raceName);
+  }
+  if (primary === 'ttt') {
+    return /\b(?:CRE|TTT)\b/i.test(raceName);
+  }
+  return false;
+}
+
+/**
  * Tipo de etapa como texto de color; dos tipos, unidos por el separador.
  * @param {string|null|undefined} primary
  * @param {string|null} [secondary]
  * @param {string|null} [countryCode]
+ * @param {string|null} [raceName]
  */
-export function stageTypesHtml(primary, secondary, countryCode) {
+export function stageTypesHtml(primary, secondary, countryCode, raceName = '') {
+  if (isRedundantTimeTrialType(primary, secondary, raceName)) return '';
   let parts;
   if (primary === 'sterrato' && countryCode?.toUpperCase() === 'FR') parts = [typeText('ribinou')];
   else if (primary === 'flat' && secondary === 'summit_finish') parts = [typeText('monopuerto')];

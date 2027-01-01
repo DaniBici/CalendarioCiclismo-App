@@ -13,14 +13,14 @@ struct TeamDetailView: View {
     @State private var showsAllUpcoming = false
     @State private var expandedUpcomingIds: Set<String> = []
     @State private var showsAllResults = false
-    @State private var resultsTarget: TeamsResultsTarget?
-    @State private var upcomingDestination: TeamsUpcomingDestination?
-    @State private var transfersRoute: TransfersTeamRoute?
     @State private var placeholderItem: PlaceholderModalItem?
     @State private var loadingUpcomingRaceId: String?
+    @State private var jerseyReady = false
+    @State private var activeViewer: ActiveViewer?
     /// Orden elegido de la plantilla (ciclo de tres estados); sin elegir, por
     /// ránking en móvil y de la A a la Z en vistas anchas.
     @State private var rosterOrder: TeamsLogic.RosterOrder?
+    @Environment(\.stackNavigate) private var stackNavigate
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -39,9 +39,9 @@ struct TeamDetailView: View {
 
     var body: some View {
         Group {
-            if let team {
+            if let team, jerseyReady {
                 content(team)
-            } else if store.directory == nil {
+            } else if store.directory == nil || !jerseyReady {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ContentUnavailableView(LocaleService.t("Equipo no disponible", "Team not available"), systemImage: "person.3")
@@ -51,17 +51,23 @@ struct TeamDetailView: View {
         .navigationTitle(team?.nombre ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .ccBackButton()
-        .navigationDestination(item: $resultsTarget) { target in
-            ResultsView(raceId: target.raceId, initialStageNumber: target.stage, initialStageSuffix: target.suffix, initialClassKind: target.classKind)
-        }
-        .navigationDestination(item: $transfersRoute) { route in
-            TransfersTeamView(teamId: route.teamId)
-        }
-        .navigationDestination(item: $upcomingDestination) { destination in
-            TeamsUpcomingDestinationView(destination: destination)
-        }
         .placeholderModal(item: $placeholderItem)
-        .task(id: teamId) { await load() }
+        .fullScreenCover(item: $activeViewer) { viewer in
+            switch viewer {
+            case .jersey(let item):
+                TeamJerseyViewer(item: item)
+            case .riderPhoto(let item):
+                RiderPhotoViewer(item: item)
+            }
+        }
+        .task(id: teamId) {
+            jerseyReady = false
+            await load()
+            if let url = team?.jerseyUrl, !url.isEmpty {
+                await TeamJerseyPreloader.wait(urls: [url])
+            }
+            jerseyReady = true
+        }
         // Se registra con el nombre ya cargado, como Android.
         .task(id: team != nil) {
             guard let team else { return }
@@ -78,7 +84,9 @@ struct TeamDetailView: View {
             )
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    TeamsTeamHeader(team: team, riders: riders.count)
+                    TeamsTeamHeader(team: team, riders: riders.count) {
+                        activeViewer = .jersey(TeamJerseyViewerItem(team: team))
+                    }
                     if isDesktop {
                         // Vista de escritorio (iPad en horizontal), como la web:
                         // plantilla en lista a la izquierda; calendario y pruebas a la derecha.
@@ -135,7 +143,7 @@ struct TeamDetailView: View {
                     },
                     onOpenStartlist: {
                         Haptics.play(.navigation)
-                        upcomingDestination = .startlist(item.race.raceId)
+                        stackNavigate?.push(TeamsUpcomingDestination.startlist(item.race.raceId))
                     }
                 )
             }
@@ -196,17 +204,16 @@ struct TeamDetailView: View {
     private func rosterHeader(_ riders: [TeamsRider], order: TeamsLogic.RosterOrder) -> some View {
         HStack(alignment: .center, spacing: 4) {
             TeamsSectionTitle(LocaleService.t("Plantilla \(String(TeamsLogic.season))", "\(String(TeamsLogic.season)) roster"))
-            Button {
-                Haptics.play(.navigation)
-                transfersRoute = TransfersTeamRoute(teamId: teamId)
-            } label: {
+            NavigationLink(value: TransfersTeamRoute(teamId: teamId)) {
                 Text(LocaleService.t("Altas y bajas", "Ins and outs"))
                     .ccFont(.s12, weight: .semibold)
                     .foregroundStyle(AppTheme.accentText)
                     .fixedSize()
                     .minimumHitArea(CGSize(width: 80, height: 18))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .simultaneousGesture(TapGesture().onEnded { Haptics.play(.navigation) })
             .padding(.top, 24)
             .padding(.bottom, 8)
             if riders.count > 1 { rosterOrderButton(order).padding(.top, 24).padding(.bottom, 8) }
@@ -324,37 +331,51 @@ struct TeamDetailView: View {
 
     /// Miniatura, bandera, nombre y edad (o puesto UCI en modo ránking).
     private func rosterRow(_ rider: TeamsRider, team: TeamsTeam, showsRank: Bool) -> some View {
-        TeamsLink(route: .rider(rider.id)) {
-            HStack(spacing: 8) {
-                RiderFace(rider: rider, team: team, size: 32)
-                if let code = rider.pais {
-                    CountryFlag(countryCode: code, width: TeamsLineMetrics.flag, outlined: true)
-                }
-                Text(rider.nombre)
-                    .ccFont(.s14, weight: .semibold)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if showsRank {
-                    if let rank = rider.uciRank {
-                        Text(TeamsLogic.ordinal(rank, feminine: team.isFemale))
-                            .ccFont(.s12, weight: .semibold)
+        HStack(spacing: 0) {
+            RiderFace(
+                rider: rider,
+                team: team,
+                size: 32,
+                accessibilityLabel: LocaleService.t("Ampliar foto de \(rider.nombre)", "Enlarge photo of \(rider.nombre)"),
+                onTap: { openRiderPhoto(rider, team: team) },
+                onFallbackTap: { stackNavigate?.push(TeamsRoute.rider(rider.id)) }
+            )
+            .padding(.leading, TeamsLineMetrics.inset)
+            .padding(.vertical, 6)
+
+            TeamsLink(route: .rider(rider.id)) {
+                HStack(spacing: 8) {
+                    if let code = rider.pais {
+                        CountryFlag(countryCode: code, width: TeamsLineMetrics.flag, outlined: true)
+                    }
+                    Text(rider.nombre)
+                        .ccFont(.s14, weight: .semibold)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if showsRank {
+                        if let rank = rider.uciRank {
+                            Text(TeamsLogic.ordinal(rank, feminine: team.isFemale))
+                                .ccFont(.s12, weight: .semibold)
+                                .monospacedDigit()
+                                .foregroundStyle(AppTheme.textMuted)
+                        }
+                    } else if let age = rider.edad {
+                        Text(String(age))
+                            .ccFont(.s12)
                             .monospacedDigit()
                             .foregroundStyle(AppTheme.textMuted)
                     }
-                } else if let age = rider.edad {
-                    Text(String(age))
-                        .ccFont(.s12)
-                        .monospacedDigit()
-                        .foregroundStyle(AppTheme.textMuted)
                 }
+                .padding(.leading, 8)
+                .padding(.trailing, TeamsLineMetrics.inset)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, TeamsLineMetrics.inset)
-            .frame(minHeight: 44)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(rosterAccessibilityLabel(rider, showsRank: showsRank))
+            .accessibilityAddTraits(.isButton)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(rosterAccessibilityLabel(rider, showsRank: showsRank))
-        .accessibilityAddTraits(.isButton)
     }
 
     private func rosterAccessibilityLabel(_ rider: TeamsRider, showsRank: Bool) -> String {
@@ -372,7 +393,7 @@ struct TeamDetailView: View {
             let resolved = await TeamsUpcomingDestination.resolve(for: race)
             loadingUpcomingRaceId = nil
             if let destination = resolved.destination {
-                upcomingDestination = destination
+                stackNavigate?.push(destination)
             } else if let placeholder = resolved.placeholder {
                 placeholderItem = placeholder
             }
@@ -383,15 +404,31 @@ struct TeamDetailView: View {
 
     private func open(_ target: TeamsResultsTarget) {
         Haptics.play(.navigation)
-        resultsTarget = target
+        stackNavigate?.push(target)
+    }
+
+    private func openRiderPhoto(_ rider: TeamsRider, team: TeamsTeam) {
+        if let item = RiderPhotoViewerItem(rider: rider, name: rider.nombre, team: team) {
+            activeViewer = .riderPhoto(item)
+        }
     }
 
     /// Celda de móvil: foto, bandera, nombre y edad (o puesto UCI en modo ránking)
     /// arriba y el apellido debajo.
     private func rosterCell(_ rider: TeamsRider, team: TeamsTeam, showsRank: Bool) -> some View {
-        TeamsLink(route: .rider(rider.id)) {
-            HStack(spacing: 7) {
-                RiderFace(rider: rider, team: team, size: 40)
+        HStack(spacing: 0) {
+            RiderFace(
+                rider: rider,
+                team: team,
+                size: 40,
+                accessibilityLabel: LocaleService.t("Ampliar foto de \(rider.nombre)", "Enlarge photo of \(rider.nombre)"),
+                onTap: { openRiderPhoto(rider, team: team) },
+                onFallbackTap: { stackNavigate?.push(TeamsRoute.rider(rider.id)) }
+            )
+            .padding(.leading, 8)
+            .padding(.vertical, 6)
+
+            TeamsLink(route: .rider(rider.id)) {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 5) {
                         if let code = rider.pais {
@@ -419,13 +456,28 @@ struct TeamDetailView: View {
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .padding(.leading, 7)
+                .padding(.trailing, 8)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(rosterAccessibilityLabel(rider, showsRank: showsRank))
+            .accessibilityAddTraits(.isButton)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(rosterAccessibilityLabel(rider, showsRank: showsRank))
-        .accessibilityAddTraits(.isButton)
+    }
+}
+
+private enum ActiveViewer: Identifiable {
+    case jersey(TeamJerseyViewerItem)
+    case riderPhoto(RiderPhotoViewerItem)
+
+    var id: String {
+        switch self {
+        case .jersey(let item): "jersey-\(item.id)"
+        case .riderPhoto(let item): "photo-\(item.id)"
+        }
     }
 }
 
@@ -443,12 +495,15 @@ private struct UpcomingItem: Identifiable {
 struct TeamsTeamHeader: View {
     let team: TeamsTeam
     let riders: Int
+    var onJerseyTap: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var colors: (background: Color, text: Color)? { team.palette }
     private var isRegular: Bool { sizeClass == .regular }
     private var factsFont: AppTheme.TextSize { isRegular ? .s14 : .s12 }
+    private var socialLinks: [TeamsTeam.SocialLink] { team.socialLinks }
+    private var linkTint: Color { colors?.text ?? .primary }
 
     private var detailStyle: AnyShapeStyle {
         colors.map { AnyShapeStyle($0.text) } ?? AnyShapeStyle(AppTheme.textMuted)
@@ -459,59 +514,95 @@ struct TeamsTeamHeader: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if isRegular, let jerseyUrl = team.jerseyUrl, !jerseyUrl.isEmpty {
-                FlippableTeamJersey(
-                    frontUrl: jerseyUrl,
-                    backUrl: team.jerseyBackUrl,
-                    teamName: team.nombre,
-                    height: 74
-                )
-            }
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                if isRegular, let jerseyUrl = team.jerseyUrl, !jerseyUrl.isEmpty {
+                    FlippableTeamJersey(
+                        frontUrl: jerseyUrl,
+                        backUrl: team.jerseyBackUrl,
+                        teamName: team.nombre,
+                        height: 74,
+                        onTap: onJerseyTap
+                    )
+                }
 
-            VStack(alignment: .leading, spacing: isRegular ? 6 : 4) {
-                if typeSize.stacksTeamsRows {
-                    name.fixedSize(horizontal: false, vertical: true)
-                    Group {
-                        if let code = team.pais { country(code) }
-                        season
-                        riderCount
-                    }
-                    .ccFont(factsFont)
-                    .foregroundStyle(detailStyle)
-                } else {
-                    name
-                        .lineLimit(isRegular ? 1 : 2)
-                        .fixedSize(horizontal: false, vertical: !isRegular)
-                    HStack(spacing: 6) {
-                        if let code = team.pais {
-                            country(code)
-                            MetaSeparatorView(color: separatorColor)
+                VStack(alignment: .leading, spacing: isRegular ? 6 : 4) {
+                    if typeSize.stacksTeamsRows {
+                        name.fixedSize(horizontal: false, vertical: true)
+                        Group {
+                            if let code = team.pais { country(code) }
+                            season
+                            riderCount
                         }
-                        season
-                        MetaSeparatorView(color: separatorColor)
-                        riderCount
+                        .ccFont(factsFont)
+                        .foregroundStyle(detailStyle)
+                    } else {
+                        name
+                            .lineLimit(isRegular ? 1 : 2)
+                            .fixedSize(horizontal: false, vertical: !isRegular)
+                        HStack(spacing: 6) {
+                            if let code = team.pais {
+                                country(code)
+                                MetaSeparatorView(color: separatorColor)
+                            }
+                            season
+                            MetaSeparatorView(color: separatorColor)
+                            riderCount
+                        }
+                        .ccFont(factsFont)
+                        .foregroundStyle(detailStyle)
+                        .lineLimit(1)
                     }
-                    .ccFont(factsFont)
-                    .foregroundStyle(detailStyle)
-                    .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, isRegular ? 18 : 14)
+                .padding(.vertical, isRegular ? 14 : 10)
+                .foregroundStyle(colors?.text ?? .primary)
+
+                if isRegular, !socialLinks.isEmpty {
+                    TeamSocialLinksRow(
+                        links: socialLinks,
+                        teamName: team.nombre,
+                        tintColor: linkTint,
+                        circleSize: 36,
+                        hitSize: 36,
+                        iconSize: 16,
+                        spacing: 8
+                    )
+                    .padding(.trailing, 18)
+                }
+
+                if !isRegular, let jerseyUrl = team.jerseyUrl, !jerseyUrl.isEmpty {
+                    FlippableTeamJersey(
+                        frontUrl: jerseyUrl,
+                        backUrl: team.jerseyBackUrl,
+                        teamName: team.nombre,
+                        height: 60,
+                        onTap: onJerseyTap
+                    )
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.horizontal, isRegular ? 18 : 14)
-            .padding(.vertical, isRegular ? 14 : 10)
-            .foregroundStyle(colors?.text ?? .primary)
+            .fixedSize(horizontal: false, vertical: true)
 
-            if !isRegular, let jerseyUrl = team.jerseyUrl, !jerseyUrl.isEmpty {
-                FlippableTeamJersey(
-                    frontUrl: jerseyUrl,
-                    backUrl: team.jerseyBackUrl,
+            if !isRegular, !socialLinks.isEmpty {
+                Rectangle()
+                    .fill(linkTint.opacity(0.15))
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
+                TeamSocialLinksRow(
+                    links: socialLinks,
                     teamName: team.nombre,
-                    height: 60
+                    tintColor: linkTint,
+                    circleSize: 32,
+                    hitSize: 44,
+                    iconSize: 15,
+                    spacing: 0
                 )
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
         .ccCardSurface(fill: colors?.background ?? AppTheme.cardBackground)
     }
 

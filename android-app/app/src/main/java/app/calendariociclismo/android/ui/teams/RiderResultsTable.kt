@@ -47,6 +47,7 @@ import app.calendariociclismo.android.ui.components.CategoryBadge
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.JerseyIcon
 import app.calendariociclismo.android.ui.components.RaceLogo
+import app.calendariociclismo.android.ui.components.isRedundantTimeTrialType
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.theme.scaledByFont
 import app.calendariociclismo.android.ui.theme.stageTypeBadgeColor
@@ -90,6 +91,12 @@ internal fun RiderResultsTable(
     val wide = rememberAdaptiveLayoutInfo().widthClass != AdaptiveWidthClass.Compact
     val stacked = !wide && LocalDensity.current.fontScale >= 1.15f
     val dateWidth = (if (wide) 68.dp else 38.dp).scaledByFont()
+    val showPoints = remember(results) {
+        results.any { result ->
+            TeamsLogic.pointsText(result.points).isNotEmpty() ||
+                result.rows.any { row -> TeamsLogic.pointsText(row.points).isNotEmpty() }
+        }
+    }
     TeamsListCard {
         var season: Int? = null
         results.forEachIndexed { index, result ->
@@ -112,11 +119,11 @@ internal fun RiderResultsTable(
                     else StackedClassificationResultRow(result, row, jerseys, cleanFeminine = cleanFeminine, onOpen = onOpen)
                 }
             } else {
-                RaceResultRow(result, jerseys, wide = wide, dateWidth = dateWidth, cleanFeminine = cleanFeminine, onOpen = onOpen)
+                RaceResultRow(result, jerseys, wide = wide, showPoints = showPoints, dateWidth = dateWidth, cleanFeminine = cleanFeminine, onOpen = onOpen)
                 result.rows.forEach { row ->
                     TeamsRowDivider()
-                    if (row.isStage) StageResultRow(result, row, jerseys, wide = wide, dateWidth = dateWidth, gcClickable = wide, cleanFeminine = cleanFeminine, onOpen = onOpen)
-                    else ClassificationResultRow(result, row, jerseys, wide = wide, dateWidth = dateWidth, cleanFeminine = cleanFeminine, onOpen = onOpen)
+                    if (row.isStage) StageResultRow(result, row, jerseys, wide = wide, showPoints = showPoints, dateWidth = dateWidth, gcClickable = wide, cleanFeminine = cleanFeminine, onOpen = onOpen)
+                    else ClassificationResultRow(result, row, jerseys, wide = wide, showPoints = showPoints, dateWidth = dateWidth, cleanFeminine = cleanFeminine, onOpen = onOpen)
                 }
             }
         }
@@ -193,15 +200,18 @@ private fun StackedRaceResultRow(
                 RaceLogo(url = result.logoUrl, size = LogoSlot, placeholder = true)
             }
             CountryFlag(countryCode = result.countryCode, height = 11.dp, outlined = true)
+            val displayRaceName = result.displayName(cleanFeminine)
             Text(
-                text = result.displayName(cleanFeminine),
+                text = displayRaceName,
                 style = CCText.S14,
                 fontWeight = FontWeight.Bold,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            TeamsLogic.chronoLabel(result.timeTrial)?.let { ChronoMark(it) }
+            if (!isRedundantTimeTrialType(result.timeTrial, null, displayRaceName)) {
+                TeamsLogic.chronoLabel(result.timeTrial)?.let { ChronoMark(it) }
+            }
             if (!isIrm) Jersey(result.jersey, jerseys)
         }
     }
@@ -371,6 +381,7 @@ private fun RaceResultRow(
     result: TeamsRiderResult,
     jerseys: RaceJerseys,
     wide: Boolean,
+    showPoints: Boolean,
     dateWidth: Dp,
     cleanFeminine: Boolean,
     onOpen: (TeamsLogic.ResultsTarget) -> Unit,
@@ -400,22 +411,27 @@ private fun RaceResultRow(
                 RaceLogo(url = result.logoUrl, size = LogoSlot, placeholder = true)
             }
             CountryFlag(countryCode = result.countryCode, height = 11.dp, outlined = true)
+            val displayRaceName = result.displayName(cleanFeminine)
             Text(
-                text = result.displayName(cleanFeminine),
+                text = displayRaceName,
                 style = CCText.S14,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            TeamsLogic.chronoLabel(result.timeTrial)?.let { ChronoMark(it) }
+            if (!isRedundantTimeTrialType(result.timeTrial, null, displayRaceName)) {
+                TeamsLogic.chronoLabel(result.timeTrial)?.let { ChronoMark(it) }
+            }
             if (!isIrm) Jersey(result.jersey, jerseys)
         }
         if (wide) {
             Box(Modifier.width(categoryColumnWidth()), contentAlignment = Alignment.CenterStart) {
                 CategoryBadge(result.category, height = 20.dp)
             }
-            PointsCell(result.points, detail = null, emphasis = true)
+            if (showPoints) {
+                PointsCell(result.points, detail = null, emphasis = true)
+            }
         }
     }
 }
@@ -426,6 +442,7 @@ private fun ClassificationResultRow(
     row: TeamsRiderResultRow,
     jerseys: RaceJerseys,
     wide: Boolean,
+    showPoints: Boolean,
     dateWidth: Dp,
     cleanFeminine: Boolean,
     onOpen: (TeamsLogic.ResultsTarget) -> Unit,
@@ -458,7 +475,9 @@ private fun ClassificationResultRow(
         }
         if (wide) {
             Box(Modifier.width(categoryColumnWidth()))
-            PointsCell(row.points, detail = null, emphasis = isWin)
+            if (showPoints) {
+                PointsCell(row.points, detail = null, emphasis = isWin)
+            }
         }
     }
 }
@@ -469,6 +488,7 @@ private fun StageResultRow(
     row: TeamsRiderResultRow,
     jerseys: RaceJerseys,
     wide: Boolean,
+    showPoints: Boolean,
     dateWidth: Dp,
     gcClickable: Boolean,
     cleanFeminine: Boolean,
@@ -524,11 +544,13 @@ private fun StageResultRow(
         }
         if (wide) {
             Box(Modifier.width(categoryColumnWidth()))
-            PointsCell(
-                row.points,
-                detail = TeamsLogic.stagePointsDetail(row.stagePoints, row.leaderPoints),
-                emphasis = isWin,
-            )
+            if (showPoints) {
+                PointsCell(
+                    row.points,
+                    detail = TeamsLogic.stagePointsDetail(row.stagePoints, row.leaderPoints),
+                    emphasis = isWin,
+                )
+            }
         }
     }
 }

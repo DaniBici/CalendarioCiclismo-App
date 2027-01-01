@@ -9,10 +9,10 @@ import SwiftUI
 struct TransfersTeamView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let teamId: String
-    /// Mercado que el llamador ya tiene cargado: la primera carga lo reutiliza
-    /// en lugar de pedirlo entero otra vez (como `TransfersTeamPane` de Android).
-    /// La recarga manual (pull-to-refresh, Reintentar) siempre lo vuelve a pedir.
-    var preloadedMarket: TransfersLogic.MarketData? = nil
+    /// Reutiliza el mercado ya cargado en `SupabaseService` cuando el llamador
+    /// viene de Fichajes o de otra ficha de mercado; la recarga manual
+    /// (pull-to-refresh, Reintentar) siempre vuelve a pedirlo.
+    var reuseCachedMarket: Bool = false
 
     @State private var season: TeamSeason?
     @State private var data: TransfersLogic.MarketData?
@@ -22,10 +22,7 @@ struct TransfersTeamView: View {
     @State private var isLoading = true
     @State private var error: String?
     @State private var localeService = LocaleService.shared
-    // Push por valor al equipo de un movimiento (Llegan → equipo de origen;
-    // Se marchan → equipo destino). Esta vista es una hoja empujada por
-    // TransfersView, que NO declara este destino → lo declara ella misma.
-    @State private var linkedTeamRoute: TransfersTeamRoute?
+    @Environment(\.stackNavigate) private var stackNavigate
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var contentWidth: CGFloat = 0
     /// Orden de la plantilla: por año de contrato (por defecto) o alfabético.
@@ -57,9 +54,6 @@ struct TransfersTeamView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .ccBackButton()
-        .navigationDestination(item: $linkedTeamRoute) { route in
-            TransfersTeamView(teamId: route.teamId, preloadedMarket: data)
-        }
         .task { await load() }
         .onAppear {
             AnalyticsService.shared.logScreenView("transfers_team")
@@ -70,8 +64,9 @@ struct TransfersTeamView: View {
         if detail == nil { isLoading = true }
         do {
             let market: TransfersLogic.MarketData
-            if !refresh, let preloaded = preloadedMarket {
-                market = preloaded
+            if !refresh, reuseCachedMarket,
+               let cached = SupabaseService.shared.cachedTransfersMarket[TransfersLogic.marketSeason] {
+                market = cached
             } else {
                 market = try await SupabaseService.shared.loadTransfersMarket(season: TransfersLogic.marketSeason)
             }
@@ -476,7 +471,7 @@ struct TransfersTeamView: View {
                 Button {
                     ForegroundTap.perform {
                         Haptics.play(.navigation)
-                        linkedTeamRoute = TransfersTeamRoute(teamId: linkTeamId)
+                        stackNavigate?.push(TransfersTeamRoute(teamId: linkTeamId, reuseCachedMarket: true))
                     }
                 } label: {
                     row.contentShape(Rectangle())

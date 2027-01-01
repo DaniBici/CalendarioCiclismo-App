@@ -122,7 +122,7 @@ export function competitionCardHtml(rd, { race, title, flag, tooltipName }, { dy
   // miniperfil comunica el terreno; con él, solo CRI/CRE.
   const isTimeTrial = rd.primaryType === 'itt' || rd.primaryType === 'ttt';
   const type = !rd.isCancelledDay && rd.primaryType && (!hasProfile || isTimeTrial)
-    ? stageTypesHtml(rd.primaryType, rd.secondaryType, race.countryCode) : '';
+    ? stageTypesHtml(rd.primaryType, rd.secondaryType, race.countryCode, getLang() === 'en' && race.nameEn ? race.nameEn : race.name) : '';
   // Activación: página de la jornada, modal de datos o aviso sin información
   // (activateStageCard de components/stage-card.js). Sin página, un enlace
   // oculto (visible al recibir el foco) conserva la URL indexable.

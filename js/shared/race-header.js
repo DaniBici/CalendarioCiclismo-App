@@ -66,7 +66,7 @@ export function raceHeadcardRouteHtml(rd, race, { showEmptyRoute = false, showEm
   const elevHtml = elevGain != null
     ? `<div class="route-block__elev">+${String(Math.round(elevGain / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, isEn ? ',' : '.')} m</div>`
     : '';
-  const typesHtml = rd.primaryType ? stageTypesHtml(rd.primaryType, rd.secondaryType, race?.countryCode) : '';
+  const typesHtml = rd.primaryType ? stageTypesHtml(rd.primaryType, rd.secondaryType, race?.countryCode, race ? raceName(race) : '') : '';
   const tipoHtml = typesHtml ? `<div class="route-block__type">${typesHtml}</div>` : '';
   const metricsBody = `${kmHtml}${elevHtml}${tipoHtml}`;
   const metricsBlock = metricsBody

@@ -256,6 +256,35 @@ function mountOverlay(reveal, alTerminar, { deferred = false, pendiente = null }
   return { finish, isDone: () => done };
 }
 
+// Imágenes marcadas como parte del primer pintado (p. ej. el maillot de
+// cabecera en la ficha de equipo). Se espera a que carguen y decodifiquen
+// con un tope corto para que un fallo de red no retenga la página.
+function waitHeroImages(maxMs = 2500) {
+  const imgs = [...document.querySelectorAll('img[data-wait-paint]')].filter(img => {
+    if (!img.getAttribute('src')) return false;
+    if (img.getClientRects().length === 0) return false;
+    return !img.complete || img.naturalWidth > 0;
+  });
+  if (!imgs.length) return Promise.resolve();
+  const waits = imgs.map(img => {
+    const ready = img.complete
+      ? (img.decode ? img.decode() : Promise.resolve())
+      : new Promise(resolve => {
+          const done = () => {
+            if (img.naturalWidth > 0 && img.decode) img.decode().then(resolve, resolve);
+            else resolve();
+          };
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', resolve, { once: true });
+        });
+    return Promise.resolve(ready).catch(() => {});
+  });
+  return Promise.race([
+    Promise.all(waits),
+    new Promise(resolve => setTimeout(resolve, maxMs)),
+  ]);
+}
+
 // El navegador ya pintó contenido de la página (texto o imagen).
 function contentPainted() {
   return performance.getEntriesByName?.('first-contentful-paint').length > 0;
@@ -265,15 +294,28 @@ function contentPainted() {
 // esperar. La capa solo se monta si a los REVEAL_MS la página sigue cargando y
 // aún no ha pintado nada: nunca tapa contenido ya visible para esperar a
 // imágenes (Próximas, con decenas de logos, quedaba tapada hasta 12 s). Si se
-// monta, cae al terminar el HTML y sus fuentes; las imágenes entran al llegar.
+// monta, cae al terminar el HTML y sus fuentes; las imágenes entran al llegar,
+// salvo las marcadas expresamente con data-wait-paint (maillot de equipo).
 function initStaticPage(reveal) {
+  const parsed = document.readyState === 'loading'
+    ? new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
+    : Promise.resolve();
+  const heroImgs = [...document.querySelectorAll('img[data-wait-paint]')].filter(img => img.getAttribute('src'));
+  if (heroImgs.length) {
+    const pendingHero = heroImgs.some(img => !img.complete);
+    let heroReady = false;
+    const { finish } = mountOverlay(reveal, null, {
+      deferred: !pendingHero,
+      pendiente: () => !heroReady,
+    });
+    const done = () => { heroReady = true; finish(); };
+    parsed.then(() => Promise.all([document.fonts?.ready, waitHeroImages()])).then(done, done);
+    return;
+  }
   const { finish } = mountOverlay(reveal, null, {
     deferred: true,
     pendiente: () => document.readyState !== 'complete' && !contentPainted(),
   });
-  const parsed = document.readyState === 'loading'
-    ? new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
-    : Promise.resolve();
   parsed.then(() => document.fonts?.ready).then(finish, finish);
 }
 
@@ -307,9 +349,10 @@ function initPageLoading() {
   // aplaza el cierre hasta que vuelva a cumplirse todo.
   const tryFinish = async () => {
     if (isDone() || !contentReady || pending.size || settling) return;
-    if (holds) {
+    const hasHero = Boolean(document.querySelector('img[data-wait-paint]'));
+    if (holds || hasHero) {
       settling = true;
-      await fontsSettled();
+      await Promise.all([holds ? fontsSettled() : Promise.resolve(), hasHero ? waitHeroImages() : Promise.resolve()]);
       settling = false;
       if (!contentReady || pending.size) return;
     }

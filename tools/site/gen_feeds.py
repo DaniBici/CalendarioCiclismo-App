@@ -155,7 +155,7 @@ def build_race_vevent(race, dtstamp, day):
     year_str = f" {year}" if year else ""
     gender_suffix = " \u2640" if race.get("gender") == "female" else ""
     uci_cat = race.get("uciCategory", "") or ""
-    cat_str = f" [{uci_cat}{gender_suffix}]" if uci_cat else ""
+    cat_str = f" ({uci_cat}{gender_suffix})" if uci_cat else ""
     summary = f'{race.get("name","")}{year_str}{cat_str}'
 
     has_start = bool(day and day.get("neutralStartTimeUtc"))
@@ -187,7 +187,7 @@ def build_race_vevent(race, dtstamp, day):
         desc_parts.append(type_label(day["secondaryType"]))
 
     if desc_parts:
-        lines.append(f'DESCRIPTION:{escape_text(" · ".join(desc_parts))}')
+        lines.append(f'DESCRIPTION:{escape_text(" | ".join(desc_parts))}')
     lines.append(f"URL:{url}")
     lines.append("END:VEVENT")
     return lines
@@ -218,8 +218,8 @@ def build_stage_vevent(race, day, dtstamp):
     year_str = f" {year}" if year else ""
     gender_suffix = " ♀" if race.get("gender") == "female" else ""
     uci_cat = race.get("uciCategory", "") or ""
-    cat_str = f" [{uci_cat}{gender_suffix}]" if uci_cat else ""
-    summary = (f'{race.get("name","")}{year_str} · {stage_label}{cat_str}'
+    cat_str = f" ({uci_cat}{gender_suffix})" if uci_cat else ""
+    summary = (f'{race.get("name","")}{year_str} | {stage_label}{cat_str}'
                if stage_label else f'{race.get("name","")}{year_str}{cat_str}')
 
     has_start = bool(day.get("neutralStartTimeUtc"))
@@ -249,7 +249,7 @@ def build_stage_vevent(race, day, dtstamp):
         desc_parts.append(type_label(day["secondaryType"]))
 
     if desc_parts:
-        lines.append(f'DESCRIPTION:{escape_text(" · ".join(desc_parts))}')
+        lines.append(f'DESCRIPTION:{escape_text(" | ".join(desc_parts))}')
     lines.append(f"URL:{url}")
     lines.append("END:VEVENT")
     return lines
@@ -328,7 +328,7 @@ def build_vevent_en(race, dtstamp, day=None):
         if day.get("primaryType"):
             desc_parts.append(type_label_en(day["primaryType"]))
     if desc_parts:
-        lines.append(f'DESCRIPTION:{escape_text(" · ".join(desc_parts))}')
+        lines.append(f'DESCRIPTION:{escape_text(" | ".join(desc_parts))}')
 
     jornada_url = None
     if day and day.get("slugEn"):
@@ -489,7 +489,7 @@ def write_individual_feeds(race, race_days, lang, base, stamp, year, prune=False
             label = "Prólogo" if stage == 0 else f"Etapa {stage}" if stage is not None else None
             name = f'{race.get("name", "")} {year}'
             if race.get("raceFormat") == "stage_race" and label:
-                name += f" · {label}"
+                name += f" | {label}"
             content = build_vcalendar(event, year, "todo", name)
         write_feed(path, content)
         count += 1

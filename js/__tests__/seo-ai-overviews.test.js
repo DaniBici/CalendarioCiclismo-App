@@ -71,9 +71,20 @@ describe('entidadSameAs para SportsTeam y Person', () => {
     })).toEqual(['https://www.wikidata.org/wiki/Q26921401']);
   });
 
-  it('acepta websiteUrl y wikidataId explícitos y devuelve vacío si no hay datos', () => {
-    expect(entidadSameAs({ websiteUrl: 'https://movistarteam.com', wikidataId: 'Q505832' }))
-      .toEqual(['https://movistarteam.com', 'https://www.wikidata.org/wiki/Q505832']);
+  it('acepta websiteUrl, redes sociales y wikidataId explícitos y devuelve vacío si no hay datos', () => {
+    expect(entidadSameAs({
+      websiteUrl: 'https://movistarteam.com',
+      instagramUrl: 'https://www.instagram.com/movistar_team/',
+      xUrl: 'https://x.com/Movistar_Team',
+      tiktokUrl: 'https://www.tiktok.com/@movistarteam',
+      wikidataId: 'Q505832',
+    })).toEqual([
+      'https://movistarteam.com',
+      'https://www.instagram.com/movistar_team/',
+      'https://x.com/Movistar_Team',
+      'https://www.tiktok.com/@movistarteam',
+      'https://www.wikidata.org/wiki/Q505832',
+    ]);
     expect(entidadSameAs({ name: 'Sin URLs' })).toEqual([]);
   });
 });

@@ -46,8 +46,7 @@ import { htmlFingerprint } from '../../js/html-fingerprint.js';
 import { MAPA_DAY_COLUMNS, MAPA_SIBLING_COLUMNS, PERFIL_DAY_COLUMNS, PERFIL_SIBLING_COLUMNS, STAGE_PAGE_RACE_COLUMNS,
   firstTechnicalGuide, sortStagePageSiblings } from '../../js/services/races.js';
 import { TEAM_COLUMNS, TEAM_SEASON_COLUMNS } from '../../js/team-appearance.js';
-import { composePage, groupBy, headerOptions, installBrowserEnv, pageDayId, pageErrors, pageFiles, readDump,
-  scheduleErrors } from './prerender-jornadas.mjs';
+import { composePage, groupBy, headerOptions, installBrowserEnv, pageDayId, pageErrors, pageFiles, readDump } from './prerender-jornadas.mjs';
 import { apiFetch, inFilter } from './prerender-inscritos.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -317,14 +316,13 @@ export function pageInputs(type, index, dayId) {
 /**
  * Comprobaciones de una página generada; devuelve los errores. Comunes
  * (pageErrors: enlaces, cabecera con `navHrefs` y tamaño del tipo) y, salvo
- * en una página con aviso (`notice`), por tipo: horario con <time datetime>
- * en perfil y mapa, contenedor del mapa y tantas filas como entradas tiene el
- * orden de salida (`rows`).
+ * en una página con aviso (`notice`), por tipo: contenedor del mapa y tantas
+ * filas como entradas tiene el orden de salida (`rows`). El perfil ya no
+ * incluye la tarjeta Horario, así que no exige <time datetime>.
  */
-function validatePage(page, { type, rd, rows, navHrefs, notice = false }) {
+function validatePage(page, { type, rows, navHrefs, notice = false }) {
   const errors = pageErrors(page, { navHrefs, maxBytes: TYPES[type].maxBytes });
   if (notice) return errors;
-  if (type === 'perfil') errors.push(...scheduleErrors(page, rd));
   if (type === 'mapa' && !page.includes('<div class="cc-map-wrap" id="ccRouteMapWrap"></div>')) errors.push('sin contenedor del mapa');
   if (type === 'orden') {
     const painted = page.match(/<tr class="so-row"/g)?.length || 0;

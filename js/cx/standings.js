@@ -219,6 +219,45 @@ export function recomputeCxStandings(snapshot) {
   }
 }
 
+/**
+ * Instantáneas de la general al término de cada ronda oficial del snapshot.
+ * Cada prueba `i` recalcula con las rondas posteriores como pendientes, de modo
+ * que respeta descartes por rondas disputadas, mínimos y política de empates
+ * intermedios sin adelantar resultados posteriores.
+ */
+export function recomputeCxRoundStandings(snapshot, fullCalculation = null) {
+  const full = fullCalculation || recomputeCxStandings(snapshot);
+  const officialIds = Array.isArray(full?.roundIds) ? full.roundIds : [];
+  if (!officialIds.length || !Array.isArray(snapshot?.rounds)) return [];
+  const snapshots = [];
+  for (let index = 0; index < officialIds.length; index++) {
+    const raceId = officialIds[index];
+    let res;
+    if (index === officialIds.length - 1 && full.status === 'ready') {
+      res = full;
+    } else {
+      const keep = new Set(officialIds.slice(0, index + 1));
+      const subInput = {
+        ...snapshot,
+        rounds: snapshot.rounds.map(round =>
+          keep.has(round?.race?.id) ? round : { ...round, manga: { ...round.manga, resultsStatus: 'pending' } }
+        ),
+      };
+      res = recomputeCxStandings(subInput);
+    }
+    if (res.status === 'ready' && res.rows.length) {
+      snapshots.push({
+        raceId,
+        status: 'ready',
+        roundIds: res.roundIds,
+        rows: res.rows,
+        breakdown: res.breakdown,
+      });
+    }
+  }
+  return snapshots;
+}
+
 function calculatePoints(entries, rounds, rule) {
   if (!Array.isArray(rule.perRank) || !rule.perRank.length || rule.extras?.sprints?.enabled
     || rule.extras?.fastestLap?.enabled) throw new Error('Escala de puntos o premios incompatibles');

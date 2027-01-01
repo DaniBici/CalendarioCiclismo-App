@@ -148,7 +148,7 @@ extension SupabaseService {
             }
         }
         transfersTeamNames = names
-        return TransfersLogic.MarketData(
+        let market = TransfersLogic.MarketData(
             transfers: transfers,
             seasons: seasons,
             ridersById: ridersById,
@@ -156,5 +156,11 @@ extension SupabaseService {
             teamNamePrev: namesPrev,
             prevSeasonsByTeamId: prevByTeamId
         )
+        cachedTransfersMarket[season] = market
+        return market
+    }
+
+    func cacheTransfersMarket(_ data: TransfersLogic.MarketData, season: Int) {
+        cachedTransfersMarket[season] = data
     }
 }

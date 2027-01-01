@@ -8,20 +8,35 @@ struct StageTypeText: View {
     let primaryType: String?
     let secondaryType: String?
     var countryCode: String? = nil
+    var raceName: String? = nil
     @Environment(\.accessibilityShowButtonShapes) private var highContrast
 
     var body: some View {
-        if let text = Self.text(primaryType: primaryType, secondaryType: secondaryType, countryCode: countryCode, highContrast: highContrast) {
+        if let text = Self.text(primaryType: primaryType, secondaryType: secondaryType, countryCode: countryCode, raceName: raceName, highContrast: highContrast) {
             text
                 .ccFont(.s12, weight: .semibold)
                 .accessibilityLabel(AccessibilityStageType.description(primary: primaryType, secondary: secondaryType) ?? "")
         }
     }
 
+    /// True cuando el nombre de la carrera ya indica CRI/ITT (o CRE/TTT), de
+    /// modo que repetir el rótulo de tipo resulta redundante (p. ej.
+    /// Campeonatos CRI). Conserva «Cronoescalada» / «Uphill TT».
+    static func isRedundantTimeTrial(primaryType: String?, secondaryType: String?, raceName: String?) -> Bool {
+        guard let name = raceName, !name.isEmpty else { return false }
+        if primaryType == "itt", secondaryType != "chrono_climb", secondaryType != "summit_finish" {
+            return name.range(of: #"\b(?:CRI|ITT)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        if primaryType == "ttt" {
+            return name.range(of: #"\b(?:CRE|TTT)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        return false
+    }
+
     /// El tipo como `Text` para concatenarlo en una línea de datos; `nil` sin tipo.
     /// Lleva su color y su peso; el tamaño lo pone la línea.
-    static func text(primaryType: String?, secondaryType: String?, countryCode: String? = nil, highContrast: Bool = false) -> Text? {
-        let parts = parts(primaryType: primaryType, secondaryType: secondaryType, countryCode: countryCode)
+    static func text(primaryType: String?, secondaryType: String?, countryCode: String? = nil, raceName: String? = nil, highContrast: Bool = false) -> Text? {
+        let parts = parts(primaryType: primaryType, secondaryType: secondaryType, countryCode: countryCode, raceName: raceName)
         return MetaSeparator.joined(parts.map { part in
             Text(part.label)
                 .fontWeight(.semibold)
@@ -34,8 +49,9 @@ struct StageTypeText: View {
         let colorType: String
     }
 
-    private static func parts(primaryType: String?, secondaryType: String?, countryCode: String?) -> [Part] {
+    private static func parts(primaryType: String?, secondaryType: String?, countryCode: String?, raceName: String?) -> [Part] {
         guard let primary = primaryType, !primary.isEmpty else { return [] }
+        if isRedundantTimeTrial(primaryType: primary, secondaryType: secondaryType, raceName: raceName) { return [] }
         if primary == "sterrato" && countryCode?.uppercased() == "FR" {
             return [Part(label: RaceLogic.resolveTypeLabel(primary: primary, secondary: secondaryType, countryCode: countryCode), colorType: "sterrato")]
         }
