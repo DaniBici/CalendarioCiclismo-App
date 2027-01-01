@@ -226,9 +226,35 @@ struct UpcomingView: View {
             let hasWeek = !sections.week.isEmpty
             let hasLater = !sections.later.isEmpty
             let hasRecent = !sections.recent.isEmpty
+            let cxFeatureSpan = UpcomingLogic.featureSpan(sections.later.feature.map { UpcomingLogic.cxSpan($0) })
+            let canPairNextAndLater = isWide
+                && hasWeek
+                && sections.weekIsNext
+                && hasLater
+                && sections.week.count == 1
+                && sections.week[0].cards.count == 1
+                && sections.week[0].grouped.isEmpty
+                && !sections.later.feature.isEmpty
+                && cxFeatureSpan != nil
 
             LazyVStack(alignment: .leading, spacing: 0) {
-                if hasWeek {
+                if canPairNextAndLater, let span = cxFeatureSpan {
+                    let weekDay = sections.week[0]
+                    pairedNextAndLaterRow(
+                        weekDateKey: weekDay.date,
+                        featureSpan: span,
+                        weekCard: {
+                            cxCard(
+                                weekDay.cards[0],
+                                countdown: UpcomingLogic.underwayText(startDateKey: UpcomingLogic.cxSpan(weekDay.cards[0]).start, todayKey: viewModel.todayKey),
+                                underway: UpcomingLogic.isUnderway(startDateKey: UpcomingLogic.cxSpan(weekDay.cards[0]).start, todayKey: viewModel.todayKey)
+                            )
+                        },
+                        featureCard: {
+                            cxCard(sections.later.feature[0], countdown: nil, showSpan: !span.range)
+                        }
+                    )
+                } else if hasWeek {
                     bandHeader(
                         sections.weekIsNext
                             ? locale.t("Próxima cita", "Next event")
@@ -298,12 +324,43 @@ struct UpcomingView: View {
                 }
 
                 if hasLater {
-                    bandHeader(locale.t("Más adelante", "Later"), isFirst: !hasWeek)
-                    if let span = UpcomingLogic.featureSpan(sections.later.feature.map { UpcomingLogic.cxSpan($0) }) {
+                    let featureCards = canPairNextAndLater ? Array(sections.later.feature.dropFirst()) : sections.later.feature
+                    if !canPairNextAndLater {
+                        bandHeader(locale.t("Más adelante", "Later"), isFirst: !hasWeek)
+                        if let span = cxFeatureSpan {
+                            VStack(alignment: .leading, spacing: 0) {
+                                featureHeader(span)
+                                cardsGrid(featureCards) { race in
+                                    cxCard(race, countdown: nil, showSpan: !span.range)
+                                }
+                                if !sections.later.featureGrouped.isEmpty {
+                                    GroupedRacesLine(
+                                        countLabel: UpcomingLogic.cxGroupedLabel(sections.later.featureGrouped),
+                                        items: sections.later.featureGrouped.map { race in
+                                            GroupedRaceItem(
+                                                id: race.id,
+                                                name: CyclocrossPresentation.name(race),
+                                                clickable: UpcomingLogic.cxHasInfo(race)
+                                            )
+                                        },
+                                        onTapCount: { onSelectToday(span.start) },
+                                        onTapRace: { id in
+                                            if let race = sections.later.featureGrouped.first(where: { $0.id == id }) {
+                                                openCxRace(race, anchor: "programme")
+                                            }
+                                        }
+                                    )
+                                    .padding(.top, 8)
+                                }
+                            }
+                            .padding(.bottom, sections.later.rows.isEmpty ? 0 : 12)
+                        }
+                    } else if let span = cxFeatureSpan, (!featureCards.isEmpty || !sections.later.featureGrouped.isEmpty) {
                         VStack(alignment: .leading, spacing: 0) {
-                            featureHeader(span)
-                            cardsGrid(sections.later.feature) { race in
-                                cxCard(race, countdown: nil, showSpan: !span.range)
+                            if !featureCards.isEmpty {
+                                cardsGrid(featureCards) { race in
+                                    cxCard(race, countdown: nil, showSpan: !span.range)
+                                }
                             }
                             if !sections.later.featureGrouped.isEmpty {
                                 GroupedRacesLine(
@@ -325,6 +382,7 @@ struct UpcomingView: View {
                                 .padding(.top, 8)
                             }
                         }
+                        .padding(.top, AdaptiveLayoutPolicy.spacing)
                         .padding(.bottom, sections.later.rows.isEmpty ? 0 : 12)
                     }
                     if !sections.later.rows.isEmpty {
@@ -334,6 +392,7 @@ struct UpcomingView: View {
                                 cxCompactRow(race, recent: false)
                             }
                         }
+                        .padding(.top, (canPairNextAndLater && featureCards.isEmpty && sections.later.featureGrouped.isEmpty) ? 12 : 0)
                     }
                     bandFooterButton(locale.t("Calendario completo", "Full calendar")) {
                         onSelectToday(nil)
@@ -371,9 +430,36 @@ struct UpcomingView: View {
             let hasWeek = !sections.week.isEmpty
             let hasLater = !sections.later.isEmpty
             let hasRecent = !sections.recent.isEmpty
+            let roadFeatureSpan = UpcomingLogic.featureSpan(sections.later.feature.map { (start: $0.startDate, end: $0.endDate) })
+            let canPairNextAndLater = isWide
+                && hasWeek
+                && sections.weekIsNext
+                && hasLater
+                && sections.week.count == 1
+                && sections.week[0].cards.count == 1
+                && sections.week[0].grouped.isEmpty
+                && !sections.later.feature.isEmpty
+                && roadFeatureSpan != nil
 
             LazyVStack(alignment: .leading, spacing: 0) {
-                if hasWeek {
+                if canPairNextAndLater, let span = roadFeatureSpan {
+                    let weekDay = sections.week[0]
+                    pairedNextAndLaterRow(
+                        weekDateKey: weekDay.date,
+                        featureSpan: span,
+                        weekCard: {
+                            roadCard(
+                                weekDay.cards[0],
+                                countdown: nil,
+                                underway: UpcomingLogic.isUnderway(startDateKey: weekDay.cards[0].startDate, todayKey: viewModel.todayKey),
+                                dateKey: weekDay.date
+                            )
+                        },
+                        featureCard: {
+                            roadCard(sections.later.feature[0], countdown: nil, showSpan: !span.range)
+                        }
+                    )
+                } else if hasWeek {
                     bandHeader(
                         sections.weekIsNext
                             ? locale.t("Próxima cita", "Next event")
@@ -447,12 +533,43 @@ struct UpcomingView: View {
                 }
 
                 if hasLater {
-                    bandHeader(locale.t("Más adelante", "Later"), isFirst: !hasWeek)
-                    if let span = UpcomingLogic.featureSpan(sections.later.feature.map { (start: $0.startDate, end: $0.endDate) }) {
+                    let featureCards = canPairNextAndLater ? Array(sections.later.feature.dropFirst()) : sections.later.feature
+                    if !canPairNextAndLater {
+                        bandHeader(locale.t("Más adelante", "Later"), isFirst: !hasWeek)
+                        if let span = roadFeatureSpan {
+                            VStack(alignment: .leading, spacing: 0) {
+                                featureHeader(span)
+                                cardsGrid(featureCards) { event in
+                                    roadCard(event, countdown: nil, showSpan: !span.range)
+                                }
+                                if !sections.later.featureGrouped.isEmpty {
+                                    GroupedRacesLine(
+                                        countLabel: UpcomingLogic.roadGroupedLabel(sections.later.featureGrouped),
+                                        items: sections.later.featureGrouped.map { event in
+                                            GroupedRaceItem(
+                                                id: event.id,
+                                                name: event.localizedName,
+                                                clickable: event.isGroup || UpcomingLogic.roadHasInfo(event)
+                                            )
+                                        },
+                                        onTapCount: { onSelectToday(span.start) },
+                                        onTapRace: { id in
+                                            if let event = sections.later.featureGrouped.first(where: { $0.id == id }) {
+                                                if event.isGroup { onSelectToday(span.start) } else { openRoadRace(event) }
+                                            }
+                                        }
+                                    )
+                                    .padding(.top, 8)
+                                }
+                            }
+                            .padding(.bottom, sections.later.rows.isEmpty ? 0 : 12)
+                        }
+                    } else if let span = roadFeatureSpan, (!featureCards.isEmpty || !sections.later.featureGrouped.isEmpty) {
                         VStack(alignment: .leading, spacing: 0) {
-                            featureHeader(span)
-                            cardsGrid(sections.later.feature) { event in
-                                roadCard(event, countdown: nil, showSpan: !span.range)
+                            if !featureCards.isEmpty {
+                                cardsGrid(featureCards) { event in
+                                    roadCard(event, countdown: nil, showSpan: !span.range)
+                                }
                             }
                             if !sections.later.featureGrouped.isEmpty {
                                 GroupedRacesLine(
@@ -474,6 +591,7 @@ struct UpcomingView: View {
                                 .padding(.top, 8)
                             }
                         }
+                        .padding(.top, AdaptiveLayoutPolicy.spacing)
                         .padding(.bottom, sections.later.rows.isEmpty ? 0 : 12)
                     }
                     if !sections.later.rows.isEmpty {
@@ -483,6 +601,7 @@ struct UpcomingView: View {
                                 roadCompactRow(event, recent: false)
                             }
                         }
+                        .padding(.top, (canPairNextAndLater && featureCards.isEmpty && sections.later.featureGrouped.isEmpty) ? 12 : 0)
                     }
                     bandFooterButton(locale.t("Calendario completo", "Full calendar")) {
                         onOpenCalendar()
@@ -555,15 +674,47 @@ struct UpcomingView: View {
             Text(UpcomingLogic.featureDate(start: span.start, end: span.end))
                 .ccFont(.s14, weight: .semibold)
                 .foregroundStyle(AppTheme.textPrimary)
+                .lineLimit(1)
             MetaSeparatorView()
             Text(UpcomingLogic.whenText(dateKey: span.start, todayKey: viewModel.todayKey))
                 .ccFont(.s14, weight: .semibold)
                 .foregroundStyle(AppTheme.textMuted)
+                .lineLimit(1)
         }
         .padding(.top, 4)
         .padding(.bottom, 6)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Con «Próxima cita» de una tarjeta y «Más adelante» con destacada en ancho
+    /// de dos columnas, arranca «Más adelante» en la columna derecha de la
+    /// primera fila igualando cabeceras y altura de ambas tarjetas.
+    @ViewBuilder
+    private func pairedNextAndLaterRow<WeekCard: View, FeatureCard: View>(
+        weekDateKey: String,
+        featureSpan: UpcomingLogic.FeatureSpan,
+        @ViewBuilder weekCard: () -> WeekCard,
+        @ViewBuilder featureCard: () -> FeatureCard
+    ) -> some View {
+        HStack(alignment: .top, spacing: AdaptiveLayoutPolicy.spacing) {
+            VStack(alignment: .leading, spacing: 0) {
+                bandHeader(locale.t("Próxima cita", "Next event"), isFirst: true)
+                dayHeader(dateKey: weekDateKey, isFirstDay: true)
+                weekCard()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            VStack(alignment: .leading, spacing: 0) {
+                bandHeader(locale.t("Más adelante", "Later"), isFirst: true)
+                featureHeader(featureSpan)
+                featureCard()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// En ancho, dos columnas con la misma altura en cada fila: la fila toma

@@ -5,7 +5,7 @@ import {setMeta,setMetaProperty} from './shared/page-meta.js';
 import {mountMobileTopbar} from './shared/mobile-topbar.js';
 import {initI18n,t,getLang} from './i18n.js';
 import {cxQuery,cxAllRows,cxSeasonRounds,cxIsHidden,CX_SPANISH_AUDIENCE} from './services/cx-data.js';
-import {cxEsc as esc,cxCategoryDate,cxRacePageUrl,cxRacePageLocation,cxTournamentUrl,cxVenue} from './cx/presentation.js';
+import {cxEsc as esc,cxCategoryDate,cxRacePageUrl,cxRacePageLocation,cxTournamentUrl,cxVenue,cxUnpackRaceStandings} from './cx/presentation.js';
 import {loadCxRaceWeather,weatherView,weatherInlineHtml} from './stage/weather.js';
 import {cxWireStandingsScroll} from './cx/standings-table.js';
 import {cxRaceSeo} from './cx/race-seo.js';
@@ -84,10 +84,11 @@ try {
     root.innerHTML=`<div class="race-header cx-race-header"><h1 class="race-header__name">${esc(CX_SPANISH_AUDIENCE.title)}</h1><p>${esc(CX_SPANISH_AUDIENCE.text)}</p><div class="cx-race-actions"><a href="${esc(cxRacePageUrl(race,'es'))}">${esc(CX_SPANISH_AUDIENCE.link)}</a></div></div>`;
   } else {
   // Todo depende solo de la carrera (y de su torneo, ya embebido): un único round-trip.
-  const tournament=race.cx_tournaments,filters=tournament?{tournamentId:tournament.id,seasonKey:race.seasonKey}:null;
+  const tournament=race.cx_tournaments;
   const alcancePromise=cargarAlcance();
-  const [broadcasts,videos,inscritos,results,teamRows,rounds,docAssets,[states,standings,tournamentRaceRows]]=await Promise.all([cxAllRows(supabase,'cx_broadcasts','*',{raceId:race.id}),cxAllRows(supabase,'cx_videos','*',{raceId:race.id}),cxAllRows(supabase,'cx_startlist_riders','*',{raceId:race.id}),cxAllRows(supabase,'cx_results','*',{raceId:race.id}),cxAllRows(supabase,'cx_teams','id,name,nameAliases,uciCode,colorHex,headerBg,headerText,badgeTorsoCenter,badgeTorsoSides,badgeInnerCircle,badgeShorts'),cxSeasonRounds(supabase,race.seasonKey).then(map=>map,()=>null),cxAllRows(supabase,'assets','id,type,url',{cxRaceId:race.id}),
-    filters?Promise.all([cxAllRows(supabase,'cx_standings_state','*',filters,'category'),cxAllRows(supabase,'cx_tournament_standings','*',filters),cxAllRows(supabase,'cx_races','id,name,nameEn,slug,slugEn,class,countryCode',{tournamentId:tournament.id,editorialStatus:'published'})]):[[],[],[]]]);
+  const [broadcasts,videos,inscritos,results,teamRows,rounds,docAssets,[raceStandings,tournamentRaceRows]]=await Promise.all([cxAllRows(supabase,'cx_broadcasts','*',{raceId:race.id}),cxAllRows(supabase,'cx_videos','*',{raceId:race.id}),cxAllRows(supabase,'cx_startlist_riders','*',{raceId:race.id}),cxAllRows(supabase,'cx_results','*',{raceId:race.id}),cxAllRows(supabase,'cx_teams','id,name,nameAliases,uciCode,colorHex,headerBg,headerText,badgeTorsoCenter,badgeTorsoSides,badgeInnerCircle,badgeShorts'),cxSeasonRounds(supabase,race.seasonKey).then(map=>map,()=>null),cxAllRows(supabase,'assets','id,type,url',{cxRaceId:race.id}),
+    tournament?Promise.all([cxAllRows(supabase,'cx_race_standings','*',{tournamentId:tournament.id,raceId:race.id},'category'),cxAllRows(supabase,'cx_races','id,name,nameEn,slug,slugEn,class,countryCode',{tournamentId:tournament.id,editorialStatus:'published'})]):[[],[]]]);
+  const {states,standings}=cxUnpackRaceStandings(raceStandings);
   setLinkAlcance(await alcancePromise);
   const model=cxRaceModel(race,{broadcasts,videos,inscritos,results,teamRows,rounds,docAssets,states,standings,tournamentRaceRows});
   const {categories,multiDate}=model;

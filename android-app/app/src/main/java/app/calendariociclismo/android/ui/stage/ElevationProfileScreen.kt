@@ -1,13 +1,19 @@
 package app.calendariociclismo.android.ui.stage
 
+import app.calendariociclismo.android.ui.components.CCCard
 import app.calendariociclismo.android.ui.components.CompetitionLinkAction
 import app.calendariociclismo.android.ui.components.MetaText
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.mutableIntStateOf
-import app.calendariociclismo.android.ui.adaptive.AdaptiveLayoutPolicy
-import app.calendariociclismo.android.ui.adaptive.rememberAdaptiveLayoutInfo
+import app.calendariociclismo.android.util.DateFormatting
 import app.calendariociclismo.android.util.GuideRow
+import app.calendariociclismo.android.util.Haptics
+import app.calendariociclismo.android.util.rememberHaptics
 import androidx.compose.foundation.layout.heightIn
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,123 +35,61 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import app.calendariociclismo.android.R
-import app.calendariociclismo.android.data.model.ElevationPoint
 import app.calendariociclismo.android.data.model.ElevationProfile
 import app.calendariociclismo.android.data.model.ProfileSummit
-import app.calendariociclismo.android.ui.components.adjustedMiniProfileColor
 import app.calendariociclismo.android.data.model.ProfileWaypoint
 import app.calendariociclismo.android.data.model.Race
 import app.calendariociclismo.android.data.model.RaceDay
 import app.calendariociclismo.android.ui.navigation.Routes
 import app.calendariociclismo.android.ui.rememberApp
+import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.theme.accentText
+import app.calendariociclismo.android.ui.theme.brandSoftSolid
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.core.content.res.ResourcesCompat
-import app.calendariociclismo.android.ui.theme.colorFromHex
 import app.calendariociclismo.android.util.LocaleHolder
 import app.calendariociclismo.android.util.ProfileSegment
 import kotlin.math.abs
-import kotlin.math.roundToInt
-
-// ─── Colores ──────────────────────────────────────────────────────
-
-private val ColorSplit = Color(0xFF00838F)
-private val ColorCobblestone = Color(0xFF8C8C8C)
-private val ColorSterrato = Color(0xFFC4975A)
-
-private fun waypointColor(type: String, theme: ProfileThemeColors): Color = when (type) {
-    "bonus_sprint" -> theme.bonus
-    "intermediate_sprint" -> theme.sprint
-    "intermediate_split" -> ColorSplit
-    "cobblestone" -> ColorCobblestone
-    "sterrato" -> ColorSterrato
-    else -> Color.Gray
-}
-
-private fun waypointLetter(type: String): String = when (type) {
-    "bonus_sprint" -> "B"
-    "intermediate_sprint" -> "S"
-    "intermediate_split" -> "P"
-    "cobblestone" -> "P"
-    "sterrato" -> "S"
-    else -> "?"
-}
-
-private fun summitLetter(category: String?): String = when (category) {
-    "HC" -> "HC"
-    "1" -> "1"
-    "2" -> "2"
-    "3" -> "3"
-    "4" -> "4"
-    "M" -> "M"
-    else -> "C"
-}
-
-private fun waypointDisplayName(waypoint: ProfileWaypoint): String {
-    val explicit = waypoint.name?.trim().orEmpty()
-    if (explicit.isNotEmpty()) return explicit
-    return when (waypoint.type) {
-        "bonus_sprint" -> LocaleHolder.t("Bonificación", "Bonus sprint")
-        "intermediate_sprint" -> LocaleHolder.t("Sprint intermedio", "Intermediate sprint")
-        "intermediate_split" -> LocaleHolder.t("Punto intermedio", "Intermediate point")
-        "cobblestone" -> LocaleHolder.t("Pavé", "Cobbles")
-        "sterrato" -> LocaleHolder.t("Sterrato", "Gravel")
-        else -> waypoint.type
-    }
-}
 
 // ─── Screen ───────────────────────────────────────────────────────
 
@@ -218,19 +162,12 @@ fun ElevationProfileScreen(rdId: String, navController: NavHostController) {
 
             else -> {
                 val rd = raceDay!!
-                val profile = rd.elevationProfile!!
-                val summits = rd.profileSummits.orEmpty()
-                val waypoints = rd.profileWaypoints.orEmpty()
-
                 ElevationProfileContent(
                     raceDay = rd,
                     race = race,
                     stageHeader = stageHeader,
                     navController = navController,
                     onOfflineAlert = { offlineAlert = it },
-                    profile = profile,
-                    summits = summits,
-                    waypoints = waypoints,
                     // Solo carreras por etapas enlazan a competición ("ver todas
                     // las etapas"); una de un día no tiene lista de etapas, así que
                     // su cabecera no es tappable (paridad con iOS y la jornada).
@@ -262,21 +199,23 @@ private fun ElevationProfileContent(
     stageHeader: StageData?,
     navController: NavHostController,
     onOfflineAlert: (OfflineAccessAlert) -> Unit,
-    profile: ElevationProfile,
-    summits: List<ProfileSummit>,
-    waypoints: List<ProfileWaypoint>,
     onRaceTap: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val otherWaypoints = waypoints.filter { it.type != "town" }
-    val themeName = ProfileThemes.name(race?.slug, raceDay.slug)
-
+    val theme = ProfileThemes.colors(ProfileThemes.name(race?.slug, raceDay.slug))
     val selection = remember(raceDay.id) { ProfileSelection() }
-    val adaptiveInfo = rememberAdaptiveLayoutInfo()
     val keyPoints = remember(raceDay) { keyPointsFor(raceDay) }
-    val openClimb: (Int) -> Unit = { index -> navController.navigate(Routes.climb(raceDay.id, index)) }
-    // Una cima con pie abre su ficha. Cualquier otro punto clave marca su
-    // tramo; pulsarlo de nuevo lo retira. Como en la ficha de jornada.
+    val wideRows = keyPoints?.wideRows.orEmpty()
+    val summaryRows = remember(raceDay, wideRows) {
+        if (wideRows.isEmpty()) profileSummaryRows(raceDay) else emptyList()
+    }
+    val haptic = rememberHaptics()
+    val openClimb: (Int) -> Unit = { index ->
+        haptic(Haptics.Event.Selection)
+        navController.navigate(Routes.climb(raceDay.id, index))
+    }
+    // Un puerto con pie abre su ficha; el resto de puntos marca su posición o
+    // tramo en el perfil (y pulsarlo de nuevo lo retira).
     val onKeyRowTap: (GuideRow, String) -> Unit = tap@{ row, label ->
         climbIndexForKeyRow(raceDay, row)?.let { openClimb(it); return@tap }
         val wasMarked = selection.isMarked(row.km)
@@ -287,26 +226,34 @@ private fun ElevationProfileContent(
             if (footKm != null) selection.measure(footKm, row.km, label)
             else selection.pinnedKm = row.km
             selection.markedRowKm = row.km
+            haptic(Haptics.Event.Selection)
         }
     }
+    val finishLabel = raceDay.localizedFinishLocation?.takeIf { it.isNotEmpty() }
+        ?: raceDay.localizedStartLocation?.takeIf { it.isNotEmpty() }
+    val points = raceDay.elevationProfile?.points.orEmpty()
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        // Pantalla ancha (tablets), como `perfil.html`: perfil en la columna
-        // principal y Puntos clave en una lateral de 330 dp que no supera su
-        // alto; en una columna, Puertos y Otros puntos bajo el perfil.
-        val sideLayout = keyPoints != null &&
-            AdaptiveLayoutPolicy.usesWideDetail(maxWidth.value, adaptiveInfo)
+        val fontScale = LocalDensity.current.fontScale
+        val contentWidthDp = (maxWidth.value - 24f).coerceAtLeast(0f)
+        // Rejilla adaptable como en la web (`repeat(auto-fill, minmax(272px, 1fr))`
+        // y 1 columna en móvil hasta 600 dp o con escalado de accesibilidad).
+        val columns = if (maxWidth.value <= 600f || fontScale >= 1.5f) {
+            1
+        } else {
+            maxOf(2, ((contentWidthDp + 12f) / (272f + 12f)).toInt())
+        }
+        val rowChunks = remember(wideRows, columns) { wideRows.chunked(columns) }
+        val stackSummary = maxWidth.value < 360f || fontScale >= 1.5f
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+            contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Datos generales de la etapa por encima del perfil: el mismo bloque
-            // que en la jornada aparece encima de la documentación. La flecha
-            // integrada vuelve a la jornada.
+            // que en la jornada aparece encima de la documentación.
             item {
-                // Con la jornada cargada, la tira de documentación de la web
-                // (sin el acceso al perfil y con el de vuelta a la jornada).
                 if (stageHeader != null) {
                     StageHeader(
                         data = stageHeader,
@@ -323,83 +270,227 @@ private fun ElevationProfileContent(
                     )
                 }
             }
-            if (sideLayout && keyPoints != null) {
+            // Perfil a todo el ancho también en tablet (diferenciado de Jornada).
+            item {
+                StageProfileSection(
+                    raceDay = raceDay,
+                    race = race,
+                    officialProfile = null,
+                    onOfficialProfileTap = {},
+                    selection = selection,
+                    onOpenClimb = openClimb,
+                )
+            }
+            if (keyPoints != null && wideRows.isNotEmpty()) {
                 item {
-                    var profileHeightPx by remember { mutableIntStateOf(0) }
-                    val density = LocalDensity.current
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(adaptiveInfo.paneSpacing),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        StageProfileSection(
-                            raceDay = raceDay,
-                            race = race,
-                            officialProfile = null,
-                            onOfficialProfileTap = {},
-                            selection = selection,
-                            onOpenClimb = openClimb,
-                            modifier = Modifier.weight(1f).onSizeChanged { profileHeightPx = it.height },
-                        )
-                        KeyPointsPanel(
-                            raceDay = raceDay,
-                            data = keyPoints,
-                            selection = selection,
-                            interactive = true,
-                            onRowTap = onKeyRowTap,
-                            scrollable = profileHeightPx > 0,
-                            modifier = Modifier.width(StageSideColumnWidth).then(
-                                if (profileHeightPx > 0) {
-                                    Modifier.heightIn(max = with(density) { profileHeightPx.toDp() })
-                                } else Modifier
-                            ),
-                        )
-                    }
-                }
-            } else {
-                item {
-                    StageProfileSection(
-                        raceDay = raceDay,
-                        race = race,
-                        officialProfile = null,
-                        onOfficialProfileTap = {},
-                        selection = selection,
-                        onOpenClimb = openClimb,
+                    PanelTitle(
+                        text = LocaleHolder.t("Puntos clave", "Key points"),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                if (summits.isNotEmpty()) {
-                    item { SummitsSection(summits, profile.distance, profile.points, ProfileThemes.colors(themeName)) }
+                items(rowChunks) { chunk ->
+                    if (columns == 1) {
+                        val row = chunk.first()
+                        ProfileKeyPointCard(
+                            row = row,
+                            raceDay = raceDay,
+                            data = keyPoints,
+                            points = points,
+                            finishLabel = finishLabel,
+                            theme = theme,
+                            marked = selection.isMarked(row.km),
+                            onTap = onKeyRowTap,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            chunk.forEach { row ->
+                                ProfileKeyPointCard(
+                                    row = row,
+                                    raceDay = raceDay,
+                                    data = keyPoints,
+                                    points = points,
+                                    finishLabel = finishLabel,
+                                    theme = theme,
+                                    marked = selection.isMarked(row.km),
+                                    onTap = onKeyRowTap,
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                            }
+                            repeat(columns - chunk.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
-                if (otherWaypoints.isNotEmpty()) {
-                    item { WaypointsSection(otherWaypoints, profile.distance, ProfileThemes.colors(themeName)) }
+            } else if (summaryRows.isNotEmpty()) {
+                item {
+                    PanelTitle(
+                        text = LocaleHolder.t("Datos del perfil", "Profile data"),
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                item {
+                    if (stackSummary) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            summaryRows.forEach { (label, value) ->
+                                ProfileSummaryCard(label, value, Modifier.fillMaxWidth())
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            summaryRows.forEach { (label, value) ->
+                                ProfileSummaryCard(label, value, Modifier.weight(1f).fillMaxHeight())
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-// ─── Formato ──────────────────────────────────────────────────────
+// ─── Cuadros de puntos clave y datos del perfil ──────────────────
 
-private fun formatAlt(meters: Int): String {
-    return if (meters >= 1000) {
-        val thousands = meters / 1000
-        val hundreds = meters % 1000
-        // Separador de miles según el idioma de contenido (EN→coma, ES→punto),
-        // no el locale del dispositivo — igual que el desnivel y el kilometraje.
-        val sep = if (LocaleHolder.shouldShowEnglishContent) ',' else '.'
-        "${thousands}${sep}${"%03d".format(hundreds)} m"
-    } else {
-        "$meters m"
+@Composable
+private fun ProfileKeyPointCard(
+    row: GuideRow,
+    raceDay: RaceDay,
+    data: KeyPointsData,
+    points: List<app.calendariociclismo.android.data.model.ElevationPoint>,
+    finishLabel: String?,
+    theme: ProfileThemeColors,
+    marked: Boolean,
+    onTap: (GuideRow, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = keyRowLabel(row, finishLabel, omitSecondaryFinish = true)
+    val kmText = row.kmToGo?.let { km ->
+        if (row.type == "finish" || km <= 0.05) {
+            LocaleHolder.t("Meta", "Finish")
+        } else {
+            "-${ProfileSegment.formatKm(maxOf(0.0, km))} km"
+        }
+    }
+    val climbStats = if (row.type == "summit") {
+        data.footBySummitKm[row.km]?.let { foot ->
+            val stats = ProfileSegment.stats(points, foot, row.km) { km ->
+                ProfileSegment.interpolateAlt(points, km)
+            }
+            val length = "${ProfileSegment.formatKm(row.km - foot)} km"
+            if (stats != null) {
+                "$length ${LocaleHolder.t("al", "at")} ${ProfileSegment.formatGradient(stats.gradient)} %"
+            } else length
+        }
+    } else null
+    val sectorStats = if (row.type == "cobblestone" || row.type == "sterrato") {
+        data.sectorLengthByKm[row.km]?.let { "${ProfileSegment.formatKm(it)} km" }
+    } else null
+    val timeText = row.timeUtc?.takeIf { data.passageTimes }
+        ?.let { DateFormatting.formatTimeLocal(it) }
+        ?.let { if (row.isEstimated) "≈ $it" else it }
+    val metaText = listOfNotNull(kmText, climbStats ?: sectorStats, timeText)
+        .filter { it.isNotEmpty() }
+        .joinToString(" · ")
+    val hasClimbSheet = row.type == "summit" && climbIndexForKeyRow(raceDay, row) != null
+    val scheme = MaterialTheme.colorScheme
+
+    CCCard(
+        modifier = modifier,
+        containerColor = if (marked) scheme.brandSoftSolid else scheme.surface,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(role = Role.Button) { onTap(row, label) }
+                .semantics { selected = marked }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(if (row.secondaryType == null) 20.dp else 37.dp)
+                    .height(20.dp)
+                    .clearAndSetSemantics { },
+            ) {
+                GuideMarker(type = row.type, category = row.category, modifier = Modifier.size(20.dp), theme = theme)
+                row.secondaryType?.let { secondaryType ->
+                    GuideMarker(
+                        type = secondaryType,
+                        category = null,
+                        theme = theme,
+                        modifier = Modifier
+                            .offset(x = 17.dp)
+                            .size(20.dp),
+                    )
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                MetaText(
+                    text = label,
+                    style = CCText.S14,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (marked) scheme.accentText else scheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (metaText.isNotEmpty()) {
+                    MetaText(
+                        text = metaText,
+                        style = CCText.S12.copy(fontFeatureSettings = "tnum"),
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (hasClimbSheet) {
+                Icon(
+                    imageVector = CCIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = if (marked) scheme.accentText else scheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
     }
 }
 
-private fun formatDistance(km: Double): String {
-    if (km % 1.0 == 0.0) return "%.0f km".format(km)
-    // Separador decimal según el idioma de contenido (EN→punto, ES→coma), no el
-    // locale del dispositivo.
-    val raw = String.format(java.util.Locale.US, "%.1f", km)
-    val str = if (LocaleHolder.shouldShowEnglishContent) raw else raw.replace('.', ',')
-    return "$str km"
+@Composable
+private fun ProfileSummaryCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    CCCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                style = CCText.S12,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = CCText.S16.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 }
 
 // ─── Chart ────────────────────────────────────────────────────────
@@ -663,172 +754,4 @@ private fun ReadoutFigure(text: String, style: TextStyle, bold: Boolean) {
         maxLines = 1,
         softWrap = false,
     )
-}
-
-// ─── Summits section ──────────────────────────────────────────────
-
-@Composable
-private fun SummitsSection(
-    summits: List<ProfileSummit>,
-    totalDistance: Double,
-    profilePoints: List<ElevationPoint> = emptyList(),
-    theme: ProfileThemeColors = ProfileThemes.colors(ProfileThemes.DEFAULT),
-) {
-    StagePanel {
-        PanelHeader(title = stringResource(R.string.profile_section_summits))
-        val sorted = summits.sortedBy { it.km }
-        sorted.forEachIndexed { index, summit ->
-            if (index > 0) PanelDivider()
-            val stats = summit.climbStats(profilePoints)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SummitBadge(category = summit.category, color = theme.cima)
-                Text(
-                    text = summit.name ?: stringResource(R.string.profile_climb_fallback),
-                    style = CCText.S14,
-                    modifier = Modifier.weight(1f),
-                )
-                Column(horizontalAlignment = Alignment.End) {
-                    summit.km?.let { km ->
-                        val remaining = totalDistance - km
-                        val label = if (remaining < 0.5) stringResource(R.string.profile_summit_finish)
-                                    else "${ProfileSegment.formatKm(remaining)} km"
-                        Text(
-                            text = label,
-                            style = CCText.S12.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    val detail = if (stats != null) {
-                        "${ProfileSegment.formatKm(stats.lengthKm)} km · ${ProfileSegment.formatGradient(stats.avgGradient)} %"
-                    } else summit.altitude?.let { formatAlt(it) }
-                    detail?.let {
-                        MetaText(
-                            text = it,
-                            style = CCText.S12,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SummitBadge(category: String?, color: Color) {
-    val letter = summitLetter(category)
-    Surface(
-        shape = CircleShape,
-        color = color,
-        modifier = Modifier.size(28.dp),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = letter,
-                style = CCText.S12,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-// ─── Waypoints section ────────────────────────────────────────────
-
-private val waypointTypeLabelRes = mapOf(
-    "intermediate_sprint" to R.string.profile_waypoint_intermediate_sprint,
-    "bonus_sprint" to R.string.profile_waypoint_bonus_sprint,
-    "intermediate_split" to R.string.profile_waypoint_intermediate_split,
-    "cobblestone" to R.string.profile_waypoint_cobblestone,
-    "sterrato" to R.string.profile_waypoint_sterrato,
-)
-
-@Composable
-private fun waypointTypeLabel(type: String): String {
-    val res = waypointTypeLabelRes[type] ?: return type
-    return stringResource(res)
-}
-
-@Composable
-private fun WaypointsSection(
-    waypoints: List<ProfileWaypoint>,
-    totalDistance: Double,
-    theme: ProfileThemeColors = ProfileThemes.colors(ProfileThemes.DEFAULT),
-) {
-    StagePanel {
-        PanelHeader(title = stringResource(R.string.profile_section_other_points))
-        waypoints.sortedBy { it.km }.forEachIndexed { index, wp ->
-            if (index > 0) PanelDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                WaypointBadge(type = wp.type, theme = theme)
-                Column(modifier = Modifier.weight(1f)) {
-                    val typeLabel = waypointTypeLabel(wp.type)
-                    Text(text = wp.name ?: typeLabel, style = CCText.S14)
-                    if (wp.name != null) {
-                        Text(
-                            text = typeLabel,
-                            style = CCText.S12,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    wp.km?.let { km ->
-                        Text(
-                            text = "${ProfileSegment.formatKm(maxOf(0.0, totalDistance - km))} km",
-                            style = CCText.S12.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    wp.lengthKm?.let {
-                        Text(
-                            text = formatDistance(it),
-                            style = CCText.S12,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WaypointBadge(type: String, theme: ProfileThemeColors) {
-    if (type == "cobblestone" || type == "sterrato") {
-        GuideMarker(type, null, Modifier.size(28.dp))
-        return
-    }
-    val color = waypointColor(type, theme)
-    val letter = waypointLetter(type)
-    Surface(
-        shape = CircleShape,
-        color = color,
-        modifier = Modifier.size(28.dp),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = letter,
-                style = CCText.S12,
-                color = when (type) {
-                    "bonus_sprint" -> theme.bonusText
-                    "intermediate_sprint" -> theme.sprintText
-                    else -> Color.White
-                },
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
 }

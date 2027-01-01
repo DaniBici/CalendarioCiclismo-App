@@ -287,7 +287,11 @@ private struct SearchRow: View {
     private func lead(_ entry: SearchLogic.Entry) -> some View {
         switch entry.kind {
         case .team:
-            SearchTeamBands(season: entry.team?.badge)
+            if let thumb = entry.team?.jerseyThumbUrl {
+                TeamJerseyImage(urlString: thumb, height: ResultTeamMarkSize.regular.height)
+            } else {
+                SearchTeamBands(season: entry.team?.badge)
+            }
         case .rider:
             if let rider = entry.rider {
                 RiderFace(

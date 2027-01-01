@@ -400,9 +400,10 @@ function _buildBody(rd, race, broadcasts, assets, hasStartlist = false, siblings
   const elevHtml = _elevGain != null
     ? `<div class="route-block__elev">+${String(Math.round(_elevGain / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, _isEnModal ? ',' : '.')} m</div>`
     : '';
-  const tipoHtml = !rd.isCancelledDay && knownPrimaryType
-    ? `<div class="route-block__type">${stageTypesHtml(knownPrimaryType, rd.secondaryType, race?.countryCode)}</div>`
+  const typesHtml = !rd.isCancelledDay && knownPrimaryType
+    ? stageTypesHtml(knownPrimaryType, rd.secondaryType, race?.countryCode, race ? getRaceName(race) : '')
     : '';
+  const tipoHtml = typesHtml ? `<div class="route-block__type">${typesHtml}</div>` : '';
   const metricsBlockHtml = (tipoHtml || kmHtml || elevHtml)
     ? `<div class="route-grid__block route-grid__block--type"><div class="route-grid__body">${kmHtml}${elevHtml}${tipoHtml}</div></div>`
     : '';

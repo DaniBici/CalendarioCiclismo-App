@@ -1,39 +1,51 @@
 package app.calendariociclismo.android.ui.teams
 
+import android.content.Context
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -65,8 +78,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.calendariociclismo.android.data.model.CxRiderProfileRow
 import app.calendariociclismo.android.data.model.TeamsCareerTeam
 import app.calendariociclismo.android.data.model.TeamsRace
+import app.calendariociclismo.android.data.model.TeamsRiderProfile
 import app.calendariociclismo.android.data.model.TeamsTeam
 import app.calendariociclismo.android.data.model.TeamsUpcomingRace
 import app.calendariociclismo.android.data.model.TeamsUpcomingRider
@@ -76,6 +91,9 @@ import app.calendariociclismo.android.ui.components.CategoryBadge
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.MetaSeparator
 import app.calendariociclismo.android.ui.components.RaceLogo
+import app.calendariociclismo.android.ui.components.ResultTeamMark
+import app.calendariociclismo.android.ui.components.ResultTeamMarkSize
+import app.calendariociclismo.android.ui.startlist.TeamColorBands
 import app.calendariociclismo.android.ui.startlist.TraineeMark
 import app.calendariociclismo.android.ui.startlist.teamHeaderColors
 import app.calendariociclismo.android.ui.theme.CCIcons
@@ -92,7 +110,12 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import kotlin.math.abs
+import java.time.LocalDate
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Fondo y texto del equipo con contraste 4,5:1; null → superficie neutra. */
 internal fun TeamsTeam.headerColors(): Pair<Color, Color>? = teamHeaderColors(backgroundHex, textHex)
@@ -116,9 +139,34 @@ internal fun TeamJerseyImage(
 }
 
 /**
- * Maillot giratorio (frente ↔ espalda) para la cabecera de la ficha de equipo.
- * Precarga la espalda sin retrasar el frente; si no existe o falla, queda
- * estático y sin señal de giro.
+ * Precarga una o varias URLs de maillot en la caché de Coil con un tope
+ * temporal para que un fallo de red nunca bloquee la apertura de la vista.
+ */
+internal suspend fun preloadTeamJerseys(
+    context: Context,
+    urls: List<String>,
+    timeoutMs: Long = 2500L,
+) {
+    val unique = urls.map(String::trim).filter(String::isNotEmpty).distinct()
+    if (unique.isEmpty()) return
+    val loader = SingletonImageLoader.get(context)
+    withTimeoutOrNull(timeoutMs) {
+        coroutineScope {
+            unique.map { url ->
+                async {
+                    runCatching {
+                        val request = ImageRequest.Builder(context).data(url).build()
+                        loader.execute(request)
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+}
+
+/**
+ * Maillot estático de la cabecera de la ficha de equipo: al pulsarlo abre el
+ * visor ampliado (donde vive el giro frente ↔ espalda).
  */
 @Composable
 internal fun FlippableTeamJersey(
@@ -126,7 +174,49 @@ internal fun FlippableTeamJersey(
     backUrl: String?,
     height: Dp,
     teamName: String? = null,
+    onTap: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+) {
+    val openLabel = if (!teamName.isNullOrBlank()) {
+        LocaleHolder.t("Ver en grande el maillot de $teamName", "Enlarge $teamName jersey")
+    } else {
+        LocaleHolder.t("Ver maillot en grande", "Enlarge jersey")
+    }
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
+            .background(MaterialTheme.colorScheme.surface)
+            .then(
+                if (onTap != null) {
+                    Modifier.clickable(role = Role.Button, onClickLabel = openLabel, onClick = onTap)
+                } else {
+                    Modifier
+                },
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = openLabel
+                if (onTap != null) role = Role.Button
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            TeamJerseyImage(url = frontUrl, height = height)
+        }
+    }
+}
+
+/**
+ * Visor modal ampliado del maillot de equipo. El giro 3D frente ↔ espalda
+ * solo existe aquí y solo se habilita si la espalda existe y carga.
+ */
+@Composable
+internal fun TeamJerseyViewerDialog(
+    teamName: String,
+    frontUrl: String,
+    backUrl: String?,
+    onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -156,17 +246,9 @@ internal fun FlippableTeamJersey(
         if (!backReady) return
         showingBack = !showingBack
         val announcement = if (showingBack) {
-            if (!teamName.isNullOrBlank()) {
-                LocaleHolder.t("Vista trasera del maillot de $teamName", "Back view of $teamName jersey")
-            } else {
-                LocaleHolder.t("Vista trasera del maillot", "Back view of team jersey")
-            }
+            LocaleHolder.t("Vista trasera del maillot de $teamName", "Back view of $teamName jersey")
         } else {
-            if (!teamName.isNullOrBlank()) {
-                LocaleHolder.t("Vista delantera del maillot de $teamName", "Front view of $teamName jersey")
-            } else {
-                LocaleHolder.t("Vista delantera del maillot", "Front view of team jersey")
-            }
+            LocaleHolder.t("Vista delantera del maillot de $teamName", "Front view of $teamName jersey")
         }
         view.announceForAccessibility(announcement)
         targetAngle = if (reduceMotion) {
@@ -191,114 +273,177 @@ internal fun FlippableTeamJersey(
         val norm = ((angle % 360f) + 360f) % 360f
         norm > 90f && norm < 270f
     }
-
     val description = if (showingBack) {
-        if (!teamName.isNullOrBlank()) {
-            LocaleHolder.t("Maillot de $teamName, vista trasera", "$teamName jersey, back view")
-        } else {
-            LocaleHolder.t("Maillot del equipo, vista trasera", "Team jersey, back view")
-        }
+        LocaleHolder.t("Maillot de $teamName, vista trasera", "$teamName jersey, back view")
     } else {
-        if (!teamName.isNullOrBlank()) {
-            LocaleHolder.t("Maillot de $teamName, vista delantera", "$teamName jersey, front view")
-        } else {
-            LocaleHolder.t("Maillot del equipo, vista delantera", "Team jersey, front view")
-        }
+        LocaleHolder.t("Maillot de $teamName, vista delantera", "$teamName jersey, front view")
     }
     val clickActionLabel = if (showingBack) {
-        LocaleHolder.t("Ver el frente", "Show front")
+        LocaleHolder.t("Ver frente", "Show front")
     } else {
-        LocaleHolder.t("Ver la espalda", "Show back")
+        LocaleHolder.t("Ver espalda", "Show back")
     }
     val minSwipePx = with(density) { 24.dp.toPx() }
 
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .widthIn(min = 48.dp)
-            .heightIn(min = 48.dp)
-            .background(MaterialTheme.colorScheme.surface)
-            .then(
-                if (backReady) {
-                    Modifier
-                        .systemGestureExclusion()
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = description
-                            role = Role.Button
-                        }
-                        .pointerInput(backUrl, backReady) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                var totalX = 0f
-                                var totalY = 0f
-                                var horizontalLocked = false
-                                var flipped = false
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) break
-                                    val delta = change.positionChange()
-                                    totalX += delta.x
-                                    totalY += delta.y
-                                    if (!horizontalLocked) {
-                                        if (abs(totalY) > touchSlop && abs(totalY) >= abs(totalX)) {
-                                            // Desplazamiento vertical: no interferir con la lista.
-                                            break
-                                        }
-                                        if (abs(totalX) > touchSlop && abs(totalX) > abs(totalY) * 1.4f) {
-                                            horizontalLocked = true
-                                        }
-                                    }
-                                    if (horizontalLocked) {
-                                        change.consume()
-                                        if (!flipped && abs(totalX) >= minSwipePx) {
-                                            flipped = true
-                                            flip(if (totalX > 0f) 1 else -1)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .clickable(onClickLabel = clickActionLabel) { flip(1) }
-                } else {
-                    Modifier
-                },
-            ),
-        contentAlignment = Alignment.Center,
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(
             modifier = Modifier
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-                .graphicsLayer {
-                    if (!reduceMotion) {
-                        rotationY = angle
-                        cameraDistance = 12f * density.density
-                    }
-                },
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                )
+                .padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (showingBackFace && backUrl != null) {
-                TeamJerseyImage(
-                    url = backUrl,
-                    height = height,
-                    modifier = Modifier.graphicsLayer {
-                        if (!reduceMotion) rotationY = 180f
-                    },
-                )
-            } else {
-                TeamJerseyImage(url = frontUrl, height = height)
-            }
-        }
-        if (backReady) {
-            Icon(
-                imageVector = CCIcons.RotateCw,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            CCCard(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(4.dp)
-                    .size(11.dp),
-            )
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                containerColor = MaterialTheme.colorScheme.surface,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = teamName,
+                            style = CCText.S16,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).semantics { heading() },
+                        )
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = CCIcons.Close,
+                                contentDescription = LocaleHolder.t("Cerrar", "Close"),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 20.dp)
+                            .then(
+                                if (backReady) {
+                                    Modifier
+                                        .systemGestureExclusion()
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = description
+                                            role = Role.Button
+                                        }
+                                        .pointerInput(backUrl, backReady) {
+                                            awaitEachGesture {
+                                                val down = awaitFirstDown(requireUnconsumed = false)
+                                                var totalX = 0f
+                                                var totalY = 0f
+                                                var horizontalLocked = false
+                                                var flipped = false
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!change.pressed) break
+                                                    val delta = change.positionChange()
+                                                    totalX += delta.x
+                                                    totalY += delta.y
+                                                    if (!horizontalLocked) {
+                                                        if (abs(totalY) > touchSlop && abs(totalY) >= abs(totalX)) break
+                                                        if (abs(totalX) > touchSlop && abs(totalX) > abs(totalY) * 1.4f) {
+                                                            horizontalLocked = true
+                                                        }
+                                                    }
+                                                    if (horizontalLocked) {
+                                                        change.consume()
+                                                        if (!flipped && abs(totalX) >= minSwipePx) {
+                                                            flipped = true
+                                                            flip(if (totalX > 0f) 1 else -1)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .clickable(onClickLabel = clickActionLabel) { flip(1) }
+                                } else {
+                                    Modifier.semantics(mergeDescendants = true) { contentDescription = description }
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = 340.dp)
+                                .heightIn(max = 440.dp)
+                                .aspectRatio(797f / 1024f)
+                                .graphicsLayer {
+                                    if (!reduceMotion) {
+                                        rotationY = angle
+                                        cameraDistance = 12f * density.density
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AsyncImage(
+                                model = if (showingBackFace && backUrl != null) backUrl else frontUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        if (showingBackFace && !reduceMotion) rotationY = 180f
+                                    },
+                            )
+                        }
+                    }
+                    if (backReady) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            OutlinedButton(
+                                onClick = { flip(1) },
+                                shape = RoundedCornerShape(CCRadius.Control),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = CCIcons.RotateCw,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = clickActionLabel,
+                                    style = CCText.S14,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -314,15 +459,30 @@ internal fun RiderAvatar(
     colors: Pair<Color, Color>?,
     size: Dp,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    clickLabel: String? = null,
 ) {
     var failed by remember(photoUrl) { mutableStateOf(false) }
+    var loaded by remember(photoUrl) { mutableStateOf(false) }
     val shape = RoundedCornerShape(CCRadius.Control)
     val showPhoto = !photoUrl.isNullOrBlank() && !failed
+    val interactive = onClick != null && showPhoto && loaded
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(if (showPhoto) neutralFill else colors?.first ?: neutralFill),
+            .background(if (showPhoto) neutralFill else colors?.first ?: neutralFill)
+            .then(
+                if (interactive) {
+                    Modifier.clickable(
+                        role = Role.Button,
+                        onClickLabel = clickLabel ?: LocaleHolder.t("Ampliar foto", "Enlarge photo"),
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (showPhoto) {
@@ -331,6 +491,7 @@ internal fun RiderAvatar(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
+                onSuccess = { loaded = true },
                 onError = { failed = true },
                 modifier = Modifier.size(size),
             )
@@ -342,8 +503,380 @@ internal fun RiderAvatar(
                 fontWeight = FontWeight.Bold,
                 color = colors?.second ?: MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                modifier = Modifier.clearAndSetSemantics {},
             )
         }
+    }
+}
+
+internal class RiderPhotoViewerData(
+    val name: String,
+    val nationalityCode: String?,
+    val photoUrl: String,
+    val facts: List<FactRow>,
+) {
+    data class FactRow(
+        val label: String,
+        val value: String,
+        val boldValue: Boolean = false,
+        val teamJerseyThumbUrl: String? = null,
+        val hasStripes: Boolean = false,
+        val badgeTorsoSides: String? = null,
+        val badgeTorsoCenter: String? = null,
+        val badgeShorts: String? = null,
+        val placeFlagCode: String? = null,
+        val spoken: String? = null,
+    )
+
+    companion object {
+        fun fromRoad(profile: TeamsRiderProfile): RiderPhotoViewerData? {
+            val rider = profile.rider
+            val url = (rider.photoUrl ?: rider.thumbnailUrl)?.takeIf { it.isNotBlank() } ?: return null
+            val team = profile.team
+            val birthCountry = rider.birthPlaceCountryCode?.takeIf(String::isNotBlank)
+            val foreignBirth = birthCountry != null &&
+                TeamsLogic.countryBase(birthCountry) != rider.countryCode?.let(TeamsLogic::countryBase)
+            val facts = buildList {
+                team?.let { t ->
+                    add(
+                        FactRow(
+                            label = LocaleHolder.t("Equipo", "Team"),
+                            value = t.name,
+                            boldValue = true,
+                            teamJerseyThumbUrl = t.jerseyThumbUrl,
+                            hasStripes = t.hasStripes,
+                            badgeTorsoSides = t.badgeTorsoSides,
+                            badgeTorsoCenter = t.badgeTorsoCenter,
+                            badgeShorts = t.badgeShorts,
+                        ),
+                    )
+                }
+                rider.birthDate?.let { birth ->
+                    val birthText = TeamsLogic.shortDate(birth) +
+                        (rider.age?.let { " (${LocaleHolder.t("$it años", "age $it")})" }.orEmpty())
+                    val birthSpoken = LocaleHolder.t("Fecha de nacimiento: ", "Date of birth: ") +
+                        TeamsLogic.shortDate(birth) +
+                        (rider.age?.let { LocaleHolder.t(", $it años", ", $it years old") }.orEmpty())
+                    add(FactRow(label = LocaleHolder.t("Fecha", "Date"), value = birthText, spoken = birthSpoken))
+                }
+                rider.birthPlace?.let { place ->
+                    val placeSpoken = LocaleHolder.t("Lugar de nacimiento: ", "Place of birth: ") + place +
+                        (birthCountry?.let { " (${countryName(it)})" }.orEmpty())
+                    add(
+                        FactRow(
+                            label = LocaleHolder.t("Lugar", "Place"),
+                            value = place,
+                            placeFlagCode = if (foreignBirth) birthCountry else null,
+                            spoken = placeSpoken,
+                        ),
+                    )
+                }
+                TeamsLogic.heightText(rider.heightCm)?.let {
+                    add(FactRow(label = LocaleHolder.t("Altura", "Height"), value = it, boldValue = true))
+                }
+                TeamsLogic.weightText(rider.weightKg)?.let {
+                    add(FactRow(label = LocaleHolder.t("Peso", "Weight"), value = it, boldValue = true))
+                }
+            }
+            return RiderPhotoViewerData(
+                name = rider.name,
+                nationalityCode = rider.countryCode,
+                photoUrl = url,
+                facts = facts,
+            )
+        }
+
+        fun fromCx(rider: CxRiderProfileRow): RiderPhotoViewerData? {
+            val url = rider.photo?.takeIf { it.isNotBlank() } ?: return null
+            val abroad = !rider.birthPlaceCountry.isNullOrBlank() &&
+                !rider.birthPlaceCountry.equals(rider.nationality, ignoreCase = true)
+            val birth = rider.birthDate?.takeIf { it.isNotBlank() }?.let { date ->
+                if (rider.birthDatePrecision == "year") {
+                    date.take(4)
+                } else {
+                    val formatted = TeamsLogic.shortDate(date)
+                    val age = TeamsLogic.age(date, LocalDate.now())
+                    if (age != null) "$formatted (${LocaleHolder.t("$age años", "age $age")})" else formatted
+                }
+            }
+            val facts = buildList {
+                rider.teamName?.takeIf { it.isNotBlank() }?.let { teamName ->
+                    add(
+                        FactRow(
+                            label = LocaleHolder.t("Equipo", "Team"),
+                            value = teamName,
+                            boldValue = true,
+                            hasStripes = rider.hasCuratedStripes,
+                            badgeTorsoSides = rider.badgeTorsoSides,
+                            badgeTorsoCenter = rider.badgeTorsoCenter,
+                            badgeShorts = rider.badgeShorts,
+                        ),
+                    )
+                }
+                birth?.let {
+                    add(FactRow(label = LocaleHolder.t("Fecha", "Date"), value = it))
+                }
+                rider.birthPlace?.takeIf { it.isNotBlank() }?.let { city ->
+                    add(
+                        FactRow(
+                            label = LocaleHolder.t("Lugar", "Place"),
+                            value = city,
+                            placeFlagCode = if (abroad) rider.birthPlaceCountry else null,
+                        ),
+                    )
+                }
+                TeamsLogic.heightText(rider.heightCm)?.let {
+                    add(FactRow(label = LocaleHolder.t("Altura", "Height"), value = it, boldValue = true))
+                }
+                TeamsLogic.weightText(rider.weightKg)?.let {
+                    add(FactRow(label = LocaleHolder.t("Peso", "Weight"), value = it, boldValue = true))
+                }
+            }
+            return RiderPhotoViewerData(
+                name = rider.fullName,
+                nationalityCode = rider.nationality,
+                photoUrl = url,
+                facts = facts,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RiderPhotoViewerDialog(
+    data: RiderPhotoViewerData,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                )
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val isWide = maxWidth >= 600.dp
+            CCCard(
+                modifier = Modifier
+                    .widthIn(max = if (isWide) 520.dp else 380.dp)
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                containerColor = MaterialTheme.colorScheme.surface,
+            ) {
+                val scrollState = rememberScrollState()
+                if (isWide) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState)
+                            .padding(20.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        RiderPhotoPortrait(url = data.photoUrl, size = 180.dp)
+                        RiderPhotoInfoColumn(
+                            data = data,
+                            showsInlineClose = true,
+                            onDismiss = onDismiss,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Box(modifier = Modifier.fillMaxWidth().verticalScroll(scrollState)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            RiderPhotoPortrait(url = data.photoUrl, size = 160.dp)
+                            Spacer(Modifier.height(14.dp))
+                            RiderPhotoInfoColumn(
+                                data = data,
+                                showsInlineClose = false,
+                                onDismiss = onDismiss,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = CCIcons.Close,
+                                contentDescription = LocaleHolder.t("Cerrar", "Close"),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RiderPhotoPortrait(url: String, size: Dp) {
+    val shape = RoundedCornerShape(CCRadius.Control)
+    AsyncImage(
+        model = url,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        alignment = Alignment.TopCenter,
+        modifier = Modifier
+            .size(size)
+            .clip(shape)
+            .background(neutralFill)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+    )
+}
+
+@Composable
+private fun RiderPhotoInfoColumn(
+    data: RiderPhotoViewerData,
+    showsInlineClose: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = if (showsInlineClose) 12.dp else 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                data.nationalityCode?.takeIf { it.isNotBlank() }?.let { code ->
+                    CountryFlag(
+                        countryCode = code,
+                        height = 14.dp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Text(
+                    text = data.name,
+                    style = CCText.S20,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            if (showsInlineClose) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = CCIcons.Close,
+                        contentDescription = LocaleHolder.t("Cerrar", "Close"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (data.facts.isNotEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            data.facts.forEachIndexed { index, row ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .then(
+                            if (row.spoken != null) {
+                                Modifier.semantics(mergeDescendants = true) { contentDescription = "${row.label}: ${row.spoken}" }
+                            } else {
+                                Modifier.semantics(mergeDescendants = true) {}
+                            },
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = row.label,
+                        style = CCText.S14,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.padding(end = 12.dp),
+                    )
+                    RiderPhotoFactValue(row)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RiderPhotoFactValue(row: RiderPhotoViewerData.FactRow) {
+    val hasMark = row.teamJerseyThumbUrl != null || row.hasStripes
+    if (hasMark) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val thumb = row.teamJerseyThumbUrl
+            if (thumb != null) {
+                ResultTeamMark(
+                    jerseyThumbUrl = thumb,
+                    fallbackTeam = null,
+                    height = ResultTeamMarkSize.Regular,
+                )
+            } else if (row.hasStripes) {
+                TeamColorBands(
+                    visible = true,
+                    torsoSides = row.badgeTorsoSides.orEmpty(),
+                    torsoCenter = row.badgeTorsoCenter.orEmpty(),
+                    torsoShorts = row.badgeShorts.orEmpty(),
+                )
+            }
+            Text(
+                text = row.value,
+                style = CCText.S14,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else if (!row.placeFlagCode.isNullOrBlank()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CountryFlag(countryCode = row.placeFlagCode, height = 12.dp)
+            Text(
+                text = row.value,
+                style = CCText.S14,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        Text(
+            text = row.value,
+            style = CCText.S14,
+            fontWeight = if (row.boldValue) FontWeight.Bold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

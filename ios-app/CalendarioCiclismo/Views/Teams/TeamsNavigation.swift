@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Destinos de Equipos y Corredores. Se registran por valor en las pilas raíz
-/// (cintillo, enlaces profundos y universales); dentro de las fichas y de las
-/// vistas de detalle se empujan por destino (`TeamsLink`), que funciona en
-/// cualquier pila sin tocar su ruta.
+/// Destinos de Equipos y Corredores. Se registran por valor en todas las pilas
+/// de navegación para evitar conflictos entre `NavigationLink` por destino y
+/// `NavigationLink(value:)` en pantallas hijas (ficha CX → torneo).
 enum TeamsRoute: Hashable, Sendable {
     case teams
     case team(String)
@@ -57,9 +56,25 @@ private struct DualRiderHostView: View {
 }
 
 extension View {
-    /// Destinos de Equipos y Corredores en una pila de navegación.
+    /// Destinos de Equipos, Corredores y Fichajes en una pila de navegación.
+    /// Todas las rutas se registran por valor en la raíz de la pila para no
+    /// mezclar `navigationDestination(item:)` con `NavigationLink(value:)`.
     func teamsDestinations() -> some View {
         navigationDestination(for: TeamsRoute.self) { TeamsRouteView(route: $0) }
+            .navigationDestination(for: TransfersTeamRoute.self) { route in
+                TransfersTeamView(teamId: route.teamId, reuseCachedMarket: route.reuseCachedMarket)
+            }
+            .navigationDestination(for: TeamsResultsTarget.self) { target in
+                ResultsView(
+                    raceId: target.raceId,
+                    initialStageNumber: target.stage,
+                    initialStageSuffix: target.suffix,
+                    initialClassKind: target.classKind
+                )
+            }
+            .navigationDestination(for: TeamsUpcomingDestination.self) { destination in
+                TeamsUpcomingDestinationView(destination: destination)
+            }
     }
 }
 
@@ -78,9 +93,7 @@ struct TeamsLink<Label: View>: View {
 
     var body: some View {
         if let route, linksEnabled {
-            NavigationLink {
-                TeamsRouteView(route: route)
-            } label: {
+            NavigationLink(value: route) {
                 label().contentShape(Rectangle())
             }
             .buttonStyle(.plain)

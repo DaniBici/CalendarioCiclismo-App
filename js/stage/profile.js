@@ -11,6 +11,8 @@ import { rdLocation } from '../shared/stage-labels.js';
 import { getLang, t } from '../i18n.js';
 import { fixedDecimal } from '../fixed-number.js';
 
+const CLIMB_CHEVRON_HTML = '<svg class="stage-key-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+
 // Ficha de puerto (js/stage/climb-sheet.js): se carga al abrirla por primera vez.
 // Un puerto la tiene si el perfil se dibuja y el puerto tiene pie.
 function sheetSummit(day, km) {
@@ -25,10 +27,11 @@ const openClimbSheet = options => import('./climb-sheet.js').then(module => modu
 // `timeZoneLabel` («GMT») acompaña a las horas de paso con el mismo criterio
 // que Horarios en jornadaHtml(): build EN y visitante en esa zona.
 // `map`: la lista acompaña al mapa del recorrido, sin panel de perfil.
-function profileModel(day, { points = false, timeZoneLabel = null, map = false } = {}, assets = []) {
+function profileModel(day, { points = false, timeZoneLabel = null, map = false, layout = 'side' } = {}, assets = []) {
   const interactive = hasRenderableElevationProfile(day);
   const official = !day.profileNotViewable && assets.find(asset => asset.type === 'profile' && (asset.url || asset.filePath));
   if (!interactive && !official && !map) return null;
+  const wide = layout === 'wide';
   const en = getLang() === 'en', locale = en ? 'en-GB' : 'es-ES';
   // Decimales con tablas fijas (js/fixed-number.js), como el resto del HTML de
   // la jornada.
@@ -37,23 +40,30 @@ function profileModel(day, { points = false, timeZoneLabel = null, map = false }
   const guide = buildSimplifiedGuide({ distanceKm:distance, neutralStartTimeUtc:day.neutralStartTimeUtc, realStartTimeUtc:day.realStartTimeUtc,
     estimatedFinishTimeUtc:day.estimatedFinishTimeUtc, summits:day.profileSummits || [], waypoints:day.profileWaypoints || [], primaryType:day.primaryType });
   const passageTimes = hasSimplifiedGuide(guide);
-  // Los pies de puerto solo aparecen en la lista completa, como filas
-  // secundarias; la lista resumida se queda con las cimas.
-  const keyRows = guide.filter(row => row.type !== 'start');
+  // Los pies de puerto solo aparecen en la lista completa de Jornada, como
+  // filas secundarias; en la vista de Perfil (`layout: 'wide'`) todos los
+  // puntos reales van de entrada como cuadros, sin tarjetas sueltas de pie.
+  const allKeyRows = guide.filter(row => row.type !== 'start');
   const footBySummitKm = new Map((day.profileSummits || [])
     .filter(summit => summit?.km != null && summit.startKm != null && summit.startKm < summit.km)
     .map(summit => [summit.km, summit.startKm]));
-  const onlyTowns = keyRows.some(row => row.type === 'town')
-    && keyRows.every(row => row.type === 'town' || row.type === 'finish');
-  const relevant = keyRows.filter(row => row.type !== 'climb_foot' && row.type !== 'town');
-  // En recorridos con muchos puntos, el resumen debe priorizar el desenlace.
+  const sectorLengthByKm = new Map((day.profileWaypoints || [])
+    .filter(w => w?.km != null && (w.type === 'cobblestone' || w.type === 'sterrato') && w.lengthKm != null && Number(w.lengthKm) > 0)
+    .map(w => [w.km, Number(w.lengthKm)]));
+  const onlyTowns = allKeyRows.some(row => row.type === 'town')
+    && allKeyRows.every(row => row.type === 'town' || row.type === 'finish');
+  const relevant = allKeyRows.filter(row => row.type !== 'climb_foot' && row.type !== 'town');
+  const wideRows = onlyTowns ? allKeyRows.filter(row => row.type !== 'climb_foot') : relevant;
+  const keyRows = wide ? wideRows : allKeyRows;
+  // En recorridos con muchos puntos (Jornada), el resumen prioriza el desenlace.
   // La última fila suele ser la meta, por lo que las seis últimas conservan
   // cinco puntos clave previos y la llegada sin alterar el orden de carrera.
-  // Lista resumida sin pies de puerto: solo aparecen con «Ver todos».
-  const initial = onlyTowns ? keyRows.filter(row => row.type !== 'climb_foot') : relevant.length > 6 ? relevant.slice(-6) : relevant;
+  const initial = wide ? wideRows
+    : onlyTowns ? allKeyRows.filter(row => row.type !== 'climb_foot')
+      : relevant.length > 6 ? relevant.slice(-6) : relevant;
   const hasPoints = points && !day.isCancelledDay && hasStageKeyPoints(day);
-  // Sin puntos clave, la columna lateral muestra las cifras del perfil para que
-  // la jornada conserve la misma estructura de dos columnas.
+  // Sin puntos clave, se muestran las cifras del perfil (columna lateral en
+  // Jornada; tres cuadros bajo el perfil en la vista Perfil).
   const profileData = day.elevationProfile;
   const summaryRows = points && !map && !hasPoints && !day.isCancelledDay && interactive ? [
     [en ? 'Elevation gain' : 'Desnivel positivo', profileData.elevationGain, '+'],
@@ -61,24 +71,24 @@ function profileModel(day, { points = false, timeZoneLabel = null, map = false }
     [en ? 'Lowest point' : 'Punto más bajo', profileData.minElevation, '']
   ].filter(([, value]) => Number.isFinite(Number(value)) && value !== null) : [];
   const summaryPanel = summaryRows.length
-    ? `<section class="stage-key-panel"><header class="stage-profile-heading"><h2>${en ? 'Profile data' : 'Datos del perfil'}</h2></header><dl class="stage-summary">${summaryRows.map(([label, value, sign]) => `<div class="stage-summary__row"><dt>${label}</dt><dd>${sign}${fmt(Math.max(0, Math.round(Math.abs(value))))} m</dd></div>`).join('')}</dl></section>`
+    ? `<section class="stage-key-panel stage-key-panel--summary"><header class="stage-profile-heading"><h2>${en ? 'Profile data' : 'Datos del perfil'}</h2></header><dl class="stage-summary">${summaryRows.map(([label, value, sign]) => `<div class="stage-summary__row"><dt>${label}</dt><dd>${sign}${fmt(Math.max(0, Math.round(Math.abs(value))))} m</dd></div>`).join('')}</dl></section>`
     : '';
-  const className = `stage-profile-layout${hasPoints || summaryPanel ? ' stage-profile-layout--points' : ''}`;
-  return { interactive, selectable: interactive || map, official, en, locale, fmt, keyRows, initial, footBySummitKm, passageTimes, timeZoneLabel, hasPoints, summaryPanel, className };
+  const className = `stage-profile-layout${wide ? ' stage-profile-layout--wide' : ''}${hasPoints || summaryPanel ? ' stage-profile-layout--points' : ''}`;
+  return { interactive, selectable: interactive || map, official, wide, en, locale, fmt, keyRows, initial, footBySummitKm, sectorLengthByKm, passageTimes, timeZoneLabel, hasPoints, summaryPanel, className };
 }
 
-// Filas de Puntos clave. hoverData (perfil interactivo) aporta la pendiente
-// media de cada puerto; sin él, solo la longitud.
+// Filas (Jornada/Mapa) o cuadros (Perfil) de Puntos clave. hoverData (perfil
+// interactivo) aporta la pendiente media de cada puerto; sin él, solo la longitud.
 function keyRowsHtml(model, day, rows, hoverData) {
-  const { selectable, en, fmt, footBySummitKm, passageTimes, timeZoneLabel } = model;
+  const { selectable, wide, en, fmt, footBySummitKm, sectorLengthByKm, passageTimes, timeZoneLabel } = model;
   return rows.map(row => {
       const label = row.label || (row.type === 'finish' ? rdLocation(day,'finishLocation') || rdLocation(day,'startLocation') : t(`stage.guide.${row.type}`));
-      const secondaryLabel = row.secondaryType
+      const secondaryLabel = row.secondaryType && !(wide && row.secondaryType === 'finish')
         ? (row.secondaryLabel || t(`stage.guide.${row.secondaryType}`))
         : '';
       const fullLabel = secondaryLabel && secondaryLabel !== label ? `${label} · ${secondaryLabel}` : label;
       const time = passageTimes && row.timeUtc ? formatTimeUser(row.timeUtc)?.display : null;
-      // Ficha del puerto en una columna a la derecha: longitud y pendiente media.
+      // Ficha del puerto: longitud y pendiente media.
       const footKm = row.type === 'summit' ? footBySummitKm.get(row.km) : null;
       let climbStats = '';
       if (footKm != null) {
@@ -86,12 +96,31 @@ function keyRowsHtml(model, day, rows, hoverData) {
         climbStats = `${fmt(row.km - footKm)} km${climb ? ` ${en ? 'at' : 'al'} ${fixedDecimal(climb.gradient, { lang: en ? 'en' : 'es', maximumFractionDigits:1, minimumFractionDigits:1 })} %` : ''}`;
       }
       const timeText = time ? `${row.isEstimated ? '≈ ' : ''}${time}${timeZoneLabel ? ` ${timeZoneLabel}` : ''}` : '';
+      if (wide) {
+        let kmText = '';
+        if (row.kmToGo != null) {
+          kmText = (row.type === 'finish' || row.kmToGo <= 0.05)
+            ? t('stage.guide.atFinish')
+            : `-${fmt(Math.max(0, row.kmToGo))} km`;
+        }
+        const sectorLen = (row.type === 'cobblestone' || row.type === 'sterrato') ? sectorLengthByKm.get(row.km) : null;
+        const sectorStats = sectorLen != null ? `${fmt(sectorLen)} km` : '';
+        const metaText = [kmText, climbStats || sectorStats, timeText].filter(Boolean).join(SEP);
+        const hasSheet = selectable && row.type === 'summit' && Boolean(sheetSummit(day, row.km));
+        const body = `${guideMarkerSVG(row.type,{ category:row.category,secondaryKind:row.secondaryType,theme:profileThemeName(day) })}`
+          + `<span class="stage-key-name">${sepHtml(fullLabel)}</span>`
+          + (metaText ? `<span class="stage-key-meta"${time && row.isEstimated ? ` title="${esc(t('stage.guide.estimatedNote'))}"` : ''}>${metaText}</span>` : '')
+          + (hasSheet ? CLIMB_CHEVRON_HTML : '');
+        const cls = `stage-key-row${hasSheet ? ' stage-key-row--climb' : ''}`;
+        return selectable ? `<button type="button" class="${cls}" data-point-km="${row.km}" aria-pressed="false">${body}</button>` : `<div class="${cls}">${body}</div>`;
+      }
       const small = [timeText, climbStats].filter(Boolean).join(SEP);
+      const kmCol = row.kmToGo == null ? '' : (row.kmToGo <= 0.05 ? '0 km' : `-${fmt(Math.max(0, row.kmToGo))} km`);
       if (row.type === 'climb_foot') {
-        const footBody = `<span class="stage-key-km">${row.kmToGo == null ? '' : `${fmt(Math.max(0,row.kmToGo))} km`}</span><span class="stage-key-foot-mark" aria-hidden="true"></span><span class="stage-key-name">${en ? 'Foot of' : 'Pie de'} ${esc(row.label || (en ? 'climb' : 'puerto'))}${timeText ? `${SEP}${timeText}` : ''}</span>`;
+        const footBody = `<span class="stage-key-km">${kmCol}</span><span class="stage-key-foot-mark" aria-hidden="true"></span><span class="stage-key-name">${en ? 'Foot of' : 'Pie de'} ${esc(row.label || (en ? 'climb' : 'puerto'))}${timeText ? `${SEP}${timeText}` : ''}</span>`;
         return selectable ? `<button type="button" class="stage-key-row stage-key-row--foot" data-point-km="${row.km}" aria-pressed="false">${footBody}</button>` : `<div class="stage-key-row stage-key-row--foot">${footBody}</div>`;
       }
-      const body = `<span class="stage-key-km">${row.kmToGo == null ? '' : `${fmt(Math.max(0,row.kmToGo))} km`}</span>${guideMarkerSVG(row.type,{ category:row.category,secondaryKind:row.secondaryType,theme:profileThemeName(day) })}<span class="stage-key-name">${sepHtml(fullLabel)}${small ? `<small ${time && row.isEstimated ? `title="${esc(t('stage.guide.estimatedNote'))}"` : ''}>${small}</small>` : ''}</span>`;
+      const body = `<span class="stage-key-km">${kmCol}</span>${guideMarkerSVG(row.type,{ category:row.category,secondaryKind:row.secondaryType,theme:profileThemeName(day) })}<span class="stage-key-name">${sepHtml(fullLabel)}${small ? `<small ${time && row.isEstimated ? `title="${esc(t('stage.guide.estimatedNote'))}"` : ''}>${small}</small>` : ''}</span>`;
       return selectable ? `<button type="button" class="stage-key-row" data-point-km="${row.km}" aria-pressed="false">${body}</button>` : `<div class="stage-key-row">${body}</div>`;
   }).join('');
 }
@@ -130,8 +159,8 @@ function profileShellHtml(model, rowsHtml = '', extras = null, title = '') {
  *  gráfico vacío (lo dibuja mountStageProfile) y lista resumida de puntos.
  *  `extras` ({ main, side }): mampostería con los paneles de la jornada, también
  *  sin perfil. `title`: título del panel en lugar de «Perfil». */
-export function stageProfileHtml(day, race, assets = [], { points = false, timeZoneLabel = null, extras = null, title = '' } = {}) {
-  const model = profileModel(day, { points, timeZoneLabel }, assets);
+export function stageProfileHtml(day, race, assets = [], { points = false, timeZoneLabel = null, extras = null, title = '', layout = 'side' } = {}) {
+  const model = profileModel(day, { points, timeZoneLabel, layout }, assets);
   if (!model) return extras ? { className: MASONRY_CLASS, html: profileShellHtml(null, '', extras) } : null;
   const hoverData = keyRowsHoverData(model, day, race);
   return { className: extras ? MASONRY_CLASS : model.className, html: profileShellHtml(model, model.hasPoints ? keyRowsHtml(model, day, model.initial, hoverData) : '', extras, title) };
@@ -220,10 +249,10 @@ function placeShell(host, model) {
   host.className = MASONRY_CLASS;
 }
 
-export function mountStageProfile(host, { day, race, assets = [], points = false, temporal = false, hidePointNames = false, timeZoneLabel = null } = {}) {
+export function mountStageProfile(host, { day, race, assets = [], points = false, temporal = false, hidePointNames = false, timeZoneLabel = null, layout = 'side' } = {}) {
   if (!host) return () => {};
   host._profileCleanup?.();
-  const model = profileModel(day, { points, timeZoneLabel }, assets);
+  const model = profileModel(day, { points, timeZoneLabel, layout }, assets);
   // Sin perfil, la mampostería conserva Información, Revive y Vídeos.
   if (!model) { if (!host.querySelector(':scope > .stage-main')) host.hidden = true; return () => {}; }
   const { interactive, official, en, locale, fmt, keyRows, initial, footBySummitKm, hasPoints } = model;

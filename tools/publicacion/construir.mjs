@@ -180,7 +180,7 @@ const lecturasPublicadas = {
     parchear(/js\/cx-race\.js$/, [
       ["from './services/cx-data.js'", `from ${JSON.stringify(join(HERE, 'cliente/cx-datos-estaticos.js'))}`],
       ['async function findRace() {', 'async function findRace() {\n  if(sourceId)return (await cxPublicada(sourceId)).race;'],
-      [/const \[broadcasts,videos,inscritos,results,teamRows,rounds,docAssets,\[states,standings,tournamentRaceRows\]\]=await Promise\.all\(\[[\s\S]*?\[\[\],\[\],\[\]\]\]\);/, 'const {broadcasts,videos,inscritos,results,docAssets,states,standings,tournamentRaceRows}=(await cxPublicada(race.id)).rows;const [teamRows,rounds]=await Promise.all([cxEquipos(),cxSeasonRounds(supabase,race.seasonKey).then(map=>map,()=>null)]);'],
+      [/const \[broadcasts,videos,inscritos,results,teamRows,rounds,docAssets,\[raceStandings,tournamentRaceRows\]\]=await Promise\.all\(\[[\s\S]*?\[\[\],\[\]\]\]\);\s*const \{states,standings\}=cxUnpackRaceStandings\(raceStandings\);/, 'const {broadcasts,videos,inscritos,results,docAssets,states,standings,tournamentRaceRows}=(await cxPublicada(race.id)).rows;const [teamRows,rounds]=await Promise.all([cxEquipos(),cxSeasonRounds(supabase,race.seasonKey).then(map=>map,()=>null)]);'],
     ], `import {cxEquipos,cxPublicada} from ${datos};\n`);
     parchear(/js\/campeonatos\.js$/, [
       [/supabase\.from\('races'\)\s*\.select\('\*,race_days[\s\S]*?\.gt\('race_uci_stages\.rowCount', 0\),/, "fetch('/d/campeonatos.json', { cache: 'no-cache' }).then(respuesta => respuesta.json()).then(data => ({ data, error: null })),"],

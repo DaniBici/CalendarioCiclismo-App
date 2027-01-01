@@ -101,7 +101,7 @@ struct RaceCardView: View {
         // Tipo (CRI, CRE, cronoescalada) en texto de color tras la etapa.
         if showsStageType, let type = StageTypeText.text(
             primaryType: rd.primaryType, secondaryType: rd.secondaryType,
-            countryCode: rd.countryCode ?? race?.countryCode, highContrast: showButtonShapes
+            countryCode: rd.countryCode ?? race?.countryCode, raceName: race?.localizedName, highContrast: showButtonShapes
         ) {
             append(type)
         }

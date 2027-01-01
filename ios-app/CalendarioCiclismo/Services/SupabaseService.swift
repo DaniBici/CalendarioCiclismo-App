@@ -24,6 +24,9 @@ final class SupabaseService {
     /// Nombre de cada equipo en el último mercado de fichajes cargado: rotula
     /// la pantalla de carga de la ficha de un equipo antes de tener sus datos.
     var transfersTeamNames: [String: String] = [:]
+    /// Último mercado de fichajes cargado por temporada, para reutilizarlo en
+    /// navegación por valor hacia `TransfersTeamView` sin volver a descargarlo.
+    var cachedTransfersMarket: [Int: TransfersLogic.MarketData] = [:]
 
     private init() {
         guard let infoPlist = Bundle.main.infoDictionary,

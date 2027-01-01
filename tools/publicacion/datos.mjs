@@ -402,6 +402,7 @@ const TABLAS = {
   // Ciclocross con su ficha (cxRaceId): se repinta esa prueba y las de su torneo (tools/publicacion/cx-cambios.mjs).
   cx_results: { raza: 'null', cx: 'd."raceId"', de: 'cx_results d' },
   cx_startlist_riders: { raza: 'null', cx: 'd."raceId"', de: 'cx_startlist_riders d' },
+  cx_race_standings: { raza: 'null', cx: 'd."raceId"', de: 'cx_race_standings d', id: 'd."tournamentId" || \'|\' || d."raceId" || \'|\' || d.category' },
   // Sin ficha: repintan la temporada CX entera.
   cx_teams: { raza: 'null', de: 'cx_teams d' },
   cx_riders_men: { raza: 'null', de: 'cx_riders_men d' },

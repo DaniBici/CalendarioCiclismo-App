@@ -625,7 +625,7 @@ private fun StageRow(
                     )
                 } else {
                     val type = if (!showsMiniProfile || rd.primaryType == "itt" || rd.primaryType == "ttt") {
-                        stageTypeAnnotated(rd.primaryType, rd.secondaryType, rd.countryCode ?: race?.countryCode)
+                        stageTypeAnnotated(rd.primaryType, rd.secondaryType, rd.countryCode ?: race?.countryCode, race?.localizedName)
                     } else null
                     val data = buildAnnotatedString {
                         listOfNotNull(type, rd.distanceFormatted?.let(::AnnotatedString), rd.elevationGainFormatted?.let(::AnnotatedString))

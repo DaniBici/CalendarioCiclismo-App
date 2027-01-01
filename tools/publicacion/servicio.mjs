@@ -41,13 +41,13 @@ const TABLAS_MERCADO = new Set(['rider_transfers', 'rider_team_affiliations', 't
 // Fichas CX y torneos: se relee CX entero. Un cambio de una prueba (con cxRaceId: estructura, resultados, inscritos,
 // emisiones, vídeos, o un mapa o una guía en assets) repinta su ficha y las de su torneo, de cualquier temporada;
 // clasificaciones, equipos y torneos, la temporada en curso (tools/publicacion/cx-cambios.mjs).
-const TABLAS_CX = new Set(['cx_races', 'cx_race_categories', 'cx_broadcasts', 'cx_videos', 'cx_results', 'cx_startlist_riders', 'cx_teams', 'cx_standings_state', 'cx_tournament_standings', 'cx_tournaments']);
+const TABLAS_CX = new Set(['cx_races', 'cx_race_categories', 'cx_broadcasts', 'cx_videos', 'cx_results', 'cx_startlist_riders', 'cx_teams', 'cx_race_standings', 'cx_standings_state', 'cx_tournament_standings', 'cx_tournaments']);
 const TABLAS_COMPETICION = new Set(['races', 'race_days', 'broadcasts', 'race_day_videos', 'assets', 'race_uci_stages']);
 // Vídeos (video_feed_days); su parte de ciclocross sale de la portada.
 const TABLAS_VIDEOS = new Set(['race_day_videos', 'broadcasts', 'race_uci_stages', 'race_days', 'races']);
 // Hoy de carretera: lo que sale en las tarjetas de un día y en el cintillo.
 const TABLAS_HOY = new Set(['races', 'race_days', 'broadcasts', 'race_day_videos', 'assets', 'race_uci_stages', 'race_featured_overrides', 'today_highlights']);
-const TABLAS_BASE = new Set(['races', 'race_days', 'broadcasts', 'race_day_videos', 'assets', 'cx_races', 'cx_race_categories', 'cx_broadcasts', 'cx_videos', 'cx_results', 'cx_startlist_riders', 'cx_teams', 'cx_standings_state', 'cx_tournament_standings', 'cx_tournaments']);
+const TABLAS_BASE = new Set(['races', 'race_days', 'broadcasts', 'race_day_videos', 'assets', 'cx_races', 'cx_race_categories', 'cx_broadcasts', 'cx_videos', 'cx_results', 'cx_startlist_riders', 'cx_teams', 'cx_race_standings', 'cx_standings_state', 'cx_tournament_standings', 'cx_tournaments']);
 // De ciclocross, solo el equipo de cada ganador (cx_results); el panel CX sale de la portada.
 const TABLAS_FEED = new Set(['race_uci_stages', 'race_uci_results', 'race_days', 'races', 'race_classifications', 'uci_team_rankings', 'uci_team_triennial_rankings', 'cx_results', 'rider_name_history']);
 const TABLAS_TEMPORADA = new Set(['races', 'race_days', 'challenge_groups']);

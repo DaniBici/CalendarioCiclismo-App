@@ -18,10 +18,10 @@ let datos = null;
 if (tipo === 'orden') volver(main.dataset.volver, null, null, { evitarCx: true });
 else bindStageBack(document.getElementById('backBtn'), main.dataset.volver);
 
-// Columna «Tiempo» de la tarjeta Horario de perfil y mapa, en el plazo en que puede verse
+// Columna «Tiempo» de la tarjeta Horario del mapa, en el plazo en que puede verse
 // (js/stage/weather.js): de 6 días antes al día siguiente.
 function montarTiempo() {
-  if (tipo === 'orden' || !isNearToday(main.dataset.dateKey, main.dataset.dateKey, { before: 7, after: 1 })) return;
+  if (tipo !== 'mapa' || !isNearToday(main.dataset.dateKey, main.dataset.dateKey, { before: 7, after: 1 })) return;
   Promise.all([import('./tiempo.js'), datosPagina()]).then(([{ montar: añadir }, { rd }]) => añadir(main, rd, { view: tipo })).catch(() => {});
 }
 
@@ -30,7 +30,7 @@ function montar() {
   montarTiempo();
   if (tipo === 'perfil') {
     const host = document.getElementById('pfeProfile');
-    if (host) Promise.all([import('./perfil-carrera.js'), datosPagina()]).then(([{ montar: dibujar }, pagina]) => dibujar(host, pagina, { points: true, conZona: true }));
+    if (host) Promise.all([import('./perfil-carrera.js'), datosPagina()]).then(([{ montar: dibujar }, pagina]) => dibujar(host, pagina, { points: true, layout: 'wide', conZona: true }));
   } else if (tipo === 'mapa') {
     const host = document.getElementById('ccRouteMapWrap');
     if (host) Promise.all([import('./mapa.js'), datosPagina()]).then(([{ montar: dibujar }, pagina]) => dibujar(host, pagina));

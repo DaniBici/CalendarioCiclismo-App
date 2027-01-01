@@ -222,6 +222,7 @@ fun CxRiderProfileScreen(navController: NavController, riderId: String) {
         when {
             rider != null -> CxRiderContent(
                 rider = rider,
+                isDual = dualRoadId != null,
                 season = season,
                 standings = detail?.standings.orEmpty(),
                 upcoming = detail?.upcoming.orEmpty(),
@@ -267,6 +268,7 @@ fun CxRiderProfileScreen(navController: NavController, riderId: String) {
 @Composable
 private fun CxRiderContent(
     rider: CxRiderProfileRow,
+    isDual: Boolean,
     season: String,
     standings: List<CxRiderStandingRow>,
     upcoming: List<CxRiderUpcomingRow>,
@@ -280,6 +282,12 @@ private fun CxRiderContent(
 ) {
     var upcomingExpanded by rememberSaveable(rider.riderId) { mutableStateOf(false) }
     var resultsExpanded by rememberSaveable(rider.riderId) { mutableStateOf(false) }
+    var showPhotoViewer by remember(rider.riderId) { mutableStateOf(false) }
+    if (showPhotoViewer) {
+        RiderPhotoViewerData.fromCx(rider)?.let { viewerData ->
+            RiderPhotoViewerDialog(data = viewerData, onDismiss = { showPhotoViewer = false })
+        }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val adaptiveInfo = rememberAdaptiveLayoutInfo()
@@ -301,7 +309,7 @@ private fun CxRiderContent(
                 ),
             ) {
                 if (includeHeader) {
-                    item(key = "header") { CxRiderCompactHeader(rider) }
+                    item(key = "header") { CxRiderCompactHeader(rider, isDual = isDual, onPhotoTap = { showPhotoViewer = true }) }
                 }
 
                 if (standings.isNotEmpty()) {
@@ -356,6 +364,17 @@ private fun CxRiderContent(
                         val raced = results.count { it.irm != "DNS" }
                         val podiums = results.count { (it.rank ?: Int.MAX_VALUE) <= 3 && it.irm.isNullOrBlank() }
                         val wins = results.count { it.isWin }
+                        val metrics = buildList {
+                            add(raced.toString() to LocaleHolder.t("Carreras", "Races"))
+                            if (podiums > 0) {
+                                val podiumsLabel = if (podiums == 1) LocaleHolder.t("Podio", "Podium") else LocaleHolder.t("Podios", "Podiums")
+                                add(podiums.toString() to podiumsLabel)
+                            }
+                            if (wins > 0) {
+                                val winsLabel = if (wins == 1) LocaleHolder.t("Victoria", "Win") else LocaleHolder.t("Victorias", "Wins")
+                                add(wins.toString() to winsLabel)
+                            }
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -367,13 +386,7 @@ private fun CxRiderContent(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
                             )
-                            SeasonStatsTripleCard(
-                                items = listOf(
-                                    raced.toString() to LocaleHolder.t("Carreras", "Races"),
-                                    podiums.toString() to LocaleHolder.t("Podios", "Podiums"),
-                                    wins.toString() to LocaleHolder.t("Victorias", "Wins"),
-                                ),
-                            )
+                            SeasonStatsTripleCard(items = metrics)
                         }
                     }
                 }
@@ -430,7 +443,7 @@ private fun CxRiderContent(
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 24.dp),
                     ) {
-                        CxRiderDesktopCard(rider)
+                        CxRiderDesktopCard(rider, onPhotoTap = { showPhotoViewer = true })
                     }
                     PullToRefreshBox(
                         isRefreshing = refreshing,
@@ -453,7 +466,7 @@ private fun CxRiderContent(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CxRiderCompactHeader(rider: CxRiderProfileRow) {
+private fun CxRiderCompactHeader(rider: CxRiderProfileRow, isDual: Boolean, onPhotoTap: () -> Unit) {
     val birth = cxBirthCompact(rider)
     val bodyMetrics = TeamsLogic.bodyText(rider.heightCm, rider.weightKg)
     val abroad = !rider.birthPlaceCountry.isNullOrBlank() &&
@@ -464,6 +477,9 @@ private fun CxRiderCompactHeader(rider: CxRiderProfileRow) {
     val fontScale = LocalDensity.current.fontScale
     val largeFont = fontScale >= 1.3f
     val extraLargeFont = fontScale >= 1.5f
+    // Duales CX + Ruta conservan 88 dp y el hueco de 20 dp de «Trayectoria»
+    // para que no haya saltos al cambiar de disciplina; solo CX compacta a 68 dp.
+    val avatarSize = if (isDual) 88.dp else 68.dp
 
     CCCard(modifier = Modifier.fillMaxWidth(), contentColor = primaryText) {
         Row(
@@ -472,14 +488,16 @@ private fun CxRiderCompactHeader(rider: CxRiderProfileRow) {
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = if (isDual || extraLargeFont) Alignment.Top else Alignment.CenterVertically,
         ) {
             RiderAvatar(
                 photoUrl = rider.photo,
                 initials = rider.initials,
                 colors = null,
-                size = 88.dp,
+                size = avatarSize,
                 modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(CCRadius.Control)),
+                onClick = onPhotoTap,
+                clickLabel = LocaleHolder.t("Ampliar foto de ${rider.fullName}", "Enlarge photo of ${rider.fullName}"),
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -647,6 +665,9 @@ private fun CxRiderCompactHeader(rider: CxRiderProfileRow) {
                             }
                         }
                     }
+                    if (isDual) {
+                        Spacer(Modifier.height(20.dp))
+                    }
                 }
             }
         }
@@ -654,7 +675,7 @@ private fun CxRiderCompactHeader(rider: CxRiderProfileRow) {
 }
 
 @Composable
-private fun CxRiderDesktopCard(rider: CxRiderProfileRow) {
+private fun CxRiderDesktopCard(rider: CxRiderProfileRow, onPhotoTap: () -> Unit) {
     val birth = cxBirthFull(rider)
     val height = TeamsLogic.heightText(rider.heightCm)
     val weight = TeamsLogic.weightText(rider.weightKg)
@@ -674,6 +695,8 @@ private fun CxRiderDesktopCard(rider: CxRiderProfileRow) {
                     colors = null,
                     size = 96.dp,
                     modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(CCRadius.Control)),
+                    onClick = onPhotoTap,
+                    clickLabel = LocaleHolder.t("Ampliar foto de ${rider.fullName}", "Enlarge photo of ${rider.fullName}"),
                 )
                 Row(
                     modifier = Modifier.weight(1f),

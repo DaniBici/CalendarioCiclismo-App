@@ -31,6 +31,8 @@ select
   (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'type', a.type, 'url', a.url, 'cxRaceId', a."cxRaceId")
           order by a.id), '[]'::jsonb)
      from assets a where a."cxRaceId" in (select id from races)) as assets,
+  (select coalesce(jsonb_agg(to_jsonb(s) order by s.category, s."tournamentId", s."raceId"), '[]'::jsonb)
+     from cx_race_standings s where s."raceId" in (select id from races)) as "raceStandings",
   (select coalesce(jsonb_agg(to_jsonb(s) order by s.category, s."tournamentId"), '[]'::jsonb)
      from cx_standings_state s where s."seasonKey" in (select "seasonKey" from races)) as states,
   (select coalesce(jsonb_agg(to_jsonb(s) order by s.id), '[]'::jsonb)

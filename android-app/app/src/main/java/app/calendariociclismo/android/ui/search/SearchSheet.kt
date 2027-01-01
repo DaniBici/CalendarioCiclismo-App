@@ -51,6 +51,7 @@ import app.calendariociclismo.android.CalendarioCiclismoApp
 import app.calendariociclismo.android.data.model.CxRace
 import app.calendariociclismo.android.ui.components.CountryFlag
 import app.calendariociclismo.android.ui.components.RaceLogo
+import app.calendariociclismo.android.ui.components.ResultTeamMarkSize
 import app.calendariociclismo.android.ui.components.metaSeparated
 import app.calendariociclismo.android.ui.components.FemaleBadge
 import app.calendariociclismo.android.ui.components.metaSeparatorContent
@@ -60,6 +61,7 @@ import app.calendariociclismo.android.ui.startlist.TeamColorBands
 import app.calendariociclismo.android.ui.startlist.teamHeaderColors
 import app.calendariociclismo.android.ui.teams.LocalTeamsLinks
 import app.calendariociclismo.android.ui.teams.RiderAvatar
+import app.calendariociclismo.android.ui.teams.TeamJerseyImage
 import app.calendariociclismo.android.ui.teams.TeamsLinks
 import app.calendariociclismo.android.ui.theme.CCIcons
 import app.calendariociclismo.android.ui.theme.CCRadius
@@ -355,11 +357,17 @@ private fun SearchRow(result: SearchLogic.Result, onClick: () -> Unit) {
         Column(modifier = Modifier.width(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when (entry.kind) {
                 SearchLogic.Kind.TEAM -> {
-                    val badge = entry.team!!.badge
-                    val sides = badge?.badgeTorsoSides
-                    val center = badge?.badgeTorsoCenter
-                    val shorts = badge?.badgeShorts
-                    if (sides != null && center != null && shorts != null) TeamColorBands(true, sides, center, shorts)
+                    val team = entry.team!!
+                    val jersey = team.jerseyThumbUrl
+                    if (jersey != null) {
+                        TeamJerseyImage(url = jersey, height = ResultTeamMarkSize.Regular)
+                    } else {
+                        val badge = team.badge
+                        val sides = badge?.badgeTorsoSides
+                        val center = badge?.badgeTorsoCenter
+                        val shorts = badge?.badgeShorts
+                        if (sides != null && center != null && shorts != null) TeamColorBands(true, sides, center, shorts)
+                    }
                 }
                 SearchLogic.Kind.RIDER -> {
                     val rider = entry.rider!!

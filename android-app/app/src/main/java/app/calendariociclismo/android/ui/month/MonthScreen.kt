@@ -705,7 +705,7 @@ private fun MonthScheduleRaceRow(
 
             if (!raceDay.isRestDay && !raceDay.isCancelledDay) {
                 // 2.ª línea reservada exclusivamente a subtítulo de etapa/CRI/recorrido (lámina 07).
-                val type = timeTrialType?.let { stageTypeAnnotated(it, null, null) }
+                val type = timeTrialType?.let { stageTypeAnnotated(it, null, null, displayName) }
                 val route = raceDay.routeDescription?.takeIf { it.isNotEmpty() && race?.isOneDay != true }
                 val data = buildAnnotatedString {
                     var first = true

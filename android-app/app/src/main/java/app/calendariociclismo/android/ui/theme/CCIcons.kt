@@ -49,6 +49,9 @@ object CCIcons {
     val Close: ImageVector by lazy { icon("Close", 0, "M18 6 6 18", "m6 6 12 12") }
     val File: ImageVector by lazy { icon("File", 0, "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z", "M14 2v5a1 1 0 0 0 1 1h5") }
     val Globe: ImageVector by lazy { icon("Globe", 0, "M22,12 A10 10 0 1 1 2,12 A10 10 0 1 1 22,12 Z", "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", "M2 12h20") }
+    val Instagram: ImageVector by lazy { icon("Instagram", 0, "M7,2 H17 A5 5 0 0 1 22,7 V17 A5 5 0 0 1 17,22 H7 A5 5 0 0 1 2,17 V7 A5 5 0 0 1 7,2 Z", "M16,12 A4 4 0 1 1 8,12 A4 4 0 1 1 16,12 Z", "M17.5 6.5h.01") }
+    val BrandX: ImageVector by lazy { icon("BrandX", 2, "M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z") }
+    val TikTok: ImageVector by lazy { icon("TikTok", 2, "M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z") }
     val ListFilter: ImageVector by lazy { icon("ListFilter", 0, "M2 5h20", "M6 12h12", "M9 19h6") }
     val Check: ImageVector by lazy { icon("Check", 0, "M20 6 9 17l-5-5") }
     val TrendingUp: ImageVector by lazy { icon("TrendingUp", 0, "M16 7h6v6", "m22 7-8.5 8.5-5-5L2 17") }

@@ -102,6 +102,7 @@ const RACE_QUERIES = {
   inscritos: ['raceId', filter => `cx_startlist_riders?select=*&${filter}&order=id.asc`],
   results: ['raceId', filter => `cx_results?select=*&${filter}&order=id.asc`],
   assets: ['cxRaceId', filter => `assets?select=id,type,url,cxRaceId&${filter}&order=id.asc`],
+  raceStandings: ['raceId', filter => `cx_race_standings?select=*&${filter}&order=category.asc,tournamentId.asc`],
 };
 const SEASON_QUERIES = {
   states: filter => `cx_standings_state?select=*&${filter}&order=category.asc,tournamentId.asc`,
@@ -132,7 +133,7 @@ async function loadApiData(key, fetchImpl = fetch) {
     ...Object.entries(SEASON_QUERIES).map(([name, query]) => ({ name, path: query(inFilter('seasonKey', seasons)) })),
     ...seasons.map(season => ({ name: 'agenda', path: agendaQuery(season) })),
   ];
-  const data = { races, teams, tournaments, featured, broadcasts: [], videos: [], inscritos: [], results: [], assets: [], states: [], standings: [], agenda: [] };
+  const data = { races, teams, tournaments, featured, broadcasts: [], videos: [], inscritos: [], results: [], assets: [], raceStandings: [], states: [], standings: [], agenda: [] };
   (await apiFetch(parts, key, { fetchImpl })).forEach((rows, at) => { data[parts[at].name].push(...rows); });
   return data;
 }
@@ -164,6 +165,7 @@ export function buildIndex(data, { cxTournamentRounds, cxSeasonBounds }) {
     inscritos: groupBy(data.inscritos, 'raceId'),
     results: groupBy(data.results, 'raceId'),
     assets: groupBy(data.assets.map(({ cxRaceId, ...asset }) => ({ ...asset, raceId: cxRaceId })), 'raceId'),
+    raceStandings: groupBy(data.raceStandings || [], 'raceId'),
     states: groupBy(data.states, tournamentKey),
     standings: groupBy(data.standings, tournamentKey),
     tournamentRaces: groupBy(data.races, 'tournamentId'),
@@ -199,21 +201,38 @@ export function buildIndex(data, { cxTournamentRounds, cxSeasonBounds }) {
   };
 }
 
+function unpackRaceStandings(raceStandings = []) {
+  const states = [], standings = [];
+  for (const entry of raceStandings) {
+    states.push({
+      tournamentId: entry.tournamentId, seasonKey: entry.seasonKey, category: entry.category,
+      status: entry.status, roundIds: entry.roundIds || [], breakdown: entry.breakdown || [],
+    });
+    for (const row of entry.rows || []) {
+      standings.push({ ...row, tournamentId: entry.tournamentId, seasonKey: entry.seasonKey, category: entry.category });
+    }
+  }
+  return { states, standings };
+}
+
 /** Lecturas de la ficha de `raceId` en la forma de js/cx-race.js, o null sin la carrera. */
 export function raceInputs(index, raceId) {
   const race = index.races.get(raceId);
   if (!race) return null;
   const tournament = race.cx_tournaments;
-  const key = tournament ? `${tournament.id}|${race.seasonKey}` : null;
   const own = name => index[name].get(raceId) || [];
+  const raceStandings = tournament
+    ? own('raceStandings').filter(row => row.tournamentId === tournament.id)
+    : [];
+  const { states, standings } = unpackRaceStandings(raceStandings);
   return {
     race,
     rows: {
       broadcasts: own('broadcasts'), videos: own('videos'), inscritos: own('inscritos'), results: own('results'),
       teamRows: index.teams, rounds: index.rounds(race.seasonKey),
       docAssets: own('assets').map(({ raceId: _raceId, ...asset }) => asset),
-      states: key ? index.states.get(key) || [] : [],
-      standings: key ? index.standings.get(key) || [] : [],
+      states,
+      standings,
       tournamentRaceRows: tournament ? (index.tournamentRaces.get(tournament.id) || [])
         .map(({ id, name, nameEn, slug, slugEn, class: raceClass, countryCode }) => ({ id, name, nameEn, slug, slugEn, class: raceClass, countryCode })) : [],
     },
@@ -495,7 +514,7 @@ export function composeTournamentPage(source, { tournamentId, headerInner, html,
   if (!header || !main || header.index > main.index) return null;
   const close = source.indexOf('</main>', main.index + main[0].length);
   if (close < 0) return null;
-  const rest = source.slice(close + '</main>'.length).replace(OWN_SCRIPT, '');
+  const rest = renovarPie(source.slice(close + '</main>'.length).replace(OWN_SCRIPT, ''), source);
   return source.slice(0, header.index)
     + `<header class="site-header" id="siteHeader"${header[1]}>${headerInner}</header>`
     + source.slice(header.index + header[0].length, main.index)

@@ -303,17 +303,12 @@ struct ResultsSectionRequest: Equatable {
 struct ResultsFeedView: View {
     @Binding var pendingSection: ResultsSectionRequest?
     @State private var store: ResultsFeedStore
-    /// Push por valor a la pantalla de resultados in-house.
-    @State private var resultsRoute: ResultsRoute?
-    /// Push por valor a la ficha CX, en su sección de resultados.
-    @State private var cxRoute: CxDestination?
-    /// Push por valor a una ficha de equipo o corredor desde los líderes del feed.
-    @State private var teamsRoute: TeamsRoute?
     @State private var rankingExplanation: UciRankingExplanationItem?
     @State private var localeService = LocaleService.shared
     @State private var contentWidth: CGFloat = 0
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.stackNavigate) private var stackNavigate
     /// La pantalla está en primer plano de la pila (no cubierta por otra
     /// pestaña ni por un push): solo entonces el regreso de la app recarga.
     @State private var isVisible = false
@@ -380,7 +375,7 @@ struct ResultsFeedView: View {
                         feedList
                     }
                 case .wins:
-                    WinsRankingView(store: store) { teamsRoute = $0 }
+                    WinsRankingView(store: store) { stackNavigate?.push($0) }
                 case .ranking:
                     if store.isRankingLoading && store.rankingRows.isEmpty {
                         LoadingView(branded: true, title: localeService.t("Ránking UCI", "UCI ranking"))
@@ -422,23 +417,23 @@ struct ResultsFeedView: View {
                 }
             }
         }
-        // Push por valor a la pantalla de resultados in-house (data-driven,
-        // como en Hoy — NUNCA por destino, corrompe el NavigationStack).
-        .navigationDestination(item: $resultsRoute) { route in
+        // Destinos por valor en la pila de Resultados (`resultsNavigationPath`),
+        // evitando mezclar `navigationDestination(item:)` con `NavigationLink(value:)`
+        // en pantallas hijas (que empujaban el torneo bajo la propia ficha CX).
+        .navigationDestination(for: ResultsRoute.self) { route in
             ResultsView(raceId: route.raceId, initialStageNumber: route.stageNumber, initialStageSuffix: route.stageSuffix)
-        }
-        .navigationDestination(item: $cxRoute) { destination in
-            CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
-        }
-        .navigationDestination(item: $teamsRoute) { route in
-            TeamsRouteView(route: route)
         }
         // Enlaces por valor de la ficha CX (rondas de la general, torneo).
         .navigationDestination(for: CxDestination.self) { destination in
             CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
         }
         .navigationDestination(for: CxTournamentDestination.self) { destination in
-            CyclocrossView(tournament: destination.tournament, season: destination.season)
+            CyclocrossView(
+                tournament: destination.tournament,
+                season: destination.season,
+                initialSection: destination.initialSection,
+                initialCategory: destination.initialCategory
+            )
         }
         .alert(item: $rankingExplanation) { item in
             Alert(
@@ -513,9 +508,6 @@ struct ResultsFeedView: View {
         if layout.tabs.contains(request.section) {
             store.activeSection = request.section
         }
-        resultsRoute = nil
-        cxRoute = nil
-        teamsRoute = nil
         pendingSection = nil
     }
 
@@ -693,10 +685,10 @@ struct ResultsFeedView: View {
                     stageNumber: entry.stageNumber,
                     stageSuffix: entry.stageSuffix.isEmpty ? nil : entry.stageSuffix
                 )
-                resultsRoute = route
+                stackNavigate?.push(route)
             },
             onOpenTeams: { route in
-                teamsRoute = route
+                stackNavigate?.push(route)
             }
         )
     }
@@ -779,7 +771,7 @@ struct ResultsFeedView: View {
         CxFeedRowView(entry: entry, round: cxModel.rounds[entry.race.id]) {
             Haptics.play(.navigation)
             let destination = CxDestination(raceId: entry.race.id, anchor: entry.resultsAnchor, title: CyclocrossPresentation.name(entry.race))
-            cxRoute = destination
+            stackNavigate?.push(destination)
         }
     }
 
@@ -1406,7 +1398,7 @@ private struct FeedRowView: View {
            let type = StageTypeText.text(
                primaryType: rd.primaryType,
                secondaryType: rd.primaryType == "itt" && ["chrono_climb", "summit_finish"].contains(rd.secondaryType ?? "") ? rd.secondaryType : nil,
-               countryCode: rd.countryCode ?? race.countryCode, highContrast: showButtonShapes) {
+               countryCode: rd.countryCode ?? race.countryCode, raceName: race.localizedName, highContrast: showButtonShapes) {
             append(type)
         }
         if let dist = rd?.distanceFormatted, !dist.isEmpty {
@@ -1464,17 +1456,31 @@ private struct FeedRowView: View {
                             }
 
                             if entry.kind == .inhouse, !entry.winner.isEmpty {
-                                HStack(spacing: 4) {
+                                HStack(alignment: .center, spacing: 4) {
                                     Image(ccSymbol: "trophy")
                                         .font(.cc(.caption2))
                                         .foregroundStyle(AppTheme.textMuted)
                                         .accessibilityHidden(true)
-                                    // Equipo entre paréntesis y en peso normal
-                                    // tras el nombre (`.feed-row__team` web).
-                                    (FeedTeamText.line(entry.winner, team: entry.winnerTeam) + FeedTeamText.tie(entry.winnerTie))
-                                        .ccFont(.s14)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
+                                    // Ganador y equipo separados por filete vertical fino (`.feed-row__team` web y CX).
+                                    HStack(alignment: .center, spacing: 6) {
+                                        (Text(entry.winner).fontWeight(.bold) + FeedTeamText.tie(entry.winnerTie))
+                                            .ccFont(.s14)
+                                            .foregroundStyle(AppTheme.textPrimary)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                            .layoutPriority(1)
+                                        if let team = entry.winnerTeam, !team.isEmpty {
+                                            Rectangle()
+                                                .fill(AppTheme.border)
+                                                .frame(width: 1, height: 12)
+                                                .accessibilityHidden(true)
+                                            Text(team)
+                                                .ccFont(.s14)
+                                                .foregroundStyle(AppTheme.textMuted)
+                                                .lineLimit(1)
+                                                .truncationMode(.tail)
+                                        }
+                                    }
                                 }
                             }
 
@@ -1550,15 +1556,15 @@ private struct FeedRowView: View {
     }
 }
 
-/// Ganador o líder del feed con su equipo entre paréntesis, en peso normal y
-/// color secundario: espejo de `.feed-row__winner` y `.feed-row__team` web.
+/// Ganador o líder del feed con su equipo detrás sin paréntesis, separado por
+/// filete vertical fino: espejo de `.feed-row__winner` y `.feed-row__team` web.
 enum FeedTeamText {
-    /// Nombre en negrita (`bold`) o normal, y el equipo detrás sin paréntesis con separador fino.
+    /// Nombre en negrita (`bold`) o normal, y el equipo detrás sin paréntesis con filete vertical fino.
     static func line(_ name: String, team: String?, bold: Bool = true) -> Text {
         let nameText = Text(name).fontWeight(bold ? .bold : .regular)
         guard let team, !team.isEmpty else { return nameText }
         return nameText
-            + Text("  ·  ").fontWeight(.regular).foregroundStyle(AppTheme.border)
+            + MetaSeparator.text
             + Text(team).fontWeight(.regular).foregroundStyle(AppTheme.textMuted)
     }
 

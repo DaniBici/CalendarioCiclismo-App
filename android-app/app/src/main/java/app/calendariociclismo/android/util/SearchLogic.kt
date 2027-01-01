@@ -60,6 +60,8 @@ object SearchLogic {
         val prevName: String?,
         val category: String?,
         val badge: TeamSeason?,
+        /** Miniatura del maillot de la temporada de mercado, aunque sus colores no estén publicados. */
+        val jerseyThumbUrl: String? = null,
     )
 
     /**
@@ -190,7 +192,7 @@ object SearchLogic {
             val name = season.name
             if (index < 0 || name.isNullOrBlank()) continue
             val team = Team(season.teamId, name, previous[season.teamId]?.name, season.category,
-                TransfersLogic.badgeSeason(season, previous))
+                TransfersLogic.badgeSeason(season, previous), season.jerseyThumbUrl)
             entries += Entry(
                 kind = Kind.TEAM, team = team,
                 main = foldAll(name), extra = foldAll(team.prevName),

@@ -155,6 +155,18 @@ function groupedHtml(items,date,adapter,{todayKey}) {
   return `<div class="prox-more"><a class="prox-more__count" href="${dayHref}">${esc(adapter.nationalLabel(items.length,items))}</a>${SEP}${items.map(race=>{const href=race.isGroup?dayHref:adapter.url(race);return href?`<span class="prox-more__item"><a href="${esc(href)}">${esc(adapter.name(race))}</a></span>`:`<span class="prox-more__item"${phAttrs(race,adapter,todayKey)}>${esc(adapter.name(race))}</span>`;}).join(' ')} <a class="prox-more__more" href="${dayHref}" aria-label="${esc(t('next.seeDayInToday'))}" hidden>…</a></div>`;
 }
 
+/** Día de «Esta semana» / «Próxima cita»: bloque individual con cabecera y tarjeta. */
+function slotHtml(race,adapter,{date,isToday,isFirst,showDesktopHdr,underwayLabel=false},{todayKey,dynamic}) {
+  const strong=isToday?t('next.today'):weekdayDay(date);
+  const sub=isToday?weekdayDay(date):(dynamic?whenText(date,todayKey):'');
+  const underway=!!dynamic&&isUnderway(race,adapter,todayKey);
+  const card=cardHtml(race,adapter,{when:underway&&underwayLabel!==false?t('next.underway'):'',underway,todayKey,date});
+  return `<div class="prox-slot${isToday?' prox-day--today':''}${isFirst?' prox-slot--first':' prox-slot--cont'}${showDesktopHdr?'':' prox-slot--hdr-spacer'}" data-date="${date}">
+    <div class="prox-day__hdr"${showDesktopHdr?'':' aria-hidden="true"'}><strong>${esc(strong)}</strong>${sub?`${SEP}<span data-prox-when="${date}">${esc(sub)}</span>`:''}</div>
+    ${card}
+  </div>`;
+}
+
 /** Rejilla continua de 2 columnas en «Esta semana»: los días fluyen en pares
  *  rellenando huecos vacíos con la primera prueba del día siguiente, con
  *  cabeceras alineadas y la misma altura por fila (en móvil se ocultan las
@@ -182,12 +194,7 @@ function weekGridHtml(days,adapter,{todayKey,dynamic}) {
     day.cards.forEach((race,idx)=>{
       const isFirst=idx===0;
       const showDesktopHdr=isFirst||col===0;
-      const underway=!!dynamic&&isUnderway(race,adapter,todayKey);
-      const card=cardHtml(race,adapter,{when:underway&&adapter.underwayLabel!==false?t('next.underway'):'',underway,todayKey,date:day.date});
-      parts.push(`<div class="prox-slot${isToday?' prox-day--today':''}${isFirst?' prox-slot--first':' prox-slot--cont'}${showDesktopHdr?'':' prox-slot--hdr-spacer'}" data-date="${day.date}">
-    <div class="prox-day__hdr"${showDesktopHdr?'':' aria-hidden="true"'}><strong>${esc(strong)}</strong>${sub?`${SEP}<span data-prox-when="${day.date}">${esc(sub)}</span>`:''}</div>
-    ${card}
-  </div>`);
+      parts.push(slotHtml(race,adapter,{date:day.date,isToday,isFirst,showDesktopHdr,underwayLabel:adapter.underwayLabel},{todayKey,dynamic}));
       col=(col+1)%2;
     });
     if(grouped) {
@@ -246,21 +253,47 @@ const moreButton=(href,label)=>`<div class="feed-more-wrap"><a class="feed-more 
 export function proximasHtml(data,adapter,{todayKey,dynamic=true,calendarHref,resultsHref}) {
   const ctx={todayKey,dynamic};
   const parts=[];
-  // Sin pruebas de hoy al domingo, la franja lleva la próxima cita y se titula así.
-  if(data.week.length)parts.push(bandHtml('proxWeek',t(data.weekIsNext?'next.nextEvent':'next.week'),weekGridHtml(data.week,adapter,ctx)));
   const {feature,featureGrouped=[],rows}=data.later;
-  if(feature.length||rows.length) {
-    let featureHtml='';
-    if(feature.length) {
-      // Cabecera como la de «Esta semana»: la fecha (o el rango) y, tras ella, la cuenta atrás.
-      const {start,end,range}=featureSpan(feature,adapter);
-      const when=dynamic?whenText(start,todayKey):'';
-      featureHtml=`<div class="prox-feature" data-date="${start}">
-        <div class="prox-day__hdr"><strong>${esc(featureDate(start,end))}</strong>${when?`${SEP}<span data-prox-when="${start}">${esc(when)}</span>`:''}</div>
-        <div class="prox-card-gap${feature.length>1?' prox-day__cards':''}">${feature.map(race=>cardHtml(race,adapter,{todayKey,span:!range})).join('')}${groupedHtml(featureGrouped,start,adapter,{todayKey})}</div>
-      </div>`;
+  const pairNextLater=!!data.weekIsNext
+    &&data.week.length===1
+    &&data.week[0].cards.length===1
+    &&!data.week[0].national.length
+    &&feature.length>0;
+  if(pairNextLater) {
+    const day=data.week[0];
+    const isToday=dynamic&&day.date===todayKey;
+    const {start,end,range}=featureSpan(feature,adapter);
+    const when=dynamic?whenText(start,todayKey):'';
+    const weekSlot=slotHtml(day.cards[0],adapter,{date:day.date,isToday,isFirst:true,showDesktopHdr:true,underwayLabel:adapter.underwayLabel},ctx);
+    const laterLeadSlot=`<div class="prox-slot prox-slot--first" data-date="${start}">
+      <div class="prox-day__hdr"><strong>${esc(featureDate(start,end))}</strong>${when?`${SEP}<span data-prox-when="${start}">${esc(when)}</span>`:''}</div>
+      ${cardHtml(feature[0],adapter,{todayKey,span:!range})}
+    </div>`;
+    const restCards=feature.slice(1);
+    const restFeature=(restCards.length||featureGrouped.length)
+      ?`<div class="prox-card-gap prox-day__cards">${restCards.map(race=>cardHtml(race,adapter,{todayKey,span:!range})).join('')}${groupedHtml(featureGrouped,start,adapter,{todayKey})}</div>`
+      :'';
+    const restRows=rows.length?`<div class="prox-list">${rows.map(race=>rowHtml(race,adapter,ctx)).join('')}</div>`:'';
+    parts.push(`<div class="prox-paired-bands">
+      <section class="prox-band prox-band--paired-week" aria-labelledby="proxWeek"><h2 class="prox-band__title" id="proxWeek">${esc(t('next.nextEvent'))}</h2>${weekSlot}</section>
+      <section class="prox-band prox-band--paired-later" aria-labelledby="proxLater"><div class="prox-paired-lead"><h2 class="prox-band__title" id="proxLater">${esc(t('next.later'))}</h2>${laterLeadSlot}</div><div class="prox-paired-tail">${restFeature}${restRows}${moreButton(calendarHref,t('next.fullCalendar'))}</div></section>
+    </div>`);
+  } else {
+    // Sin pruebas de hoy al domingo, la franja lleva la próxima cita y se titula así.
+    if(data.week.length)parts.push(bandHtml('proxWeek',t(data.weekIsNext?'next.nextEvent':'next.week'),weekGridHtml(data.week,adapter,ctx)));
+    if(feature.length||rows.length) {
+      let featureHtml='';
+      if(feature.length) {
+        // Cabecera como la de «Esta semana»: la fecha (o el rango) y, tras ella, la cuenta atrás.
+        const {start,end,range}=featureSpan(feature,adapter);
+        const when=dynamic?whenText(start,todayKey):'';
+        featureHtml=`<div class="prox-feature" data-date="${start}">
+          <div class="prox-day__hdr"><strong>${esc(featureDate(start,end))}</strong>${when?`${SEP}<span data-prox-when="${start}">${esc(when)}</span>`:''}</div>
+          <div class="prox-card-gap${feature.length>1?' prox-day__cards':''}">${feature.map(race=>cardHtml(race,adapter,{todayKey,span:!range})).join('')}${groupedHtml(featureGrouped,start,adapter,{todayKey})}</div>
+        </div>`;
+      }
+      parts.push(bandHtml('proxLater',t('next.later'),`${featureHtml}${rows.length?`<div class="prox-list">${rows.map(race=>rowHtml(race,adapter,ctx)).join('')}</div>`:''}${moreButton(calendarHref,t('next.fullCalendar'))}`));
     }
-    parts.push(bandHtml('proxLater',t('next.later'),`${featureHtml}${rows.length?`<div class="prox-list">${rows.map(race=>rowHtml(race,adapter,ctx)).join('')}</div>`:''}${moreButton(calendarHref,t('next.fullCalendar'))}`));
   }
   if(data.recent.length)parts.push(bandHtml('proxRecent',t('next.recent'),`<div class="prox-list">${data.recent.map(race=>rowHtml(race,adapter,{...ctx,recent:true})).join('')}</div>${moreButton(resultsHref,t('next.allResults'))}`));
   if(!parts.length)return `<p class="cx-empty">${esc(t('next.empty'))}</p>`;

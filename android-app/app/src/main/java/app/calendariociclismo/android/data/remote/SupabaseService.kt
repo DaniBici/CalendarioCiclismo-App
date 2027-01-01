@@ -435,10 +435,13 @@ class SupabaseService : CxRemote {
         val videos = async { cxRows<CxVideo>("cx_videos", filters) }
         val assets = async { cxRows<CxAsset>("assets", mapOf("cxRaceId" to id)) }
         val standings = async {
-            race.tournamentId?.let { id ->
-                val filters = mapOf("tournamentId" to id, "seasonKey" to race.seasonKey)
-                val states = cxRows<CxStandingState>("cx_standings_state", filters, "category")
-                states to cxRows<CxStanding>("cx_tournament_standings", filters)
+            race.tournamentId?.let { tournamentId ->
+                val snapshots = cxRows<CxRaceStandingSnapshot>(
+                    "cx_race_standings",
+                    mapOf("tournamentId" to tournamentId, "raceId" to id),
+                    "category",
+                )
+                snapshots.map { it.toState() } to snapshots.flatMap { it.toStandings() }
             } ?: (emptyList<CxStandingState>() to emptyList<CxStanding>())
         }
         // Catálogo completo: resultados y generales casan `teamName` por nombre

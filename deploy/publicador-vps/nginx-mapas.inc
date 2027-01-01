@@ -65,7 +65,7 @@ map $equipo_antiguo $equipo_nuevo {
   picnic-postnl team-picnic-postnl-2027;
   picnic-postnl-femenino team-picnic-postnl-we-2027;
   pinarello-q36-5 pinarello-q36-5-pro-cycling-team-2027;
-  polti-visitmalta team-hayf-sports-visitmalta-2027;
+  polti-visitmalta team-hayf-visitmalta-2027;
   red-bull-bora-hansgrohe red-bull-bora-hansgrohe-2027;
   sd-worx-protime team-sd-worx-protime-2027;
   solution-tech-nippo-rali toscana-nippo-rali-2027;
@@ -109,7 +109,7 @@ map $equipo_antiguo $equipo_nuevo {
   team_1776705387471_62ymrg bardiani-csf-7-saber-2027;
   team_1776705480088_lg1a43 mbh-bank-proteam-2027;
   team_1776705681103_iohs0z toscana-nippo-rali-2027;
-  team_1776705783470_ii0i0m team-hayf-sports-visitmalta-2027;
+  team_1776705783470_ii0i0m team-hayf-visitmalta-2027;
   team_1776714380056_7kzbtn burgos-burpellet-bh-2027;
   team_1776714490672_r88dfo euskaltel-euskadi-2027;
   team_1776714541189_3v5tpl team-novo-2027;
@@ -180,7 +180,8 @@ map $equipo_sin_anio $equipo_con_anio {
   red-bull-bora-hansgrohe red-bull-bora-hansgrohe-2027;
   soudal-safety-jogger soudal-safety-jogger-2027;
   st-michel-preference-home-auber93 st-michel-preference-home-auber93-2027;
-  team-hayf-sports-visitmalta team-hayf-sports-visitmalta-2027;
+  team-hayf-sports-visitmalta team-hayf-visitmalta-2027;
+  team-hayf-sports-visitmalta-2027 team-hayf-visitmalta-2027;
   team-jayco-greenedge team-jayco-greenedge-2027;
   team-jayco-greenedge-me team-jayco-greenedge-2027;
   team-jayco-greenedge-we team-jayco-greenedge-we-2027;

@@ -434,6 +434,14 @@ struct VideosFeedView: View {
         .navigationDestination(for: CxDestination.self) { destination in
             CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
         }
+        .navigationDestination(for: CxTournamentDestination.self) { destination in
+            CyclocrossView(
+                tournament: destination.tournament,
+                season: destination.season,
+                initialSection: destination.initialSection,
+                initialCategory: destination.initialCategory
+            )
+        }
         .task {
             if store.syncDayState().disciplineChanged { openId = nil }
             if !store.hasLoaded { await store.load() }
@@ -766,6 +774,7 @@ private struct VideoFeedDestinationLink: View {
 struct VideosSplitView: View {
     @State private var store = VideosFeedStore()
     @State private var selectionId: String?
+    @State private var detailPath = NavigationPath()
     @State private var columnVisibility = NavigationSplitViewVisibility.all
 
     private var isReady: Bool { store.hasLoaded && !store.needsFill }
@@ -787,7 +796,7 @@ struct VideosSplitView: View {
             }
             .navigationSplitViewColumnWidth(min: 320, ideal: 360, max: 420)
         } detail: {
-            NavigationStack {
+            NavigationStack(path: $detailPath) {
                 Group {
                     if let selected {
                         VideoFeedDetailView(entry: selected)
@@ -809,11 +818,19 @@ struct VideosSplitView: View {
                     CxRaceDetailView(raceId: destination.raceId, anchor: destination.anchor, titleHint: destination.title)
                 }
                 .navigationDestination(for: CxTournamentDestination.self) { destination in
-                    CyclocrossView(tournament: destination.tournament, season: destination.season)
+                    CyclocrossView(
+                        tournament: destination.tournament,
+                        season: destination.season,
+                        initialSection: destination.initialSection,
+                        initialCategory: destination.initialCategory
+                    )
                 }
+                .teamsDestinations()
             }
+            .environment(\.stackNavigate, StackNavigate { detailPath.append($0) })
             // Cada carrera parte de una pila nueva, con el primer vídeo abierto.
             .id(selected?.id)
+            .onChange(of: selected?.id) { _, _ in detailPath = NavigationPath() }
         }
         .navigationSplitViewStyle(.balanced)
         // Otra disciplina: vuelve a la carrera más reciente.
@@ -876,12 +893,16 @@ private struct VideoFeedDetailView: View {
                     }
                 }
             }
-            if entry.primaryType?.isEmpty == false || entry.distanceLabel != nil {
+            let hasType = entry.primaryType?.isEmpty == false
+                && !StageTypeText.isRedundantTimeTrial(primaryType: entry.primaryType, secondaryType: nil, raceName: entry.name)
+            if hasType || entry.distanceLabel != nil {
                 // Sin separación propia: `MetaSeparator.text` ya lleva un espacio a cada lado.
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    StageTypeText(primaryType: entry.primaryType, secondaryType: nil, countryCode: entry.roadRace?.countryCode)
+                    if hasType {
+                        StageTypeText(primaryType: entry.primaryType, secondaryType: nil, countryCode: entry.roadRace?.countryCode, raceName: entry.name)
+                    }
                     if let distance = entry.distanceLabel {
-                        ((entry.primaryType?.isEmpty == false ? MetaSeparator.text : Text(verbatim: "")) + Text(verbatim: distance))
+                        ((hasType ? MetaSeparator.text : Text(verbatim: "")) + Text(verbatim: distance))
                             .ccFont(.s12)
                             .monospacedDigit()
                             .foregroundStyle(AppTheme.textMuted)

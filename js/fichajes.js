@@ -182,8 +182,32 @@ async function loadRoster(teamId) {
 // fundido de las páginas (js/view-fade.js); la carga inicial ya lo tiene.
 let _teamRequest = 0;
 
+// Precarga el maillot de cabecera para que entre ya decodificado en el fundido
+// al abrir un equipo (tope corto para no retener la navegación si R2 tarda).
+function preloadJersey(url, maxMs = 1200) {
+  if (!url) return Promise.resolve();
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+  const ready = img.complete && img.naturalWidth > 0
+    ? (img.decode ? img.decode() : Promise.resolve())
+    : new Promise(resolve => {
+        const done = () => {
+          if (img.naturalWidth > 0 && img.decode) img.decode().then(resolve, resolve);
+          else resolve();
+        };
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', resolve, { once: true });
+      });
+  return Promise.race([
+    Promise.resolve(ready).catch(() => {}),
+    new Promise(resolve => setTimeout(resolve, maxMs)),
+  ]);
+}
+
 async function openTeam(teamId, { push = true, keepScroll = false, fade = false } = {}) {
-  if (!_market.seasonsByTeamId.get(teamId)) return;
+  const season = _market.seasonsByTeamId.get(teamId);
+  if (!season) return;
   const request = ++_teamRequest;
 
   if (push) {
@@ -200,15 +224,17 @@ async function openTeam(teamId, { push = true, keepScroll = false, fade = false 
   }
 
   // La plantilla = corredores que YA estaban en el equipo en la temporada en
-  // curso; sin ella, esa sección lleva el aviso y las demás se pintan.
-  let roster = [];
+  // curso; sin ella, esa sección lleva el aviso y las demás se pintan. En
+  // paralelo precargamos el maillot para que entre ya cargado en la vista.
   let rosterError = false;
-  try {
-    roster = await loadRoster(teamId);
-  } catch (err) {
-    console.error('[fichajes] roster', err);
-    rosterError = true;
-  }
+  const [roster] = await Promise.all([
+    loadRoster(teamId).catch(err => {
+      console.error('[fichajes] roster', err);
+      rosterError = true;
+      return [];
+    }),
+    keepScroll ? Promise.resolve() : preloadJersey(season.jerseyUrl),
+  ]);
   if (request !== _teamRequest) return;   // ya se pidió otra vista
 
   const html = teamViewHtml(_market, teamId, roster, { rosterError, squadOrder: _squadOrder });

@@ -24,7 +24,7 @@ import { cxClassRank, cxSeason } from '../cx/presentation.js';
 import { cxIsHidden } from './cx-data.js';
 import { PROFILE_PROBE_COLUMN, hasRenderableElevationProfile } from '../stage/profile-availability.js';
 import { foldName } from '../name-fold.js';
-import { SEASON, PREV_SEASON, DIVISIONS, SEASON_COLUMNS, PREV_SEASON_COLUMNS, buildMarket, hasTeamView, marketStripesHtml } from '../fichajes-html.js';
+import { SEASON, PREV_SEASON, DIVISIONS, SEASON_COLUMNS, PREV_SEASON_COLUMNS, buildMarket, hasTeamView, marketTeamMarkHtml } from '../fichajes-html.js';
 
 const MAX_RESULTS = 24;
 const FRESH_MS = 15 * 60 * 1000;
@@ -100,7 +100,7 @@ function buildTeamIndex(seasons, prevSeasons) {
     prevName: market.teamNamePrev.get(season.teamId) || '',
     category: season.category,
     slug: market.teamIdToSlug.get(season.teamId),
-    stripes: marketStripesHtml(market, season),
+    mark: marketTeamMarkHtml(market, season),
   }));
 }
 
@@ -166,7 +166,7 @@ async function readIndex(client, todayKey) {
   return { ...buildRoadIndex(races, days), cx: buildCxIndex(cx), teams, riders, cxRiders };
 }
 
-const CACHE_KEY = todayKey => `buscador:v4:${todayKey.slice(0, 4)}`;
+const CACHE_KEY = todayKey => `buscador:v5:${todayKey.slice(0, 4)}`;
 
 /** Índice del buscador: de la copia local si es reciente; si no, de la red (con la copia como respaldo). */
 export async function loadSearchIndex(client, todayKey) {

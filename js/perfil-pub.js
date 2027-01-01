@@ -14,7 +14,6 @@ import { applyPrerenderedHtml } from './html-fingerprint.js';
 import { bindStageBack } from './stage/back-link.js';
 import { enableGcFinalRow } from './race-gc-final.js';
 import { perfilHtml, stagePageNoticeHtml } from './perfil-mapa-html.js';
-import { mountStageWeather } from './stage/weather-mount.js';
 import { PERFIL_DAY_COLUMNS, PERFIL_SIBLING_COLUMNS, STAGE_PAGE_RACE_COLUMNS, sortStagePageSiblings } from './services/races.js';
 
 const params  = new URLSearchParams(location.search);
@@ -194,6 +193,5 @@ function render(rd, race, siblings, assets = [], uci = []) {
   applyPrerenderedHtml(content, perfilHtml({ rd, race, siblings, assets, uci, timeZoneLabel }));
   mountMobileTopbar(stageTopbarParts(rd, race));
   enableGcFinalRow(document, race);
-  mountStageWeather(content, rd);
-  mountStageProfile(document.getElementById('pfeProfile'), { day:rd, race:race || {}, assets, points:true, timeZoneLabel });
+  mountStageProfile(document.getElementById('pfeProfile'), { day:rd, race:race || {}, assets, points:true, layout:'wide', timeZoneLabel });
 }

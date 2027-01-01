@@ -133,6 +133,10 @@ class TeamsRepository(
         badgeInnerCircle = row.badgeInnerCircle,
         continuityDoubt = row.teamId in directory.doubtfulTeamIds,
         jerseyUrl = row.jerseyUrl,
+        websiteUrl = row.websiteUrl,
+        instagramUrl = row.instagramUrl,
+        xUrl = row.xUrl,
+        tiktokUrl = row.tiktokUrl,
     )
 
     fun teams(directory: TeamsDirectory): List<TeamsTeam> = directory.teams.map { teamOf(directory, it) }

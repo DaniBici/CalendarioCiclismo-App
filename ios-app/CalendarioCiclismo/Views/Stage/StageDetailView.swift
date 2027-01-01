@@ -201,11 +201,15 @@ struct StageInfoHeader: View {
             }
 
             let figures = [raceDay.distanceFormatted, raceDay.elevationGainFormatted].compactMap { $0 }
-            if raceDay.primaryType?.isEmpty == false || !figures.isEmpty {
+            let hasType = raceDay.primaryType?.isEmpty == false
+                && !StageTypeText.isRedundantTimeTrial(primaryType: raceDay.primaryType, secondaryType: raceDay.secondaryType, raceName: race?.localizedName)
+            if hasType || !figures.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    StageTypeText(primaryType: raceDay.primaryType, secondaryType: raceDay.secondaryType, countryCode: race?.countryCode)
+                    if hasType {
+                        StageTypeText(primaryType: raceDay.primaryType, secondaryType: raceDay.secondaryType, countryCode: race?.countryCode, raceName: race?.localizedName)
+                    }
                     if !figures.isEmpty {
-                        ((raceDay.primaryType?.isEmpty == false ? MetaSeparator.text : Text(verbatim: "")) + MetaSeparator.text(figures.joined(separator: " · ")))
+                        ((hasType ? MetaSeparator.text : Text(verbatim: "")) + MetaSeparator.text(figures.joined(separator: " · ")))
                             .ccFont(.s12)
                             .monospacedDigit()
                             .foregroundStyle(AppTheme.textMuted)
@@ -1151,13 +1155,7 @@ struct StageDetailView: View {
     /// sin las cifras ausentes. Espejo de `summaryRows` (`js/stage/profile.js`);
     /// una altitud bajo el nivel del mar conserva el signo.
     private func profileSummaryRows(_ rd: RaceDay) -> [(label: String, value: String)] {
-        guard !rd.isCancelledDay, rd.hasElevationProfile, let profile = rd.elevationProfile else { return [] }
-        let rows: [(String, String?)] = [
-            (localeService.t("Desnivel positivo", "Elevation gain"), profile.elevationGain.map { "+\(ProfileFormat.meters(Double(abs($0))))" }),
-            (localeService.t("Punto más alto", "Highest point"), profile.maxElevation.map { ProfileFormat.meters(Double($0)) }),
-            (localeService.t("Punto más bajo", "Lowest point"), profile.minElevation.map { ProfileFormat.meters(Double($0)) }),
-        ]
-        return rows.compactMap { label, value in value.map { (label, "\($0) m") } }
+        KeyPoints.profileSummaryRows(rd)
     }
 
     private func profileSummarySection(_ rows: [(label: String, value: String)]) -> some View {
@@ -2277,6 +2275,38 @@ enum KeyPoints {
         return (rows.all, rows.initial, SimplifiedGuide.hasGuide(guide))
     }
 
+    /// Todos los puntos reales para los cuadros de la vista Perfil (sin salida
+    /// ni cuadros sueltos de pie de puerto; localidades solo si no hay otros
+    /// puntos). Espejo de `wideRows` en `js/stage/profile.js`.
+    static func wideRows(_ rd: RaceDay) -> (rows: [GuideRow], passageTimes: Bool) {
+        let guide = SimplifiedGuide.build(
+            distanceKm: rd.distanceKm ?? rd.elevationProfile?.distance,
+            neutralStartTimeUtc: rd.neutralStartTimeUtc,
+            estimatedFinishTimeUtc: rd.estimatedFinishTimeUtc,
+            summits: rd.profileSummits ?? [],
+            waypoints: rd.profileWaypoints ?? [],
+            primaryType: rd.primaryType
+        )
+        let all = guide.filter { $0.type != "start" }
+        let onlyTowns = all.contains { $0.type == "town" }
+            && all.allSatisfy { $0.type == "town" || $0.type == "finish" }
+        let rows = onlyTowns
+            ? all.filter { $0.type != "climb_foot" }
+            : all.filter { $0.type != "climb_foot" && $0.type != "town" }
+        return (rows, SimplifiedGuide.hasGuide(guide))
+    }
+
+    /// Filas de «Datos del perfil» para etapas llanas sin puntos clave.
+    static func profileSummaryRows(_ rd: RaceDay) -> [(label: String, value: String)] {
+        guard !rd.isCancelledDay, rd.hasElevationProfile, let profile = rd.elevationProfile else { return [] }
+        let rows: [(String, String?)] = [
+            (LocaleService.t("Desnivel positivo", "Elevation gain"), profile.elevationGain.map { "+\(ProfileFormat.meters(Double(abs($0))))" }),
+            (LocaleService.t("Punto más alto", "Highest point"), profile.maxElevation.map { ProfileFormat.meters(Double($0)) }),
+            (LocaleService.t("Punto más bajo", "Lowest point"), profile.minElevation.map { ProfileFormat.meters(Double($0)) }),
+        ]
+        return rows.compactMap { label, value in value.map { (label, "\($0) m") } }
+    }
+
     /// Pie de cada puerto, por el km de su cima.
     static func feet(_ rd: RaceDay) -> [Double: Double] {
         var result: [Double: Double] = [:]
@@ -2286,7 +2316,34 @@ enum KeyPoints {
         return result
     }
 
-    static func label(_ row: GuideRow, rd: RaceDay) -> String {
+    /// Longitud de cada sector de pavé o sterrato, por su km.
+    static func sectorLengths(_ rd: RaceDay) -> [Double: Double] {
+        var result: [Double: Double] = [:]
+        for wp in rd.profileWaypoints ?? [] {
+            if let km = wp.km,
+               (wp.type == "cobblestone" || wp.type == "sterrato"),
+               let len = wp.lengthKm, len > 0 {
+                result[km] = len
+            }
+        }
+        return result
+    }
+
+    /// Distancia a meta en la columna de Puntos clave de Jornada y Mapa (`-X km`, `0 km` en meta).
+    static func kmToGoColumnText(_ kmToGo: Double?) -> String {
+        guard let km = kmToGo else { return "" }
+        return km <= 0.05 ? "0 km" : "-\(ProfileFormat.km(max(0, km))) km"
+    }
+
+    /// Distancia a meta en los cuadros de la vista Perfil (`-X km`, `Meta`/`Finish` en la llegada).
+    static func kmToGoCardText(row: GuideRow) -> String? {
+        guard let km = row.kmToGo else { return nil }
+        return (row.type == "finish" || km <= 0.05)
+            ? LocaleService.t("Meta", "Finish")
+            : "-\(ProfileFormat.km(max(0, km))) km"
+    }
+
+    static func label(_ row: GuideRow, rd: RaceDay, omitSecondaryFinish: Bool = false) -> String {
         let label: String
         if let own = row.label, !own.isEmpty {
             label = own
@@ -2295,7 +2352,8 @@ enum KeyPoints {
         } else {
             label = typeLabel(row.type)
         }
-        guard let secondaryType = row.secondaryType else { return label }
+        guard let secondaryType = row.secondaryType,
+              !(omitSecondaryFinish && secondaryType == "finish") else { return label }
         let secondary = row.secondaryLabel.flatMap { $0.isEmpty ? nil : $0 } ?? typeLabel(secondaryType)
         return secondary == label ? label : "\(label) · \(secondary)"
     }
@@ -2351,7 +2409,7 @@ struct KeyPointRowView: View {
     let onTap: (() -> Void)?
     /// Columna de km: crece con la letra hasta 1,6 veces.
     @ScaledMetric(relativeTo: .subheadline) private var kmScale: CGFloat = 1
-    private var kmWidth: CGFloat { 64 * min(kmScale, 1.6) }
+    private var kmWidth: CGFloat { 72 * min(kmScale, 1.6) }
 
     var body: some View {
         if let onTap {
@@ -2366,7 +2424,7 @@ struct KeyPointRowView: View {
     private var content: some View {
         let time = passageTimes ? row.timeUtc.flatMap { DateFormatting.formatTimeLocal($0) } : nil
         let timeText = time.map { (row.isEstimated ? "≈ " : "") + $0 }
-        let kmText = row.kmToGo.map { "\(ProfileFormat.km(max(0, $0))) km" } ?? ""
+        let kmText = KeyPoints.kmToGoColumnText(row.kmToGo)
         let isFoot = row.type == "climb_foot"
         let label = isFoot ? "" : KeyPoints.label(row, rd: rd)
         return HStack(alignment: .center, spacing: 8) {

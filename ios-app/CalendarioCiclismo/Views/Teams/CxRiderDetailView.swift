@@ -15,8 +15,7 @@ struct CxRiderDetailView: View {
     @State private var failed = false
     @State private var showsAllUpcoming = false
     @State private var showsAllResults = false
-    @State private var raceDestination: CxDestination?
-    @State private var tournamentDestination: CxTournamentDestination?
+    @State private var photoViewerItem: RiderPhotoViewerItem?
 
     private var store: CxRiderStore { CxRiderStore.shared }
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -66,16 +65,8 @@ struct CxRiderDetailView: View {
                 }
             }
         }
-        .navigationDestination(item: $raceDestination) { dest in
-            CxRaceDetailView(raceId: dest.raceId, anchor: dest.anchor, titleHint: dest.title)
-        }
-        .navigationDestination(item: $tournamentDestination) { dest in
-            CyclocrossView(
-                tournament: dest.tournament,
-                season: dest.season,
-                initialSection: dest.initialSection,
-                initialCategory: dest.initialCategory
-            )
+        .fullScreenCover(item: $photoViewerItem) { item in
+            RiderPhotoViewer(item: item)
         }
         .task(id: riderId) { await load() }
         .task(id: rider != nil) {
@@ -93,7 +84,9 @@ struct CxRiderDetailView: View {
             if isDesktop {
                 HStack(alignment: .top, spacing: 24) {
                     ScrollView {
-                        CxRiderDesktopCard(rider: rider)
+                        CxRiderDesktopCard(rider: rider) {
+                            photoViewerItem = RiderPhotoViewerItem(cxRider: rider)
+                        }
                             .padding(.top, 12)
                             .padding(.bottom, 24)
                     }
@@ -120,7 +113,9 @@ struct CxRiderDetailView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        CxRiderCompactHeader(rider: rider)
+                        CxRiderCompactHeader(rider: rider, isDual: dualRoadId != nil) {
+                            photoViewerItem = RiderPhotoViewerItem(cxRider: rider)
+                        }
                         standingsSection(rider, topPadding: 20)
                         upcomingSection(topPadding: 20)
                         resultsSection(rider, topPadding: 20)
@@ -152,18 +147,15 @@ struct CxRiderDetailView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(standings.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { Divider() }
-                        Button {
-                            Haptics.play(.navigation)
-                            tournamentDestination = CxTournamentDestination(
-                                tournamentId: row.tournamentId,
-                                season: season,
-                                name: row.name,
-                                nameEn: row.nameEn,
-                                logoUrl: row.logoUrl,
-                                initialSection: .general,
-                                initialCategory: row.category
-                            )
-                        } label: {
+                        NavigationLink(value: CxTournamentDestination(
+                            tournamentId: row.tournamentId,
+                            season: season,
+                            name: row.name,
+                            nameEn: row.nameEn,
+                            logoUrl: row.logoUrl,
+                            initialSection: .general,
+                            initialCategory: row.category
+                        )) {
                             standingLine(row, feminine: rider.isFemale)
                         }
                         .buttonStyle(.plain)
@@ -235,14 +227,11 @@ struct CxRiderDetailView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { Divider() }
-                        Button {
-                            Haptics.play(.navigation)
-                            raceDestination = CxDestination(
-                                raceId: row.raceId,
-                                anchor: "inscritos-\(row.category)",
-                                title: row.displayName
-                            )
-                        } label: {
+                        NavigationLink(value: CxDestination(
+                            raceId: row.raceId,
+                            anchor: "inscritos-\(row.category)",
+                            title: row.displayName
+                        )) {
                             upcomingLine(row)
                         }
                         .buttonStyle(.plain)
@@ -311,9 +300,7 @@ struct CxRiderDetailView: View {
             }
         } else if !results.isEmpty {
             let shown = showsAllResults ? results : Array(results.prefix(Self.resultsLimit))
-            let raced = results.filter { $0.irm != "DNS" }.count
-            let podiums = results.filter { ($0.rank ?? Int.max) <= 3 && ($0.irm ?? "").isEmpty }.count
-            let wins = results.filter(\.isWin).count
+            let metrics = Self.seasonMetrics(results)
             VStack(alignment: .leading, spacing: 0) {
                 Text(LocaleService.t("Temporada \(season)", "\(season) season"))
                     .ccFont(.s16, weight: .semibold)
@@ -321,11 +308,7 @@ struct CxRiderDetailView: View {
                     .padding(.top, topPadding)
                     .padding(.bottom, 8)
                     .accessibilityAddTraits(.isHeader)
-                RiderSeasonKpiCard(metrics: [
-                    (String(raced), LocaleService.t("Carreras", "Races")),
-                    (String(podiums), LocaleService.t("Podios", "Podiums")),
-                    (String(wins), LocaleService.t("Victorias", "Wins")),
-                ])
+                RiderSeasonKpiCard(metrics: metrics)
 
                 Text(title)
                     .ccFont(.s16, weight: .semibold)
@@ -336,14 +319,11 @@ struct CxRiderDetailView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { Divider() }
-                        Button {
-                            Haptics.play(.navigation)
-                            raceDestination = CxDestination(
-                                raceId: row.raceId,
-                                anchor: "resultados-\(row.category)",
-                                title: row.displayName
-                            )
-                        } label: {
+                        NavigationLink(value: CxDestination(
+                            raceId: row.raceId,
+                            anchor: "resultados-\(row.category)",
+                            title: row.displayName
+                        )) {
                             resultLine(row, feminine: rider.isFemale)
                         }
                         .buttonStyle(.plain)
@@ -356,6 +336,28 @@ struct CxRiderDetailView: View {
                 }
             }
         }
+    }
+
+    private static func seasonMetrics(_ results: [CxRiderResultRow]) -> [(value: String, label: String)] {
+        let raced = results.filter { $0.irm != "DNS" }.count
+        let podiums = results.filter { ($0.rank ?? Int.max) <= 3 && ($0.irm ?? "").isEmpty }.count
+        let wins = results.filter(\.isWin).count
+        var metrics: [(value: String, label: String)] = [
+            (String(raced), LocaleService.t("Carreras", "Races")),
+        ]
+        if podiums > 0 {
+            metrics.append((
+                String(podiums),
+                podiums == 1 ? LocaleService.t("Podio", "Podium") : LocaleService.t("Podios", "Podiums")
+            ))
+        }
+        if wins > 0 {
+            metrics.append((
+                String(wins),
+                wins == 1 ? LocaleService.t("Victoria", "Win") : LocaleService.t("Victorias", "Wins")
+            ))
+        }
+        return metrics
     }
 
     private var resultsSummary: some View {
@@ -518,6 +520,11 @@ struct CxRiderDetailView: View {
 
 private struct CxRiderCompactHeader: View {
     let rider: CxRiderProfileRow
+    /// Si el corredor tiene también ficha de carretera, se conserva la altura
+    /// completa (`88 pt` + hueco de «Trayectoria») para evitar saltos al
+    /// conmutar; si es solo CX, se compacta a `68 pt` sin hueco vacío.
+    let isDual: Bool
+    var onPhotoTap: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var primaryColor: Color { .primary }
@@ -526,13 +533,21 @@ private struct CxRiderCompactHeader: View {
 
     var body: some View {
         let large = typeSize.stacksTeamsRows
+        let avatarSize: CGFloat = isDual ? 88 : 68
         let layout = large
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: isDual ? .top : .center, spacing: 12))
 
         VStack(alignment: .leading, spacing: 0) {
             layout {
-                RiderFace(photo: rider.photo, initials: rider.initials, colors: nil, size: 88)
+                RiderFace(
+                    photo: rider.photo,
+                    initials: rider.initials,
+                    colors: nil,
+                    size: avatarSize,
+                    accessibilityLabel: LocaleService.t("Ampliar foto de \(rider.fullName)", "Enlarge photo of \(rider.fullName)"),
+                    onTap: onPhotoTap
+                )
                     .overlay {
                         RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
                             .strokeBorder(AppTheme.border, lineWidth: 1)
@@ -556,6 +571,11 @@ private struct CxRiderCompactHeader: View {
                             )
                     }
                     if large { stackedDetails } else { compactDetails }
+                    if isDual, !large {
+                        Color.clear
+                            .frame(height: 20)
+                            .accessibilityHidden(true)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -679,6 +699,7 @@ private struct CxRiderCompactHeader: View {
 
 private struct CxRiderDesktopCard: View {
     let rider: CxRiderProfileRow
+    var onPhotoTap: (() -> Void)? = nil
 
     var body: some View {
         let birth = Self.birthFull(rider)
@@ -688,7 +709,14 @@ private struct CxRiderDesktopCard: View {
 
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
-                RiderFace(photo: rider.photo, initials: rider.initials, colors: nil, size: 96)
+                RiderFace(
+                    photo: rider.photo,
+                    initials: rider.initials,
+                    colors: nil,
+                    size: 96,
+                    accessibilityLabel: LocaleService.t("Ampliar foto de \(rider.fullName)", "Enlarge photo of \(rider.fullName)"),
+                    onTap: onPhotoTap
+                )
                     .overlay {
                         RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
                             .strokeBorder(AppTheme.border, lineWidth: 1)

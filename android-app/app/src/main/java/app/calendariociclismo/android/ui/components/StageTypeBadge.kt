@@ -13,6 +13,25 @@ import app.calendariociclismo.android.ui.theme.CCText
 import app.calendariociclismo.android.ui.theme.stageTypeBadgeColor
 import app.calendariociclismo.android.util.RaceLogic
 
+private val REDUNDANT_ITT_REGEX = Regex("""\b(?:CRI|ITT)\b""", RegexOption.IGNORE_CASE)
+private val REDUNDANT_TTT_REGEX = Regex("""\b(?:CRE|TTT)\b""", RegexOption.IGNORE_CASE)
+
+/**
+ * True cuando el nombre de la carrera ya indica CRI/ITT (o CRE/TTT), de modo
+ * que repetir el rótulo de tipo resulta redundante (p. ej. Campeonatos CRI).
+ * Conserva «Cronoescalada» / «Uphill TT».
+ */
+fun isRedundantTimeTrialType(primaryType: String?, secondaryType: String?, raceName: String?): Boolean {
+    if (raceName.isNullOrBlank()) return false
+    if (primaryType == "itt" && secondaryType != "chrono_climb" && secondaryType != "summit_finish") {
+        return REDUNDANT_ITT_REGEX.containsMatchIn(raceName)
+    }
+    if (primaryType == "ttt") {
+        return REDUNDANT_TTT_REGEX.containsMatchIn(raceName)
+    }
+    return false
+}
+
 /**
  * Tipo de etapa como texto en el color de su tipo y seminegrita, sin caja: es
  * un dato fijo de la jornada, no un distintivo.
@@ -21,8 +40,14 @@ import app.calendariociclismo.android.util.RaceLogic
  * (iOS).
  */
 @Composable
-fun StageTypeText(primaryType: String?, secondaryType: String?, countryCode: String?, modifier: Modifier = Modifier) {
-    val text = stageTypeAnnotated(primaryType, secondaryType, countryCode) ?: return
+fun StageTypeText(
+    primaryType: String?,
+    secondaryType: String?,
+    countryCode: String?,
+    modifier: Modifier = Modifier,
+    raceName: String? = null,
+) {
+    val text = stageTypeAnnotated(primaryType, secondaryType, countryCode, raceName) ?: return
     Text(text = text, inlineContent = metaSeparatorContent(), style = CCText.S12, modifier = modifier)
 }
 
@@ -31,8 +56,14 @@ fun StageTypeText(primaryType: String?, secondaryType: String?, countryCode: Str
  * necesita `inlineContent = metaSeparatorContent()`); `null` sin tipo.
  */
 @Composable
-fun stageTypeAnnotated(primaryType: String?, secondaryType: String?, countryCode: String?): AnnotatedString? {
+fun stageTypeAnnotated(
+    primaryType: String?,
+    secondaryType: String?,
+    countryCode: String?,
+    raceName: String? = null,
+): AnnotatedString? {
     if (primaryType.isNullOrBlank()) return null
+    if (isRedundantTimeTrialType(primaryType, secondaryType, raceName)) return null
     val context = LocalContext.current
     val parts: List<Pair<String, String?>> = when {
         primaryType == "sterrato" && countryCode?.uppercase() == "FR" ->

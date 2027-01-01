@@ -95,7 +95,7 @@ function rowOf({ entry, score }) {
     const { team } = entry;
     return {
       href: teamPathFromSlug(team.slug, lang === 'en'),
-      lead: `<span class="search-row__logo search-row__logo--team">${team.stripes}</span>`,
+      lead: `<span class="search-row__logo search-row__logo--team">${team.mark}</span>`,
       name: esc(team.name),
       sub: sub([divisionName(team)]),
     };

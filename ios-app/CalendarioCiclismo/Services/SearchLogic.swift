@@ -129,6 +129,9 @@ enum SearchLogic {
         let prevName: String?
         let category: String?
         let badge: TeamSeason?
+        /// Miniatura del maillot de la temporada de mercado, aunque sus colores
+        /// todavía no estén publicados; nil sin maillot.
+        var jerseyThumbUrl: String? = nil
     }
 
     /// Entrada buscable. `main` es el nombre y `extra` lo que solo cuenta como
@@ -276,7 +279,8 @@ enum SearchLogic {
             guard let index = TransfersLogic.divisions.firstIndex(of: season.category ?? ""),
                   let name = season.name, !name.isEmpty else { continue }
             let team = Team(teamId: season.teamId, name: name, prevName: previous[season.teamId]?.name,
-                            category: season.category, badge: TransfersLogic.badgeSeason(for: season, prev: previous))
+                            category: season.category, badge: TransfersLogic.badgeSeason(for: season, prev: previous),
+                            jerseyThumbUrl: season.jerseyThumbUrl)
             entries.append(Entry(
                 kind: .team, team: team,
                 main: foldAll(name), extra: foldAll(team.prevName),

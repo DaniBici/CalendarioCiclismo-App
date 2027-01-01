@@ -22,7 +22,6 @@ import { LOGO_ONERROR } from './components/logo-placeholder.js';
 import { t, getLang } from './i18n.js';
 import { stageKeyPointsHtml, stageProfileHtml } from './stage/profile.js';
 import { buildInhouseResultsMatcher } from './services/races.js';
-import { stageScheduleHtml } from './stage/schedule-html.js';
 
 const MAP_CHEVRON_LEFT = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
 const MAP_CHEVRON_RIGHT = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
@@ -49,7 +48,7 @@ function mapaUrl(rd) {
 // lateral desde 1360 px y `bodyHtml` en la principal.
 // `uci`: clasificaciones publicadas de la carrera (raceId, raceDayId, stageNumber).
 // `view`: 'perfil' o 'mapa' (buildActionButtons omite la pestaña de la propia vista).
-function stagePageHtml({ rd, race, siblings, assets, uci, view, urlBuilder, bodyHtml, timeZoneLabel = null }) {
+function stagePageHtml({ rd, race, siblings, assets, uci, view, urlBuilder, bodyHtml }) {
   const navSiblings = siblings.filter(s => !s.isRestDay);
   const r = race || {};
   const bar = race ? buildActionButtons({
@@ -60,21 +59,22 @@ function stagePageHtml({ rd, race, siblings, assets, uci, view, urlBuilder, body
     headerHtml: buildRaceHero(rd, race),
     cardHtml: raceHeadcardRouteHtml(rd, r, { showEmptyRoute: true }) + bar,
     sideHtml: raceSideStageList(race, navSiblings, { currentId: rd.id, href: urlBuilder }),
-    mainHtml: stageScheduleHtml(rd, r, { timeZoneLabel }) + bodyHtml,
+    mainHtml: bodyHtml,
   });
 }
 
 /**
- * HTML de #perfilEtapaContent. El perfil y los puntos clave salen de
- * stageProfileHtml(), con el gráfico vacío que dibuja mountStageProfile sobre
- * #pfeProfile; sin perfil que mostrar, el aviso de que no hay elevación.
+ * HTML de #perfilEtapaContent. El perfil a ancho completo y los puntos clave
+ * como cuadros salen de stageProfileHtml({ layout: 'wide' }), con el gráfico
+ * vacío que dibuja mountStageProfile sobre #pfeProfile; sin perfil que mostrar,
+ * el aviso de que no hay elevación.
  */
 export function perfilHtml({ rd, race, siblings = [], assets = [], uci = [], timeZoneLabel = null }) {
-  const profile = stageProfileHtml(rd, race || {}, assets, { points: true, timeZoneLabel });
+  const profile = stageProfileHtml(rd, race || {}, assets, { points: true, layout: 'wide', timeZoneLabel });
   const profileHtml = profile
     ? `<div id="pfeProfile" class="${profile.className}">${profile.html}</div>`
     : stagePageNoticeHtml('profile.noElevation');
-  return stagePageHtml({ rd, race, siblings, assets, uci, view: 'perfil', urlBuilder: perfilUrl, bodyHtml: profileHtml, timeZoneLabel });
+  return stagePageHtml({ rd, race, siblings, assets, uci, view: 'perfil', urlBuilder: perfilUrl, bodyHtml: profileHtml });
 }
 
 // Selector compacto de etapas dentro de la cabecera flotante del mapa (solo
@@ -137,7 +137,7 @@ function mapFloatingHeaderHtml({ rd, race, siblings, assets, uci }) {
   const elevTxt = elevGain != null
     ? `+${String(Math.round(elevGain / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, isEn ? ',' : '.')} m`
     : '';
-  const typesHtml = rd.primaryType ? stageTypesHtml(rd.primaryType, rd.secondaryType, r.countryCode) : '';
+  const typesHtml = rd.primaryType ? stageTypesHtml(rd.primaryType, rd.secondaryType, r.countryCode, name) : '';
 
   // Línea compacta (móvil: etapa | km | desnivel; escritorio: añade recorrido y terreno).
   const metaParts = [];

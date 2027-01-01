@@ -65,7 +65,7 @@ export async function leerBaseEquipos(cliente) {
       });
     const ids = equipos.map(equipo => equipo.teamId);
     const { rows: afiliaciones } = await cliente.query(`select "teamId", "riderId", "riderGender", "firstName", "lastName", nationality,
-        "birthDate"::text as "birthDate", "photoThumbUrl", "uciRank" from season_team_riders($1) where "teamId" = any($2::text[]) order by "teamId", "riderId"`,
+        "birthDate"::text as "birthDate", "birthPlace", "birthPlaceCountry", "heightCm", "weightKg", "photoThumbUrl", "uciRank" from season_team_riders($1) where "teamId" = any($2::text[]) order by "teamId", "riderId"`,
     [TEMPORADA_EQUIPOS, ids]);
     const plantillas = agrupar(afiliaciones, 'teamId');
     // Un corredor con dos afiliaciones de la temporada (cambio a mitad): su ficha va con la última.
@@ -273,7 +273,20 @@ export function entradasEquipos(base, resultados, { solo = null } = {}) {
     if (solo && !solo.equipos.has(equipo.teamId)) continue;
     salida.push({
       familia: 'equipos', slug: `equipo/${equipo.slug}`, tipo: 'equipo', equipo,
-      plantilla: (base.plantillas.get(equipo.teamId) || []).map(fila => ({ ...fila, ficha: conFicha.has(fila.riderId) })),
+      plantilla: (base.plantillas.get(equipo.teamId) || []).map(fila => {
+        const ficha = base.fichas.get(fila.riderId);
+        return {
+          ...(ficha ? {
+            birthPlace: ficha.birthPlace,
+            birthPlaceCountry: ficha.birthPlaceCountry,
+            heightCm: ficha.heightCm,
+            weightKg: ficha.weightKg,
+            photoUrl: ficha.photoUrl,
+          } : {}),
+          ...fila,
+          ficha: conFicha.has(fila.riderId),
+        };
+      }),
       proximas: sinClave(base.proximasEquipo.get(equipo.teamId) || [], 'teamId').map(fila => ({
         ...fila,
         riders: Array.isArray(fila.riders) ? fila.riders.map(r => ({ ...r, ficha: Boolean(r.riderId && conFicha.has(r.riderId)) })) : [],

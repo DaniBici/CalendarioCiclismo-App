@@ -2,8 +2,9 @@ import SwiftUI
 
 /// Push por valor al detalle de equipo del mercado (regla iOS: navegación por
 /// valor, nunca por destino — no corrompe el NavigationStack).
-struct TransfersTeamRoute: Hashable, Identifiable {
+struct TransfersTeamRoute: Hashable, Identifiable, Sendable {
     let teamId: String
+    var reuseCachedMarket: Bool = false
     var id: String { teamId }
 }
 
@@ -61,8 +62,8 @@ struct TransfersView: View {
     @State private var activeFeed = TransfersFeed.signings
     /// Filtros de Fichajes y Renovaciones (categoría y división), recordados.
     @State private var filters = TransfersLogic.FeedFilters.load()
-    @State private var teamRoute: TransfersTeamRoute?
     @State private var localeService = LocaleService.shared
+    @Environment(\.stackNavigate) private var stackNavigate
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var contentWidth: CGFloat = 0
 
@@ -101,9 +102,6 @@ struct TransfersView: View {
                 }
             }
         }
-        .navigationDestination(item: $teamRoute) { route in
-            TransfersTeamView(teamId: route.teamId, preloadedMarket: data)
-        }
         .task { await load() }
         .onChange(of: filters) { _, newValue in newValue.save() }
         .onAppear { openDeepLinkedTeamIfNeeded() }
@@ -116,13 +114,15 @@ struct TransfersView: View {
     private func openDeepLinkedTeamIfNeeded() {
         guard let teamId = deepLinkedTeamId else { return }
         deepLinkedTeamId = nil
-        teamRoute = TransfersTeamRoute(teamId: teamId)
+        DispatchQueue.main.async {
+            stackNavigate?.push(TransfersTeamRoute(teamId: teamId))
+        }
     }
 
     private func openTeam(_ teamId: String) {
         ForegroundTap.perform {
             Haptics.play(.navigation)
-            teamRoute = TransfersTeamRoute(teamId: teamId)
+            stackNavigate?.push(TransfersTeamRoute(teamId: teamId, reuseCachedMarket: true))
         }
     }
 
@@ -148,7 +148,9 @@ struct TransfersView: View {
         guard let current = data else { return await load() }
         do {
             let fresh = try await SupabaseService.shared.loadTransfersMarket(season: TransfersLogic.marketSeason)
-            data = current.replacingFeed(renewals: renewals, with: fresh)
+            let updated = current.replacingFeed(renewals: renewals, with: fresh)
+            data = updated
+            SupabaseService.shared.cacheTransfersMarket(updated, season: TransfersLogic.marketSeason)
         } catch {
             // Se conserva lo que ya se ve, como en la recarga completa.
         }

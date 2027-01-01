@@ -16,12 +16,12 @@ struct RiderDetailView: View {
     @State private var selectedYear: Int?
     @State private var showsAllUpcoming = false
     @State private var showsAllResults = false
-    @State private var resultsTarget: TeamsResultsTarget?
-    @State private var upcomingDestination: TeamsUpcomingDestination?
     @State private var placeholderItem: PlaceholderModalItem?
+    @State private var photoViewerItem: RiderPhotoViewerItem?
     @State private var loadingUpcomingRaceId: String?
     private var store: TeamsStore { TeamsStore.shared }
     private var cxStore: CxRiderStore { CxRiderStore.shared }
+    @Environment(\.stackNavigate) private var stackNavigate
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -71,13 +71,10 @@ struct RiderDetailView: View {
                 }
             }
         }
-        .navigationDestination(item: $resultsTarget) { target in
-            ResultsView(raceId: target.raceId, initialStageNumber: target.stage, initialStageSuffix: target.suffix, initialClassKind: target.classKind)
-        }
-        .navigationDestination(item: $upcomingDestination) { destination in
-            TeamsUpcomingDestinationView(destination: destination)
-        }
         .placeholderModal(item: $placeholderItem)
+        .fullScreenCover(item: $photoViewerItem) { item in
+            RiderPhotoViewer(item: item)
+        }
         .task(id: riderId) {
             cxStore.ensureLoaded()
             await load()
@@ -104,7 +101,9 @@ struct RiderDetailView: View {
                 // solo desplaza la columna derecha con calendario y resultados.
                 HStack(alignment: .top, spacing: 24) {
                     ScrollView {
-                        RiderDesktopCard(rider: rider, name: displayName, team: team, career: career, isFemale: cleanFeminine)
+                        RiderDesktopCard(rider: rider, name: displayName, team: team, career: career, isFemale: cleanFeminine) {
+                            photoViewerItem = RiderPhotoViewerItem(rider: rider, name: displayName, team: team)
+                        }
                             .padding(.top, 12)
                             .padding(.bottom, 24)
                     }
@@ -139,7 +138,9 @@ struct RiderDetailView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        RiderCompactHeader(rider: rider, name: displayName, team: team, career: career, isFemale: cleanFeminine)
+                        RiderCompactHeader(rider: rider, name: displayName, team: team, career: career, isFemale: cleanFeminine) {
+                            photoViewerItem = RiderPhotoViewerItem(rider: rider, name: displayName, team: team)
+                        }
                         upcoming(topPadding: 20)
                         winsSection(topPadding: 20)
                         if !allResults.isEmpty {
@@ -237,22 +238,36 @@ struct RiderDetailView: View {
     // MARK: - Resultados
 
     /// Tarjeta `Temporada YYYY` ligada al año activo (mismo peso/tamaño 16 SemiBold
-    /// que `Resultados YYYY`; cifras en neutro tabular, cero lima).
+    /// que `Resultados YYYY`; cifras en neutro tabular, cero lima). Omite
+    /// puntos UCI y victorias cuando están a cero.
     private func seasonSummaryCard(year: Int?, results: [TeamsRiderResult], topPadding: CGFloat) -> some View {
         let heading = year.map { LocaleService.t("Temporada \(String($0))", "\(String($0)) season") }
             ?? LocaleService.t("Temporada", "Season")
         let days = TeamsLogic.raceDays(results)
-        let points = TeamsLogic.grouped(TeamsLogic.uciPoints(results))
+        let pointsInt = TeamsLogic.uciPoints(results)
         let winsCount = Self.seasonWinsCount(results)
+        var metrics: [(value: String, label: String)] = [
+            (String(days), LocaleService.t("Días de carrera", "Race days")),
+        ]
+        if pointsInt > 0 {
+            metrics.append((TeamsLogic.grouped(pointsInt), LocaleService.t("Puntos UCI", "UCI points")))
+        }
+        if winsCount > 0 {
+            metrics.append((
+                String(winsCount),
+                winsCount == 1 ? LocaleService.t("Victoria", "Win") : LocaleService.t("Victorias", "Wins")
+            ))
+        }
         return VStack(alignment: .leading, spacing: 0) {
             resultsTitle(heading, topPadding: topPadding)
                 .padding(.bottom, 8)
-            RiderSeasonKpiCard(metrics: [
-                (String(days), LocaleService.t("Días de carrera", "Race days")),
-                (points, LocaleService.t("Puntos UCI", "UCI points")),
-                (String(winsCount), LocaleService.t("Victorias", "Wins")),
-            ])
+            RiderSeasonKpiCard(metrics: metrics)
         }
+    }
+
+    private static func hasDisplayedUciPoints(_ result: TeamsRiderResult) -> Bool {
+        !TeamsLogic.points(result.pts).isEmpty
+            || result.filas.contains { !TeamsLogic.points($0.pts).isEmpty }
     }
 
     private static func seasonWinsCount(_ results: [TeamsRiderResult]) -> Int {
@@ -333,15 +348,16 @@ struct RiderDetailView: View {
     @ViewBuilder
     private func resultsTable(_ results: [TeamsRiderResult], yearHeaders: Bool) -> some View {
         let shown = showsAllResults ? results : Array(results.prefix(Self.resultsLimit))
+        let showsPoints = results.contains(where: Self.hasDisplayedUciPoints)
         VStack(spacing: 0) {
-            RiderResultsColumns()
+            RiderResultsColumns(showsPoints: showsPoints)
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, result in
                 if yearHeaders, index == 0 || shown[index - 1].anio != result.anio {
                     Divider()
                     yearHeader(result.anio, results: results.filter { $0.anio == result.anio })
                 }
                 Divider()
-                RiderResultBlock(result: result, jerseys: jerseys, cleanFeminine: cleanFeminine, open: open)
+                RiderResultBlock(result: result, jerseys: jerseys, cleanFeminine: cleanFeminine, showsPoints: showsPoints, open: open)
             }
         }
         .ccCardSurface()
@@ -372,7 +388,7 @@ struct RiderDetailView: View {
             let resolved = await TeamsUpcomingDestination.resolve(for: race)
             loadingUpcomingRaceId = nil
             if let destination = resolved.destination {
-                upcomingDestination = destination
+                stackNavigate?.push(destination)
             } else if let placeholder = resolved.placeholder {
                 placeholderItem = placeholder
             }
@@ -381,7 +397,7 @@ struct RiderDetailView: View {
 
     private func open(_ target: TeamsResultsTarget) {
         Haptics.play(.navigation)
-        resultsTarget = target
+        stackNavigate?.push(target)
     }
 }
 
@@ -404,6 +420,7 @@ struct RiderCompactHeader: View {
     let team: TeamsTeam?
     let career: [TeamsCareerTeam]
     let isFemale: Bool
+    var onPhotoTap: (() -> Void)? = nil
     @State private var showsCareer = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -421,7 +438,13 @@ struct RiderCompactHeader: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         VStack(alignment: .leading, spacing: 0) {
             layout {
-                RiderFace(rider: rider, team: team, size: 88)
+                RiderFace(
+                    rider: rider,
+                    team: team,
+                    size: 88,
+                    accessibilityLabel: LocaleService.t("Ampliar foto de \(name)", "Enlarge photo of \(name)"),
+                    onTap: onPhotoTap
+                )
                     .overlay {
                         RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
                             .strokeBorder(colors?.text.opacity(0.22) ?? AppTheme.border, lineWidth: 1)
@@ -585,11 +608,18 @@ private struct RiderDesktopCard: View {
     let team: TeamsTeam?
     let career: [TeamsCareerTeam]
     let isFemale: Bool
+    var onPhotoTap: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
-                RiderFace(rider: rider, team: team, size: 96)
+                RiderFace(
+                    rider: rider,
+                    team: team,
+                    size: 96,
+                    accessibilityLabel: LocaleService.t("Ampliar foto de \(name)", "Enlarge photo of \(name)"),
+                    onTap: onPhotoTap
+                )
                     .overlay {
                         RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
                             .strokeBorder(AppTheme.border, lineWidth: 1)

@@ -336,6 +336,95 @@ struct CxStanding: Codable, Sendable, Identifiable {
     var sortOrder: Int? = nil
 }
 
+/// Fila de una instantánea de general por prueba (`cx_race_standings.rows`).
+struct CxRaceStandingRow: Decodable, Sendable {
+    let rank: Int
+    let riderDisplay: String
+    let teamName: String?
+    let isoCode2: String?
+    let points: Double?
+    let timeSeconds: Int64?
+    let globalRiderId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case rank, riderDisplay, teamName, isoCode2, points, timeSeconds, globalRiderId
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        rank = try values.decode(Int.self, forKey: .rank)
+        riderDisplay = try values.decode(String.self, forKey: .riderDisplay)
+        teamName = try values.decodeIfPresent(String.self, forKey: .teamName)
+        isoCode2 = try values.decodeIfPresent(String.self, forKey: .isoCode2)
+        globalRiderId = try values.decodeIfPresent(String.self, forKey: .globalRiderId)
+        if let number = try? values.decodeIfPresent(Double.self, forKey: .points) {
+            points = number
+        } else if let text = try? values.decodeIfPresent(String.self, forKey: .points) {
+            points = Double(text.trimmingCharacters(in: .whitespaces))
+        } else {
+            points = nil
+        }
+        if let number = try? values.decodeIfPresent(Int64.self, forKey: .timeSeconds) {
+            timeSeconds = number
+        } else if let text = try? values.decodeIfPresent(String.self, forKey: .timeSeconds) {
+            timeSeconds = Int64(text.trimmingCharacters(in: .whitespaces))
+        } else {
+            timeSeconds = nil
+        }
+    }
+}
+
+/// Instantánea de la general de un torneo al término de una prueba (`cx_race_standings`).
+struct CxRaceStandingSnapshot: Decodable, Sendable {
+    let tournamentId: String
+    let seasonKey: String
+    let raceId: String
+    let category: String
+    let status: String
+    let roundIds: [String]
+    let rows: [CxRaceStandingRow]
+    let breakdown: [CxStandingBreakdownEntry]?
+
+    enum CodingKeys: String, CodingKey {
+        case tournamentId, seasonKey, raceId, category, status, roundIds, rows, breakdown
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        tournamentId = try values.decode(String.self, forKey: .tournamentId)
+        seasonKey = try values.decode(String.self, forKey: .seasonKey)
+        raceId = try values.decode(String.self, forKey: .raceId)
+        category = try values.decode(String.self, forKey: .category)
+        status = try values.decode(String.self, forKey: .status)
+        roundIds = try values.decode([String].self, forKey: .roundIds)
+        rows = try values.decode([CxRaceStandingRow].self, forKey: .rows)
+        breakdown = (try? values.decodeIfPresent([CxStandingBreakdownEntry].self, forKey: .breakdown)) ?? nil
+    }
+
+    var standingState: CxStandingState {
+        CxStandingState(category: category, status: status, roundIds: roundIds, breakdown: breakdown)
+    }
+
+    var standings: [CxStanding] {
+        rows.enumerated().map { index, row in
+            CxStanding(
+                id: "\(tournamentId):\(raceId):\(category):\(row.globalRiderId ?? String(index))",
+                tournamentId: tournamentId,
+                seasonKey: seasonKey,
+                category: category,
+                rank: row.rank,
+                riderDisplay: row.riderDisplay,
+                teamName: row.teamName,
+                isoCode2: row.isoCode2,
+                points: row.points,
+                timeSeconds: row.timeSeconds,
+                globalRiderId: row.globalRiderId,
+                sortOrder: index
+            )
+        }
+    }
+}
+
 struct CxBroadcast: Codable, Sendable, Identifiable {
     let id: String
     let raceId: String
